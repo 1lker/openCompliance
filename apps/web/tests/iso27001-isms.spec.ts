@@ -1385,10 +1385,17 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
 
   // Part A: Save risk method from blank fields (no Pre-fill button), verify focus restore, freeze snapshot, mutate live risk, confirm frozen snapshot stays immutable.
   await page.goto("/iso-27001?section=risks");
-  // Until a method is documented, documenting it is the one first action: it is offered once, and there is nothing to freeze yet.
+  // Until a method is documented, documenting it is the one first action and it is offered once. Freezing a snapshot,
+  // which the server allows without a method, stays one step away in the header's "..." and is never dropped.
   await expect(page.getByRole("button", { name: "Document method", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Freeze snapshot", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit method", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "More risk assessment actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Freeze snapshot", exact: true }).click();
+  const earlyFreezeDialog = page.getByRole("dialog", { name: "Freeze risk assessment snapshot" });
+  await expect(earlyFreezeDialog).toBeVisible();
+  await earlyFreezeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(earlyFreezeDialog).toHaveCount(0);
   const documentMethodBtn = page.getByRole("button", { name: "Document method", exact: true }).first();
   await documentMethodBtn.click();
   const methodDrawer = page.getByRole("dialog", { name: "Document risk assessment method" });
@@ -1435,6 +1442,7 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   // With the method documented, freezing a snapshot takes over as the first action and the method is edited from its own section.
   await expect(page.getByRole("button", { name: "Document method", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Edit method", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "More risk assessment actions", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Freeze snapshot", exact: true }).first().click();
   const freezeDialog = page.getByRole("dialog", { name: "Freeze risk assessment snapshot" });

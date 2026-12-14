@@ -7,7 +7,7 @@ import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/
 import { createRequestId } from "../shared/requestId";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, PageFailure, TabPanel } from "../ui/layout";
+import { Page, PageFailure, PageHeaderMenu, TabPanel } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -329,6 +329,15 @@ export default function Iso27001IsmsWorkspace({
     }
   }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, seedingSoa, handleSeedSoa, navigate]);
 
+  // While no method is documented the page's one primary is Document method, and freezing a snapshot (which the server
+  // allows without one) waits in the header's "..." for the same members.
+  const secondaryActions = data && route.section === "risks" && canManageRisk && !data.riskSummary.methodDocumented ? (
+    <PageHeaderMenu
+      label="More risk assessment actions"
+      items={[{ label: "Freeze snapshot", onClick: () => setFreezeSnapshotRequested(true) }]}
+    />
+  ) : undefined;
+
   const hasSoa = Boolean(data?.soaSummary.latestApproved || data?.soaSummary.activeDraft);
   const showStandaloneGapsCount = Boolean(data && (hasSoa || data.gaps.length > 0));
 
@@ -427,6 +436,7 @@ export default function Iso27001IsmsWorkspace({
       mark={embeddedInFramework ? undefined : { kind: "framework", id: "iso-iec-27001" }}
       description={pageDescription}
       primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
       tabs={tabs}
       notice={data && readinessQuery.isError && !isEngagementNotFound && !isAuthError(readinessQuery.error) ? (
         <PageFailure
