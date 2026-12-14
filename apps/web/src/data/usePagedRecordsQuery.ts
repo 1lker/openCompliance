@@ -143,6 +143,8 @@ export function usePagedRecordsQuery<T extends { id: string }>(
     busy,
     /** For a numbered list: the page on screen, 1-based. */
     pageNumber: shownIndex + 1,
+    /** For a numbered list: another page is being read, while the page read last stays on screen. */
+    readingPage: numbered && query.isFetchingNextPage,
     /** For a numbered list: a page follows the one on screen, read already or still to read. */
     hasNext: shownIndex < loadedPages - 1 || (page?.nextBefore ?? null) !== null,
     /** For a numbered list: the page asked for could not be read, and the page read last is still on screen. */
