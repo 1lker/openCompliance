@@ -18,7 +18,6 @@ import { formatDate } from "../ui/format";
 import {
   ContentStack,
   DividerRows,
-  Facts,
   InlineFacts,
   MachineText,
   PageFailure,
@@ -34,7 +33,8 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
 import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
-import { FreshnessText } from "../ui/status/FreshnessText";
+import { FreshnessText, type FreshnessState } from "../ui/status/FreshnessText";
+import { ChartPair, Donut, RankedBars, type DonutSegment } from "../ui/charts";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { PeriodCoverageText } from "../ui/status/PeriodCoverageText";
 import { PolicyGapText } from "../ui/status/PolicyGapText";
@@ -133,20 +133,26 @@ function MissingLink({ pack, period, part, active, label, type, children }: {
   );
 }
 
-/** A count with its total and no percent sign, linked to the list of what it is missing. */
-function PartLink({ pack, period, part, active, met, total, label }: {
-  pack: PackKey;
-  period: string | null;
-  part: MissingPart;
-  active?: MissingPart;
-  met: number;
-  total: number;
-  label: string;
-}) {
+/**
+ * PREVIEW (catalog 04): the mapped controls by how their evidence stands, from the readiness read: current evidence and
+ * passing checks (met), current evidence held back by a check, then due soon, stale and never provided.
+ */
+function ControlEvidenceDonut({ controls }: { controls: FrameworkReadiness["controls"] }) {
+  const by = (state: FreshnessState) => controls.missing.filter((gap) => gap.freshness.state === state).length;
+  const segments: DonutSegment[] = [
+    { key: "met", label: "Current", value: controls.met, tone: "success" },
+    { key: "check", label: "Check not passing", value: by("current"), tone: "error" },
+    { key: "due", label: "Due soon", value: by("due_soon"), tone: "warning" },
+    { key: "stale", label: "Stale", value: by("stale"), tone: "error" },
+    { key: "never", label: "Never provided", value: by("never_provided"), tone: "neutral" },
+  ];
   return (
-    <MissingLink pack={pack} period={period} part={part} active={active} label={`${label}: ${met} of ${total}`}>
-      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{`${met} of ${total}`}</Text>
-    </MissingLink>
+    <Donut
+      aria-label="Controls by evidence"
+      segments={segments.filter((segment) => segment.value > 0 || segment.key === "met")}
+      centre={controls.total}
+      caption="controls"
+    />
   );
 }
 
@@ -277,13 +283,28 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           )}
         </TightStack>
         {partItems.length > 0 && (
-          <Facts
-            placement="page"
-            aria-label="Readiness parts"
-            items={partItems.map(({ part, label, data }) => ({
-              label,
-              value: <PartLink pack={pack} period={period} part={part} active={active} label={label} {...data} />,
-            }))}
+          <ChartPair
+            items={[
+              {
+                title: "What is in place",
+                chart: (
+                  <RankedBars
+                    aria-label="Readiness parts"
+                    items={partItems.map(({ part, label, data }) => ({
+                      key: part,
+                      label: <MissingLink pack={pack} period={period} part={part} active={active} label={`${label}: ${data.met} of ${data.total}`}>{label}</MissingLink>,
+                      value: `${data.met} of ${data.total}`,
+                      part: data.met,
+                      whole: data.total,
+                    }))}
+                  />
+                ),
+              },
+              {
+                title: "Controls by evidence",
+                chart: <ControlEvidenceDonut controls={readiness.controls} />,
+              },
+            ]}
           />
         )}
       </ContentStack>

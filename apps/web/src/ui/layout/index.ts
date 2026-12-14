@@ -71,3 +71,4 @@ export {
   usePageHeadingId,
   type PageHeaderProps,
 } from "../PageHeader";
+export { DeltaText, HeroStatCard, StatCard, type StatDelta } from "./StatCard";
