@@ -94,40 +94,27 @@ export default {
   ],
   body: html`
 <section class="hero">
-  <div class="wrap hero-grid">
-    <div class="hero-copy">
-      <a class="pill" href="${site.repo}"><span class="dot" aria-hidden="true"></span><span>Open source · Apache 2.0 · Self-hosted</span></a>
-      <h1>Open-source <span class="hl">compliance</span> automation</h1>
-      <p class="hero-sub">Get ready for SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act on your own server. Connect your stack, collect evidence automatically, and walk into your audit with everything in one place.</p>
-      <div class="hero-actions">
-        <a class="btn btn-primary btn-lg" href="${site.repo}">${icon("star")}Star on GitHub</a>
-        ${site.demoUrl ? `<a class="btn btn-ghost btn-lg" href="${site.demoUrl}">${icon("eye")}Live demo</a>` : `<a class="btn btn-ghost btn-lg" href="#install">${icon("terminal")}Install in 5 min</a>`}
-      </div>
-      <dl class="stats">
-        <div class="stat"><dt><span>Frameworks</span></dt><dd><b>22</b></dd></div>
-        <div class="stat"><dt><span>Connectors</span></dt><dd><b>40</b></dd></div>
-        <div class="stat"><dt><span>Controls</span></dt><dd><b>171</b></dd></div>
-        <div class="stat"><dt><span>Per seat</span></dt><dd><b>$0</b></dd></div>
-      </dl>
+  <div class="wrap hero-copy">
+    <a class="pill" href="${site.repo}"><span class="pill-tag">Open source</span><span>Apache 2.0, self-hosted, free</span>${icon("arrow", { size: 14 })}</a>
+    <h1>Open-source compliance automation</h1>
+    <p class="hero-sub">Get ready for SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act on your own server. Connect your stack, collect evidence automatically, and walk into your audit with everything in one place.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary btn-lg" href="${site.repo}">${icon("github", { size: 18 })}Star on GitHub</a>
+      ${site.demoUrl ? `<a class="btn btn-ghost btn-lg" href="${site.demoUrl}">Try the live demo</a>` : `<a class="btn btn-ghost btn-lg" href="#install">Install in 5 minutes</a>`}
     </div>
-    <div class="term" role="img" aria-label="Example of scheduled checks: four pass, one fails and one needs attention">
-      <div class="term-bar"><span class="shot-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>checks · today 09:00</span></div>
-      <div class="term-body" aria-hidden="true">
-        <div class="term-line"><span class="st-pass">[PASS]</span><span class="term-muted">okta</span><span>MFA enforced for every admin</span></div>
-        <div class="term-line"><span class="st-pass">[PASS]</span><span class="term-muted">github</span><span>Branch protection on main</span></div>
-        <div class="term-line"><span class="st-fail">[FAIL]</span><span class="term-muted">aws</span><span>S3 bucket without encryption</span></div>
-        <div class="term-line"><span class="st-warn">[WARN]</span><span class="term-muted">gws</span><span>2 users without 2-step</span></div>
-        <div class="term-line"><span class="st-pass">[PASS]</span><span class="term-muted">gcp</span><span>Audit logs kept 400 days</span></div>
-        <div class="term-line"><span class="st-pass">[PASS]</span><span class="term-muted">jamf</span><span>Disk encryption on 48/48</span></div>
-        <div class="term-sum">4 passed · 1 failed · 1 to review<br>SOC 2 CC6.1 evidence updated <span class="cursor"></span></div>
-      </div>
-    </div>
+    <ul class="hero-facts" aria-label="Highlights">
+      <li><b>22</b> frameworks</li>
+      <li><b>40</b> connectors</li>
+      <li><b>171</b> starter controls</li>
+      <li><b>$0</b> per seat</li>
+    </ul>
   </div>
-  <div class="wrap hero-shot">
-    ${screenshot("home", "The Open Compliance home screen: items that need attention, check coverage and audit readiness", { eager: true })}
+  <div class="wrap">
+    <div class="stage hero-stage">
+      ${screenshot("home", "The Open Compliance home screen: items that need attention, check coverage and audit readiness", { eager: true })}
+    </div>
   </div>
 </section>
-<div class="dither" aria-hidden="true"></div>
 
 <section class="section band" aria-labelledby="frameworks-title">
   <div class="wrap">
@@ -136,7 +123,7 @@ export default {
       <h2 id="frameworks-title">One program, 22 frameworks</h2>
       <p>Map a control once and see it count toward every framework it supports. Activate only what applies to you.</p>
     </div>
-    <ul class="chips chips-center">${frameworks.map((f) => `<li>${f.page ? `<a href="${f.page}">${f.name}</a>` : `<span>${f.name}</span>`}</li>`)}</ul>
+    <ul class="chips">${frameworks.map((f) => `<li>${f.page ? `<a href="${f.page}">${f.name}</a>` : `<span>${f.name}</span>`}</li>`)}</ul>
     <p class="center more-link"><a href="/frameworks">See every framework and what each pack contains ${icon("arrow", { size: 16 })}</a></p>
   </div>
 </section>
@@ -147,7 +134,7 @@ export default {
       <p class="eyebrow">How it works</p>
       <h2 id="how-title">From install to audit in three steps</h2>
     </div>
-    <ol class="steps">${steps.map(([n, t, d]) => `<li><span class="step-n">${n}</span><h3>${t}</h3><p>${d}</p></li>`)}</ol>
+    <ol class="steps">${steps.map(([n, t, d]) => `<li><span class="step-n">0${n}</span><h3>${t}</h3><p>${d}</p></li>`)}</ol>
   </div>
 </section>
 
@@ -158,12 +145,12 @@ export default {
       <h2 id="split-1">Evidence that proves itself</h2>
       <p>Every check stores what it observed and which rule version judged it. Auditors see the reasoning, not just a green tick.</p>
       <ul class="check-list">
-        <li>${icon("check", { size: 24 })}<span>Incomplete evidence never passes by default.</span></li>
-        <li>${icon("check", { size: 24 })}<span>Coverage, connector health and the result are tracked separately, so a broken integration cannot look like a pass.</span></li>
-        <li>${icon("check", { size: 24 })}<span>Export evidence bundles your auditor can verify offline.</span></li>
+        <li>${icon("check", { size: 18 })}<span>Incomplete evidence never passes by default.</span></li>
+        <li>${icon("check", { size: 18 })}<span>Coverage, connector health and the result are tracked separately, so a broken integration cannot look like a pass.</span></li>
+        <li>${icon("check", { size: 18 })}<span>Export evidence bundles your auditor can verify offline.</span></li>
       </ul>
     </div>
-    ${detail("evidence", "A check in Open Compliance with its rule, coverage and the observations behind the result")}
+    <div class="stage">${detail("evidence", "A check in Open Compliance with its rule, coverage and the observations behind the result")}</div>
   </div>
 </section>
 
@@ -174,12 +161,12 @@ export default {
       <h2 id="split-2">Controls with an owner and a date</h2>
       <p>Start from a library of 171 controls mapped to your frameworks. Each one has an owner, a review date and the evidence that backs it.</p>
       <ul class="check-list">
-        <li>${icon("check", { size: 24 })}<span>See which requirements still have no control.</span></li>
-        <li>${icon("check", { size: 24 })}<span>Record scope and the Statement of Applicability next to the controls.</span></li>
-        <li>${icon("check", { size: 24 })}<span>Import controls, evidence and policies from another platform.</span></li>
+        <li>${icon("check", { size: 18 })}<span>See which requirements still have no control.</span></li>
+        <li>${icon("check", { size: 18 })}<span>Record scope and the Statement of Applicability next to the controls.</span></li>
+        <li>${icon("check", { size: 18 })}<span>Import controls, evidence and policies from another platform.</span></li>
       </ul>
     </div>
-    ${detail("controls", "The controls register with owners, mapped SOC 2 criteria, review dates and evidence state")}
+    <div class="stage">${detail("controls", "The controls register with owners, mapped SOC 2 criteria, review dates and evidence state")}</div>
   </div>
 </section>
 
@@ -190,12 +177,12 @@ export default {
       <h2 id="split-3">Readiness you can measure</h2>
       <p>Activate the frameworks that apply to you and see, for each one, which requirements have a control and how close you are to ready.</p>
       <ul class="check-list">
-        <li>${icon("check", { size: 24 })}<span>Official identifiers and edition for every pack, with its licence and source.</span></li>
-        <li>${icon("check", { size: 24 })}<span>Applicability statements with the reason for every exclusion.</span></li>
-        <li>${icon("check", { size: 24 })}<span>Import a custom pack for internal or customer requirements.</span></li>
+        <li>${icon("check", { size: 18 })}<span>Official identifiers and edition for every pack, with its licence and source.</span></li>
+        <li>${icon("check", { size: 18 })}<span>Applicability statements with the reason for every exclusion.</span></li>
+        <li>${icon("check", { size: 18 })}<span>Import a custom pack for internal or customer requirements.</span></li>
       </ul>
     </div>
-    ${detail("frameworks", "The frameworks list with SOC 2 active, ISO 27001, GDPR, KVKK, NIS2, DORA and the EU AI Act ready to activate")}
+    <div class="stage">${detail("frameworks", "The frameworks list with SOC 2 active, ISO 27001, GDPR, KVKK, NIS2, DORA and the EU AI Act ready to activate")}</div>
   </div>
 </section>
 

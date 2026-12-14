@@ -51,11 +51,11 @@ export default {
 
   <h2>Who Open Compliance fits</h2>
   <ul class="check-list">
-    <li>${icon("check", { size: 24 })}<span><strong>Startups preparing for a first SOC 2 or ISO 27001</strong> that want automation without a five-figure subscription.</span></li>
-    <li>${icon("check", { size: 24 })}<span><strong>Companies that cannot send evidence to a third party</strong>, such as those in finance, health, defence or the public sector, or with data residency rules.</span></li>
-    <li>${icon("check", { size: 24 })}<span><strong>Teams with frameworks SaaS tools rarely cover</strong>, such as KVKK, BİG Rehberi, Essential Eight or an internal control set.</span></li>
-    <li>${icon("check", { size: 24 })}<span><strong>Consultants and auditors</strong> who want one installation per client, under their own control.</span></li>
-    <li>${icon("check", { size: 24 })}<span><strong>Engineers who want to read the rules</strong> that decide whether a control passes.</span></li>
+    <li>${icon("check", { size: 18 })}<span><strong>Startups preparing for a first SOC 2 or ISO 27001</strong> that want automation without a five-figure subscription.</span></li>
+    <li>${icon("check", { size: 18 })}<span><strong>Companies that cannot send evidence to a third party</strong>, such as those in finance, health, defence or the public sector, or with data residency rules.</span></li>
+    <li>${icon("check", { size: 18 })}<span><strong>Teams with frameworks SaaS tools rarely cover</strong>, such as KVKK, BİG Rehberi, Essential Eight or an internal control set.</span></li>
+    <li>${icon("check", { size: 18 })}<span><strong>Consultants and auditors</strong> who want one installation per client, under their own control.</span></li>
+    <li>${icon("check", { size: 18 })}<span><strong>Engineers who want to read the rules</strong> that decide whether a control passes.</span></li>
   </ul>
 
   <h2>What you get</h2>
