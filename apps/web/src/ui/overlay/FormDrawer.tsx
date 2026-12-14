@@ -243,6 +243,8 @@ export function FormDrawer({
   useEffect(() => {
     if (stepKeyRef.current === stepKey) return;
     stepKeyRef.current = stepKey;
+    // Pressing Continue is not a save: left set, a step whose primary starts disabled would hold the drawer as saving.
+    saveActionActiveRef.current = false;
     awaitingErrorsRef.current = 0;
     setSummaryErrors([]);
     setSummaryActive(false);
