@@ -9,7 +9,6 @@ Besides the checks every pull request runs (`checks.yml`, `codeql.yml`, `contrib
 | `scorecard.yml` | Tue 05:23 | OpenSSF Scorecard: branch protection, pinned actions, token permissions, signed releases, fuzzing, SAST and more | Code scanning ("Scorecard") and [scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/1lker/openCompliance) |
 | `security-weekly.yml` | Wed 03:13 | gitleaks over every commit on every branch; Trivy misconfiguration scan of the Dockerfile, Terraform and CloudFormation; hadolint; Semgrep security rules (open-source rules, no login, no metrics); zizmor with online audits | Code scanning ("gitleaks-history", "trivy-config", "hadolint", "semgrep", "zizmor"); a secret fails the run |
 | `dast.yml` | Thu 02:47 | Builds this commit, starts the seeded approval example on loopback, runs `scripts/security-scan/dynamic_check.py` (sign-in, session revocation, the role matrix on every route, one-time code replay, upload and download hardening, CSRF, CORS) and an OWASP ZAP passive scan signed out and as each example role | Run summary and the `dynamic-scan` artifact; any regression or a High ZAP alert fails the run |
-| `fuzz.yml` | Sat 01:29 | cargo-fuzz (libFuzzer and AddressSanitizer) on the parsers for Prowler JSON, uploaded evidence, CSV redaction, change-record CSV and migration archives, 10 minutes each, with a corpus that grows week to week | A crash fails the run and uploads the input as `fuzz-crash-<target>` |
 
 Dependabot (`.github/dependabot.yml`) opens update pull requests every Monday for Cargo, npm, GitHub Actions and the Docker base images.
 
@@ -17,7 +16,7 @@ Dependabot (`.github/dependabot.yml`) opens update pull requests every Monday fo
 
 - **Security tab → Code scanning**: every SARIF result above, filterable by tool. Dismiss a false positive there with a reason; it stays dismissed on later runs.
 - **Security tab → Dependabot alerts** and **Secret scanning**: GitHub's own alerts, free on a public repository (turn them on under Settings → Code security).
-- **Actions tab**: a red scheduled run means cargo-deny, gitleaks, the dynamic checks or the fuzzer found something. GitHub emails the person who last changed that workflow's schedule.
+- **Actions tab**: a red scheduled run means cargo-deny, gitleaks or the dynamic checks found something. GitHub emails the person who last changed that workflow's schedule.
 - **Run summary** of `security-daily.yml` and `dast.yml`: a readable table of what was found.
 
 ## Accepting a finding
@@ -28,4 +27,4 @@ Every exception lives next to the tool's config with a `Reason:` and a review da
 - `.trivyignore`, `.hadolint.yaml`, `.semgrepignore`
 - `.gitleaks.toml` (regex allowlists) and `.gitleaksignore` (fingerprints of reviewed findings in old commits)
 
-The same tools, and more, run locally and offline with `scripts/security-scan.sh`; see [scripts/security-scan.md](../scripts/security-scan.md).
+The same tools, and more, run locally and offline with `scripts/security-scan.sh`; see [scripts/security-scan.md](../scripts/security-scan.md). Parser fuzzing (Area 6) stays local for now: its targets link the controls crate and with it the AWS SDK, and a fuzz-instrumented build of `aws-sdk-ec2` alone needs more memory than a standard runner has. Moving the parsers into a crate without connector dependencies would let it run here weekly.
