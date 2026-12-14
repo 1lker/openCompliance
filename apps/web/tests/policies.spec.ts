@@ -259,7 +259,7 @@ test("History lists the owner changes of a policy, with the reason a member hand
     },
   }));
   await open(page);
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
 
   const changes = page.getByRole("region", { name: "Revision history" }).getByRole("list", { name: "Policy owner changes", exact: true });
   const items = changes.getByRole("listitem");
