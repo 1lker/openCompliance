@@ -9,7 +9,8 @@ import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReass
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { hrefForViewSearch, viewForPath } from "../routes/paths";
+import { peopleSearch } from "../people-register/route";
+import { hrefForViewSearch, viewForPath, workspaceHref } from "../routes/paths";
 import { TITLE_MAX } from "../shared/limits";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
@@ -22,7 +23,8 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { reachesSection } from "../workspace-session/capabilities";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
 import { listRequiredPolicies } from "./linksTransport";
@@ -119,6 +121,7 @@ export default function PolicyLibrary({
   }, paging);
   const { records } = vm;
   const canManagePolicies = reachesSection(access, "managePolicies");
+  const canOpenPeople = !isRoleRestricted(access, "people") && !lacksViewCapability(access, "people");
   /** The Required view is the policy manager's; anyone else sees every policy. */
   const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
@@ -482,11 +485,15 @@ export default function PolicyLibrary({
       {counts.missing > 0 ? `${counts.missing} missing of ${counts.listed}` : `${counts.listed} required`}
     </Text>
   ) : undefined;
-  const viewTabs = canManagePolicies ? (["all", "required"] as const).map((id) => ({
-    id,
-    label: id === "all" ? "All" : "Required",
-    href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
-  })) : [];
+  const viewTabs = [
+    ...(canManagePolicies ? (["all", "required"] as const).map((id) => ({
+      id,
+      label: id === "all" ? "All" : "Required",
+      href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
+    })) : []),
+    // The people policies apply to, with their trainings: People shares the Policies rail item.
+    ...(canManagePolicies && canOpenPeople ? [{ id: "people", label: "People", href: workspaceHref("people") }] : []),
+  ];
   const viewsRow = viewTabs.length > 0 || viewEnd ? (
     <ViewTabs
       label="Policy views"
@@ -494,7 +501,9 @@ export default function PolicyLibrary({
       currentId={tab}
       onSelect={(id) => {
         setPeekId(null);
-        onNavigateSearch(policyListSearch(activeQuery, id === "required" ? "required" : "all", 1, facets), { replace: false, settled: true });
+        onNavigateSearch(id === "people"
+          ? peopleSearch({})
+          : policyListSearch(activeQuery, id === "required" ? "required" : "all", 1, facets), { replace: false, settled: true });
       }}
       end={viewEnd}
     />

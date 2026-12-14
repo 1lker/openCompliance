@@ -1,0 +1,226 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import type { MyWork, WorkGroup } from "../src/my-work/transport";
+import { notifications } from "./support/toast";
+
+type Schemas = components["schemas"];
+
+const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
+const participant: WorkspaceAccess = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" };
+const priya = { id: "priya-shah", displayName: "Priya Shah" };
+const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
+
+function person(id: string, name: string, extra: Partial<Schemas["RegisterPerson"]> = {}): Schemas["RegisterPerson"] {
+  return {
+    id,
+    displayName: name,
+    email: `${name.split(" ")[0]!.toLowerCase()}@northwind.example`,
+    department: "Engineering",
+    source: "member",
+    memberRole: "participant",
+    active: true,
+    joinedOn: "2026-01-12",
+    leftOn: null,
+    groups: [],
+    excludedReason: null,
+    policies: { assigned: 2, done: 2, overdue: 0 },
+    trainings: { assigned: 1, done: 0, overdue: 0 },
+    screening: "not_recorded",
+    screeningCompletedOn: null,
+    ...extra,
+  };
+}
+
+function myTraining(extra: Partial<Schemas["MyTraining"]> = {}): Schemas["MyTraining"] {
+  return {
+    id: "5",
+    title: "Security awareness 2027",
+    description: "Watch the whole video, then mark it as completed.",
+    materialKind: "video",
+    materialUrl: "https://videos.example/security-awareness",
+    renewalMonths: 12,
+    state: "overdue",
+    dueOn: "2026-12-01",
+    completedOn: null,
+    ...extra,
+  };
+}
+
+async function routeBasics(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+test("a participant opens a training from My work and marks it as completed", async ({ page }) => {
+  await routeBasics(page, participant);
+  let completed = false;
+  const completions: unknown[] = [];
+  const queue = (): MyWork => ({
+    access: participant,
+    asOf: "2026-12-14T09:00:00Z",
+    dueSoonDays: 7,
+    asked: ["evidence_request", "policy_acknowledgement", "training"],
+    groups: {
+      overdue: completed ? emptyGroup : {
+        total: 1,
+        nextCursor: null,
+        items: [{
+          kind: "training", id: "5", title: "Security awareness 2027", primaryAction: "complete_training",
+          parentId: null, revision: null, checkId: null, evidenceRevisionDigest: null, detail: null,
+          dueOn: "2026-12-01", waitingSince: null, count: 1,
+          owner: { id: participant.memberId, displayName: "Jonas Weber" }, ownerActive: true, canMoveDueDate: false,
+        }],
+      },
+      dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup,
+    },
+  });
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: queue() }));
+  await page.route("**/api/policy-acknowledgements*", (route) =>
+    route.fulfill({ json: { access: participant, assignments: [], nextBefore: null } }));
+  await page.route("**/api/trainings/mine", (route) => route.fulfill({
+    json: { access: participant, trainings: completed ? [] : [myTraining()] },
+  }));
+  await page.route("**/api/trainings/5/complete", (route) => {
+    completions.push(route.request().postDataJSON());
+    completed = true;
+    return route.fulfill({ json: { ...myTraining({ state: "complete", completedOn: "2026-12-14", dueOn: "2027-12-14" }), access: participant } });
+  });
+
+  await page.goto("/my-work");
+  await page.getByRole("link", { name: "Security awareness 2027" }).click();
+  const peek = page.getByRole("dialog", { name: "Security awareness 2027" });
+  await expect(peek.getByRole("link", { name: "Watch training" })).toHaveAttribute("href", "https://videos.example/security-awareness");
+  await expect(peek.getByText("Watch the whole video, then mark it as completed.")).toBeVisible();
+
+  await peek.getByRole("button", { name: "Mark as completed" }).click();
+  await expect(notifications(page)).toContainText("Training marked complete.");
+  expect(completions).toEqual([{ workspaceId: "northwind", memberId: "jonas-weber" }]);
+  await expect(page.getByRole("link", { name: "Security awareness 2027" })).toHaveCount(0);
+});
+
+test("the People tab lists the directory with what each person owes, filters overdue, and opens a person", async ({ page }) => {
+  await routeBasics(page, operator);
+  const reads: string[] = [];
+  await page.route(/\/api\/program\/people(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const overdueOnly = url.searchParams.get("overdue") === "true";
+    const people = [
+      person("11", "Ada Lin", {
+        trainings: { assigned: 1, done: 0, overdue: 1 },
+        screening: "completed",
+        screeningCompletedOn: "2026-02-01",
+        groups: [{ id: "3", name: "Engineering" }],
+      }),
+      ...(overdueOnly ? [] : [person("12", "Ben Ortiz", { source: "hr_roster", memberRole: null })]),
+    ];
+    return route.fulfill({
+      json: {
+        access: operator, people, total: people.length, page: 1, pageSize: 50,
+        summary: { active: 2, overduePolicies: 0, overdueTrainings: 1, excluded: 0 },
+      },
+    });
+  });
+
+  await page.goto("/people");
+  await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  const list = page.getByRole("table", { name: "People" });
+  await expect(list.getByRole("link")).toHaveText(["Ada Lin", "Ben Ortiz"]);
+  await expect(list.getByText("1 overdue")).toBeVisible();
+
+  await page.getByRole("link", { name: /Overdue trainings/ }).click();
+  await expect(list.getByRole("link")).toHaveText(["Ada Lin"]);
+  expect(reads.at(-1)).toBe("?overdue=true");
+  await expect(page).toHaveURL(/\/people\?overdue=true$/);
+
+  await list.getByRole("link", { name: "Ada Lin" }).click();
+  const peek = page.getByRole("dialog", { name: "Ada Lin" });
+  await expect(peek.getByText("Screened")).toBeVisible();
+  await expect(peek.getByText("0 of 1 trainings")).toHaveCount(0);
+  await expect(peek.getByText("0 of 1 training")).toBeVisible();
+  await expect(peek.getByText("Engineering", { exact: true })).toBeVisible();
+
+});
+
+test("adds a training for everyone, then records a completion made elsewhere", async ({ page }) => {
+  await routeBasics(page, operator);
+  const writes: Array<{ path: string; body: Record<string, unknown> }> = [];
+  let created = false;
+  let ada: Schemas["TrainingPersonStatus"] = {
+    personId: "11", displayName: "Ada Lin", email: "ada@northwind.example", state: "due",
+    assignedOn: "2026-12-14", dueOn: "2027-01-13", completion: null,
+  };
+  const training = (): Schemas["Training"] => ({
+    id: "5", title: "Security awareness 2027", description: null, materialKind: "video",
+    materialUrl: "https://videos.example/security-awareness", dueDays: 30, renewalMonths: 12,
+    createdBy: priya, createdAt: "2026-12-14T09:00:00Z", updatedAt: "2026-12-14T09:00:00Z",
+    audience: { everyone: true, groups: [], people: [] },
+    counts: { assigned: 1, complete: ada.state === "complete" ? 1 : 0, due: ada.state === "due" ? 1 : 0, overdue: 0, excluded: 0 },
+  });
+  await page.route(/\/api\/program\/trainings(?:\/.*)?$/, (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "GET") {
+      if (path === "/api/program/trainings") {
+        return route.fulfill({ json: { access: operator, trainings: created ? [training()] : [] } });
+      }
+      return route.fulfill({ json: { access: operator, training: training(), people: [ada] } });
+    }
+    const body = request.postDataJSON() as Record<string, unknown>;
+    writes.push({ path, body });
+    if (path === "/api/program/trainings") {
+      created = true;
+      return route.fulfill({ status: 201, json: { access: operator, training: training(), people: [ada] } });
+    }
+    ada = {
+      ...ada,
+      state: "complete",
+      dueOn: "2027-12-01",
+      completion: {
+        id: "9", completedOn: String(body.completedOn), reference: String(body.reference), selfAttested: false,
+        recordedBy: priya, recordedAt: "2026-12-14T09:05:00Z",
+      },
+    };
+    return route.fulfill({ status: 201, json: { access: operator, person: ada } });
+  });
+
+  await page.goto("/people?tab=trainings");
+  await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  await page.getByRole("button", { name: "New training" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "New training" });
+  await drawer.getByRole("textbox", { name: "Title" }).fill("Security awareness 2027");
+  await drawer.getByRole("textbox", { name: "Address" }).fill("ftp://videos.example/x");
+  await drawer.getByRole("button", { name: "Add training" }).click();
+  await expect(drawer.getByText("Enter an address that starts with https://.").first()).toBeVisible();
+  expect(writes).toEqual([]);
+
+  await drawer.getByRole("textbox", { name: "Address" }).fill("https://videos.example/security-awareness");
+  await drawer.getByRole("button", { name: "Add training" }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes[0]?.path).toBe("/api/program/trainings");
+  expect(writes[0]?.body).toMatchObject({
+    workspaceId: "northwind",
+    memberId: "priya-shah",
+    title: "Security awareness 2027",
+    materialKind: "video",
+    materialUrl: "https://videos.example/security-awareness",
+    dueDays: 30,
+    renewalMonths: 12,
+    audience: { everyone: true, groupIds: [], personIds: [] },
+  });
+  expect(typeof writes[0]?.body.requestId).toBe("string");
+
+  const peek = page.getByRole("dialog", { name: "Security awareness 2027" });
+  await expect(peek.getByText("Everyone", { exact: true })).toBeVisible();
+  await peek.getByRole("button", { name: "Actions for Ada Lin" }).click();
+  await page.getByRole("menuitem", { name: "Record completion" }).click();
+  const dialog = page.getByRole("dialog", { name: "Record completion" });
+  await dialog.getByRole("textbox", { name: /^Reference/ }).fill("KnowBe4 certificate 8812");
+  await dialog.getByRole("button", { name: "Record completion" }).click();
+  await expect(notifications(page)).toContainText("Completion recorded for Ada Lin.");
+  expect(writes[1]?.path).toBe("/api/program/trainings/5/completions");
+  expect(writes[1]?.body).toMatchObject({ personId: "11", reference: "KnowBe4 certificate 8812" });
+  await expect(peek.getByText("Recorded by Priya Shah")).toBeVisible();
+});

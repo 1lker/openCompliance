@@ -15,6 +15,7 @@ export const viewPaths = {
   controls: "/controls",
   "program-scope": "/settings/program-scope",
   "risk-register": "/risk-register",
+  people: "/people",
   incidents: "/incidents",
   "applicability-statements": "/applicability-statements",
   policies: "/policies",

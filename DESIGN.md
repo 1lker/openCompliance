@@ -607,7 +607,7 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 | `Evidence` | visible | `vulnerabilities` | `Vulnerabilities` | `/vulnerabilities` | `vulnerabilities` |
 | `Program` | visible | `controls` | `Controls` | `/controls` | `controls` |
 | `Program` | visible | `frameworks` | `Frameworks` | `/frameworks` | `frameworks`, `iso27001-isms`, `applicability-statements` |
-| `Program` | visible | `policies` | `Policies` | `/policies` | `policies` |
+| `Program` | visible | `policies` | `Policies` | `/policies` | `policies`, `people` (`/people`, the `People` tab of Policies, with its own `People` and `Trainings` tabs) |
 | `Program` | visible | `assigned-policies` *(participant only)* | `Assigned policies` | `/assigned-policies` | `assigned-policies` |
 | `Program` | visible | `risk-register` | `Risks` | `/risk-register` | `risk-register` |
 | `Program` | visible | `vendors` | `Vendors` | `/vendors` | `vendors` |
