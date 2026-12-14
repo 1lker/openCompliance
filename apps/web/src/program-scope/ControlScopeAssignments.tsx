@@ -12,14 +12,15 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Facts, InlineFacts, ListRow, Region, Rows } from "../ui/layout";
+import { Facts, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { scopeHref } from "./route";
 import ScopeAssignmentForm from "./ScopeAssignmentForm";
-import { personInSentence, ScopePageActions } from "./ScopeRecords";
+import { personInSentence } from "./ScopeRecords";
 import {
   assignScopeEntry,
   listScopeAssignments,
@@ -28,7 +29,7 @@ import {
   type ScopeAssignment,
   type ScopeEntry,
 } from "./transport";
-import { useScopeRecords } from "./useScopeRecords";
+import { usePagedScopeRecords } from "./useScopeRecords";
 
 export default function ControlScopeAssignments({
   access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
@@ -44,7 +45,7 @@ export default function ControlScopeAssignments({
   const subsectionLevel = useControlSubsectionLevel();
   const { id, revision } = control;
   const read = useCallback((before: string | null, signal: AbortSignal) => listScopeAssignments(access, id, before, signal), [access, id]);
-  const records = useScopeRecords(read, onAccessError);
+  const records = usePagedScopeRecords(read, onAccessError);
   const [formOpen, setFormOpen] = useState(false);
   const [inspected, setInspected] = useState<ScopeAssignment | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +55,6 @@ export default function ControlScopeAssignments({
   const assignButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
   const hadForm = useRef(false);
-  const cursor = records.page?.nextBefore ?? null;
   const canManage = !control.retirement && meets(access, MANAGE_CONTROL_REQUIRES);
   const canOpenProgramScope = !lacksViewCapability(access, "program-scope");
   const formVisible = !needsReload && canManage && formOpen;
@@ -226,8 +226,15 @@ export default function ControlScopeAssignments({
             : "No program scope entries are assigned to this control."}
         />
       )}
-      <ScopePageActions label="scope assignments" status={records.status} hasOlder={cursor !== null}
-        disabled={busy || formOpen} load={() => void records.load(cursor)} />
+      {!records.page && records.status === "loading" && <RegionSkeleton label="Loading scope assignments" rows={2} />}
+      {!records.page && records.status === "error" && (
+        <PageFailure kind="load" title="Could not load scope assignments." onRetry={records.retry} />
+      )}
+      <RecordPages label="Scope assignment pages" page={records.pageNumber} hasMore={records.hasMore}
+        isDisabled={busy || formOpen || !records.settled} onChange={records.goTo}
+        failure={records.page && records.status === "error"
+          ? { title: "Could not load more scope assignments.", onRetry: records.retry }
+          : undefined} />
     </Region>
   );
 }

@@ -276,8 +276,9 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   const rows = section.getByRole("list", { name: "Control scope assignments" });
   await expect(rows).toContainText(environment.name);
   expect(catalogCursors).toHaveLength(0);
-  await section.getByRole("button", { name: "Load older scope assignments" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(rows).toContainText(entity.name);
+  await expect(rows).not.toContainText(environment.name);
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Assign scope entry", exact: true });
   await form.getByRole("button", { name: "Load more scope entries", exact: true }).click();

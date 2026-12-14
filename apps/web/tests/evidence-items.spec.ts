@@ -647,3 +647,37 @@ test("Link document shows Version loading and blocks Link version until the chos
     body: expect.objectContaining({ documentId: "9", version: 1, evidenceOn: "2026-10-03" }),
   }]);
 });
+
+test("the items under a control page by number, and a page that fails offers Retry where the pager is", async ({ page }) => {
+  await mockEvidenceItems(page);
+  const [first, second, third, fourth] = evidenceItems;
+  const reads: Array<string | null> = [];
+  let olderFailures = 1;
+  await page.route((url) => url.pathname === "/api/controls/12/evidence-items", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const after = new URL(route.request().url()).searchParams.get("after");
+    reads.push(after);
+    if (!after) return route.fulfill({ json: { access: operator, items: [first, second], nextAfter: second.id } });
+    if (olderFailures-- > 0) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({ json: { access: operator, items: [third, fourth], nextAfter: null } });
+  });
+  const section = await openControl(page);
+  const row = (name: string) => section.getByRole("listitem").filter({ hasText: name });
+  await expect(row(first.name)).toBeVisible();
+  await expect(section.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+
+  await section.getByRole("button", { name: "Go to next page" }).click();
+  const failure = section.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry" }) });
+  await expect(failure).toBeVisible();
+  await expect(row(first.name)).toBeVisible();
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await expect(row(third.name)).toBeVisible();
+  await expect(row(first.name)).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await section.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(row(first.name)).toBeVisible();
+  await expect(row(third.name)).toHaveCount(0);
+  expect(reads).toEqual([null, second.id, second.id]);
+});
