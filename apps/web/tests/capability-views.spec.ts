@@ -172,6 +172,13 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/snyk/schedule", "POST /api/connectors/snyk/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.snyk?.requires);
   }
+  for (const route of [
+    "POST /api/people-joins/screening-imports",
+    "POST /api/people-joins/training-imports",
+    "POST /api/people-joins/runs",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements["people-joins"]?.requires);
+  }
   for (const action of ["evidence-requests/{evidence_request_id}/reassign", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
@@ -284,6 +291,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "jira")).toBe(true);
   expect(lacksViewCapability(controlOwner, "linear")).toBe(true);
   expect(lacksViewCapability(controlOwner, "snyk")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "people-joins")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);

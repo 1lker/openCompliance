@@ -1,3 +1,4 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
@@ -6,16 +7,28 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { workspaceHref } from "../routes/paths";
-import { useIsNarrow } from "../ui/breakpoints";
-import { DateField } from "../ui/DateField";
+import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import {
+  OWNER_CHANGE,
+  skippedNoticeDescription,
+  skippedNoticeTitle,
+  STATUS_CHANGE,
+  type BatchChange,
+  type SkippedOwnerNotice,
+} from "../controls/ownerBatch";
+import { workspaceHref } from "../routes/paths";
+import { BULK_SELECTION_MAX } from "../shared/limits";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
+import { DateField } from "../ui/DateField";
+import { useActionToast } from "../ui/feedback";
+import {
+  Actions,
   ContentStack,
   FilterBar,
   InlineFact,
@@ -25,15 +38,21 @@ import {
   PageFailure,
   RegisterTable,
   RowSummary,
+  SelectionToolbarFrame,
+  SelectionToolbarSlot,
+  useBulkSelection,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { personFact } from "../ui/Person";
 import { OwnerField } from "../ui/people/OwnerField";
 import { SortMenu } from "../ui/SortMenu";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import BulkVulnerabilityStatusDialog from "./BulkVulnerabilityStatusDialog";
 import {
   severityLabels,
   sourceLabels,
@@ -62,8 +81,10 @@ import {
 } from "./status";
 import { useVulnerabilityStatusToggle } from "./statusToggle";
 import type {
+  BulkVulnerabilityResult,
   Vulnerability,
   VulnerabilityClosureAction,
+  VulnerabilityEditableStatus,
   VulnerabilityListFilters,
   VulnerabilitySeverity,
   VulnerabilitySource,
@@ -71,6 +92,7 @@ import type {
   VulnerabilityTimeliness,
 } from "./types";
 import { useVulnerabilityList, useVulnerabilityPolicy } from "./useVulnerabilities";
+import { useVulnerabilityMutations } from "./useVulnerabilityMutations";
 import { buildVulnerabilityMenuItems, VulnerabilityClosureDrawers } from "./VulnerabilityClosureDrawers";
 import { VulnerabilityFormDrawer } from "./VulnerabilityFormDrawer";
 import { VulnerabilityImportDrawer } from "./VulnerabilityImportDrawer";
@@ -87,6 +109,15 @@ const STATUS_OPTIONS = VULNERABILITY_STATUSES.map((value) => ({ value, label: st
 const SEVERITY_OPTIONS = VULNERABILITY_SEVERITIES.map((value) => ({ value, label: severityLabels[value] }));
 const SOURCE_OPTIONS = VULNERABILITY_SOURCES.map((value) => ({ value, label: sourceLabels[value] }));
 const TIMELINESS_OPTIONS = VULNERABILITY_TIMELINESS_FILTERS.map((value) => ({ value, label: timelinessLabels[value] }));
+const VULNERABILITY_NOUN = { one: "vulnerability", many: "vulnerabilities" };
+
+type BulkTarget = { id: string; title: string };
+
+function bulkToast(count: number, outcome: "reassigned" | VulnerabilityEditableStatus): string {
+  const noun = count === 1 ? "vulnerability" : "vulnerabilities";
+  const what = outcome === "reassigned" ? "reassigned" : outcome === "in_progress" ? "marked in progress" : "returned to open";
+  return `${count} ${noun} ${what}.`;
+}
 
 /**
  * DESIGN.md pattern 1 (Astryx `table-filter` register with frameless `table-page` summary facts,
@@ -132,6 +163,33 @@ export default function VulnerabilitiesView({
     [route.filters, route.page],
   );
   const list = useVulnerabilityList(access, listFilters, route.before, onAccessChange);
+  const toast = useActionToast();
+  const isAutoHeight = useIsAutoHeightViewport();
+  // Selecting rows is for an operator who manages the program, on the wide list only (as Controls); the narrow
+  // list keeps its one-tap row actions.
+  const canBulk = reachesSection(access, "reassignVulnerabilityOwners") && reachesSection(access, "changeVulnerabilityStatuses");
+  const { bulkChangeOwner } = useVulnerabilityMutations(access);
+  const changeOwners = bulkChangeOwner.mutateAsync;
+  const [bulkOwnerTargets, setBulkOwnerTargets] = useState<BulkTarget[] | null>(null);
+  const [bulkStatusTargets, setBulkStatusTargets] = useState<BulkTarget[] | null>(null);
+  const bulkOwnerIds = useMemo(() => bulkOwnerTargets?.map((target) => target.id) ?? null, [bulkOwnerTargets]);
+  const bulkStatusIds = useMemo(() => bulkStatusTargets?.map((target) => target.id) ?? null, [bulkStatusTargets]);
+  const [skippedNotice, setSkippedNotice] = useState<{ notice: SkippedOwnerNotice; change: BatchChange } | null>(null);
+  const skippedBannerRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const pendingTableFocus = useRef(false);
+  useEffect(() => {
+    if (skippedNotice) skippedBannerRef.current?.scrollIntoView({ block: "nearest" });
+  }, [skippedNotice]);
+  const ownerBatch = useMemo<OwnerBatchRegister<BulkVulnerabilityResult>>(() => ({
+    noun: VULNERABILITY_NOUN,
+    requestPrefix: "vuln-owner",
+    describe: (count) => count === 1
+      ? "Choose a new owner for 1 selected vulnerability."
+      : `Choose a new owner for ${count} selected vulnerabilities.`,
+    reassign: (_access, ids, ownerMemberId, requestId, signal) =>
+      changeOwners({ ids, ownerMemberId, requestId, signal }),
+  }), [changeOwners]);
   // Read workspace policy on demand when the create or policy drawer opens.
   const [formModal, setFormModal] = useState<"create" | Vulnerability | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
@@ -142,6 +200,83 @@ export default function VulnerabilitiesView({
   const pageData = list.data;
   const currentData = list.current;
   const rows = pageData?.vulnerabilities ?? [];
+  const bulkSelection = useBulkSelection({
+    rows,
+    idKey: "id",
+    getLabel: (vulnerability) => vulnerability.title,
+    limit: BULK_SELECTION_MAX,
+    scopeKey: JSON.stringify([access.workspaceId, access.memberId, access.role, canBulk]),
+  });
+  const tablePlugins = useMemo(
+    () => (canBulk && !stacked ? { selection: bulkSelection.plugin } : undefined),
+    [canBulk, stacked, bulkSelection.plugin],
+  );
+  // What a dialog or the notice under the register was opened for ends with the workspace, member, role or page.
+  const bulkScopeKey = JSON.stringify([access.workspaceId, access.memberId, access.role, canBulk, filterKey, route.before, route.page]);
+  const [shownBulkScope, setShownBulkScope] = useState(bulkScopeKey);
+  if (shownBulkScope !== bulkScopeKey) {
+    setShownBulkScope(bulkScopeKey);
+    setBulkOwnerTargets(null);
+    setBulkStatusTargets(null);
+    setSkippedNotice(null);
+  }
+  useEffect(() => {
+    pendingTableFocus.current = false;
+  }, [bulkScopeKey]);
+  useLayoutEffect(() => {
+    if (!pendingTableFocus.current || bulkOwnerTargets !== null || bulkStatusTargets !== null) return;
+    const table = tableRef.current;
+    if (table) {
+      pendingTableFocus.current = false;
+      table.focus({ preventScroll: true });
+    }
+  }, [bulkOwnerTargets, bulkStatusTargets]);
+
+  function selectedTargets(): BulkTarget[] {
+    return bulkSelection.items.map(({ id, label }) => ({ id, title: label }));
+  }
+
+  function openBulkOwner() {
+    const chosen = selectedTargets();
+    if (chosen.length > 0) setBulkOwnerTargets(chosen);
+  }
+
+  function openBulkStatus() {
+    const chosen = selectedTargets();
+    if (chosen.length > 0) setBulkStatusTargets(chosen);
+  }
+
+  function finishBulk(
+    result: BulkVulnerabilityResult,
+    targets: readonly BulkTarget[],
+    change: BatchChange,
+    outcome: "reassigned" | VulnerabilityEditableStatus,
+  ) {
+    const titleById = new Map<string, string>();
+    for (const vulnerability of rows) titleById.set(vulnerability.id, vulnerability.title);
+    for (const target of targets) titleById.set(target.id, target.title);
+    pendingTableFocus.current = true;
+    bulkSelection.clear();
+    setBulkOwnerTargets(null);
+    setBulkStatusTargets(null);
+    setSkippedNotice(
+      result.skipped.length > 0
+        ? {
+          notice: {
+            updatedCount: result.updated.length,
+            skipped: result.skipped.map((item) => ({
+              id: item.id,
+              title: titleById.get(item.id) ?? "A vulnerability",
+              reason: item.reason,
+            })),
+          },
+          change,
+        }
+        : null,
+    );
+    if (result.updated.length === 1) markSaved(result.updated[0]!.id);
+    if (result.updated.length > 0) toast.done(bulkToast(result.updated.length, outcome));
+  }
   const nextBefore = currentData?.nextBefore ?? null;
   const hasMore = sort ? (currentData?.hasMore ?? false) : nextBefore !== null;
   const hasFilters = hasActiveVulnerabilityFilters(route.filters);
@@ -456,7 +591,7 @@ export default function VulnerabilitiesView({
     />
   );
 
-  const toolbar = stacked ? (
+  const filterToolbar = stacked ? (
     <FilterBar
       label="Filter vulnerabilities"
       count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
@@ -486,6 +621,42 @@ export default function VulnerabilitiesView({
       {clearFiltersButton}
     </FilterBar>
   );
+
+  const selectionToolbar = canBulk && !stacked && bulkSelection.state.hasSelection ? (
+    <SelectionToolbarFrame aria-label="Bulk vulnerability actions">
+      <TableSelectionToolbar
+        selection={bulkSelection.state}
+        label="Selected vulnerabilities"
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
+        startContent={(
+          <Actions>
+            <Button label="Reassign owner" variant="secondary" onClick={openBulkOwner} />
+            <Button label="Change status" variant="secondary" onClick={openBulkStatus} />
+          </Actions>
+        )}
+      />
+    </SelectionToolbarFrame>
+  ) : undefined;
+
+  const toolbar = canBulk && !stacked ? (
+    <SelectionToolbarSlot
+      filterBar={filterToolbar}
+      selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
+    />
+  ) : filterToolbar;
+
+  const skippedBanner = skippedNotice ? (
+    <Banner
+      ref={skippedBannerRef}
+      status="info"
+      role="status"
+      title={skippedNoticeTitle(skippedNotice.notice, VULNERABILITY_NOUN, skippedNotice.change)}
+      description={skippedNoticeDescription(skippedNotice.notice.skipped, VULNERABILITY_NOUN, skippedNotice.change)}
+      isDismissable
+      onDismiss={() => setSkippedNotice(null)}
+    />
+  ) : undefined;
 
   if (list.unavailable) {
     return (
@@ -534,9 +705,37 @@ export default function VulnerabilitiesView({
       primaryAction={operator ? addButton : undefined}
       secondaryActions={operator ? registerMenu : undefined}
       toolbar={showListChrome ? toolbar : undefined}
-      notice={isEmptyRegister ? staleBanner : undefined}
+      notice={isEmptyRegister ? staleBanner : skippedBanner}
       overlays={(
         <>
+          <OverlayPresence value={bulkOwnerIds}>
+            {(activeTargetIds) => (
+              <OwnerBatchDialog
+                isOpen
+                access={access}
+                selectedIds={activeTargetIds}
+                register={ownerBatch}
+                onClose={() => setBulkOwnerTargets(null)}
+                onSuccess={(result) => finishBulk(result, bulkOwnerTargets ?? [], OWNER_CHANGE, "reassigned")}
+                onAccessChange={onAccessChange}
+                returnFocusFallbackRef={tableRef}
+              />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={bulkStatusIds}>
+            {(activeTargetIds) => (
+              <BulkVulnerabilityStatusDialog
+                isOpen
+                access={access}
+                selectedIds={activeTargetIds}
+                onClose={() => setBulkStatusTargets(null)}
+                onSuccess={(result, status) => finishBulk(result, bulkStatusTargets ?? [], STATUS_CHANGE, status)}
+                onAccessChange={onAccessChange}
+                returnFocusFallbackRef={tableRef}
+              />
+            )}
+          </OverlayPresence>
+
           <VulnerabilityPeek
             access={access}
             vulnerabilityId={modalActive ? null : route.peekId}
@@ -658,10 +857,12 @@ export default function VulnerabilitiesView({
             <RegisterTable
               kind="records"
               aria-label="Vulnerabilities"
+              tableRef={tableRef}
               data={rows}
               idKey="id"
               columns={columns}
               isOneColumnList
+              plugins={tablePlugins}
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
               pagination={(route.page > 1 || hasMore) ? (
@@ -701,6 +902,7 @@ export default function VulnerabilitiesView({
               actions={<Button label="Refresh" variant="secondary" onClick={list.retry} />}
             />
           )}
+          {isAutoHeight && selectionToolbar}
         </ContentStack>
       )}
     </Page>

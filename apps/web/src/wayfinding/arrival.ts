@@ -111,6 +111,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   jira: "connectors",
   linear: "connectors",
   snyk: "connectors",
+  "people-joins": "connectors",
   controls: "controls",
   frameworks: "frameworks",
   "iso27001-isms": "frameworks",

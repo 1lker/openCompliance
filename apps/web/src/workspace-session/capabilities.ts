@@ -59,6 +59,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   jira: { route: "GET /api/connectors/jira", requires: "workspace_administration:workspace" },
   linear: { route: "GET /api/connectors/linear", requires: "workspace_administration:workspace" },
   snyk: { route: "GET /api/connectors/snyk", requires: "workspace_administration:workspace" },
+  "people-joins": { route: "GET /api/people-joins", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
@@ -242,6 +243,14 @@ export const sectionRequirements = {
   },
   reassignRiskOwners: {
     route: "POST /api/program/risks/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignVulnerabilityOwners: {
+    route: "POST /api/vulnerabilities/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  changeVulnerabilityStatuses: {
+    route: "POST /api/vulnerabilities/change-status",
     requires: "program_management:workspace",
   },
   manageIso27001Soa: {

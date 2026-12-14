@@ -991,10 +991,10 @@ test("every connector in the contract has a row, and the rail links to none of t
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   const links = table.getByRole("row").getByRole("link");
-  // People joins, Sophos Central, and Snowflake have no standalone connection screen yet, so they render plain text with no /connectors self-link.
-  await expect(links).toHaveCount(contractProviders.length - 3);
+  // Sophos Central and Snowflake have no standalone connection screen yet, so they render plain text with no /connectors self-link.
+  await expect(links).toHaveCount(contractProviders.length - 2);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
-  expect(connectorPages.size).toBe(contractProviders.length - 3);
+  expect(connectorPages.size).toBe(contractProviders.length - 2);
   expect(connectorPages.has("/connectors")).toBe(false);
 
   const rail = await openNavigation(page);
@@ -1014,6 +1014,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/google-cloud", "Google Cloud"],
     ["/slack", "Slack"],
     ["/email-domains", "Email domains"],
+    ["/people-joins", "People joins"],
     ["/azure", "Azure"],
     ["/aws", "AWS"],
     ["/okta", "Okta"],
@@ -1128,7 +1129,7 @@ test("an Administrator, who holds only workspace administration, reads every con
   // The Slack row also links to its page from the secret reference cell, so the pages are counted, not the links.
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   const hrefs = [...new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href") ?? "")))];
-  expect(hrefs).toHaveLength(contractProviders.length - 3);
+  expect(hrefs).toHaveLength(contractProviders.length - 2);
   expect(hrefs).not.toContain("/connectors");
   await page.route("**/api/connectors/**", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   for (const href of hrefs) {
@@ -1446,7 +1447,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await page.goto("/?view=connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
-  await expect(links).toHaveCount(contractProviders.length - 3);
+  await expect(links).toHaveCount(contractProviders.length - 2);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length);
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);
@@ -1744,13 +1745,13 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
 });
 
-test("People joins reports local HR roster and import sources without a self-link or header mark on Connectors", async ({ page }) => {
+test("People joins reports local HR roster and import sources and links its name to its screen on Connectors", async ({ page }) => {
   await openInventory(page, [github], { peopleJoins: peopleJoinsReady });
   const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Connectors", level: 1 }) });
   await expect(header.locator("[data-mark]")).toHaveCount(0);
 
   const row = connectorRow(page, "People joins");
-  await expect(row.getByRole("link")).toHaveCount(0);
+  await expect(row.getByRole("link", { name: "People joins", exact: true })).toHaveAttribute("href", "/people-joins");
   await expect(row.locator(".oc-mark-name")).toHaveText("People joins");
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "done");
   await expect(row).toContainText("BambooHR and Deel roster · screening import · training records");
