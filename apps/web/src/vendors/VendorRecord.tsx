@@ -27,6 +27,7 @@ import {
   Page,
   PageFailure,
   PageHeaderMenu,
+  ProseMeasure,
   Region,
   Rows,
   TabPanel,
@@ -37,6 +38,7 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OwnerField } from "../ui/people/OwnerField";
 import { Person } from "../ui/Person";
+import { WrittenText } from "../ui/WrittenText";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES } from "../workspace-session/capabilities";
 import { isHttpsLink, vendorMark } from "./catalog";
@@ -519,22 +521,13 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
   const agreement = agreementOnRecord
     ? vendor.dpaExemptionReason ? <>{agreementOnRecord}. Earlier reason there was none: {vendor.dpaExemptionReason}</> : agreementOnRecord
     : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded";
-  const shortItems: FactItem[] = [
+  const serviceItems: FactItem[] = [
     { label: "Data shared", value: dataSharedLabels[vendor.dataShared] },
     { label: "Processing role", value: processingRoleLabels[vendor.processingRole] },
     { label: "Country", value: vendor.country },
     { label: "Legal entity", value: vendor.legalEntity ?? "Not recorded" },
-    {
-      label: "Contract",
-      value: vendor.contractReference && vendor.contractSignedOn
-        ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></>
-        : "No contract recorded",
-    },
-    { label: "Data processing agreement", value: agreement },
-    ...answers,
   ];
-  const longItems: FactItem[] = [
-    { label: "Service", value: vendor.service },
+  const agreementItems: FactItem[] = [
     {
       label: "Approval",
       value: vendor.approvedOn && vendor.approvedBy ? (
@@ -544,17 +537,45 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
         </TightStack>
       ) : "Not approved yet",
     },
+    {
+      label: "Contract",
+      value: vendor.contractReference && vendor.contractSignedOn
+        ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></>
+        : "No contract recorded",
+    },
+    { label: "Data processing agreement", value: agreement },
     ...(vendor.endedOn && vendor.dataDisposition
       ? [{
         label: "Offboarding",
-        value: <>Ended <DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</>,
+        value: (
+          <TightStack>
+            <Text>Ended <DateText value={vendor.endedOn} /></Text>
+            <Text>{dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</Text>
+          </TightStack>
+        ),
       }]
       : []),
   ];
+  // Grouped the way a reviewer reads a vendor: what it does with our data, what is agreed with it, how its tier was
+  // answered, then where its own pages are (record-page-body: headed regions, long text at a reading measure).
   return (
     <ContentStack>
-      <Facts placement="pane" items={shortItems} />
-      <Facts placement="stack" items={longItems} />
+      <Region title="Service">
+        <ContentStack>
+          <ProseMeasure>
+            <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
+          </ProseMeasure>
+          <Facts placement="pane" aria-label="Service" items={serviceItems} />
+        </ContentStack>
+      </Region>
+      <Region title="Approval and contracts">
+        <Facts placement="pane" aria-label="Approval and contracts" items={agreementItems} />
+      </Region>
+      {answers.length > 0 && (
+        <Region title="Tier answers">
+          <Facts placement="stack" aria-label="Tier answers" items={answers} />
+        </Region>
+      )}
       <VendorLinks vendor={vendor} />
       {vendor.catalogVendorId && <CatalogReference access={access} catalogVendorId={vendor.catalogVendorId} />}
     </ContentStack>
