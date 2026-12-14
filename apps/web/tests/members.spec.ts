@@ -55,7 +55,7 @@ async function mockDirectory(
 ) {
   let members = [...rows];
   await page.route(/\/api\/members\/[a-z0-9_-]+\/owned-work(?:\?|$)/, (route) => {
-    const memberId = new URL(route.request().url()).pathname.split("/")[3];
+    const memberId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
     const groups = owned[memberId] ?? [];
     const role = new URL(route.request().url()).searchParams.get("role");
     return route.fulfill({ json: { access: operator, memberId, groups: groups.map((group) => ({
@@ -66,7 +66,7 @@ async function mockDirectory(
     const url = new URL(route.request().url());
     const body = route.request().postDataJSON() as { assignments: Array<{ kind: string; ownerMemberId: string }> };
     writes.push({ path: url.pathname, body });
-    const memberId = url.pathname.split("/")[3];
+    const memberId = url.pathname.split("/")[3] ?? "";
     const moved = body.assignments.flatMap((assignment) => (owned[memberId] ?? [])
       .filter((group) => group.kind === assignment.kind)
       .flatMap((group) => group.items.map((item) => ({ kind: group.kind, id: item.id, ownerMemberId: assignment.ownerMemberId }))));
@@ -920,11 +920,11 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
 const lena: Row = { ...omar, memberId: "lena", displayName: "Lena Leaver", presets: ["control_owner", "contributor"] };
 const lenasWork = (): OwnedGroup[] => [
   { kind: "control", total: 2, memberMayOwn: true, nextAfter: null, items: [
-    { id: "11", title: "Access reviews", detail: "Review due 18 Dec 2026" },
+    { id: "11", title: "Access reviews", detail: null },
     { id: "12", title: "Backups", detail: null },
   ] },
   { kind: "evidence_request", total: 1, memberMayOwn: true, nextAfter: null, items: [
-    { id: "21", parentId: "11", title: "Quarterly access list", detail: "Access reviews" },
+    { id: "21", parentId: "11", title: "Quarterly access list", detail: "Export of every account with admin rights" },
   ] },
 ];
 
@@ -962,7 +962,7 @@ test("deactivating a member who owns work hands it over first and leaves the res
 
   await expect(drawer).toBeHidden();
   expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover", "/api/members/lena/deactivate"]);
-  expect(writes[0].body).toEqual({
+  expect(writes[0]?.body).toEqual({
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId, reason: "Leaving the company",
     assignments: [{ kind: "control", ownerMemberId: "omar" }],
   });
@@ -1001,5 +1001,5 @@ test("a role change that would leave work its owner can no longer hold asks for 
 
   await expect(drawer).toBeHidden();
   expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover", "/api/members/lena/role"]);
-  expect((writes[1].body as { role: string }).role).toBe("participant");
+  expect((writes[1]?.body as { role: string } | undefined)?.role).toBe("participant");
 });

@@ -110,7 +110,10 @@ export default function HandoverDrawer({
     if (busy || disabledReason || reasonError) return;
     onSubmit({
       reason: trimmedReason,
-      assignments: chosen.map((group) => ({ kind: group.kind, ownerMemberId: owners[group.kind]! })),
+      assignments: chosen.flatMap((group) => {
+        const ownerMemberId = owners[group.kind];
+        return ownerMemberId ? [{ kind: group.kind, ownerMemberId }] : [];
+      }),
     });
   }
 

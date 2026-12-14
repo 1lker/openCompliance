@@ -242,6 +242,6 @@ export function useMembers(
   };
 }
 
-export function isFailure(result: MemberChange | MutationFailure): result is MutationFailure {
+export function isFailure<T extends object = MemberChange>(result: T | MutationFailure): result is MutationFailure {
   return "message" in result;
 }
