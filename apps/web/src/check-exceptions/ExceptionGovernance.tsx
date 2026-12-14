@@ -11,6 +11,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
+import type { PersonRecord } from "../ui/Person";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -33,40 +34,104 @@ const decisionLabels: Record<"approved" | "rejected", string> = { approved: "App
 const undecidableNote = "The evidence it was proposed on changed. A new proposal is the way forward.";
 const undecidableProposeNote = "The evidence it was proposed on changed. Use Propose exception to make a new proposal.";
 
-function ExceptionRecord({ proposal, placement }: { proposal: CheckException; placement: "peek" | "page" }) {
+/** The person who did something and when, on two lines. */
+function ActedBy({ person, at, secondary }: { person: PersonRecord | null | undefined; at: string; secondary?: string }) {
+  return (
+    <TightStack>
+      <MemberPerson person={person} secondary={secondary} inline />
+      <Text type="supporting" color="secondary"><DateText value={at} withTime /></Text>
+    </TightStack>
+  );
+}
+
+/**
+ * An exception's leading facts, in reading order: its state, its owner, its expiry, and who decided or withdrew it.
+ * A focused exception page leads its strip with them (`splitFacts`).
+ */
+export function exceptionLeadFacts(proposal: CheckException) {
+  const { decision, withdrawal } = proposal;
+  const expiry = expiryLabel(proposal.state);
+  return (
+    <>
+      <MetadataListItem label="Exception">
+        <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />
+      </MetadataListItem>
+      <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
+      {expiry && <MetadataListItem label={expiry}><DateText value={proposal.expiresAt} withTime /></MetadataListItem>}
+      {decision && (
+        <MetadataListItem label="Decided by">
+          <ActedBy person={decision.decidedBy} at={decision.decidedAt} secondary={decidedAsLabel(decision.decidedAs)} />
+        </MetadataListItem>
+      )}
+      {withdrawal && (
+        <MetadataListItem label="Withdrawn by">
+          <ActedBy person={withdrawal.withdrawnBy} at={withdrawal.withdrawnAt} />
+        </MetadataListItem>
+      )}
+    </>
+  );
+}
+
+/** An exception's other facts: who proposed it, a decision its state no longer shows, and what it rests on. */
+export function exceptionOtherFacts(proposal: CheckException) {
+  const { decision } = proposal;
+  return (
+    <>
+      <MetadataListItem label="Proposed by">
+        <ActedBy person={proposal.proposedBy} at={proposal.proposedAt} />
+      </MetadataListItem>
+      {decision && proposal.state !== decision.decision && (
+        <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
+      )}
+      {proposal.riskTitle && (
+        <MetadataListItem label="Accepted risk"><Text>{proposal.riskTitle}</Text></MetadataListItem>
+      )}
+      {proposal.compensatingControl && (
+        <MetadataListItem label="Compensating control">
+          <TightStack>
+            <Text>{proposal.compensatingControl.controlTitle}</Text>
+            <Text type="supporting" color="secondary">Control revision {proposal.compensatingControl.controlRevision}</Text>
+          </TightStack>
+        </MetadataListItem>
+      )}
+    </>
+  );
+}
+
+/**
+ * The proposal and its decision. In a peek its facts stand beside the rationale they belong to; on a page (`withFacts`
+ * false) the page's strip and Details hold them, and only the rationale is drawn here.
+ */
+function ExceptionRecord({ proposal, withFacts }: { proposal: CheckException; withFacts: boolean }) {
   const { decision, withdrawal } = proposal;
   const expiry = expiryLabel(proposal.state);
   return (
     <ContentStack>
-      <Facts placement={placement}>
-        <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
-        <MetadataListItem label="Proposed by">
-          <TightStack>
-            <MemberPerson person={proposal.proposedBy} inline />
-            <Text type="supporting" color="secondary"><DateText value={proposal.proposedAt} withTime /></Text>
-          </TightStack>
-        </MetadataListItem>
-        {expiry && <MetadataListItem label={expiry}><DateText value={proposal.expiresAt} withTime /></MetadataListItem>}
-        {withdrawal && (
-          <MetadataListItem label="Withdrawn by">
-            <TightStack>
-              <MemberPerson person={withdrawal.withdrawnBy} inline />
-              <Text type="supporting" color="secondary"><DateText value={withdrawal.withdrawnAt} withTime /></Text>
-            </TightStack>
+      {withFacts && (
+        <Facts placement="peek">
+          <MetadataListItem label="Owner"><MemberPerson person={proposal.owner} /></MetadataListItem>
+          <MetadataListItem label="Proposed by">
+            <ActedBy person={proposal.proposedBy} at={proposal.proposedAt} />
           </MetadataListItem>
-        )}
-        {proposal.riskTitle && (
-          <MetadataListItem label="Accepted risk"><Text>{proposal.riskTitle}</Text></MetadataListItem>
-        )}
-        {proposal.compensatingControl && (
-          <MetadataListItem label="Compensating control">
-            <TightStack>
-              <Text>{proposal.compensatingControl.controlTitle}</Text>
-              <Text type="supporting" color="secondary">Control revision {proposal.compensatingControl.controlRevision}</Text>
-            </TightStack>
-          </MetadataListItem>
-        )}
-      </Facts>
+          {expiry && <MetadataListItem label={expiry}><DateText value={proposal.expiresAt} withTime /></MetadataListItem>}
+          {withdrawal && (
+            <MetadataListItem label="Withdrawn by">
+              <ActedBy person={withdrawal.withdrawnBy} at={withdrawal.withdrawnAt} />
+            </MetadataListItem>
+          )}
+          {proposal.riskTitle && (
+            <MetadataListItem label="Accepted risk"><Text>{proposal.riskTitle}</Text></MetadataListItem>
+          )}
+          {proposal.compensatingControl && (
+            <MetadataListItem label="Compensating control">
+              <TightStack>
+                <Text>{proposal.compensatingControl.controlTitle}</Text>
+                <Text type="supporting" color="secondary">Control revision {proposal.compensatingControl.controlRevision}</Text>
+              </TightStack>
+            </MetadataListItem>
+          )}
+        </Facts>
+      )}
       {proposal.reasonCode && (
         <TightStack>
           <Text type="label">Reason</Text>
@@ -79,17 +144,16 @@ function ExceptionRecord({ proposal, placement }: { proposal: CheckException; pl
       </TightStack>
       {decision && (
         <>
-          <Facts placement={placement}>
-            {proposal.state !== decision.decision && (
-              <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
-            )}
-            <MetadataListItem label="Decided by">
-              <TightStack>
-                <MemberPerson person={decision.decidedBy} secondary={decidedAsLabel(decision.decidedAs)} inline />
-                <Text type="supporting" color="secondary"><DateText value={decision.decidedAt} withTime /></Text>
-              </TightStack>
-            </MetadataListItem>
-          </Facts>
+          {withFacts && (
+            <Facts placement="peek">
+              {proposal.state !== decision.decision && (
+                <MetadataListItem label="Recorded decision">{decisionLabels[decision.decision]}</MetadataListItem>
+              )}
+              <MetadataListItem label="Decided by">
+                <ActedBy person={decision.decidedBy} at={decision.decidedAt} secondary={decidedAsLabel(decision.decidedAs)} />
+              </MetadataListItem>
+            </Facts>
+          )}
           {decision.singleOperator && <Text as="p" color="secondary">{singleOperatorText(proposal)}</Text>}
           <TightStack>
             <Text type="label">Decision rationale</Text>
@@ -203,52 +267,68 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
   );
 }
 
+/** The verified retest linked to an exception. On a page its facts are one list in the region, never a second strip. */
 function RetestSummary({ retest, placement }: { retest: VerifiedRetest; placement: "peek" | "page" }) {
   const headingId = useId();
+  const people = (
+    <>
+      <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
+      <MetadataListItem label="Verified by">
+        <TightStack>
+          {retest.verifiedByMemberId
+            ? <MemberPerson person={retest.verifiedBy} inline />
+            : <Text>Passing run</Text>}
+          <Text type="supporting" color="secondary"><DateText value={retest.verifiedAt} withTime /></Text>
+        </TightStack>
+      </MetadataListItem>
+      <MetadataListItem label="Linked by">
+        <ActedBy person={retest.linkedBy} at={retest.linkedAt} />
+      </MetadataListItem>
+    </>
+  );
+  const identifiers = (
+    <>
+      <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
+      <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
+      {retest.proofRunId && (
+        <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
+      )}
+      <MetadataListItem label="Proof revision fingerprint">
+        <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
+      </MetadataListItem>
+    </>
+  );
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <Text type="label" id={headingId}>Verified retest</Text>
-      <Facts placement={placement}>
-        <MetadataListItem label="Observed"><DateText value={retest.observedAt} withTime /></MetadataListItem>
-        <MetadataListItem label="Verified by">
-          <TightStack>
-            {retest.verifiedByMemberId
-              ? <MemberPerson person={retest.verifiedBy} inline />
-              : <Text>Passing run</Text>}
-            <Text type="supporting" color="secondary"><DateText value={retest.verifiedAt} withTime /></Text>
-          </TightStack>
-        </MetadataListItem>
-        <MetadataListItem label="Linked by">
-          <TightStack>
-            <MemberPerson person={retest.linkedBy} inline />
-            <Text type="supporting" color="secondary"><DateText value={retest.linkedAt} withTime /></Text>
-          </TightStack>
-        </MetadataListItem>
-      </Facts>
-      <Facts placement={placement}>
-        <MetadataListItem label="Remediation"><Identifier value={retest.remediationId} label="remediation" /></MetadataListItem>
-        <MetadataListItem label="Proof check"><Identifier value={retest.proofCheckId} label="proof check" /></MetadataListItem>
-        {retest.proofRunId && (
-          <MetadataListItem label="Scheduled run"><Identifier value={retest.proofRunId} label="scheduled run" /></MetadataListItem>
-        )}
-        <MetadataListItem label="Proof revision fingerprint">
-          <Identifier value={retest.proofEvidenceRevisionDigest} label="proof revision fingerprint" />
-        </MetadataListItem>
-      </Facts>
+      {placement === "page" ? (
+        <Facts placement="pane">{people}{identifiers}</Facts>
+      ) : (
+        <>
+          <Facts placement="peek">{people}</Facts>
+          <Facts placement="peek">{identifiers}</Facts>
+        </>
+      )}
     </ContentStack>
   );
 }
 
 export default function ExceptionGovernance({
   access, checkId, checkTitle, digest, historical = false, factsPlacement = "peek", level = 3,
-  expectedExceptionId, initial, revalidateSession, onCheckUnavailable, reloadEvidence,
+  expectedExceptionId, initial, revalidateSession, onCheckUnavailable, reloadEvidence, onProposalChange,
 }: {
   access: WorkspaceAccess;
   checkId: string;
   checkTitle?: string;
   digest: string;
   historical?: boolean;
+  /**
+   * `"peek"`: the exception's state and facts stand in this region. `"page"`: the page draws them in its strip and
+   * Details from `exceptionLeadFacts` and `exceptionOtherFacts`, kept current through `onProposalChange`.
+   */
   factsPlacement?: "peek" | "page";
+  /** Called with the exception this region shows whenever it changes. */
+  onProposalChange?: (proposal: CheckException | undefined) => void;
   level?: 2 | 3;
   expectedExceptionId?: string;
   initial?: ExceptionResponse;
@@ -262,7 +342,11 @@ export default function ExceptionGovernance({
     access: { workspaceId, memberId, role, presets, capabilities }, checkId, digest, expectedExceptionId, followsUp,
   }), [workspaceId, memberId, role, presets, capabilities, checkId, digest, expectedExceptionId, followsUp]);
   const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical, initial);
-  const proposal = vm.data?.exception;
+  const proposal = vm.data?.exception ?? undefined;
+  const withFacts = factsPlacement === "peek";
+  useEffect(() => {
+    onProposalChange?.(proposal);
+  }, [onProposalChange, proposal]);
   const [mode, setMode] = useState<"proposal" | "decision" | "retest">("proposal");
   const canEdit = vm.canPropose || vm.canWithdraw || vm.canDecide || vm.canLinkRetest;
   const showingForm = vm.formOpen && (mode === "retest" ? vm.canLinkRetest : mode === "decision" ? vm.canDecide : vm.canPropose);
@@ -375,7 +459,9 @@ export default function ExceptionGovernance({
         />
       ) : undefined}
     >
-      {proposal && <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />}
+      {proposal && withFacts && (
+        <ExceptionStateText state={proposal.state} proposedAt={proposal.proposedAt} expiresAt={proposal.expiresAt} />
+      )}
       {vm.status === "loading" && <RegionSkeleton label="Loading exception governance" rows={2} />}
       {vm.status === "error" && (
         <PageFailure
@@ -403,7 +489,7 @@ export default function ExceptionGovernance({
             isDisabled={vm.status === "loading"} onClick={vm.conflict === "revision" ? reloadEvidence : () => void vm.reload()} />} />
       )}
       {proposal?.state === "undecidable" && <Text as="p" color="secondary">{undecidableNote}</Text>}
-      {proposal && <ExceptionRecord proposal={proposal} placement={factsPlacement} />}
+      {proposal && <ExceptionRecord proposal={proposal} withFacts={withFacts} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} placement={factsPlacement} />}
       {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
       {vm.pendingElsewhere && <PendingElsewhere pending={vm.pendingElsewhere} canProposeLater={followsUp} />}

@@ -33,27 +33,42 @@ function SnapshotSource({ evidence }: { evidence: Check }) {
   );
 }
 
-/** The retained check as it was reviewed: its outcome, rule, observations and fingerprints. */
-export function HistoricalSnapshotBody({
-  receipt,
-  headingLevel = 3,
-}: {
-  receipt: ReviewedEvidenceReceipt;
-  headingLevel?: 2 | 3;
-}) {
-  const { evidence } = receipt;
+/** The retained check's own facts, in reading order: its recorded outcome, its source and when it was checked. */
+export function snapshotFacts(evidence: Check) {
   return (
-    <ContentStack>
-      <Facts placement="page">
-        <MetadataListItem label="Recorded outcome">
-          <CheckResultBadge result={evidence.status} />
-        </MetadataListItem>
-        <SnapshotSource evidence={evidence} />
-        <MetadataListItem label="Checked">
-          <CheckTimestamp value={evidence.checkedAt} />
-        </MetadataListItem>
-      </Facts>
+    <>
+      <MetadataListItem label="Recorded outcome">
+        <CheckResultBadge result={evidence.status} />
+      </MetadataListItem>
+      <SnapshotSource evidence={evidence} />
+      <MetadataListItem label="Checked">
+        <CheckTimestamp value={evidence.checkedAt} />
+      </MetadataListItem>
+    </>
+  );
+}
 
+/** The fingerprints of a retained check and the identifiers its observations name, for its Details. */
+export function snapshotDetailFacts(receipt: ReviewedEvidenceReceipt) {
+  return (
+    <>
+      <MetadataListItem label="Revision fingerprint">
+        <Identifier value={receipt.evidenceRevisionDigest} label="revision fingerprint" />
+      </MetadataListItem>
+      {receipt.captureDigest && (
+        <MetadataListItem label="Capture fingerprint">
+          <Identifier value={receipt.captureDigest} label="capture fingerprint" />
+        </MetadataListItem>
+      )}
+      {observationIdentifierItems(receipt.evidence.observations)}
+    </>
+  );
+}
+
+/** The retained check's rule and observations as they were reviewed. */
+export function SnapshotRegions({ evidence, headingLevel = 3 }: { evidence: Check; headingLevel?: 2 | 3 }) {
+  return (
+    <>
       <Region title="Rule at review time" level={headingLevel}>
         <Text as="p">{evidence.rule}</Text>
       </Region>
@@ -84,22 +99,28 @@ export function HistoricalSnapshotBody({
           <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
         )}
       </Region>
+    </>
+  );
+}
 
+/** The retained check as it was reviewed: its outcome, rule, observations and fingerprints. */
+export function HistoricalSnapshotBody({
+  receipt,
+  headingLevel = 3,
+}: {
+  receipt: ReviewedEvidenceReceipt;
+  headingLevel?: 2 | 3;
+}) {
+  const { evidence } = receipt;
+  return (
+    <ContentStack>
+      <Facts placement="page">{snapshotFacts(evidence)}</Facts>
+      <SnapshotRegions evidence={evidence} headingLevel={headingLevel} />
       <Collapsible
         defaultIsOpen={false}
         trigger={<Text as="span" type="label" weight="semibold">Details</Text>}
       >
-        <Facts placement="page">
-          <MetadataListItem label="Revision fingerprint">
-            <Identifier value={receipt.evidenceRevisionDigest} label="revision fingerprint" />
-          </MetadataListItem>
-          {receipt.captureDigest && (
-            <MetadataListItem label="Capture fingerprint">
-              <Identifier value={receipt.captureDigest} label="capture fingerprint" />
-            </MetadataListItem>
-          )}
-          {observationIdentifierItems(evidence.observations)}
-        </Facts>
+        <Facts placement="page">{snapshotDetailFacts(receipt)}</Facts>
       </Collapsible>
     </ContentStack>
   );

@@ -1,17 +1,21 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { HistoricalSnapshotBody } from "../auditor-review/RevisionHistorySection";
+import { snapshotDetailFacts, snapshotFacts, SnapshotRegions } from "../auditor-review/RevisionHistorySection";
 import { loadReviewedEvidenceRevision } from "../auditor-review/transport";
 import type { ReviewedEvidenceReceipt } from "../auditor-review/types";
-import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
-import { ExceptionScopeError, loadCheckException, type ExceptionResponse } from "../check-exceptions/transport";
+import ExceptionGovernance, { exceptionLeadFacts, exceptionOtherFacts } from "../check-exceptions/ExceptionGovernance";
+import {
+  ExceptionScopeError, loadCheckException, type CheckException, type ExceptionResponse,
+} from "../check-exceptions/transport";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
-import { Page, PageFailure } from "../ui/layout";
+import { Facts, Page, PageFailure, splitFacts } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import type { ExceptionTarget } from "./exceptionRoute";
@@ -26,6 +30,8 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
   onAccessChange: (failure?: ApiError) => void;
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  // The exception as the governance region last read it; the strip and Details follow it after a reload or a save.
+  const [current, setCurrent] = useState<CheckException>();
   const [attempt, setAttempt] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const allowed = target && access.role === "operator" && access.workspaceId !== "demo";
@@ -46,6 +52,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
     const signal = controller.signal;
     const scope = { access, checkId, digest, expectedExceptionId: exceptionId };
     setState({ kind: "loading" });
+    setCurrent(undefined);
 
     async function read() {
       const exception = await loadCheckException(scope, withRequestTimeout(signal));
@@ -95,6 +102,15 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
   }
 
   const pageTitle = state.kind === "ready" ? state.receipt.evidence.title : "Exception evidence";
+  const proposal = state.kind === "ready" ? current ?? state.exception.exception ?? undefined : undefined;
+  // One strip of the exception's and the check's leading facts; every other fact opens under Details.
+  const facts = state.kind === "ready" ? splitFacts(
+    <>
+      {proposal && exceptionLeadFacts(proposal)}
+      {snapshotFacts(state.receipt.evidence)}
+      {proposal && exceptionOtherFacts(proposal)}
+    </>,
+  ) : undefined;
 
   return (
     <Page
@@ -108,6 +124,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
       title={pageTitle}
       headingId="focused-exception-heading"
       headingRef={headingRef}
+      facts={facts ? <Facts aria-label="Exception facts">{facts.strip}</Facts> : undefined}
     >
       {state.kind === "error" ? (
         <PageFailure
@@ -118,7 +135,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
         />
       ) : state.kind === "ready" && target ? (
         <>
-          <HistoricalSnapshotBody receipt={state.receipt} headingLevel={2} />
+          <SnapshotRegions evidence={state.receipt.evidence} headingLevel={2} />
           <ExceptionGovernance
             access={access}
             checkId={target.checkId}
@@ -132,7 +149,17 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
             revalidateSession={revalidateSession}
             onCheckUnavailable={unavailable}
             reloadEvidence={retry}
+            onProposalChange={setCurrent}
           />
+          <Collapsible
+            defaultIsOpen={false}
+            trigger={<Text as="span" type="label" weight="semibold">Details</Text>}
+          >
+            <Facts placement="pane" aria-label="Exception details">
+              {facts?.details}
+              {snapshotDetailFacts(state.receipt)}
+            </Facts>
+          </Collapsible>
         </>
       ) : (
         <PageSkeleton kind="record" label="Loading exception evidence" />
