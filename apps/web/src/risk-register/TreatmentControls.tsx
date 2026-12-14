@@ -10,16 +10,17 @@ import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
 import type { Control } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { InlineFact, InlineFacts, Region, Rows } from "../ui/layout";
+import { InlineFact, InlineFacts, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { adjustRiskTreatmentControlCount, riskRegisterKeys } from "./queries";
 import TreatmentControlForm from "./TreatmentControlForm";
@@ -55,7 +56,7 @@ export default function TreatmentControls({
   const onNonAuthScopeError = useCallback((failure: unknown) => {
     if (!isAuthError(failure)) onAccessError(failure);
   }, [onAccessError]);
-  const links = usePagedRecordsQuery(queryKey, read, onNonAuthScopeError);
+  const links = usePagedRecordsQuery(queryKey, read, onNonAuthScopeError, { numbered: true });
   const attach = useMutation({
     mutationFn: ({ control, signal }: { control: Control; signal: AbortSignal }) =>
       attachTreatmentControl(access, risk, control, signal),
@@ -89,7 +90,7 @@ export default function TreatmentControls({
   const reloadButton = useRef<HTMLButtonElement>(null);
   const hadForm = useRef(false);
   const loading = links.status === "loading";
-  const cursor = links.page?.nextBefore ?? null;
+  const isPaged = links.pageNumber > 1 || links.hasNext;
   const all = links.page?.items ?? [];
   const active = all.filter((link) => link.unlinkedAt === null);
   const ended = all.filter((link) => link.unlinkedAt !== null);
@@ -187,7 +188,7 @@ export default function TreatmentControls({
     <>
       <Region
         title="Treatment controls"
-        meta={links.page ? String(active.length) : undefined}
+        meta={links.page ? String(isPaged ? (risk.treatmentControlCount ?? active.length) : active.length) : undefined}
         actions={canManage && !needsReload && links.page ? (
           <Button
             ref={addButton}
@@ -257,8 +258,16 @@ export default function TreatmentControls({
               : "No controls are linked to treat or monitor this risk."}
           />
         )}
-        <ScopePageActions label="treatment controls" status={links.status} hasOlder={cursor !== null}
-          disabled={busy || formOpen} load={() => void links.load(cursor)} />
+        {links.status === "loading" && <RegionSkeleton label="Loading treatment controls" rows={2} />}
+        {links.status === "error" && (
+          <PageFailure kind="load" title="Could not load treatment controls." onRetry={() => links.load()}
+            isRetrying={links.busy} />
+        )}
+        <RecordPages label="Treatment control pages" page={links.pageNumber} hasMore={links.hasNext}
+          isDisabled={busy || formOpen || links.busy} onChange={links.goTo}
+          failure={links.pageFailed
+            ? { title: "Could not load more treatment controls.", onRetry: links.retryPage, isRetrying: links.busy }
+            : undefined} />
         <OverlayPresence value={formVisible}>
           <TreatmentControlForm
             access={access}

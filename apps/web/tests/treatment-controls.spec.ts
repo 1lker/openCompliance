@@ -178,8 +178,9 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await expect(linked).toContainText("Linked at risk revision 1");
   expect(controlReads).toHaveLength(0);
   expect(revisionCursors).toHaveLength(0);
-  await section.getByRole("button", { name: "Load older treatment controls" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(linked).toContainText("Retired approval procedure");
+  await expect(linked).not.toContainText("Linked at risk revision 1");
   const form = await addControl(page, section);
   await chooseControl(page, form, duplicate);
   const preview = form.getByRole("region", { name: "Control preview", exact: true });
