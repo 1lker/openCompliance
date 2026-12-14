@@ -441,11 +441,19 @@ install_units() {
     fi
 }
 
+# The checkout is public source, but this script and cloud-init run with umask 077. The proxy
+# (UID 101) reads its configuration and entrypoint from deploy/nginx, so make the tracked files
+# readable; .env keeps its own mode.
+readable_checkout() {
+    find "$SRC" -path "$SRC/.git" -prune -o -type d -exec chmod go+rx {} +
+    find "$SRC" -path "$SRC/.git" -prune -o -type f ! -name .env ! -name '.env.*' -exec chmod go+r {} +
+}
+
 start_stack() {
     log "starting Open Compliance"
     block_metadata_from_containers
     compose up -d --remove-orphans --wait --wait-timeout 600 \
-        || { compose ps; compose logs --tail 80 app; fail "the stack did not become healthy"; }
+        || { compose ps; compose logs --tail 80; log "the stack did not become healthy"; return 1; }
 }
 
 announce() {
@@ -480,12 +488,16 @@ main() {
     ensure_secrets
     ensure_placeholder_certificate app "$OC_DOMAIN"
     if trust_site; then ensure_placeholder_certificate trust "$OC_TRUST_DOMAIN"; fi
+    readable_checkout
     write_compose_env
     install_units
-    start_stack
+    local started=true
+    start_stack || started=false
+    # Certificates come from certbot on port 80, which needs no running stack.
     /usr/local/bin/opencompliance certs || log "Let's Encrypt is not ready yet; the server retries every 15 minutes"
     # Started only now, so a retry never runs while the stack is still starting.
     systemctl enable --quiet --now opencompliance-certs.timer
+    [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
     announce
 }
 

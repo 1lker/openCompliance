@@ -27,7 +27,8 @@ check() {
 mkdir -p "$root/etc" "$root/data" "$root/lib"
 # A copy of the checkout, as on a server, so the generated .env stays out of the repository.
 mkdir -p "$root/src"
-(cd "$repo" && git ls-files -z | xargs -0 -I{} cp --parents -p {} "$root/src/")
+# Without -p and under umask 077, as cloud-init and git leave a checkout on a server.
+(umask 077 && cd "$repo" && git ls-files -z | xargs -0 -I{} cp --parents {} "$root/src/")
 cat >"$root/etc/deploy.env" <<CFG
 OC_CLOUD='generic'
 OC_DOMAIN='$domain'
@@ -45,7 +46,9 @@ ready() { curl -fsS -k --noproxy "*" --max-time 10 --resolve "$domain:443:127.0.
 load_config
 ensure_secrets
 ensure_placeholder_certificate app "$OC_DOMAIN"
+readable_checkout
 write_compose_env
+check "the proxy can read its entrypoint" test "$(stat -c '%a' "$OC_SRC/deploy/nginx/entrypoint.sh")" = 644
 check "the encryption secret belongs to the app user only" \
     test "$(stat -c '%u %a' "$OC_DATA/secrets/encryption-secret")" = "10001 400"
 check "the TLS key belongs to the proxy user only" test "$(stat -c '%u %a' "$OC_DATA/tls/app/privkey.pem")" = "101 400"
