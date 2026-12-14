@@ -8,6 +8,7 @@ import { chooseAuditType, routeContinuity, scopeRegisterEntry, socPack } from ".
 import { routeEvidenceCandidates } from "./support/evidenceCandidates";
 import { person } from "./support/people";
 import { dismissToasts, expectToastsClearedByForm, notifications } from "./support/toast";
+import { continueToEvidence } from "./support/engagementPicker";
 
 type Schemas = components["schemas"];
 type Policy = Schemas["PolicySummary"];
@@ -554,6 +555,7 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
   await createDrawer.getByLabel("Audit period end").fill("2026-07-01");
   await createDrawer.getByLabel("Access starts").fill("2026-07-05");
   await createDrawer.getByLabel("Access ends").fill("2027-07-05");
+  await continueToEvidence(createDrawer);
 
   await createDrawer.getByRole("button", { name: "Browse policy versions and rosters", exact: true }).click();
   await createDrawer.getByRole("combobox", { name: /^Policy/ }).click();

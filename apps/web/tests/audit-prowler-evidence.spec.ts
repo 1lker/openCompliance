@@ -17,6 +17,7 @@ import {
   showTrayItems,
   statementCandidate,
   trayCount,
+  continueToEvidence,
 } from "./support/engagementPicker";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
@@ -403,6 +404,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   await form.getByLabel("Audit period end").fill("2026-01-31");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   return form;
 }
 

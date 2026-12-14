@@ -3,7 +3,7 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates, showTrayItems, trayCount } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, showTrayItems, trayCount, continueToEvidence } from "./support/engagementPicker";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -157,6 +157,7 @@ async function openForm(page: Page) {
   await page.getByLabel("Audit period end").fill("2026-01-20");
   await page.getByLabel("Access starts").fill("2026-12-01");
   await page.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(page);
 }
 
 test("a Create engagement press before the engagements screen has loaded opens the drawer, and only once", async ({ page }) => {
@@ -203,7 +204,6 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await expect(row).toHaveCount(1);
   await expect(row.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
   await expect(row.getByText("Refused on submit")).toBeVisible();
-  await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
 
   await page.getByRole("button", { name: "Go to first refused row" }).click();
   await expect(row).toBeFocused();
@@ -303,6 +303,10 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await expect(movingTableRow).toContainText("Checked 18 Jan 2026 · in period");
   await expect(movingTableRow).not.toContainText("Refused on submit");
   await expect(movingTableRow).not.toContainText("Checked 5 Feb 2026 · outside period");
+
+  // Going back to the first step still shows what was entered.
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
 });
 
 test("removing a refused record updates the refusal instead of leaving a dead action", async ({ page }) => {
@@ -339,6 +343,9 @@ test("removing a refused record updates the refusal instead of leaving a dead ac
   await expect(page.getByRole("alert").filter({ hasText: "cannot be included." })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Go to first refused row" })).toHaveCount(0);
   await expect(page.locator("[data-refused-row]")).toHaveCount(0);
+
+  // Going back to the first step still shows what was entered.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
 });
 

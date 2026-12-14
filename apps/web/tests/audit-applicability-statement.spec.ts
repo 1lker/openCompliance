@@ -6,7 +6,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { chooseEvidenceTypes, statementCandidate, trayCount } from "./support/engagementPicker";
+import { chooseEvidenceTypes, statementCandidate, trayCount, continueToEvidence } from "./support/engagementPicker";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -95,6 +95,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await form.getByLabel("Audit period end").fill("2026-10-31");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await expect(submit).toBeDisabled();
   await chooseEvidenceTypes(page, ["Applicability statement"], form);

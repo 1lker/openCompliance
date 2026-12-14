@@ -8,6 +8,8 @@ import {
   chooseEvidenceTypes,
   documentVersionCandidate,
   fillEngagement,
+  fillEngagementScope,
+  continueToEvidence,
   internalAuditCandidate,
   managementReviewCandidate,
   manualEvidenceCandidate,
@@ -84,10 +86,10 @@ const seededCandidates = [
 ];
 
 /**
- * Routes 1,000 checks plus a pinned document candidate and opens the engagement drawer with its fields filled.
- * A revision read waits for `held` when one is given. `openedAt` is the time just before the press that opened the drawer.
+ * Routes 1,000 checks plus a pinned document candidate and opens the engagement drawer on its evidence step.
+ * A revision read waits for `held` when one is given. `openedAt` is the time just before the press that opened the picker.
  */
-async function openPicker(page: Page, { held, fill = true }: { held?: Promise<void>; fill?: boolean } = {}) {
+async function openPicker(page: Page, { held }: { held?: Promise<void> } = {}) {
   const reads: URL[] = [];
   const revisionReads: string[] = [];
   await routeEvidenceCandidates(page, operator, seededCandidates, {
@@ -107,9 +109,11 @@ async function openPicker(page: Page, { held, fill = true }: { held?: Promise<vo
   await prepareCheckPicker(page, seeded.map((check) => check.id), { [early.id]: "2026-10-20" }, {
     [documentPin.id]: { date: documentPin.evidenceOn, kind: "evidence_dated" },
   });
-  const openedAt = await openEngagementDrawer(page);
+  await openEngagementDrawer(page);
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
-  if (fill) await fillEngagement(page);
+  await fillEngagementScope(page);
+  const openedAt = Date.now();
+  await continueToEvidence(page);
   return { drawer, reads, revisionReads, openedAt };
 }
 
@@ -119,8 +123,8 @@ const tray = (drawer: Locator) => drawer.getByLabel("Selected items", { exact: t
 const tokens = (drawer: Locator) => tray(drawer).getByRole("listitem");
 
 test("finds one of 1,000 checks by its title or its identifier within the shared loading budget", async ({ page }) => {
-  // The clock starts at the press that opens the drawer, so a slow open counts against the budget.
-  const { drawer, reads, openedAt } = await openPicker(page, { fill: false });
+  // The clock starts at the press that opens the picker, so a slow open counts against the budget.
+  const { drawer, reads, openedAt } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE, { timeout: REQUEST_TIMEOUT_MS });
   expect(Date.now() - openedAt).toBeLessThan(REQUEST_TIMEOUT_MS);
   // Opening the picker reads one page; it never loads every check.
@@ -351,6 +355,7 @@ test("a single transient 503 on evidence candidates retries once automatically w
   await prepareCheckPicker(page, seeded.map((check) => check.id));
   await openEngagementDrawer(page);
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await fillEngagement(page);
 
   const picker = drawer.getByRole("region", { name: "Choose evidence records", exact: true });
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE, { timeout: REQUEST_TIMEOUT_MS });
@@ -442,7 +447,7 @@ test("a check ticked, taken back, ticked and taken back again while its revision
 });
 
 test("candidate checks show their human title and subject without truncated raw check identifiers", async ({ page }) => {
-  const { drawer } = await openPicker(page, { fill: false });
+  const { drawer } = await openPicker(page);
   await expect(rows(drawer)).toHaveCount(MOCK_PAGE_SIZE);
   const firstRow = table(drawer).getByRole("row").filter({ has: page.getByRole("checkbox", { name: seeded[0]!.title, exact: true }) });
   await expect(firstRow).toContainText(seeded[0]!.title);

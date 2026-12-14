@@ -27,6 +27,7 @@ import {
   showTrayItems,
   statementCandidate,
   trayCount,
+  continueToEvidence,
 } from "./support/engagementPicker";
 import { person } from "./support/people";
 import { expectToastsClearedByForm, notifications } from "./support/toast";
@@ -397,6 +398,7 @@ test("create engagement selection tray matches every chosen type, keeps policies
   await drawer.getByLabel("Audit period end").fill("2025-07-01");
   await drawer.getByLabel("Access starts").fill("2025-07-05");
   await drawer.getByLabel("Access ends").fill("2026-07-05");
+  await continueToEvidence(drawer);
 
   // Policies are picked inside one Evidence section without a competing top-level frozen-policy heading.
   await expect(drawer.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
@@ -1577,6 +1579,7 @@ test(
     await drawer.getByLabel("Audit period end").fill("2025-07-01");
     await drawer.getByLabel("Access starts").fill("2025-07-05");
     await drawer.getByLabel("Access ends").fill("2026-07-05");
+    await continueToEvidence(drawer);
     await drawer
       .getByRole("table", { name: "Evidence records", exact: true })
       .getByRole("checkbox", { name: sampleCheck.title, exact: true })
