@@ -1,9 +1,6 @@
 name: CodeQL
 on:
-  # `closed` is listed so that closing or merging a pull request starts a run in the same
-  # concurrency group, which cancels the pull request's older runs; every job skips it.
   pull_request:
-    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   schedule:
@@ -21,7 +18,7 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     # Code scanning needs GitHub Advanced Security on a private repository; free once public.
-    if: ${{ !github.event.repository.private && github.event.action != 'closed' }}
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

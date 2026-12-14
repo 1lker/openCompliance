@@ -2,10 +2,7 @@ name: Website
 # Builds the public website in website/ and checks titles, descriptions, links and images.
 # Vercel deploys it; this keeps a broken page out of main.
 on:
-  # `closed` is listed so that closing or merging a pull request starts a run in the same
-  # concurrency group, which cancels the pull request's older runs; every job skips it.
   pull_request:
-    types: [opened, synchronize, reopened, closed]
     paths:
       - "website/**"
       - "docs/images/**"
@@ -26,7 +23,6 @@ concurrency:
 
 jobs:
   website:
-    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
