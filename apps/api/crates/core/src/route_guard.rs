@@ -841,6 +841,13 @@ impl ApiRoutes {
             ))
             .layer(CompressionLayer::new().compress_when(compressible()))
             .with_state(state);
+        // The API as the MCP server calls it from inside a request: the same routes and guards,
+        // without the extension that reaches it, so it holds no reference to itself.
+        let internal = InternalApi::default();
+        if internal.router.set(api.clone()).is_err() {
+            unreachable!("A new internal API is set once");
+        }
+        let api = api.layer(Extension(internal));
 
         Router::new()
             .nest("/api", api)
@@ -853,6 +860,59 @@ impl ApiRoutes {
                 async move { security_headers.apply(next.run(request).await) }
             }))
             .layer(middleware::from_fn(crate::request_id::middleware))
+    }
+}
+
+/// The API's own routes, for a handler that reads them on behalf of its caller: the MCP server
+/// calls the workspace's read routes as the member its AI assistant token belongs to, inside
+/// `access::assistant::Assistant::reading`. Every call passes the route's guard like a request
+/// from the browser.
+#[derive(Clone, Default)]
+pub struct InternalApi {
+    router: std::sync::Arc<std::sync::OnceLock<Router>>,
+}
+
+/// What an internal read answered: its status and its body, cut at the limit it was read with.
+pub struct InternalAnswer {
+    pub status: StatusCode,
+    pub body: axum::body::Bytes,
+    /// The body was longer than the limit and is not in the answer.
+    pub too_large: bool,
+}
+
+impl InternalApi {
+    /// Calls `GET /api{path_and_query}` and reads at most `limit` bytes of its answer.
+    pub async fn get(
+        &self,
+        path_and_query: &str,
+        limit: usize,
+    ) -> Result<InternalAnswer, AppError> {
+        use tower::ServiceExt;
+
+        let Some(router) = self.router.get().cloned() else {
+            tracing::error!("The internal API was called before the router was built");
+            return Err(AppError::internal(ErrorCode::AccessUnavailable));
+        };
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(path_and_query)
+            .header(header::ACCEPT, "application/json")
+            .body(axum::body::Body::empty())
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        let Ok(response) = router.oneshot(request).await;
+        let status = response.status();
+        match axum::body::to_bytes(response.into_body(), limit).await {
+            Ok(body) => Ok(InternalAnswer {
+                status,
+                body,
+                too_large: false,
+            }),
+            Err(_) => Ok(InternalAnswer {
+                status,
+                body: axum::body::Bytes::new(),
+                too_large: true,
+            }),
+        }
     }
 }
 

@@ -50,6 +50,7 @@ define_error_codes! {
     AccessReviewSignerIsReviewer => "access_review_signer_is_reviewer",
     AccessUnavailable => "access_unavailable",
     AccessWindowTooLong => "access_window_too_long",
+    AiAssistantAccessOff => "ai_assistant_access_off",
     AlreadyAccepted => "already_accepted",
     AlreadyAnonymised => "already_anonymised",
     ApiTokenExpired => "api_token_expired",

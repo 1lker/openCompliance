@@ -1,11 +1,14 @@
 //! Route registrations for this feature module.
 
 use axum::extract::DefaultBodyLimit;
+use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{Members, Public};
-use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes, OWN_CONTROLS};
+use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
+use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS};
 
-use crate::{api_tokens, assignment_members, first_setup, members, oidc_routes, workspace_name};
+use crate::{
+    ai_assistant, api_tokens, assignment_members, first_setup, members, oidc_routes, workspace_name,
+};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -49,6 +52,27 @@ pub fn routes() -> ApiRoutes {
             "/api-tokens/{token_id}/revoke",
             route_guard::post(Members(ADMINISTER), api_tokens::revoke)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/ai-assistant",
+            route_guard::get(Members(ANY_MEMBER), ai_assistant::read)
+                .put(Members(ADMINISTER), ai_assistant::set)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/ai-assistant/tokens",
+            route_guard::post(Members(ANY_MEMBER), ai_assistant::create_token)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/ai-assistant/tokens/{token_id}/revoke",
+            route_guard::post(Members(ANY_MEMBER), ai_assistant::revoke_token)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/v1/mcp",
+            route_guard::post(Token(Scope::AiAssistant), ai_assistant::mcp::serve)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/authentication",

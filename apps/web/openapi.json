@@ -578,6 +578,319 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/ai-assistant": {
+      "get": {
+        "tags": [
+          "ai_assistant"
+        ],
+        "operationId": "readAiAssistantAccess",
+        "responses": {
+          "200": {
+            "description": "Whether the workspace's MCP server is on, its path, and the member's own AI assistant tokens without their values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssistantAccess"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "AI assistant access is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "AI assistant access could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "put": {
+        "tags": [
+          "ai_assistant"
+        ],
+        "operationId": "setAiAssistantAccess",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAiAssistantAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The MCP server is on or off as asked. A change is recorded in Activity; asking for the current state changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssistantAccess"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "AI assistant access is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "AI assistant access could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/ai-assistant/tokens": {
+      "post": {
+        "tags": [
+          "ai_assistant"
+        ],
+        "operationId": "createAiAssistantToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAiAssistantToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Token created for the signed-in member: it reads the workspace through the MCP server as that member and changes nothing. Its value is in this response once. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedAiAssistantToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, request ID or expiry: the expiry must be after today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "AI assistant access is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workspace's MCP server is off (ai_assistant_access_off), or the request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The expiry is later than the deployment allows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The token could not be created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/ai-assistant/tokens/{token_id}/revoke": {
+      "post": {
+        "tags": [
+          "ai_assistant"
+        ],
+        "operationId": "revokeAiAssistantToken",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "One of the signed-in member's own AI assistant tokens",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The token is revoked: every later call with it is refused with 401. Recorded in Activity. Revoking a revoked token changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedAiAssistantToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such AI assistant token of the member's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The token could not be revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/api-tokens": {
       "get": {
         "tags": [
@@ -61051,6 +61364,106 @@
         "x-required-capability": "api_token:upload_evidence"
       }
     },
+    "/api/v1/mcp": {
+      "post": {
+        "tags": [
+          "ai_assistant::mcp"
+        ],
+        "operationId": "callMcpServer",
+        "requestBody": {
+          "description": "One JSON-RPC 2.0 message of the Model Context Protocol (streamable HTTP transport): initialize, ping, tools/list, tools/call, or a notification",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The JSON-RPC answer. A tool that cannot read what it was asked answers with isError set; a call is recorded in Activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification or a response was accepted; no body"
+          },
+          "400": {
+            "description": "The body is not one JSON-RPC message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The workspace's MCP server is off (ai_assistant_access_off), or the token is not an AI assistant token; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The MCP server is unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The call could not be answered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:ai_assistant"
+      }
+    },
     "/api/v1/status": {
       "get": {
         "tags": [
@@ -66976,6 +67389,13 @@
             ],
             "description": "Operator who made a membership change from the app."
           },
+          "aiAssistantTool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The MCP tool an AI assistant called, such as list_controls."
+          },
           "apiTokenName": {
             "type": [
               "string",
@@ -68216,6 +68636,66 @@
           }
         }
       },
+      "AiAssistantAccess": {
+        "type": "object",
+        "description": "AI assistant access as a member sees it in Settings.",
+        "required": [
+          "access",
+          "enabled",
+          "changedBy",
+          "changedAt",
+          "serverPath",
+          "tokens",
+          "expiry",
+          "requestsPerMinute"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "changedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "changedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who last turned it on or off; null until someone has."
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the workspace's MCP server answers. It starts off."
+          },
+          "expiry": {
+            "$ref": "#/components/schemas/ApiTokenExpiryChoice"
+          },
+          "requestsPerMinute": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many requests one token may make in a minute before it is refused with 429."
+          },
+          "serverPath": {
+            "type": "string",
+            "description": "The MCP server's path on this deployment, to join to the address the browser uses."
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenRow"
+            },
+            "description": "The member's own AI assistant tokens, newest first: active, expired and revoked alike."
+          }
+        }
+      },
       "AnswerTierQuestions": {
         "allOf": [
           {
@@ -68667,7 +69147,8 @@
           "read_status",
           "push_results",
           "upload_evidence",
-          "record_changes"
+          "record_changes",
+          "ai_assistant"
         ]
       },
       "ApiTokenState": {
@@ -80484,6 +80965,29 @@
           }
         }
       },
+      "CreateAiAssistantToken": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "name",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The UTC date the token stops working, from its start: after today, and no later than the\ndeployment allows."
+          },
+          "name": {
+            "type": "string",
+            "description": "Which assistant the token is for, as the member will recognise it in Activity."
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateApiToken": {
         "type": "object",
         "required": [
@@ -82701,6 +83205,29 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreatedAiAssistantToken": {
+        "type": "object",
+        "required": [
+          "access",
+          "token",
+          "value"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "token": {
+            "$ref": "#/components/schemas/ApiTokenRow"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The token's value, present once. Repeating the request ID with the same request replaces it\nwith a new value while the token has never been used and is not revoked; after that, it is\nnull and the value cannot be shown again."
+          }
+        }
       },
       "CreatedApiToken": {
         "type": "object",
@@ -92393,6 +92920,7 @@
           "access_review_signer_is_reviewer",
           "access_unavailable",
           "access_window_too_long",
+          "ai_assistant_access_off",
           "already_accepted",
           "already_anonymised",
           "api_token_expired",
@@ -137930,6 +138458,21 @@
           }
         }
       },
+      "RevokedAiAssistantToken": {
+        "type": "object",
+        "required": [
+          "access",
+          "token"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "token": {
+            "$ref": "#/components/schemas/ApiTokenRow"
+          }
+        }
+      },
       "RevokedApiToken": {
         "type": "object",
         "required": [
@@ -141613,6 +142156,19 @@
             }
           }
         ]
+      },
+      "SetAiAssistantAccess": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Turns the workspace's MCP server on or off. Off, it refuses every call; the tokens stay\nand work again once it is back on."
+          }
+        },
+        "additionalProperties": false
       },
       "SetAssurance": {
         "allOf": [

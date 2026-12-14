@@ -56,6 +56,8 @@ const labels = new Map<string, string>([
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["ai_assistant_read", "Read by an AI assistant"],
+  ["ai_assistant_access_changed", "AI assistant access turned on or off"],
   ["api_token_result_pushed", "Self-reported result pushed with an API token"],
   ["api_token_change_recorded", "Change record pushed with an API token"],
   ["test_setting_changed", "Test setting changed"],
@@ -342,6 +344,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "api_token_status_read",
+  "ai_assistant_read",
   "evidence_read",
   "review_read",
   "external_finding_read",
@@ -707,6 +710,9 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   if (event.apiTokenRefusal !== null) {
     named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal], supporting: true });
+  }
+  if (event.aiAssistantTool !== null) {
+    named.push({ label: "Tool", value: event.aiAssistantTool, supporting: true });
   }
   if (event.lifecycleEvent !== null) {
     named.push(...lifecycleTargets(event));

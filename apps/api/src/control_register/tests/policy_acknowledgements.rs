@@ -90,6 +90,10 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             {
                 continue;
             }
+            // IAN-930: every member reads the AI assistant switch and their own tokens.
+            if method == "get" && template == "/api/ai-assistant" {
+                continue;
+            }
             let request = Request::builder()
                 .method(method.to_ascii_uppercase().as_str())
                 .uri(&uri)
