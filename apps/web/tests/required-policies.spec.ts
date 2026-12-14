@@ -433,7 +433,7 @@ test("a control already linked to the policy is offered as unavailable, and neit
   });
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByRole("tab", { name: "Controls", exact: true }).click();
   await page.getByRole("button", { name: "Link controls", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Link controls", exact: true });
   const field = drawer.getByRole("combobox", { name: /^Controls/ });
@@ -474,7 +474,7 @@ test("a retired policy's links can still be ended after confirmation", async ({ 
   const { unlinks } = await fixture(page, { retired: true, path: "/policies" });
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByRole("tab", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("list", { name: "Linked controls" });
   await expect(page.getByRole("button", { name: "Link controls" })).toBeDisabled();
   await linked.getByRole("button", { name: "More actions for Independent approval of production changes" }).click();
@@ -494,7 +494,7 @@ test("unlinking a control from an active policy offers Undo and the server resto
   const { links, unlinks, restores } = await fixture(page, { path: "/policies" });
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByRole("tab", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("list", { name: "Linked controls" });
   await expect(linked).toContainText("Independent approval of production changes");
 
@@ -523,7 +523,7 @@ test("a policy shows the controls it supports with their requirements and keeps 
   const { unlinks } = await fixture(page, { path: "/policies" });
   await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByRole("tab", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("list", { name: "Linked controls" });
   await expect(linked).toContainText("Independent approval of production changes");
   await expect(linked).toContainText("CC8.1");

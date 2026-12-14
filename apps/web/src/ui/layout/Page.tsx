@@ -15,6 +15,7 @@ import "./page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
+import { TabPanel } from "./TextHelpers";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
 export type PageType =
@@ -255,6 +256,11 @@ export type PageProps = Partial<PageHeaderProps> & {
   toolbar?: ReactNode;
   /** Record tabs (`TabList`) sitting directly on the header divider (`paddingBlockEnd={0}`, [T:detail-page:180]). */
   tabs?: ReactNode;
+  /**
+   * The current tab's panel, for `tabs` that switch the content in place (`TabList role="tablist"`): the content is
+   * wrapped in a `TabPanel` with this `id`, named by the tab whose `id` is `labelledBy` (`useTabPanelIds`).
+   */
+  tabPanel?: { id: string; labelledBy: string };
   /** Record-level or connection-level `Facts` strip rendered above regions with a divider between them. */
   facts?: ReactNode;
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
@@ -302,6 +308,7 @@ export function Page({
   headingRef,
   toolbar,
   tabs,
+  tabPanel,
   facts,
   notice,
   overlays,
@@ -544,7 +551,7 @@ export function Page({
         {notice}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
-          {children}
+          {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
       </VStack>
     </LayoutContent>
