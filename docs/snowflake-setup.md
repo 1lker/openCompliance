@@ -12,7 +12,7 @@ Each run evaluates two automated checks and stores an offline-replayable receipt
 - **Standard Edition and up:** `SNOWFLAKE.ACCOUNT_USAGE` views (`USERS`, `GRANTS_TO_USERS`, `LOGIN_HISTORY`) are available on Standard Edition and above.
 - **Enterprise Edition:** Required by Snowflake for `ACCESS_HISTORY` and 90-day Time Travel (if added in future checks).
 - **Business Critical Edition:** Required by Snowflake for customer-managed keys (Tri-Secret Secure) and AWS/Azure/GCP PrivateLink.
-- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first. Because Snowflake reads a server-side private key PEM file, the connector refuses to start without shared OIDC sign-in or in public demo mode.
+- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-with-oidc) first. Because Snowflake reads a server-side private key PEM file, the connector refuses to start without shared OIDC sign-in or in public demo mode.
 
 ## Create the narrowest read-only Snowflake role and service user
 

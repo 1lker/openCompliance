@@ -819,7 +819,7 @@ fn thresholds_are_settings_with_documented_defaults() {
             .is_none()
     );
 
-    let readme = include_str!("../../../../README.md");
+    let readme = include_str!("../../../../docs/notifications.md");
     for key in config::SETTINGS {
         assert!(readme.contains(key), "{key} is not documented");
     }

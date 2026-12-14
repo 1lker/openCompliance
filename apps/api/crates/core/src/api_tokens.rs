@@ -120,8 +120,8 @@ pub const DEFAULT_DAYS_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS";
 pub const MAX_DAYS_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS";
 /// The setting naming how many requests one token may make in a minute.
 pub const REQUESTS_PER_MINUTE_SETTING: &str = "OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE";
-/// Interim values while the settings are unset. The product owner has not decided them yet; the
-/// README's "API tokens" section names them.
+/// Interim values while the settings are unset. The product owner has not decided them yet;
+/// docs/api.md names them.
 const INTERIM_DEFAULT_DAYS: i32 = 30;
 const INTERIM_MAX_DAYS: i32 = 366;
 const INTERIM_REQUESTS_PER_MINUTE: i32 = 60;

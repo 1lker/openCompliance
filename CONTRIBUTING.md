@@ -39,7 +39,7 @@ The `DCO` check fails if a commit in the pull request has no `Signed-off-by` lin
 
 ## Run the checks
 
-Use the Rust version in `rust-toolchain.toml`, Node.js 22.13 or newer, and pnpm 11.25. The [README](README.md#contribute) has the full commands, including Windows notes and how to cap memory use.
+Use the Rust version in `rust-toolchain.toml`, Node.js 22.13 or newer, and pnpm 11.25. [docs/development.md](docs/development.md) has the full commands, including Windows notes and how to cap memory use.
 
 ```sh
 pnpm --dir apps/web install --frozen-lockfile
