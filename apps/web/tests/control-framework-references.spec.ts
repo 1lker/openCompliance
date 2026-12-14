@@ -115,8 +115,9 @@ test("loads citations lazily, retries canonical input and keeps the original map
   const section = await openMappingsTab(page);
   const list = section.getByRole("list", { name: "External references", exact: true });
   await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
-  await section.getByRole("button", { name: "Load older external references" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(list.getByRole("listitem").filter({ hasText: "ISO/IEC 27001" })).toContainText("Edition 2022");
+  await expect(list.getByRole("listitem").filter({ hasText: "NIST CSF" })).toHaveCount(0);
   expect(cursors.every((cursor) => cursor === null || cursor === replay.id)).toBe(true);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual([replay.id]);
 
@@ -142,7 +143,9 @@ test("loads citations lazily, retries canonical input and keeps the original map
   await expect(current).toContainText("Edition 2.0");
   await expect(list.getByText("another-operator")).toHaveCount(0);
   await expect(current.locator(`time[datetime="${replay.mappedAt}"]`)).toBeVisible();
-  await expect(list.getByRole("listitem")).toHaveCount(2);
+  // The replayed reference is on the first page, which is read again and shown in place of the second.
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(section.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
   await expect(list.getByRole("link")).toHaveCount(0);
   await expect(list).not.toContainText(privateFields.sourceUrl);
   await expect(list).not.toContainText(privateFields.standardText);
@@ -226,7 +229,7 @@ test("rejects an invalid successful receipt and an unreadable older page without
   await expect(page.getByText("unexpected-operator")).toHaveCount(0);
 
   await page.goto("/controls/12?tab=mappings");
-  await section.getByRole("button", { name: "Load older external references" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
 });

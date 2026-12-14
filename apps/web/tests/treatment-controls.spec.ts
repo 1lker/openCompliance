@@ -102,7 +102,7 @@ test("links each treatment control by title without an ID chip and unlinks via M
   });
 
   const section = await openTreatmentControls(page);
-  const linked = section.getByRole("list", { name: "Linked treatment controls" });
+  const linked = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   const controlLink = linked.getByRole("link", { name: historical.title, exact: true });
   await expect(controlLink).toHaveAttribute("href", "/controls/12?revision=1");
   // Raw control IDs do not appear in the treatment control row.
@@ -135,7 +135,7 @@ test("links each treatment control by title without an ID chip and unlinks via M
   });
   expect(unlinkWrites[1]).toEqual(unlinkWrites[0]);
 
-  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toHaveCount(0);
+  await expect(section.getByRole("list", { name: "Linked treatment controls", exact: true })).toHaveCount(0);
   await expect(section.getByRole("heading", { name: "No treatment controls linked" })).toBeVisible();
   const earlier = page.getByRole("list", { name: "Unlinked treatment controls" });
   await expect(earlier).toContainText(historical.title);
@@ -167,19 +167,21 @@ test("previews matching titles, pins an exact older revision and accepts the can
     }
     const before = new URL(route.request().url()).searchParams.get("before");
     linkCursors.push(before);
+    const replayed = writes.length > 1 ? [{ ...oldLink, id: "38", riskRevision: risk.revision }] : [];
     return route.fulfill({ json: {
-      access: operator, links: before ? [{ ...oldLink, id: "29", controlTitle: "Retired approval procedure" }] : [oldLink],
+      access: operator, links: before ? [{ ...oldLink, id: "29", controlTitle: "Retired approval procedure" }] : [...replayed, oldLink],
       nextBefore: before ? null : oldLink.id,
     } });
   });
 
   const section = await openTreatmentControls(page);
-  const linked = section.getByRole("list", { name: "Linked treatment controls" });
+  const linked = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   await expect(linked).toContainText("Linked at risk revision 1");
   expect(controlReads).toHaveLength(0);
   expect(revisionCursors).toHaveLength(0);
-  await section.getByRole("button", { name: "Load older treatment controls" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(linked).toContainText("Retired approval procedure");
+  await expect(linked).not.toContainText(historical.title);
   const form = await addControl(page, section);
   await chooseControl(page, form, duplicate);
   const preview = form.getByRole("region", { name: "Control preview", exact: true });
@@ -211,7 +213,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRiskRevision: 2,
     controlId: current.id, controlRevision: 1,
   })));
-  expect(linkCursors.filter((cursor) => cursor !== null)).toEqual(["33"]);
+  expect([...new Set(linkCursors)]).toEqual([null, "33"]);
   expect(revisionCursors).toEqual(["3", "2"]);
 });
 
@@ -225,15 +227,17 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
     reloads += 1;
     return route.fulfill({ json: { access: operator, risk: { ...risk, revision: 3 } } });
   });
+  const linked: Link[] = [];
   await page.route(treatmentPath, (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [oldLink], nextBefore: null } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [...linked, oldLink], nextBefore: null } });
     const input: LinkInput = route.request().postDataJSON();
     writes.push(input);
     if (input.expectedRiskRevision === 2) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
-    return route.fulfill({ status: 201, json: { access: operator, link: {
+    linked.unshift({
       ...oldLink, id: "37", riskRevision: 3, controlRevision: current.revision, controlTitle: current.title, linkedByMemberId: operator.memberId,
       linkedBy: person(operator.memberId, "Priya Shah"),
-    } } });
+    });
+    return route.fulfill({ status: 201, json: { access: operator, link: linked[0] } });
   });
 
   const section = await openTreatmentControls(page);
@@ -250,7 +254,7 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(notifications(page).getByText("Treatment control linked.")).toBeVisible();
-  const list = section.getByRole("list", { name: "Linked treatment controls" });
+  const list = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   await expect(list.getByRole("listitem").filter({ hasText: "Linked at risk revision 1" })).toContainText(historical.title);
   await expect(list.getByRole("listitem").filter({ hasText: "Linked at risk revision 3" })).toContainText("Control revision 3");
   expect(writes.map(({ expectedRiskRevision, controlRevision }) => ({ expectedRiskRevision, controlRevision }))).toEqual([
@@ -340,13 +344,15 @@ test("finds a control past the newest controls by typing and links that control"
   const writes: LinkInput[] = [];
   await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
   await page.route(controlsPath, searchControls([...newest, incidentPlan]));
+  const linked: Link[] = [];
   await page.route(treatmentPath, (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [], nextBefore: null } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: linked, nextBefore: null } });
     writes.push(route.request().postDataJSON());
-    return route.fulfill({ status: 201, json: { access: operator, link: {
+    linked.unshift({
       ...oldLink, id: "39", riskRevision: risk.revision, controlId: incidentPlan.id, controlRevision: 1,
       controlTitle: incidentPlan.title, linkedByMemberId: operator.memberId, linkedBy: person(operator.memberId, "Priya Shah"),
-    } } });
+    });
+    return route.fulfill({ status: 201, json: { access: operator, link: linked[0] } });
   });
 
   const section = await openTreatmentControls(page);
@@ -364,7 +370,7 @@ test("finds a control past the newest controls by typing and links that control"
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRiskRevision: risk.revision,
     controlId: incidentPlan.id, controlRevision: 1,
   }]);
-  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toContainText(incidentPlan.title);
+  await expect(section.getByRole("list", { name: "Linked treatment controls", exact: true })).toContainText(incidentPlan.title);
 });
 
 test("Retry after a failed control search asks the server again and finds the control", async ({ page }) => {
@@ -410,13 +416,13 @@ test("a refused link leaves the treatment control form open to close or retry", 
   const writes: LinkInput[] = [];
   await page.route(risksPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
   await page.route(controlsPath, searchControls([current]));
+  const linked: Link[] = [];
   await page.route(treatmentPath, (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [], nextBefore: null } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: linked, nextBefore: null } });
     writes.push(route.request().postDataJSON() as LinkInput);
     if (writes.length === 1) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
-    return route.fulfill({ status: 200, json: { access: operator, link: {
-      ...oldLink, id: "37", riskRevision: risk.revision, controlRevision: current.revision, controlTitle: current.title,
-    } } });
+    linked.unshift({ ...oldLink, id: "37", riskRevision: risk.revision, controlRevision: current.revision, controlTitle: current.title });
+    return route.fulfill({ status: 200, json: { access: operator, link: linked[0] } });
   });
 
   const section = await openTreatmentControls(page);
@@ -428,5 +434,53 @@ test("a refused link leaves the treatment control form open to close or retry", 
   await form.getByRole("button", { name: "Link treatment control" }).click();
   await expect(form).toBeHidden();
   expect(writes).toHaveLength(2);
-  await expect(section.getByRole("list", { name: "Linked treatment controls" })).toContainText(current.title);
+  await expect(section.getByRole("list", { name: "Linked treatment controls", exact: true })).toContainText(current.title);
+});
+
+/** Whether `second` comes after `first` in the page. */
+async function follows(first: Locator, second: Locator) {
+  const target = await second.elementHandle();
+  return first.evaluate((node, other) => Boolean(other && node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING), target);
+}
+
+test("paged links count the risk's active links, claim none on no page while some are active, and page under the last row", async ({ page }) => {
+  await sessions(page);
+  const ended = { unlinkedAt: "2026-12-04T15:30:00Z", unlinkedByMemberId: operator.memberId, unlinkedBy: person(operator.memberId, "Priya Shah") };
+  const link = (id: string, controlTitle: string, end = {}): Link => ({ ...oldLink, id, controlTitle, ...end });
+  const pages: Record<string, { links: Link[]; nextBefore: string | null }> = {
+    "": { links: [link("50", "Approve deployments"), link("49", "Review firewall rules"), link("48", "Rotate signing keys", ended)], nextBefore: "48" },
+    "48": { links: [link("30", "Encrypt backups", ended)], nextBefore: "30" },
+    "30": { links: [link("20", "Monitor access logs")], nextBefore: null },
+  };
+  await page.route(risksPath, (route) => route.fulfill({
+    json: { access: operator, risks: [{ ...risk, treatmentControlCount: 3 }], nextBefore: null },
+  }));
+  await page.route(treatmentPath, (route) => route.fulfill({
+    json: { access: operator, ...pages[new URL(route.request().url()).searchParams.get("before") ?? ""] },
+  }));
+
+  const section = await openTreatmentControls(page);
+  const count = section.locator(".oc-region-title-group").first();
+  const linked = section.getByRole("list", { name: "Linked treatment controls", exact: true });
+  const earlier = section.getByRole("list", { name: "Unlinked treatment controls" });
+  const pager = section.getByRole("navigation", { name: "Treatment control pages" });
+  const next = section.getByRole("button", { name: "Go to next page" });
+  await expect(linked).toContainText("Review firewall rules");
+  await expect(earlier).toContainText("Rotate signing keys");
+  await expect(count).toHaveText(/\D3$/);
+  expect(await follows(earlier, pager)).toBe(true);
+
+  // A page that holds only earlier links keeps the risk's count and makes no claim that nothing is linked.
+  await next.click();
+  await expect(earlier).toContainText("Encrypt backups");
+  await expect(linked).toHaveCount(0);
+  await expect(count).toHaveText(/\D3$/);
+  await expect(section.getByRole("heading", { name: "No treatment controls linked" })).toHaveCount(0);
+  expect(await follows(earlier, pager)).toBe(true);
+
+  await next.click();
+  await expect(linked).toContainText("Monitor access logs");
+  await expect(earlier).toHaveCount(0);
+  await expect(count).toHaveText(/\D3$/);
+  expect(await follows(linked, pager)).toBe(true);
 });
