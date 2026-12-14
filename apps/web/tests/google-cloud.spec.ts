@@ -187,11 +187,10 @@ test.describe("Google Cloud connection", () => {
     await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) =>
       route.fulfill({ json: { ...verification, identity, sourceIdentity: null } }));
     const access = page.getByRole("region", { name: "Access", exact: true });
-    const facts = await access.locator("dd").count();
     await access.getByRole("button", { name: "Verify connection" }).click();
-    await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
-    // Only the identity is new: with nothing to impersonate there is no source identity fact.
-    await expect(access.locator("dd")).toHaveCount(facts + 1);
+    await expect(fact(page, "Identity used")).toContainText(identity);
+    // With nothing to impersonate there is no source identity fact.
+    await expect(access.locator("dt", { hasText: /^Source identity$/ })).toHaveCount(0);
   });
 
   test("a later Verify that fails does not leave the earlier identity on screen", async ({ page }) => {

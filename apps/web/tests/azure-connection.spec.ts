@@ -275,10 +275,11 @@ test("a verification that names no identity adds no identity fact", async ({ pag
   await openConnection(page, configured);
   await page.route("**/api/connectors/azure/verify", (route) => route.fulfill({ json: { ...verification, identity: null } }));
   const access = page.getByRole("region", { name: "Access" });
-  const facts = await access.locator("dd").count();
+  const verified = page.waitForResponse("**/api/connectors/azure/verify");
   await access.getByRole("button", { name: "Verify connection" }).click();
-  await expect(access).toContainText("Credential accepted");
-  await expect(access.locator("dd")).toHaveCount(facts);
+  await verified;
+  await expect(page.getByRole("list", { name: "Subscriptions verified" })).toBeVisible();
+  await expect(access.locator("dt", { hasText: /^Identity used$/ })).toHaveCount(0);
 });
 
 test("a disconnected connector says the schedule stopped and cannot run", async ({ page }) => {
