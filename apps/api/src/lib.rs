@@ -21,6 +21,7 @@ mod single_hr_parity_tests;
 #[cfg(test)]
 mod test_support;
 
+mod access_reviews;
 mod api_tokens;
 mod assignment_members;
 mod audit_engagement;

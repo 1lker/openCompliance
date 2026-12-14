@@ -17,7 +17,7 @@ import {
 } from "../src/evidence-retention/classScope";
 import {
   ADOPT_STARTER_CONTROLS_REQUIRES, CHANGE_CONTROL_REQUIRES, changesControl, CREATE_CONTROL_REQUIRES,
-  DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
+  DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
   READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
 import { routeChecks } from "./support/checkRoutes";
@@ -47,6 +47,8 @@ test("every view hides by the capability its route requires in the contract", ()
   expect(contractRequirement("GET /api/vendors/catalog")).toBe(READ_VENDOR_CATALOG_REQUIRES);
   expect(contractRequirement("POST /api/processing-activities/{id}/dpia/screenings")).toBe(DPIA_APPROVAL_REQUIRES);
   expect(contractRequirement("POST /api/processing-activities/{id}/dpia/records")).toBe(DPIA_APPROVAL_REQUIRES);
+  expect(contractRequirement("POST /api/access-reviews")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
+  expect(contractRequirement("POST /api/access-reviews/{id}/sign-off")).toBe(MANAGE_ACCESS_REVIEWS_REQUIRES);
   for (const action of [
     "revisions", "evidence-links", "manual-evidence", "prowler-evidence", "document-pins", "evidence-items",
     "evidence-items/library-changes", "evidence-items/{item}/revisions", "evidence-items/{item}/documents",
@@ -1362,10 +1364,11 @@ test("an Approver opens each approval queue item from My work and approves polic
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks"]) {
+  // Audits holds Access reviews, which any internal member may be named to review.
+  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Audits"]) {
     await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
   }
-  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks", "Audits"]) {
+  for (const hidden of ["Home", "Controls", "Settings", "Connectors", "Frameworks"]) {
     await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
   }
 
