@@ -237,6 +237,38 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(strip).toContainText("1 Oct 2025");
 });
 
+test("History lists the owner changes of a policy, with the reason a member handover gave", async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  const dana = person("dana-okafor", "Dana Okafor");
+  const priya = person("priya-shah", "Priya Shah");
+  const governance = {
+    policyId: "49", previousReviewIntervalMonths: 12, reviewIntervalMonths: 12,
+    changedByMemberId: actor.memberId, changedBy: person(actor.memberId, "Marcus Lee"),
+  };
+  await page.route(/\/api\/program\/policies\/49\/governance\/revisions(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: actor,
+      revisions: [
+        { ...governance, revision: 3, previousOwnerMemberId: dana.id, previousOwner: dana, ownerMemberId: priya.id, owner: priya,
+          changedAt: "2026-12-10T09:00:00Z", handover: { reason: "Dana Okafor is leaving; Priya Shah takes over her policies." } },
+        { ...governance, revision: 2, previousOwnerMemberId: priya.id, previousOwner: priya, ownerMemberId: priya.id, owner: priya,
+          previousReviewIntervalMonths: 6, changedAt: "2026-12-05T09:00:00Z" },
+      ],
+      nextBefore: null,
+    },
+  }));
+  await open(page);
+  await page.getByRole("button", { name: "History", exact: true }).click();
+
+  const changes = page.getByRole("region", { name: "Revision history" }).getByRole("list", { name: "Policy owner changes", exact: true });
+  const items = changes.getByRole("listitem");
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText("Handed over from Dana Okafor to Priya Shah");
+  await expect(items.first()).toContainText("Dana Okafor is leaving; Priya Shah takes over her policies.");
+  await expect(items.first()).toContainText("Marcus Lee");
+  await expect(items.first().locator('time[datetime="2026-12-10T09:00:00Z"]')).toBeVisible();
+});
+
 test("changing a policy's owner posts only the owner to its owner endpoint, shows the owner the reply names and keeps focus on the owner", async ({ page }) => {
   const priya = person("priya-shah", "Priya Shah");
   const omar = person("omar-haddad", "Omar Haddad");

@@ -43,6 +43,8 @@ import {
 
 type LookupMode = "all" | "as_of" | "period";
 
+function ignoreAccessError() {}
+
 /**
  * Unified version history for a policy (combining full expandable revisions with point-in-time
  * lookup and roster access).
@@ -75,7 +77,8 @@ export default function PolicyHistory({
     (before: string | null, signal: AbortSignal) => listPolicyOwnerChanges(access, policy.id, before, signal),
     [access, policy.id],
   );
-  const ownerChanges = useScopeRecords(readOwnerChanges, onAccessError);
+  // The owner changes add to the revisions: when they cannot be read the record stays, the revisions' own read answers for access.
+  const ownerChanges = useScopeRecords(readOwnerChanges, ignoreAccessError);
   const ownerChangeCursor = ownerChanges.page?.nextBefore ?? null;
 
   const [loadedTimeline, setLoadedTimeline] = useState<{ key: string; data: PolicyTimelineResponse } | null>(null);
