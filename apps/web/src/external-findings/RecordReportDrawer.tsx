@@ -80,6 +80,7 @@ export function RecordReportDrawer({
       onSubmit={() => void onSubmit()}
       submitLabel={heading}
       isSubmitting={busy}
+      disabledReason={validation.missing}
       isDirty={(isRetest && retestOutcome !== null) || assessedOn !== "" || file !== null
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
@@ -89,7 +90,6 @@ export function RecordReportDrawer({
           label="Retest outcome"
           value={retestOutcome ?? ""}
           onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
-          status={submitted && validation.retestOutcomeError ? { type: "error", message: validation.retestOutcomeError } : undefined}
           isDisabled={busy}
         >
           {RETEST_OUTCOMES.map((option) => (

@@ -5325,7 +5325,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getExternalFinding"];
-        put?: never;
+        put: operations["updateExternalFinding"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12439,7 +12439,11 @@ export interface components {
             lastAttemptAt: string | null;
             /** @description Why the newest attempt did not deliver. */
             lastFailure: string | null;
-            /** @description `sent`, `failed` or `pending` (retrying) for the newest attempted message. */
+            /**
+             * @description `sent`, `failed`, `pending` (retrying) or `suppressed` (when the server-level webhook is
+             *     blocked at send time with `lastFailure: blocked_destination`) for the newest attempted
+             *     message.
+             */
             lastStatus: string | null;
         };
         Check: {
@@ -32237,6 +32241,19 @@ export interface components {
         };
         /** @enum {string} */
         UpdateField: "title" | "objective" | "scope";
+        /**
+         * @description The fields of a finding that change; a field left out keeps its value. Title and scope change only until the
+         *     first report is recorded, because that report was written against them. The tester and the remediation owner
+         *     change at any time. A recorded report revision never changes.
+         */
+        UpdateFinding: components["schemas"]["FindingRequestBinding"] & {
+            /** @description An operator who owns the finding's remediation. */
+            remediationOwnerMemberId?: string | null;
+            scope?: string | null;
+            /** @description A member with the tester role. The finding leaves the previous tester's assignments. */
+            testerMemberId?: string | null;
+            title?: string | null;
+        };
         UpdateGovernanceCadence: {
             /** Format: int32 */
             effectivenessCheckDays?: number | null;
@@ -60399,6 +60416,78 @@ export interface operations {
             };
             /** @description Finding unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateExternalFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description External finding ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateFinding"];
+            };
+        };
+        responses: {
+            /** @description Finding as edited, or as it stands for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Finding"];
+                };
+            };
+            /** @description Invalid input, no field to change, or one member as both tester and remediation owner */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed, request origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Finding or members unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Title or scope changed after the original report, or request ID already used for different inputs */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

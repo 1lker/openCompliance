@@ -479,7 +479,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Applicability / a statement | `New statement` / `Export statement` | |
 | Policies / a policy | `New policy` / by state: `Submit for review`, `Review revision`, `New draft revision` | |
 | Audits / an engagement | `New engagement` / `Export handoff` | `Revoke access` in the menu. Reviewer: `Record disposition` on the item |
-| Findings / a finding | `New finding` (operator) / `Record report` (tester, by state) | |
+| Findings / a finding | `New finding` (operator) / `Record report` (tester, by state); operator, by remediation state: `Assign remediation`, `Record fix` or `Verify fix`, the same in the finding's peek | `Edit finding` secondary (operator). `Send back` and `Replace fix` beside the Remediation region, `Change owner` in its menu |
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
 | Tests | none | |
 | Members | `Add member` | |
