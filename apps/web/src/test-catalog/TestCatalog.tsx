@@ -45,7 +45,6 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { lacksViewCapability } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { frameworkEditionKey, partitionRequirementGroups, useActiveFrameworks } from "./activeFrameworks";
@@ -530,7 +529,7 @@ function CatalogList({
           {counts}
           <EmptyLine
             variant="first-use"
-            action={isRoleRestricted(access, "connectors") || lacksViewCapability(access, "connectors")
+            action={isRoleRestricted(access, "connectors")
               ? undefined
               : <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link>}
           >
@@ -681,7 +680,7 @@ function CatalogList({
               defaultValue={CAN_RUN}
               value={showAll ? ALL_TESTS : CAN_RUN}
               options={[
-                { value: CAN_RUN, label: "Can run" },
+                { value: CAN_RUN, label: "Tests that can run" },
                 { value: ALL_TESTS, label: "All tests" },
               ]}
               onChange={(value) => updateFilters(value === ALL_TESTS
