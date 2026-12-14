@@ -1088,3 +1088,25 @@ test("the repository decision, retrospective approval and emergency setting form
   await expect(setting.getByLabel("Days")).toBeFocused();
   expect(writes).toEqual([]);
 });
+
+test("the connection form opens as wide as the repository decision form", async ({ page }) => {
+  await mockSession(page, administrator);
+  await page.route(API_PATH, (route) => route.fulfill({ json: makeView(administrator) }));
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
+  const width = (dialog: ReturnType<Page["getByRole"]>) => dialog.evaluate((node) => node.getBoundingClientRect().width);
+
+  await page.goto("/azure-devops");
+  await page.getByRole("button", { name: "Repository actions for Labs/scratchpad" }).click();
+  await page.getByRole("menuitem", { name: "Decide repository" }).click();
+  const decide = page.getByRole("dialog", { name: "Decide repository" });
+  await expect(decide).toBeVisible();
+  const siblingWidth = await width(decide);
+  await decide.getByRole("button", { name: "Cancel" }).click();
+  await expect(decide).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Azure DevOps connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Verify or change connection" }).click();
+  const connect = page.getByRole("dialog", { name: "Verify or change connection" });
+  await expect(connect).toBeVisible();
+  await expect.poll(() => width(connect)).toBe(siblingWidth);
+});
