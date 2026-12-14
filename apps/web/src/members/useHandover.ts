@@ -4,7 +4,9 @@ import type { WorkspaceAccess } from "../api";
 import { connectorRemediationKeys } from "../connector-remediation/transport";
 import { evidenceRequestKeys } from "../controls/evidenceRequestTransport";
 import { invalidateControlData } from "../controls/useControlRegister";
+import { governanceKeys } from "../internal-audits/queries";
 import { myWorkKeys } from "../my-work/queries";
+import { invalidatePolicyData } from "../policies/queries";
 import { riskRegisterKeys } from "../risk-register/queries";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -42,11 +44,18 @@ function invalidateHandedOver(queryClient: QueryClient, access: WorkspaceAccess,
       void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, item.id), exact: true });
     } else if (item.kind === "evidence_request" && item.parentId) {
       void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, item.parentId, item.id), exact: true });
+    } else if (item.kind === "corrective_action") {
+      void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityDetail(access, item.id), exact: true });
+      void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityRevisions(access, item.id), exact: true });
     }
   }
   if (kinds.has("risk")) void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
-  // A task's list is kept per connector check, which the handover does not name.
-  if (kinds.has("remediation_task")) void queryClient.invalidateQueries({ queryKey: connectorRemediationKeys.all(access) });
+  if (kinds.has("corrective_action")) void queryClient.invalidateQueries({ queryKey: governanceKeys.nonconformityLists(access) });
+  if (kinds.has("policy")) invalidatePolicyData(queryClient, access, { keepMountedList: true });
+  // A task's list is kept per connector check, which the handover does not name. A corrective action's task is listed there too.
+  if (kinds.has("remediation_task") || kinds.has("corrective_action")) {
+    void queryClient.invalidateQueries({ queryKey: connectorRemediationKeys.all(access) });
+  }
   void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
 }
 
