@@ -8,6 +8,8 @@ When the server refuses a connector's settings (a missing or malformed setting, 
 
 Each path below starts from a fresh clone and ends with a verified connection and a first result in the browser. It names every file you create or change: `.env` beside `compose.yaml`, which Compose reads for every command, and the secret files, kept outside the checkout: one per connector, and the server encryption secret for scheduled Google Workspace collection. Each secret file is mounted by a Compose overlay that ships with the checkout. Nothing else is edited. Run every command from the checkout with the same `-p` project name and the same `-f` files.
 
+On a server installed with the [cloud installer](../deploy/cloud/README.md#settings), put the settings in `/var/lib/opencompliance/settings.env` instead of `.env`, name each connector's overlay in `OC_CONNECTORS` there, and run `sudo opencompliance update`: the installer keeps its own Compose files and adds the overlays. The installer already has an encryption secret and its overlay: leave out the steps that create one, the `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` line and `compose.encryption-secret.yaml`, because a second secret would make the stored connector credentials unreadable.
+
 ### Before either connector
 
 1. Both connectors refuse to start without shared sign-in. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`.
