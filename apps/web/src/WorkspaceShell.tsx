@@ -430,6 +430,7 @@ export default function WorkspaceShell({
   return (
     <WorkspaceShellFrame
       commands={appearanceCommands}
+      pageKey={view ?? "not-found"}
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}

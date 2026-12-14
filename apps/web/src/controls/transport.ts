@@ -300,7 +300,7 @@ async function request(path: string, options: RequestInit): Promise<{ payload: u
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload, response.headers.get("x-request-id") ?? undefined);
   }
   return { payload, status: response.status };
 }

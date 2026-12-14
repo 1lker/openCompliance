@@ -35,6 +35,7 @@ import {
   IdCard,
   KeyRound,
   ListChecks,
+  Lock,
   Mail,
   MailCheck,
   MailMinus,
@@ -130,6 +131,7 @@ const ocIcons = {
   "oc:trendUp": <TrendingUp {...iconProps} />,
   "oc:trendDown": <TrendingDown {...iconProps} />,
   "oc:trendFlat": <MoveRight {...iconProps} />,
+  "oc:locked": <Lock {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

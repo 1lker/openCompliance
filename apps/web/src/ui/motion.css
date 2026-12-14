@@ -64,6 +64,36 @@ html[data-oc-theme-transition]::view-transition-new(root) {
   animation: oc-theme-reveal var(--duration-medium-max) var(--ease-standard) both;
 }
 
+/*
+ * PREVIEW (shadcn catalog 08): loading placeholders breathe. The whole placeholder dims together (one wave, not a
+ * stagger), slowly, and only after a short wait so a quick load never flickers. Reduced motion stops it below.
+ */
+@keyframes oc-skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.oc-skeleton-pulse {
+  animation: oc-skeleton-pulse calc(var(--duration-slow) * 2.5) ease-in-out var(--duration-medium) infinite;
+}
+
+/*
+ * PREVIEW (shadcn catalog 09): a page change fades the new page in and lifts it a few pixels, once, over
+ * --duration-fast (125ms). `ui/motion/usePageEnter.ts` sets the attribute on the shell's content area for that time;
+ * the card itself stays put, only what is on it moves.
+ */
+@keyframes oc-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--spacing-1));
+  }
+}
+
+[role="main"][data-oc-page-enter="true"] > * {
+  animation: oc-page-enter var(--duration-fast) var(--ease-entrance) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
