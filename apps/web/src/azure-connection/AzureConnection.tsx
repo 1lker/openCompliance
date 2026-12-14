@@ -28,7 +28,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -45,6 +44,7 @@ import type {
   AzureVerification,
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const AZURE_MARK = { kind: "connector", id: "azure" } as const;
 
@@ -240,8 +240,8 @@ function NotConfigured({ connection, access, headingId }: {
 }) {
   return (
     <Page type="connection" mark={AZURE_MARK} headingId={headingId} actions={null}>
-      <NotSetUp
-        capability="Azure"
+      <ConnectorNotSetUp
+        provider="azure"
         labelledBy={headingId}
         consequence="The Azure security tests do not run until the server has Azure settings for this workspace."
         access={access}

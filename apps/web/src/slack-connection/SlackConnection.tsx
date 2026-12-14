@@ -45,6 +45,7 @@ import {
   disconnectSlack, readSlackConnection, runSlackTests, scheduleSlackTests, startSlackInstall, verifySlackConnection,
   type SlackConnection as Connection, type SlackSchedule, type SlackTestResult,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const SLACK_MARK = { kind: "connector", id: "slack" } as const;
 
@@ -351,11 +352,10 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   if (!connection.configured) {
     return (
       <Page type="connection" mark={SLACK_MARK} headingId={headingId} actions={null} notice={refreshNotice}>
-        <NotSetUp
-          capability="Slack"
+        <ConnectorNotSetUp
+          provider="slack"
           labelledBy={headingId}
           access={access}
-          inSetupCheck={false}
           consequence="Slack tests cannot run until the server has a Slack app set up for this workspace."
         />
       </Page>
