@@ -15,6 +15,8 @@ import {
   isManagementReviewEventKind,
   isNonconformityEventKind,
   isProcessingEventKind,
+  recordCommentLink,
+  recordCommentNoun,
   recordLinkFor,
   type ActivityRecordLink,
 } from "./recordLinks";
@@ -25,6 +27,7 @@ import {
   documentEventLabels,
   exampleRoleSwitched,
   policyEventLabels,
+  recordCommentEventLabels,
   reportFileDownloaded,
   reviewerEventKinds,
   riskAcceptanceEventLabels,
@@ -50,6 +53,7 @@ const labels = new Map<string, string>([
   ...auditPolicyEventLabels,
   ...documentEventLabels,
   ...vendorReadEventLabels,
+  ...recordCommentEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["api_token_created", "API token created"],
@@ -547,6 +551,15 @@ const trustCenterChangedFieldLabels = {
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
 export function namedTargets(event: ActivityEvent): NamedTarget[] {
   const named: NamedTarget[] = [];
+  // A comment event names the record the comment is on; the comment's text stays with the record.
+  if (event.recordComment !== null) {
+    const noun = recordCommentNoun(event.recordComment.recordKind);
+    named.push({
+      label: noun.charAt(0).toUpperCase() + noun.slice(1),
+      value: event.recordComment.recordTitle ?? `Removed ${noun}`,
+      link: recordCommentLink(event.recordComment),
+    });
+  }
   if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
     named.push({
       label: "Audit engagement",

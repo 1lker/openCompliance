@@ -9,8 +9,10 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
+import { useOpenThreadCounts } from "../comments/queries";
+import RecordComments from "../comments/RecordComments";
 import { setupGuideHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { evidenceTypeLabel } from "../controls/evidenceType";
@@ -566,6 +568,7 @@ export default function TestRecord({
       && access.workspaceId !== "demo"
       && !lacksViewCapability(access, "connectors"),
   });
+  const openThreads = useOpenThreadCounts(access, "test").data?.get(ruleId) ?? 0;
   useRecordTitle(loaded?.entry.title);
 
   useLayoutEffect(() => {
@@ -721,6 +724,13 @@ export default function TestRecord({
         label="Versions"
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
       />
+      <Tab
+        id={tabId("comments")}
+        panelId={panelId("comments")}
+        value="comments"
+        label="Comments"
+        endContent={!narrow && openThreads > 0 ? <Text type="supporting" hasTabularNumbers>{openThreads}</Text> : undefined}
+      />
     </TabList>
   );
 
@@ -817,6 +827,15 @@ export default function TestRecord({
           reviewer={reviewer}
           adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
           activeFrameworks={activeFrameworks}
+        />
+      )}
+      {activeTab === "comments" && (
+        <RecordComments
+          key={`comments:${entry.ruleId}`}
+          access={access}
+          kind="test"
+          recordId={entry.ruleId}
+          onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)}
         />
       )}
       {activeTab === "versions" && entry.versions.map((version, index) => (
