@@ -1,5 +1,4 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +7,8 @@ import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { isControlDate } from "../controls/transport";
 import { useDocumentPinAction } from "../controls/useDocumentPinAction";
 import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { FileDropzone, fileKey, type DropzoneFileState } from "../ui/forms/FileDropzone";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -75,7 +76,9 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   onStorageUnavailable: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileStates, setFileStates] = useState<Record<string, DropzoneFileState>>({});
+  const file = files[0] ?? null;
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
   const [ownerMemberId, setOwnerMemberId] = useState(access.memberId);
@@ -100,7 +103,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
 
   useEffect(() => {
     if (!isOpen) return;
-    setFile(null);
+    setFiles([]);
+    setFileStates({});
     setTitle("");
     setClassification("internal");
     setOwnerMemberId(access.memberId);
@@ -115,9 +119,19 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
 
   useEffect(() => () => controller.current?.abort(), []);
 
+  const isBatch = target?.kind === "new" && files.length > 1;
+  const problemFor = (candidate: File) => (candidate.size === 0
+    ? "This file is empty."
+    : limits !== null && candidate.size > limits.maxBytes
+      ? `Larger than ${formatBytes(limits.maxBytes)}. Remove it to upload the rest.`
+      : limits !== null && !limits.contentTypes.includes(declaredContentType(candidate))
+        ? "This file type is not accepted."
+        : undefined);
   const fileProblem = storedUpload !== null
     ? null
-    : file === null
+    : isBatch
+      ? (files.some((candidate) => problemFor(candidate)) ? "Remove the files that cannot be uploaded." : null)
+      : file === null
       ? "Choose a file to upload."
       : file.size === 0
         ? "This file is empty."
@@ -126,7 +140,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           : limits !== null && !limits.contentTypes.includes(declaredContentType(file))
             ? `Upload ${allowedTypesText(limits)}.`
             : null;
-  const titleProblem = storedUpload === null && target?.kind === "new" && !title.trim() ? "Enter a document title." : null;
+  const titleProblem = storedUpload === null && target?.kind === "new" && !isBatch && !title.trim() ? "Enter a document title." : null;
   const ownerProblem = storedUpload === null && target?.kind === "new" && !ownerMemberId ? "Choose the owner." : null;
   const dateProblem = selectedControlIds.length > 0 && (!evidenceOn || !isControlDate(evidenceOn))
     ? "Enter the evidence date."
@@ -147,9 +161,62 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     }
   }
 
+  /** Several new documents at once: each file is its own document, titled by its file name, uploaded in turn. */
+  async function submitBatch() {
+    setError(null);
+    setBusy(true);
+    controller.current?.abort();
+    const currentController = new AbortController();
+    controller.current = currentController;
+    let lastId: string | null = null;
+    let stored = 0;
+    setFileStates((current) => Object.fromEntries(files.map((candidate) => {
+      const key = fileKey(candidate);
+      return [key, current[key]?.kind === "done" ? current[key] : { kind: "ready" }];
+    })));
+    for (const candidate of files) {
+      const key = fileKey(candidate);
+      if (fileStates[key]?.kind === "done") continue;
+      setFileStates((current) => ({ ...current, [key]: { kind: "uploading" } }));
+      try {
+        const result = await uploadDocument(access, candidate, {
+          kind: "new",
+          input: { title: titleFromFile(candidate.name), classification, ownerMemberId },
+        }, createRequestId("document"), currentController.signal);
+        if (currentController.signal.aborted) return;
+        lastId = result.document.id;
+        stored += 1;
+        setFileStates((current) => ({ ...current, [key]: { kind: "done" } }));
+      } catch (failure) {
+        if (currentController.signal.aborted) return;
+        if (failure instanceof ApiError && failure.status === 401) {
+          onAccessChange(failure);
+          return;
+        }
+        const reason = failure instanceof ApiError ? failure.reason : undefined;
+        if (reason === STORAGE_UNAVAILABLE) {
+          onStorageUnavailable();
+          return;
+        }
+        const message = (reason && uploadFailureMessages[reason]) ?? "Could not be uploaded. Try again.";
+        setFileStates((current) => ({ ...current, [key]: { kind: "failed", reason: message } }));
+      }
+    }
+    setBusy(false);
+    if (lastId !== null && stored === files.length) {
+      onUploaded(lastId, `${stored} documents uploaded.`);
+    } else if (stored > 0) {
+      setError(`${stored} of ${files.length} documents uploaded. Remove or retry the others.`);
+    }
+  }
+
   async function submit() {
     setSubmitted(true);
     if (!target || missing || busy || pinAction.busy) return;
+    if (isBatch) {
+      await submitBatch();
+      return;
+    }
     if (storedUpload === null && !file) return;
     const pinTargets = selectedControlIds
       .map((id) => controlChoices.controls.find((control) => control.id === id))
@@ -210,12 +277,14 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   }
 
   const isVersion = target?.kind === "version";
-  const heading = isVersion ? "Upload new version" : "Upload document";
+  const heading = isVersion ? "Upload new version" : isBatch ? "Upload documents" : "Upload document";
   const submitLabel = storedUpload !== null
     ? "Pin to control"
     : isVersion
       ? "Upload version"
-      : "Upload document";
+      : isBatch
+        ? `Upload ${files.length} documents`
+        : "Upload document";
   const fileLocked = busy || pinAction.busy || storedUpload !== null;
 
   return (
@@ -228,7 +297,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       submitLabel={submitLabel}
       isSubmitting={busy || pinAction.busy}
       isDirty={
-        file !== null
+        files.length > 0
         || title !== ""
         || classification !== "internal"
         || ownerMemberId !== access.memberId
@@ -237,28 +306,34 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       disabledReason={submitted && missing ? missing : undefined}
       error={error ?? (pinAction.error || undefined)}
     >
-      <FileInput
-        label="File"
-        value={file}
+      <FileDropzone
+        label={target?.kind === "new" ? "Files" : "File"}
+        files={files}
+        isMultiple={target?.kind === "new"}
         onChange={(next) => {
-          const chosen = Array.isArray(next) ? next[0] ?? null : next;
-          setFile(chosen);
-          if (chosen && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(chosen.name));
+          setFiles(next);
+          const first = next[0];
+          if (first && next.length === 1 && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(first.name));
         }}
         accept={limits ? acceptedFiles(limits) : undefined}
-        description={limits ? `${allowedTypesText(limits)}, up to ${formatBytes(limits.maxBytes)}.` : undefined}
+        description={limits
+          ? `${allowedTypesText(limits)}, up to ${formatBytes(limits.maxBytes)} each.${
+            target?.kind === "new" ? " Several files become several documents, each titled by its file name." : ""}`
+          : undefined}
+        states={busy && !isBatch && file ? { [fileKey(file)]: { kind: "uploading" } } : fileStates}
+        problemFor={problemFor}
         status={submitted && fileProblem ? { type: "error", message: fileProblem } : undefined}
         isDisabled={fileLocked}
       />
       {target?.kind === "new" && (
         <>
-          <TextInput
+          {isBatch ? null : <TextInput
             label="Title"
             value={title}
             onChange={setTitle}
             status={submitted && titleProblem ? { type: "error", message: titleProblem } : undefined}
             isDisabled={fileLocked}
-          />
+          />}
           <Selector
             label="Classification"
             value={classification}
@@ -282,7 +357,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           />
         </>
       )}
-      {canPin && (
+      {canPin && !isBatch && (
         <ControlPinFields
           label="Pin to controls"
           isOptional
