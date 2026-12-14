@@ -146,7 +146,7 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(certificate).toContainText("Needs attention");
   await expect(certificate).toContainText("20 Dec 2026");
   await expect(certificate.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
-  await expect(endpoint.getByRole("listitem").filter({ hasText: "Evidence storage" })).toContainText("47.1 GB free");
+  await expect(endpoint.getByRole("listitem").filter({ hasText: "Document storage" })).toContainText("47.1 GB free");
   await expect(endpoint.getByRole("listitem").filter({ hasText: "Database clock" })).toContainText("3 s behind the application server");
   const nextStep = page.getByRole("region", { name: "Next step" });
   await expect(nextStep).toBeVisible();
