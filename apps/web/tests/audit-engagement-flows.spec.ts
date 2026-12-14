@@ -726,6 +726,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   const createTypeOptions = (await page.getByRole("option").allTextContents()).map((text) => text.trim());
   await page.keyboard.press("Escape");
   await createDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
   await expect(createDrawer).toHaveCount(0);
   expect(createTypeOptions.length).toBeGreaterThanOrEqual(10);
 

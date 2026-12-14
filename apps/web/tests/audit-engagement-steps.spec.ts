@@ -69,10 +69,10 @@ test("Back keeps what was entered on both steps and Create sends all of it", asy
 
   await backButton(drawer).click();
   await expect(drawer.getByLabel("Engagement title")).toHaveValue("Northwind December sample");
-  await expect(drawer.getByLabel("Audit period start")).toHaveValue("2026-11-01");
-  await expect(drawer.getByLabel("Audit period end")).toHaveValue("2026-12-31");
-  await expect(drawer.getByLabel("Access starts")).toHaveValue("2026-12-01");
-  await expect(drawer.getByLabel("Access ends")).toHaveValue("2027-12-31");
+  await expect(drawer.getByLabel("Audit period start")).toHaveValue("1 Nov 2026");
+  await expect(drawer.getByLabel("Audit period end")).toHaveValue("31 Dec 2026");
+  await expect(drawer.getByLabel("Access starts")).toHaveValue("1 Dec 2026");
+  await expect(drawer.getByLabel("Access ends")).toHaveValue("31 Dec 2027");
   await expect(chosenPerson(drawer, "Lead reviewer")).toContainText("Priya Shah");
   await expect(drawer.getByRole("checkbox", { name: "Uploaded documents" })).toBeChecked();
   await expect(createButton(drawer)).toHaveCount(0);
@@ -109,7 +109,7 @@ test("a first-step answer the server refuses sends the person back to the first 
   await createButton(drawer).click();
 
   await expect(drawer.getByText("This access window is longer than this server allows. Choose an earlier last day.")).toBeVisible();
-  await expect(drawer.getByLabel("Access ends")).toHaveValue("2027-12-31");
+  await expect(drawer.getByLabel("Access ends")).toHaveValue("31 Dec 2027");
   await expect(continueButton(drawer)).toBeEnabled();
   await expect(createButton(drawer)).toHaveCount(0);
 });

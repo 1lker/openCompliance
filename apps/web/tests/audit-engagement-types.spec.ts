@@ -277,7 +277,8 @@ test("the scope picker shows each entry's in-scope dates, and a refused entry is
   await expect(scopeSection).toContainText(/Data warehouse \(in scope[^)]*15 Nov 2026/);
   await expect(scopeSection).not.toContainText(/Payments API \(in scope/);
   const reopened = await openScopePicker(drawer);
-  await expect(drawer.locator("[data-refused-row]")).toContainText("Data warehouse");
+  await expect(reopened.getByRole("row").filter({ hasText: "Data warehouse" })).toContainText("Refused on submit");
+  await expect(reopened.getByRole("row").filter({ hasText: "Payments API" })).not.toContainText("Refused on submit");
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ scopeEntryIds: ["12", "13"] });
 
