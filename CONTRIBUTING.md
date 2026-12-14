@@ -16,7 +16,7 @@ Thank you for helping. Open Compliance holds other teams' compliance evidence, s
 3. Sign off every commit (see [Developer Certificate of Origin](#developer-certificate-of-origin)).
 4. Open a pull request and fill in the template.
 5. The required checks run on your pull request. For a first-time contributor a maintainer starts them after a quick look at the change.
-6. A code owner ([@1lker](https://github.com/1lker) or [@canerkosem](https://github.com/canerkosem), see [CODEOWNERS](.github/CODEOWNERS)) reviews it. A pull request merges only with all required checks green and an approving review of its latest commit. A new push dismisses an earlier approval.
+6. The code owner ([@1lker](https://github.com/1lker), see [CODEOWNERS](.github/CODEOWNERS)) reviews it; [@canerkosem](https://github.com/canerkosem) reviews too. A pull request merges only with all required checks green and an approving review of its latest commit. A new push dismisses an earlier approval.
 7. A maintainer squash-merges it. Nobody, maintainers included, pushes to `main` directly.
 
 ## Developer Certificate of Origin

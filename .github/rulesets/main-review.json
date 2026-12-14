@@ -1,5 +1,5 @@
 {
-  "name": "main: code owner review, only admins merge",
+  "name": "main: code owner review",
   "target": "branch",
   "enforcement": "active",
   "conditions": {
@@ -18,12 +18,6 @@
     }
   ],
   "rules": [
-    {
-      "type": "update",
-      "parameters": {
-        "update_allows_fetch_and_merge": false
-      }
-    },
     {
       "type": "pull_request",
       "parameters": {

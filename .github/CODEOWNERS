@@ -1,3 +1,4 @@
-# Every change to main needs an approving review from one of these code owners.
-# A code owner must have write access to this repository.
-* @1lker @canerkosem
+# Every change to main needs an approving review from a code owner.
+# Only @1lker approves; other maintainers (for example @canerkosem) may merge
+# once that approval is on the latest push.
+* @1lker
