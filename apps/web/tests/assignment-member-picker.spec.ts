@@ -187,7 +187,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
     },
   }));
 
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (route.request().method() !== "POST") {
       return route.fulfill({ json: { access: operatorAccess, engagements: [], nextAfter: null } });
     }

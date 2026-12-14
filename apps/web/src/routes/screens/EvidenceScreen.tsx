@@ -18,6 +18,7 @@ import { Page } from "../../ui/layout";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { views } from "../../workspace-nav";
 import { reachesSection } from "../../workspace-session/capabilities";
+import { isRoleRestricted } from "../../workspace-session/selectors";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
@@ -144,8 +145,11 @@ export default function EvidenceScreen() {
           title="No checks yet"
           description={access?.role === "reviewer"
             ? "Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
-            : "Recorded check results will appear here."}
+            : "Checks come from a connected source, such as GitHub or a cloud account. Results appear here after its first run."}
           headingLevel={2}
+          actions={access && !isRoleRestricted(access, "connectors")
+            ? <Link href={views.connectors.href} hasUnderline>Set up a connector</Link>
+            : undefined}
         />
       </Page>
     );

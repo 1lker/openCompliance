@@ -35,7 +35,7 @@ function holdsADay(periods: readonly ScopePeriod[], from: string, until: string)
 test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, auditor firm and policy", async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as Record<string, unknown>;
     world.writes.push({ path: "/api/audit-engagements", body });
@@ -108,7 +108,7 @@ test("a create refused because the session ended reaches the server again on the
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   const creates: Array<Record<string, unknown>> = [];
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     creates.push(route.request().postDataJSON() as Record<string, unknown>);
     return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -243,7 +243,7 @@ test("the scope picker shows each entry's in-scope dates, and a refused entry is
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
   const posts: Record<string, unknown>[] = [];
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     posts.push(route.request().postDataJSON() as Record<string, unknown>);
     return route.fulfill({
@@ -344,7 +344,7 @@ test("a past period offers a retired entry that was in scope then, not one that 
       : entry.retiredOn === null);
     return route.fulfill({ json: { access, nextBefore: null, entries } });
   });
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as Record<string, unknown>;
     world.writes.push({ path: "/api/audit-engagements", body });
@@ -413,7 +413,7 @@ test("a refusal after an entry is retired on its first day says it was in scope 
     const current = { ...entry, retiredOn, status: retiredOn === null ? "active" : "retired" };
     return route.fulfill({ json: { access, nextBefore: null, entries: listed ? [current] : [] } });
   });
-  await page.route("**/api/audit-engagements", async (route) => {
+  await page.route("**/api/audit-engagements*", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const body = route.request().postDataJSON() as { periodFrom: string; periodUntil: string };
     offered.push(holdsADay(periods(), body.periodFrom, body.periodUntil));

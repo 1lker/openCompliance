@@ -276,7 +276,7 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
     await page.getByRole("combobox", { name: /Lead reviewer/ }).click();
     await page.getByRole("option", { name: /Daniel Okafor/ }).click();
   });
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       created.push(body);

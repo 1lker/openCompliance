@@ -1,3 +1,4 @@
 # Every change to main needs an approving review from one of these code owners.
-# A code owner must have write access to this repository.
+# Nobody can approve their own pull request, so @canerkosem's pull requests
+# need @1lker's approval. A code owner must have write access.
 * @1lker @canerkosem

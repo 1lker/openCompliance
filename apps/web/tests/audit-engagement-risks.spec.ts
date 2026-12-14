@@ -84,7 +84,7 @@ async function mockSession(page: Page, access: typeof operator | typeof reviewer
   await page.route((url) => url.pathname === "/api/checks" || url.pathname === "/api/check-summaries",
     (route) => route.fulfill({ json: { access, checks: [], nextCursor: null } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access, engagements: [engagement], nextAfter: null } }));
   await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
     route.fulfill({ json: { access, entries: [], nextBefore: null } }));

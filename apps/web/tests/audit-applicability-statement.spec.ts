@@ -26,7 +26,7 @@ const entry = {
 } satisfies components["schemas"]["StatementEntry"];
 const older = { ...entry, controlId: "1", controlTitle: "Oldest exact control" };
 const currentEntries = Array.from({ length: 30 }, (_, index) => ({ ...entry, controlId: String(31 - index) }));
-const auditPath = "**/api/audit-engagements";
+const auditPath = "**/api/audit-engagements*";
 const detailPath = "**/api/audit-engagements/audit-statement-1";
 const pinnedPath = /\/api\/audit-engagements\/audit-statement-1\/applicability-statement(?:\?|$)/;
 const cataloguePath = /\/api\/program\/applicability-statements(?:\/|\?|$)/;

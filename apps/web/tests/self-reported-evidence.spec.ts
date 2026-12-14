@@ -248,7 +248,7 @@ test("an engagement lists a pinned self-reported check as self-reported and show
   } as const;
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
   await routeContinuity(page, reviewer);
-  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+  await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: reviewer, engagements: [engagement], nextAfter: null },
   }));
   await page.route("**/api/audit-engagements/eng-1", (route) => route.fulfill({

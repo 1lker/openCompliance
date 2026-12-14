@@ -483,7 +483,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   const writes: CreateAuditEngagement[] = [];
   const refusedWrites: CreateAuditEngagement[] = [];
   let created = false;
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "GET") {
       return route.fulfill({
         json: { access: operator, engagements: created ? [engagement] : [], nextAfter: null },
@@ -636,7 +636,7 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
     legacyProwlerCandidate(control12, prowlerInPeriodCurrentRev),
     legacyProwlerCandidate(control12, prowlerInclusiveStartOldRev),
   ]);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }),
   );
   await page.route(/\/api\/checks\/check-\d+\/review$/, (route) => {
@@ -721,7 +721,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
 
   const requestIds: string[] = [];
   let submitCount = 0;
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "GET") {
       return route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } });
     }
@@ -812,7 +812,7 @@ test("assigned reviewer inspects frozen Prowler projections and full-scan checks
   );
 
   const engagementFullScan: AuditEngagement = { ...engagement, id: "audit-prowler-2", title: "Q1 AWS Full-Scan Review" };
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement, engagementFullScan], nextAfter: null } }),
   );
   await page.route("**/api/audit-engagements/audit-prowler-1", (route) =>
@@ -930,7 +930,7 @@ test("omits Prowler section for pre-PR-112 engagements and rejects duplicate Pro
     }
     return route.fulfill({ json: reviewer });
   });
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [legacyEngagement, engagement], nextAfter: null } }),
   );
   await page.route("**/api/audit-engagements/audit-prowler-legacy", (route) =>
@@ -987,7 +987,7 @@ test("omits Prowler section for pre-PR-112 engagements and rejects duplicate Pro
 
 test("handles catalog errors, per-control failures, paging retries, empty states, demo workspace, and keyboard focus restoration", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }),
   );
 
@@ -1061,7 +1061,7 @@ test("blocks Prowler catalog requests in the demo workspace and shows clean unav
   await routeEvidenceCandidates(page, demoOperator, [], {
     onRequest: (url) => candidateQueries.push(url),
   });
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: demoOperator, engagements: [], nextAfter: null } }),
   );
 
@@ -1137,7 +1137,7 @@ test("operator browses and pins full-scan Prowler findings by control and by imp
 
   const writes: CreateAuditEngagement[] = [];
   let created = false;
-  await page.route("**/api/audit-engagements", (route) => {
+  await page.route("**/api/audit-engagements*", (route) => {
     if (route.request().method() === "GET") {
       return route.fulfill({
         json: { access: operator, engagements: created ? [engagement] : [], nextAfter: null },
@@ -1249,7 +1249,7 @@ test("handles 401, 403, 404, and 409 errors and role gating on full-scan engagem
       ? route.fulfill({ json: currentAccess })
       : route.fulfill({ status: sessionStatus, json: { error: "unauthorized" } }),
   );
-  await page.route("**/api/audit-engagements", (route) =>
+  await page.route("**/api/audit-engagements*", (route) =>
     route.fulfill({ json: { access: currentAccess, engagements: [engagement], nextAfter: null } }),
   );
   const finding902 = scanFindingCandidate(fullScanFinding902);
