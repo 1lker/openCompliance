@@ -629,7 +629,9 @@ function decodeBulkOutcome(
   payload: Record<string, unknown>,
   sentIds: readonly string[],
 ): { updated: Vulnerability[]; skipped: SkippedVulnerability[] } {
-  if (!Array.isArray(payload.updated) || !Array.isArray(payload.skipped)) failDecode("bulk change lists");
+  const updatedList: unknown = payload.updated;
+  const skippedList: unknown = payload.skipped;
+  if (!Array.isArray(updatedList) || !Array.isArray(skippedList)) failDecode("bulk change lists");
   const known = new Set(sentIds);
   const seen = new Set<string>();
   const name = (id: unknown, context: string): string => {
@@ -637,12 +639,12 @@ function decodeBulkOutcome(
     seen.add(id);
     return id;
   };
-  const updated = payload.updated.map((item) => {
+  const updated = updatedList.map((item: unknown) => {
     const vulnerability = decodeVulnerability(item);
     name(vulnerability.id, "bulk changed vulnerability");
     return vulnerability;
   });
-  const skipped = payload.skipped.map((item): SkippedVulnerability => {
+  const skipped = skippedList.map((item: unknown): SkippedVulnerability => {
     const record = asRecord(item, "bulk skipped vulnerability");
     const reason = record.reason;
     if (!BATCH_SKIP_REASONS.has(reason as VulnerabilityBatchSkipReason)) failDecode("bulk skip reason");

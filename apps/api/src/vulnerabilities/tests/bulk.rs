@@ -445,17 +445,17 @@ async fn bulk_owner_change_refuses_the_whole_batch_for_unavailable_records_and_o
             json!({"error": "session_binding_mismatch"})
         )
     );
-    let mut wrong_workspace = owner_batch(&w, "bulk-binding", &[&first], "bob");
-    wrong_workspace["workspaceId"] = json!(other_workspace);
-    let (status, _) = call(
-        &w.app,
-        Method::POST,
-        CHANGE_STATUS,
-        &w.alice,
-        Some(wrong_workspace),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    for (path, mut body) in [
+        (REASSIGN, owner_batch(&w, "bulk-binding", &[&first], "bob")),
+        (
+            CHANGE_STATUS,
+            status_batch(&w, "bulk-binding", &[&first], "in_progress"),
+        ),
+    ] {
+        body["workspaceId"] = json!(other_workspace);
+        let (status, _) = call(&w.app, Method::POST, path, &w.alice, Some(body)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
 }
 
 #[tokio::test]
@@ -622,7 +622,7 @@ async fn bulk_change_returns_an_expired_acceptance_to_open_before_it_changes_it(
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{outcome}");
-    assert_eq!(ids_of(&outcome["updated"]), [accepted.clone()]);
+    assert_eq!(ids_of(&outcome["updated"]), std::slice::from_ref(&accepted));
     assert_eq!(outcome["updated"][0]["status"], "open");
     assert_eq!(
         outcome["skipped"],

@@ -49,10 +49,12 @@ export type VulnerabilityPolicyResponse = Schemas["VulnerabilityPolicyResponse"]
 export type VulnerabilityBatchSkipReason = Schemas["VulnerabilityBatchSkipReason"];
 export type SkippedVulnerability = Schemas["SkippedVulnerability"];
 /** What a bulk change did: the vulnerabilities that changed, as they are now, and the ones left as they were. */
-export type BulkVulnerabilityOutcome = Omit<Schemas["BulkVulnerabilityOutcome"], "updated"> & {
+export type BulkVulnerabilityResult = {
+  status: 200 | 201;
+  access: WorkspaceAccess;
   updated: Vulnerability[];
+  skipped: SkippedVulnerability[];
 };
-export type BulkVulnerabilityResult = BulkVulnerabilityOutcome & { status: 200 | 201 };
 
 export type VulnerabilityWriteResult = {
   status: 200 | 201;
