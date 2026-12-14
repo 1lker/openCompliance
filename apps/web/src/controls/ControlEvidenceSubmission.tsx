@@ -114,7 +114,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     }
     const next: Record<string, string> = {};
     const name = trimProgramText(title);
-    if (!isValidText(name, TITLE_MAX)) next.title = "Enter a title of up to 160 characters.";
+    if (!isValidText(name, TITLE_MAX)) next.title = `Enter a title of up to ${TITLE_MAX} characters.`;
     if (!isControlDate(evidenceOn)) next.evidenceOn = "Enter the date the evidence is about.";
     const declared = period();
     if ((declared.coversFrom || declared.coversTo) && (!isControlDate(declared.coversFrom) || !isControlDate(declared.coversTo)

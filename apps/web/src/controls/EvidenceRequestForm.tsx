@@ -192,7 +192,7 @@ export default function EvidenceRequestForm({
     const text = trimProgramText(prompt);
     const next: typeof problems = {};
     if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator or participant.";
-    if (!isValidText(text, TEXT_MAX)) next.prompt = "Enter a request of up to 2,000 characters.";
+    if (!isValidText(text, TEXT_MAX)) next.prompt = `Enter a request of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
     if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
     setProblems(next);
     if (Object.keys(next).length || !dueOn) return;

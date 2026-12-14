@@ -678,6 +678,41 @@ test.describe("shared web helpers structural and contract guards", () => {
     );
   });
 
+  test("a message that states a text limit takes the number from src/shared/limits.ts", () => {
+    const sourceFiles = getSourceFiles();
+    assertScanCoverage(sourceFiles);
+    const textLimits = new Set<number>([
+      sharedLimits.TITLE_MAX, sharedLimits.TEXT_MAX, sharedLimits.LONG_CONTENT_MAX, sharedLimits.SHORT_REASON_MAX,
+      sharedLimits.SCOPE_NAME_MAX, sharedLimits.SCOPE_DESCRIPTION_MAX,
+    ]);
+    // Screens another change owns, with how many such messages each still has. Entries may only be removed or lowered.
+    const pendingFiles: Readonly<Record<string, number>> = {
+      "src/external-findings/helpers.ts": 3,
+      "src/members/HandoverDrawer.tsx": 1,
+      "src/settings/WorkspaceNameDialog.tsx": 1,
+    };
+    const stated = /(\d{1,3}(?:,\d{3})+|\d+)\s+(?:characters|chars)\b/g;
+    const unexpected: string[] = [];
+    const pendingHits = new Map<string, number>();
+    for (const file of sourceFiles) {
+      if (file.rel === "src/shared/limits.ts") continue;
+      walkRuntimeAst(file.ast, (node) => {
+        const text = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node)
+          || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)
+          ? node.text
+          : undefined;
+        if (text === undefined) return;
+        for (const match of text.matchAll(stated)) {
+          if (!textLimits.has(Number(match[1]!.replaceAll(",", "")))) continue;
+          if (file.rel in pendingFiles) pendingHits.set(file.rel, (pendingHits.get(file.rel) ?? 0) + 1);
+          else unexpected.push(`${formatHit(file, node)} [${match[0]}]`);
+        }
+      });
+    }
+    expect(unexpected).toEqual([]);
+    expect(Object.fromEntries(pendingHits)).toEqual(pendingFiles);
+  });
+
   test("shared web limits match apps/web/openapi.json x-api-limits and schema constraints", () => {
     const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as OpenApiDoc;
     const xApiLimits = openapi["x-api-limits"];

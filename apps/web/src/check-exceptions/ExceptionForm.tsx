@@ -14,9 +14,10 @@ import {
   exceptionReasonCodes, exceptionReasons, isExceptionReasonCode, normalizeReason, parseUtcExpiry,
   type ExceptionDraft, type ExceptionReasonCode,
 } from "./transport";
+import { TEXT_MAX } from "../shared/limits";
 
 type ProposalField = "owner" | "reasonCode" | "rationale" | "expiryDate" | "expiryTime";
-const RATIONALE_ERROR = "Enter a rationale of up to 2,000 characters.";
+const RATIONALE_ERROR = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
 
 /** Moves focus to the first invalid control inside the form (stepping into a radiogroup when needed). */
 function focusFirstInvalid(form: HTMLFormElement | null) {

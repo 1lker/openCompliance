@@ -224,11 +224,11 @@ export default function ControlDefinitionForm({
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     const next: FieldProblems<ControlField> = {};
-    const titleError = validateTextField(title, TITLE_MAX, "Enter a title.", "Use up to 160 characters for the title.");
+    const titleError = validateTextField(title, TITLE_MAX, "Enter a title.", `Use up to ${TITLE_MAX} characters for the title.`);
     if (titleError) next.title = titleError;
-    const objectiveError = validateTextField(objective, TEXT_MAX, "Enter an objective.", "Use up to 2,000 characters for the objective.");
+    const objectiveError = validateTextField(objective, TEXT_MAX, "Enter an objective.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the objective.`);
     if (objectiveError) next.objective = objectiveError;
-    const scopeError = validateTextField(scope, TEXT_MAX, "Enter a scope.", "Use up to 2,000 characters for the scope.");
+    const scopeError = validateTextField(scope, TEXT_MAX, "Enter a scope.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the scope.`);
     if (scopeError) next.scope = scopeError;
     if (!isValidMemberId(ownerMemberId)) {
       next.owner = "Select an active operator as the control owner.";
@@ -238,7 +238,7 @@ export default function ControlDefinitionForm({
         rationale,
         TEXT_MAX,
         "Enter a rationale for excluding this control.",
-        "Use up to 2,000 characters for the rationale.",
+        `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the rationale.`,
       );
       if (rationaleError) next.rationale = rationaleError;
     }
@@ -347,7 +347,7 @@ export default function ControlDefinitionForm({
         label="Title"
         value={title}
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
-        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, "Enter a title.", "Use up to 160 characters for the title."))}
+        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, "Enter a title.", `Use up to ${TITLE_MAX} characters for the title.`))}
         hasAutoFocus
         isRequired
         isDisabled={locked}
@@ -357,7 +357,7 @@ export default function ControlDefinitionForm({
         label="Objective"
         value={objective}
         onChange={(value) => { setObjective(value); clearProblem("objective"); }}
-        onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, "Enter an objective.", "Use up to 2,000 characters for the objective."))}
+        onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, "Enter an objective.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the objective.`))}
         rows={3}
         isRequired
         isDisabled={locked}
@@ -367,7 +367,7 @@ export default function ControlDefinitionForm({
         label="Scope"
         value={scope}
         onChange={(value) => { setScope(value); clearProblem("scope"); }}
-        onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, "Enter a scope.", "Use up to 2,000 characters for the scope."))}
+        onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, "Enter a scope.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the scope.`))}
         rows={3}
         isRequired
         isDisabled={locked}
@@ -406,7 +406,7 @@ export default function ControlDefinitionForm({
           onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
           onBlur={() => setFieldProblem(
             "rationale",
-            validateTextField(rationale, TEXT_MAX, "Enter a rationale for excluding this control.", "Use up to 2,000 characters for the rationale."),
+            validateTextField(rationale, TEXT_MAX, "Enter a rationale for excluding this control.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the rationale.`),
           )}
           rows={3}
           isRequired

@@ -12,6 +12,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { WrittenText } from "../ui/WrittenText";
 import { exceptionReasons, normalizeReason, type CheckException, type Decision, type ExceptionDraft } from "./transport";
 import { notIndependentText, type NotIndependent } from "./useCheckException";
+import { TEXT_MAX } from "../shared/limits";
 
 /** An approver's decision on a pending exception proposal, showing proposal context in a standard form drawer. */
 export default function ExceptionDecisionForm({ proposal, checkTitle, notIndependent, busy, error, approverError, save, cancel }: {
@@ -45,7 +46,7 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
   function submit() {
     if (busy) return;
     const rationale = normalizeReason(reason);
-    if (!rationale) { setProblem({ field: "rationale", message: "Enter a rationale of up to 2,000 characters." }); return; }
+    if (!rationale) { setProblem({ field: "rationale", message: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.` }); return; }
     if (!decision) { setProblem({ field: "decision", message: "Choose Approve or Reject." }); return; }
     const alone = notIndependent !== undefined && decision === "approved" && singleOperator;
     if (notIndependent && !alone) {
