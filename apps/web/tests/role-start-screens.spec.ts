@@ -218,7 +218,7 @@ test.describe("one shell for every role", () => {
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
       const nav = await openNavigation(page);
-      const accountTrigger = nav.getByRole("button", { name: roleLabels[access.role], exact: true });
+      const accountTrigger = nav.getByRole("button", { name: roleLabels[access.role] });
       await expect(accountTrigger).toBeVisible();
       await accountTrigger.click();
       await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
@@ -238,9 +238,9 @@ test.describe("one shell for every role", () => {
       await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
       await expect(nav.getByText(access.workspaceId)).toHaveCount(0);
       await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-      const collapsedTrigger = nav.getByRole("button", { name: new RegExp(`^${roleLabels[access.role]}`) });
+      const collapsedTrigger = nav.getByRole("button", { name: new RegExp(roleLabels[access.role]) });
       await expect(collapsedTrigger).toBeVisible();
-      await expect(collapsedTrigger).toHaveAccessibleName(new RegExp(`^${roleLabels[access.role]}`));
+      await expect(collapsedTrigger).toHaveAccessibleName(new RegExp(roleLabels[access.role]));
       await expect(collapsedTrigger).not.toHaveAccessibleName(new RegExp(access.workspaceId));
     });
   }

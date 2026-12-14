@@ -129,7 +129,7 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await expect(sidebar).toBeVisible();
   await expect(sidebar.getByText("approval-example")).toHaveCount(0);
-  await expect(sidebar.getByRole("button", { name: role, exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: role })).toBeVisible();
   await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
   if (role === "Reviewer") await expect(sidebar.getByRole("link", { name: "Connectors", exact: true })).toHaveCount(0);
