@@ -130,6 +130,38 @@ function factValueWraps(root: Element): boolean {
 }
 
 /**
+ * True when a label or value beside its label does not fit its column: a word (a run of letters or digits) breaks
+ * over two lines, content is cut off (a status, a name), or content reaches past the value's edge. Large text on a
+ * narrow screen does this; the labels then go over their values (`Facts`).
+ */
+function pairWordDoesNotFit(root: Element): boolean {
+  const range = document.createRange();
+  for (const cell of root.querySelectorAll("dt, dd")) {
+    const edge = cell.getBoundingClientRect().right + SCROLL_EPSILON_PX;
+    for (const box of cell.querySelectorAll("*")) {
+      const rect = box.getBoundingClientRect();
+      if (rect.width <= SCROLL_EPSILON_PX || rect.height <= SCROLL_EPSILON_PX) continue;
+      if (rect.right > edge) return true;
+      const { overflowX } = getComputedStyle(box);
+      if ((overflowX === "hidden" || overflowX === "clip") && box.scrollWidth > box.clientWidth + SCROLL_EPSILON_PX) return true;
+    }
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent ?? "";
+      for (const word of text.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const rects = [...range.getClientRects()].filter(
+          (rect) => rect.width > SCROLL_EPSILON_PX && rect.height > SCROLL_EPSILON_PX,
+        );
+        if (onSeveralLines(rects)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Record-level and connection-level facts (LAYOUT-SPEC §2 and §3, DESIGN 5.1 `RecordFacts`, facts-strip spec).
  * Renders a frameless `MetadataList`: at most five facts on one row while they fit the strip's own width, else
  * inline label and value pairs.
@@ -159,6 +191,32 @@ export function Facts({
     : filledFacts(children);
   const itemCount = facts.length;
   const measuresRow = placement === "page" && !narrow && itemCount > 1;
+  // Label and value pairs (below 640 px, and a peek) put each label over its value while a word does not fit beside
+  // its label, and try the pairs again in a wider box. A CSS switch on the same elements, so no value remounts.
+  const pairs = placement === "peek" || (narrow && placement !== "stack");
+  const [pairsMisfitAt, setPairsMisfitAt] = useState<number | null>(null);
+  const labelsOnTop = pairs && pairsMisfitAt !== null;
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!pairs || !root) return undefined;
+    const check = () => {
+      const width = root.getBoundingClientRect().width;
+      if (width <= 0) return;
+      if (pairsMisfitAt !== null) {
+        if (width > pairsMisfitAt) setPairsMisfitAt(null);
+        return;
+      }
+      if (pairWordDoesNotFit(root)) setPairsMisfitAt(width);
+    };
+    check();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(check);
+    observer.observe(root);
+    const list = root.querySelector("dl");
+    if (list) observer.observe(list);
+    return () => observer.disconnect();
+  });
 
   // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
   // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a
@@ -197,11 +255,13 @@ export function Facts({
   if (placement === "peek") {
     return (
       <MetadataList
+        ref={rootRef}
         columns="single"
         orientation="vertical"
         label={{ position: "start" }}
         aria-label={ariaLabel}
         className="oc-facts"
+        data-oc-facts-labels-top={labelsOnTop ? "true" : undefined}
       >
         {facts}
       </MetadataList>
@@ -225,11 +285,13 @@ export function Facts({
   if (narrow) {
     return (
       <MetadataList
+        ref={rootRef}
         columns="single"
         orientation="vertical"
         label={{ position: "start" }}
         aria-label={ariaLabel}
         className="oc-facts"
+        data-oc-facts-labels-top={labelsOnTop ? "true" : undefined}
       >
         {facts}
       </MetadataList>

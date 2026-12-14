@@ -295,10 +295,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   display: none;
 }
 
-.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
-  display: none;
-}
-
 /*
  * Single-tree responsive layout for SplitView across the 1024 px breakpoint (DESIGN.md §4.8,
  * LAYOUT-SPEC §2 and §6). Keeping the list and detail panes in one stable DOM hierarchy preserves
@@ -1277,6 +1273,19 @@ a:has(.oc-break-at-separators) {
   grid-template-columns: subgrid;
   column-gap: var(--spacing-4);
   align-items: baseline;
+}
+
+/*
+ * Pairs whose words do not fit beside their labels (large text on a narrow screen): each label over its value, the
+ * rhythm of Astryx's stacked labels. `Facts` sets it on the same elements, so no value remounts.
+ */
+.oc-facts[data-oc-facts-labels-top="true"] > dl {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-0-5);
+}
+
+.oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
+  margin-block-end: calc(var(--spacing-3) - var(--spacing-0-5));
 }
 
 /*
