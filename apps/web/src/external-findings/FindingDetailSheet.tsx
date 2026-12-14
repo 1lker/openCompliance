@@ -34,7 +34,6 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { useIsNarrow } from "../ui/breakpoints";
 import { WrittenText } from "../ui/WrittenText";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
 import { FindingRemediationSection } from "./FindingRemediationSection";
@@ -152,12 +151,10 @@ function ReportHistoryRow({
 /** Technical receipt for one report revision, shown only in the Details tab (DESIGN.md Identifiers). */
 function ReportReceipt({ report }: { report: Report }) {
   const { file } = report;
-  // Below 640 px the labels sit over their values, so a file name, a fingerprint or an ID keeps the full width.
-  const narrow = useIsNarrow();
   return (
     <ContentStack>
       <Heading level={3}>Revision {report.revisionNumber}</Heading>
-      <Facts placement={narrow ? "stack" : "peek"}>
+      <Facts placement="peek">
         <MetadataListItem label="Recorded">
           <DateText value={report.recordedAt} withTime />
         </MetadataListItem>
