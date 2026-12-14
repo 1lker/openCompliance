@@ -34,6 +34,18 @@ pub struct OidcSessionPolicy {
 
 impl AccessPolicy {
     pub fn new(origin: &str, seed_demo: bool, public_demo: bool) -> io::Result<Self> {
+        Self::with_demo(origin, seed_demo, public_demo, false)
+    }
+
+    /// Like [`AccessPolicy::new`]. `hosted_demo` (`PUBLIC_DEMO_HOSTED`) lets the public demo,
+    /// which only ever holds the seeded sample data, answer on an HTTPS origin as well as on a
+    /// loopback one.
+    pub fn with_demo(
+        origin: &str,
+        seed_demo: bool,
+        public_demo: bool,
+        hosted_demo: bool,
+    ) -> io::Result<Self> {
         let valid_origin = || {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -58,10 +70,17 @@ impl AccessPolicy {
         {
             return Err(valid_origin());
         }
-        if public_demo && !(seed_demo && loopback) {
+        if hosted_demo && !public_demo {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "PUBLIC_DEMO requires DEMO_DATA and a loopback APP_ORIGIN",
+                "PUBLIC_DEMO_HOSTED requires PUBLIC_DEMO",
+            ));
+        }
+        if public_demo && !(seed_demo && (loopback || (hosted_demo && secure))) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "PUBLIC_DEMO requires DEMO_DATA and a loopback APP_ORIGIN, \
+                 or an HTTPS APP_ORIGIN with PUBLIC_DEMO_HOSTED",
             ));
         }
 

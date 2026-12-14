@@ -35,6 +35,22 @@ fn insecure_origins_and_unseeded_public_demos_are_rejected() {
 }
 
 #[test]
+fn a_hosted_public_demo_needs_https_and_the_sample_data() {
+    let hosted = |origin, seed_demo, public_demo| {
+        AccessPolicy::with_demo(origin, seed_demo, public_demo, true)
+    };
+    let policy = hosted("https://demo.example", true, true).unwrap();
+    assert!(policy.public_demo);
+    assert!(policy.secure());
+    assert!(hosted("http://127.0.0.1:3000", true, true).is_ok());
+    // Never without the sample data, never over plain HTTP, never outside the public demo.
+    assert!(hosted("https://demo.example", false, true).is_err());
+    assert!(hosted("http://demo.example", true, true).is_err());
+    assert!(hosted("https://demo.example", true, false).is_err());
+    assert!(hosted("http://127.0.0.1:3000", false, false).is_err());
+}
+
+#[test]
 fn risk_read_scope_limits_non_managers_to_owned_risks_and_refuses_external_roles() {
     let manager = Member::new("ws", "mgr", Role::Operator, &[Preset::ComplianceManager]);
     assert_eq!(manager.risk_read_scope().unwrap(), RiskReadScope::Workspace);

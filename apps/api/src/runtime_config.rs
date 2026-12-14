@@ -20,10 +20,11 @@ pub(crate) struct RuntimeAccess {
 pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
     let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
     let seed_example = approval_example::requested();
-    let mut policy = AccessPolicy::new(
+    let mut policy = AccessPolicy::with_demo(
         &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
         seed_demo,
         env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
+        env::var("PUBLIC_DEMO_HOSTED").is_ok_and(|value| value == "true"),
     )?;
     let trust_center = trust_center_site::configure(&config::setting, policy.origin())?;
     if trust_center.site.is_some() && policy.public_demo {
