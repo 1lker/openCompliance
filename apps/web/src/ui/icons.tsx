@@ -35,6 +35,7 @@ import {
   IdCard,
   KeyRound,
   ListChecks,
+  Lock,
   Mail,
   MailCheck,
   MailMinus,
@@ -124,6 +125,7 @@ const ocIcons = {
   "oc:themeDark": <Moon {...iconProps} />,
   "oc:themeSystem": <Monitor {...iconProps} />,
   "oc:sidebar": <PanelLeft {...iconProps} />,
+  "oc:locked": <Lock {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

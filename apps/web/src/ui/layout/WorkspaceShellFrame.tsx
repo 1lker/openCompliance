@@ -20,6 +20,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
+import { usePageEnter } from "../motion/usePageEnter";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 import { CommandMenu, CommandMenuTrigger, followRailHref, useCommandMenuShortcut, type ShellCommand } from "../CommandMenu";
@@ -115,7 +116,7 @@ function WorkspaceRailItemsSkeleton() {
     <VStack
       gap={compactRail ? 2 : 3}
       hAlign={compactRail ? "center" : undefined}
-      className="workspace-rail-skeleton"
+      className="workspace-rail-skeleton oc-skeleton-pulse"
       aria-hidden="true"
     >
       {RAIL_SKELETON_GROUPS.map((group, groupIndex) => (
@@ -145,7 +146,7 @@ function WorkspaceRailDockSkeleton() {
     <VStack
       gap={1}
       hAlign={compactRail ? "center" : undefined}
-      className="workspace-rail-dock-skeleton"
+      className="workspace-rail-dock-skeleton oc-skeleton-pulse"
       aria-hidden="true"
     >
       <Divider />
@@ -646,6 +647,7 @@ export function WorkspaceShellFrame({
   onNavigate,
   overlays,
   commands,
+  pageKey,
   children,
 }: {
   headingHref: string;
@@ -662,6 +664,8 @@ export function WorkspaceShellFrame({
    * use; without it there is no command menu.
    */
   commands?: readonly ShellCommand[];
+  /** PREVIEW (catalog 09): the page on screen; a change plays the page enter. */
+  pageKey?: string;
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
@@ -675,6 +679,7 @@ export function WorkspaceShellFrame({
   const sideNavRef = useRef<HTMLElement>(null);
   const railItemsRef = useRef<HTMLDivElement>(null);
   const railFooterRef = useRef<HTMLDivElement>(null);
+  usePageEnter(pageKey, sideNavRef);
 
   useEffect(() => {
     if (!isNarrow) setMoreOpen(false);
