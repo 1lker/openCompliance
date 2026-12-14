@@ -3067,7 +3067,7 @@ dependencies = [
  "chrono",
  "csv",
  "getrandom 0.4.4",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-migrations",
@@ -4061,7 +4061,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "hmac 0.12.1",
+ "hmac 0.13.0",
  "lettre",
  "open-compliance-audit",
  "open-compliance-aws",
