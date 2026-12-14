@@ -2,7 +2,7 @@
 
 Open Compliance exposes health probes, opt-in Prometheus metrics, sign-in throttling, and structured JSON logs so you can connect the install to your own monitoring and alerting stack. The repository does not bundle Prometheus, Alertmanager, or a log aggregator.
 
-See [Backup, restore, and upgrade](workspace-recovery.md) for backups and recovery, and `open-compliance-api check-deployment --live` in [README.md](../README.md) for pre-cutover configuration checks.
+See [Backup, restore, and upgrade](workspace-recovery.md) for backups and recovery, and `open-compliance-api check-deployment --live` in [Self-hosting](self-hosting.md#prove-sign-in-connectors-and-https-before-go-live) for pre-cutover configuration checks.
 
 ## What to alert on
 

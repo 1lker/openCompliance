@@ -3,7 +3,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import type { VendorSort, VendorStatus, VendorTier, VendorView } from "./transport";
 
-export type VendorTab = "reviews" | "details" | "history";
+export type VendorTab = "reviews" | "details" | "history" | "comments";
 
 /** The tier filter value for vendors whose tier questions have not been answered yet. */
 export const NO_TIER = "none";
@@ -41,7 +41,7 @@ export interface VendorRoute {
   item: string | null;
 }
 
-const tabs: readonly VendorTab[] = ["reviews", "details", "history"];
+const tabs: readonly VendorTab[] = ["reviews", "details", "history", "comments"];
 const PEEK_PREFIX = "vendor:";
 
 function listOf(params: URLSearchParams, key: string): string[] {
@@ -142,9 +142,9 @@ export function vendorQuestionnaireHref(route: VendorRoute, id: string): string 
 }
 
 /** URL of one vendor record, or of one remediation item of its findings. */
-export function vendorHref(id: string, item: string | null = null): string {
+export function vendorHref(id: string, item: string | null = null, tab: VendorTab = "reviews"): string {
   return hrefForViewSearch(buildVendorSearch({
     view: "all", search: "", status: [], tier: [], owner: [], sort: "newest", before: null, page: 1, peekId: null,
-    vendorId: id, tab: "reviews", questionnaire: false, item,
+    vendorId: id, tab, questionnaire: false, item,
   }));
 }

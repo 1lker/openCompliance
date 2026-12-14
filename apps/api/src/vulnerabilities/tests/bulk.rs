@@ -589,6 +589,101 @@ async fn bulk_status_change_moves_open_vulnerabilities_and_reports_the_skipped()
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_departed_owner_does_not_stop_a_status_change_on_the_single_or_the_bulk_path() {
+    let w = workspace().await;
+    let single = record(&w, "departed-1", "Moved on its own", "carol").await;
+    let batched = record(&w, "departed-2", "Moved in a batch", "carol").await;
+    let also_batched = record(&w, "departed-3", "Moved in the same batch", "carol").await;
+    let kept = record(&w, "departed-4", "Owned by someone present", "alice").await;
+    crate::members::codes::revoke(&w.pool, &w.id, "carol")
+        .await
+        .unwrap();
+    let before = read(&w, &single).await;
+    assert_eq!(before["vulnerability"]["ownerActive"], false);
+
+    // The single edit sends the owner the vulnerability already has: it moves, and the owner stays.
+    let edit = |request: &str, title: &str, owner: &str| {
+        json!({
+            "workspaceId": w.id,
+            "memberId": "alice",
+            "requestId": request,
+            "title": title,
+            "ownerMemberId": owner,
+            "severityScale": before["vulnerability"]["severityScale"],
+            "references": [],
+            "status": "in_progress",
+        })
+    };
+    let (status, edited) = call(
+        &w.app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{single}"),
+        &w.alice,
+        Some(edit("departed-single", "Moved on its own", "carol")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["vulnerability"]["status"], "in_progress");
+    assert_eq!(edited["vulnerability"]["ownerMemberId"], "carol");
+
+    // The bulk status change moves the same kind of vulnerability, and also leaves the owner.
+    let (status, outcome) = call(
+        &w.app,
+        Method::POST,
+        CHANGE_STATUS,
+        &w.alice,
+        Some(status_batch(
+            &w,
+            "departed-batch",
+            &[&batched, &also_batched],
+            "in_progress",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{outcome}");
+    assert_eq!(
+        ids_of(&outcome["updated"]),
+        [batched.clone(), also_batched.clone()]
+    );
+    assert_eq!(outcome["skipped"], json!([]));
+
+    // Both paths leave the same trail and the same owner.
+    for id in [&single, &batched, &also_batched] {
+        let detail = read(&w, id).await;
+        assert_eq!(detail["vulnerability"]["status"], "in_progress");
+        assert_eq!(detail["vulnerability"]["ownerMemberId"], "carol");
+        assert_eq!(detail["vulnerability"]["ownerActive"], false);
+        assert_eq!(
+            detail["history"][0]["summary"],
+            "Updated details (status: in_progress)."
+        );
+    }
+    assert_eq!(
+        updated_in_activity(&w).await,
+        BTreeSet::from([single.clone(), batched.clone(), also_batched.clone()])
+    );
+
+    // Naming the person who left as the new owner is still refused: only an unchanged owner is let through.
+    let (status, refused) = call(
+        &w.app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{kept}"),
+        &w.alice,
+        Some(edit(
+            "departed-new-owner",
+            "Owned by someone present",
+            "carol",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+    let after = read(&w, &kept).await;
+    assert_eq!(after["vulnerability"]["status"], "open");
+    assert_eq!(after["vulnerability"]["ownerMemberId"], "alice");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn bulk_change_returns_an_expired_acceptance_to_open_before_it_changes_it() {
     let w = workspace().await;
     let accepted = record(&w, "bulk-expired-1", "Accepted risk", "alice").await;

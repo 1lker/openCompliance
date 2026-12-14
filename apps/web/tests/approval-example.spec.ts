@@ -22,7 +22,7 @@ function operatorCode(member: string): string {
   }
 
   const issued = execFileSync("docker", [
-    "compose", "-p", project, "-f", "compose.yaml", "-f", "compose.approval-example.yaml",
+    "compose", "-p", project, "-f", "compose.yaml", "-f", "deploy/compose/approval-example.yaml",
     "exec", "-T", "app", "open-compliance-api", "issue-access", workspace, member, "operator",
   ], { cwd: repoRoot, encoding: "utf8" }).trim();
   if (!/^[0-9a-f]{64}$/.test(issued)) throw new Error("Expected exactly one operator code on stdout");

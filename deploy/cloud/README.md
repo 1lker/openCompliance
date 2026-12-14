@@ -135,8 +135,8 @@ Open a shell on the server and run `sudo opencompliance help`:
 
 The install writes its settings to `/etc/opencompliance/deploy.env`. Add your own Open Compliance
 settings, such as SMTP for email invitations or single sign-on, to
-`/var/lib/opencompliance/settings.env` (one `NAME=value` per line, see the main
-[README](../../README.md)) and run `sudo opencompliance update` to apply them. The file is on the data
+`/var/lib/opencompliance/settings.env` (one `NAME=value` per line, see
+[Self-hosting](../../docs/self-hosting.md)) and run `sudo opencompliance update` to apply them. The file is on the data
 disk, so it is kept across updates and a replaced server.
 
 Containers cannot reach the cloud's metadata service, where the server's own credentials are. A

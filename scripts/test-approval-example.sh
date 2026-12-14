@@ -7,7 +7,7 @@ export OPEN_COMPLIANCE_PORT="${OPEN_COMPLIANCE_EXAMPLE_TEST_PORT:-4347}"
 origin="http://127.0.0.1:$OPEN_COMPLIANCE_PORT"
 
 compose() {
-    docker compose -p "$project" -f compose.yaml -f compose.approval-example.yaml "$@"
+    docker compose -p "$project" -f compose.yaml -f deploy/compose/approval-example.yaml "$@"
 }
 
 test -z "$(compose ps -aq)"

@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import RecordComments from "../comments/RecordComments";
 import DueDateDialog from "../evidence-register/DueDateDialog";
 import { evidenceRegisterKeys } from "../evidence-register/queries";
 import { changeDueDates } from "../evidence-register/transport";
@@ -654,6 +655,8 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           </Rows>
         </Region>
       )}
+      <RecordComments key={`comments:${request.id}`} access={access} kind="evidence_request" recordId={request.id}
+        onAccessError={rejectReadScope} />
       <RequestHistory request={request} canDownload={access.role === "operator"} level={2} />
     </Page>
   );

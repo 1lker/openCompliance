@@ -15,6 +15,7 @@ use crate::{
 
 mod audit_follow_ups;
 mod github_installation;
+mod mentions;
 mod operator_queue;
 mod queue;
 mod registers;
@@ -169,6 +170,7 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "setup_evidence",
             "data_subject_request",
             "training",
+            "mention",
         ]
     );
 }
@@ -416,6 +418,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "risk_owner_acceptance",
             "corrective_action",
             "training",
+            "mention",
         ]
     );
     let administrator = access::Member::new("w", "m", Role::Operator, &[Preset::Administrator]);
@@ -428,6 +431,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "setup_step",
             "data_subject_request",
             "training",
+            "mention",
         ]
     );
     let unchanged = access::Member::new("w", "m", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);
@@ -452,6 +456,7 @@ fn an_approver_is_asked_only_for_approval_items_and_owned_risk_acceptances() {
             "risk_acceptance_decision",
             "risk_owner_acceptance",
             "training",
+            "mention",
         ]
     );
 }

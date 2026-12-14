@@ -7,6 +7,7 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import RecordComments from "../comments/RecordComments";
 import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
@@ -40,7 +41,7 @@ import type { AcceptanceHost } from "./useRiskAcceptance";
 /**
  * Full record page for a risk (DESIGN.md pattern 1; Astryx detail-page / table-page frame):
  * Capped 960 column → Breadcrumbs + PageHeader → frameless multi-column Facts of 5 facts →
- * TabList (Treatment controls, Exceptions, Acceptance, Details, History) → active tab section.
+ * TabList (Treatment controls, Exceptions, Acceptance, Details, History, Comments) → active tab section.
  */
 export type RiskRecordRefreshFailure = {
   loadedAt?: number;
@@ -190,6 +191,7 @@ export default function RiskRecordPage({
           endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>}
         />
       )}
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
     </TabList>
   );
 
@@ -324,6 +326,9 @@ export default function RiskRecordPage({
       {activeTab === "details" && <RiskDetails access={access} risk={risk} />}
       {activeTab === "history" && canReadHistory && (
         <RiskHistory key={`${risk.id}:${risk.revision}`} current={risk} access={access} onAccessError={onAccessError} />
+      )}
+      {activeTab === "comments" && (
+        <RecordComments key={`comments:${risk.id}`} access={access} kind="risk" recordId={risk.id} onAccessError={onAccessError} />
       )}
     </Page>
   );

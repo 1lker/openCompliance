@@ -29,7 +29,7 @@ Open Compliance issues strictly HTTP `GET` requests with redirects disabled (`Po
 | `AU1` | `https://qualysapi.qg1.apps.qualys.com.au` |
 | `KSA1` | `https://qualysapi.qg1.apps.qualys.sa` |
 
-- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first. Without shared OIDC sign-in, in public demo mode, in approval example mode, or when a Qualys VMDR setting is refused, only the Qualys VMDR connector stays off and the startup log names the reason while the server and other connectors keep running.
+- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-with-oidc) first. Without shared OIDC sign-in, in public demo mode, in approval example mode, or when a Qualys VMDR setting is refused, only the Qualys VMDR connector stays off and the startup log names the reason while the server and other connectors keep running.
 
 ## Create a narrowest read-only `Reader` API user
 
@@ -81,13 +81,13 @@ Store the Qualys `Reader` API username and password in two separate regular serv
 
 ### Docker Compose secret overlay
 
-`compose.yaml` forwards all four `OPEN_COMPLIANCE_QUALYS_VMDR_*` variables. Use `compose.qualys-vmdr.yaml` to mount both host files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`:
+`compose.yaml` forwards all four `OPEN_COMPLIANCE_QUALYS_VMDR_*` variables. Use `deploy/compose/qualys-vmdr.yaml` to mount both host files read-only at `/run/secrets/qualys_vmdr_username` and `/run/secrets/qualys_vmdr_password`:
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.qualys-vmdr.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/qualys-vmdr.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.qualys-vmdr.yaml up -d
+  -f deploy/compose/qualys-vmdr.yaml up -d
 ```
 
 `check-deployment` reports `qualysVmdr: configured` when the settings are valid and both credential files are readable regular files holding usable credentials. `check-deployment --live` and **Setup check** run `qualys_vmdr_connection` and `qualys_vmdr_workspace` without printing credentials or paths.

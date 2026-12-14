@@ -745,25 +745,25 @@ fn compose_forwards_intune_and_jamf_pro_settings_with_secret_overlays() {
     // (https://docs.docker.com/reference/compose-file/secrets/).
     for (overlay, setting, secret_name, secret_path) in [
         (
-            "compose.intune.yaml",
+            "deploy/compose/intune.yaml",
             "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
             "intune_client_secret",
             "/run/secrets/intune_client_secret",
         ),
         (
-            "compose.intune-certificate.yaml",
+            "deploy/compose/intune-certificate.yaml",
             "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
             "intune_client_certificate",
             "/run/secrets/intune_client_certificate",
         ),
         (
-            "compose.jamf-pro.yaml",
+            "deploy/compose/jamf-pro.yaml",
             "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
             "jamf_pro_client_secret",
             "/run/secrets/jamf_pro_client_secret",
         ),
         (
-            "compose.kandji.yaml",
+            "deploy/compose/kandji.yaml",
             "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
             "kandji_api_token",
             "/run/secrets/kandji_api_token",

@@ -50,13 +50,13 @@ Store only the Kandji (Iru) Bearer API token in a regular server-side file reada
 
 ### Docker Compose secret overlay
 
-`compose.yaml` forwards all three `OPEN_COMPLIANCE_KANDJI_*` variables. Use `compose.kandji.yaml` to mount the host file named by `OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE` read-only at `/run/secrets/kandji_api_token`:
+`compose.yaml` forwards all three `OPEN_COMPLIANCE_KANDJI_*` variables. Use `deploy/compose/kandji.yaml` to mount the host file named by `OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE` read-only at `/run/secrets/kandji_api_token`:
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.kandji.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/kandji.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.kandji.yaml up -d
+  -f deploy/compose/kandji.yaml up -d
 ```
 
 `check-deployment` reports `kandji: configured` when the settings are valid and the token file is a readable regular file; `check-deployment --live` and **Setup check** probe `kandji_connection` and `kandji_workspace` without printing the token.

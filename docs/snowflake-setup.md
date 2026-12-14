@@ -12,7 +12,7 @@ Each run evaluates two automated checks and stores an offline-replayable receipt
 - **Standard Edition and up:** `SNOWFLAKE.ACCOUNT_USAGE` views (`USERS`, `GRANTS_TO_USERS`, `LOGIN_HISTORY`) are available on Standard Edition and above.
 - **Enterprise Edition:** Required by Snowflake for `ACCESS_HISTORY` and 90-day Time Travel (if added in future checks).
 - **Business Critical Edition:** Required by Snowflake for customer-managed keys (Tri-Secret Secure) and AWS/Azure/GCP PrivateLink.
-- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first. Because Snowflake reads a server-side private key PEM file, the connector refuses to start without shared OIDC sign-in or in public demo mode.
+- **Shared sign-in:** Configure [shared OIDC sign-in with MFA](sign-in-and-access.md#shared-sign-in-with-oidc) first. Because Snowflake reads a server-side private key PEM file, the connector refuses to start without shared OIDC sign-in or in public demo mode.
 
 ## Create the narrowest read-only Snowflake role and service user
 
@@ -57,4 +57,4 @@ If any required database role is missing, a statement fails or a view is unreada
 | `OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE` | Yes (when enabled) | Warehouse for executing `ACCOUNT_USAGE` SQL queries |
 | `OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE` | Yes (when enabled) | Path to a regular PEM file (`<= 64 KiB`, PKCS#8 or PKCS#1 RSA private key). Read fresh per run, wiped from memory after signing `KEYPAIR_JWT`, and never written to logs, check records, receipts, or HTTP responses. |
 
-With Docker Compose, `compose.yaml` forwards all six settings and `compose.snowflake.yaml` mounts the PEM file read-only at `/run/secrets/snowflake_private_key`.
+With Docker Compose, `compose.yaml` forwards all six settings and `deploy/compose/snowflake.yaml` mounts the PEM file read-only at `/run/secrets/snowflake_private_key`.
