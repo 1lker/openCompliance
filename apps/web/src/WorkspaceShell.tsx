@@ -2,7 +2,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
-import { AppearanceMenu, AppearanceMenuItems, useAppearance } from "./appearance";
+import { AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
 import { auditsAreaTitle, isAuditsView } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { connectorsAreaTitle, isConnectorAreaView } from "./connectors/sections";
@@ -411,6 +411,7 @@ export default function WorkspaceShell({
         : undefined;
 
   const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
+  const appearanceCommands = useAppearanceCommands();
 
   const footer = access && roleLabel ? (
     <WorkspaceRailDock
@@ -428,6 +429,7 @@ export default function WorkspaceShell({
 
   return (
     <WorkspaceShellFrame
+      commands={appearanceCommands}
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
