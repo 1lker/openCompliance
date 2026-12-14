@@ -1,6 +1,9 @@
 name: Checks
 on:
+  # `closed` is listed so that closing or merging a pull request starts a run in the same
+  # concurrency group, which cancels the pull request's older runs; every job skips it.
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
   workflow_dispatch:
@@ -16,7 +19,7 @@ jobs:
   verify:
     # Hosted runners are free for public repositories. While the repository is
     # private the run is opt-in (workflow_dispatch) to save Actions minutes.
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: (github.event_name == 'workflow_dispatch' || !github.event.repository.private) && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     services:
