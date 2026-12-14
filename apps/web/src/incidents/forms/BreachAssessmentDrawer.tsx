@@ -862,6 +862,7 @@ function BreachAssessmentDrawerBody({
 
       <NumberInput
         label="Approximate personal data records"
+        description="Approximate number of personal data records concerned."
         value={draft.approximateRecords}
         min={0}
         isIntegerOnly
