@@ -1,0 +1,52 @@
+import { site } from "../site.config.mjs";
+import { frameworks } from "../lib/frameworks.mjs";
+import { html, icon } from "../lib/html.mjs";
+import { breadcrumbSchema, ctaBand } from "../lib/layout.mjs";
+
+const total = frameworks.reduce((sum, f) => sum + f.requirements, 0);
+
+export default {
+  path: "/frameworks",
+  title: "22 compliance frameworks in one open-source platform | Open Compliance",
+  socialTitle: "22 compliance frameworks, ready to activate",
+  description:
+    "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act, NIST CSF, CMMC, FedRAMP and more: every framework pack Open Compliance ships, with what each contains.",
+  schema: [
+    breadcrumbSchema([
+      ["Home", "/"],
+      ["Frameworks", "/frameworks"],
+    ]),
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "Compliance frameworks in Open Compliance",
+      itemListElement: frameworks.map((f, i) => ({ "@type": "ListItem", position: i + 1, name: f.name })),
+    },
+  ],
+  body: html`
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Frameworks</p>
+    <h1>22 frameworks, one program</h1>
+    <p class="lead">Every framework is a versioned pack of requirements. Activate the ones that apply to you, map each control once, and see your readiness per framework. ${total.toLocaleString("en-US")} requirements in total.</p>
+  </div>
+</section>
+<section class="wrap fw-section">
+  <div class="fw-grid">
+    ${frameworks.map((f) => {
+      const inner = html`<span class="fw-top"><strong>${f.name}</strong><span class="region">${f.region}</span></span>
+        <span class="detail">${f.detail}</span>
+        <span class="count">${f.requirements.toLocaleString("en-US")} requirements</span>
+        ${f.page ? html`<span class="guide">Read the guide ${icon("arrow", { size: 14 })}</span>` : ""}`;
+      return f.page ? `<a class="fw-card" href="${f.page}">${inner}</a>` : `<div class="fw-card">${inner}</div>`;
+    })}
+  </div>
+  <div class="prose fw-more">
+    <h2>Need another framework?</h2>
+    <p>A framework pack is a JSON file of requirements with identifiers, titles and parents. Import your own, such as an internal control set, ISO/IEC 42001 or a customer's security schedule, and map your controls to it. The <a href="${site.repo}/blob/main/docs/framework-packs.md">framework pack format</a> is documented in the repository, and new shipped packs are welcome as pull requests.</p>
+    <p>Packs for copyrighted standards, such as SOC 2 and ISO/IEC 27001, carry identifiers and short headings only. Packs for public-domain and openly licensed sources, such as NIST and US federal regulations, carry the official text.</p>
+  </div>
+</section>
+${ctaBand()}
+`,
+};

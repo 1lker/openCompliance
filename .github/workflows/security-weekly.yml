@@ -56,6 +56,15 @@ jobs:
         with:
           sarif_file: gitleaks.sarif
           category: gitleaks-history
+      - name: Summary
+        if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/security-summary.py sarif --title "Secrets in history" \
+            --what "Passwords, keys and tokens in any commit on any branch (gitleaks)." \
+            --sarif gitleaks.sarif \
+            --category gitleaks-history
 
   iac:
     name: Dockerfile and cloud templates
@@ -114,6 +123,24 @@ jobs:
         with:
           sarif_file: hadolint.sarif
           category: hadolint
+      - name: Summary (Trivy)
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/security-summary.py sarif --title "Dockerfile and cloud templates" \
+            --what "Risky settings in the Dockerfile, Terraform and CloudFormation (Trivy)." \
+            --sarif trivy-config.sarif \
+            --category trivy-config
+      - name: Summary (hadolint)
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/security-summary.py sarif --title "Dockerfile style" \
+            --what "Dockerfile best practices (hadolint)." \
+            --sarif hadolint.sarif \
+            --category hadolint
 
   semgrep:
     name: Semgrep security rules
@@ -154,6 +181,15 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      - name: Summary
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/security-summary.py sarif --title "Code patterns (Semgrep)" \
+            --what "Risky code patterns in Rust, TypeScript, shell and Terraform (Semgrep security rules)." \
+            --sarif semgrep.sarif \
+            --category semgrep
 
   workflows:
     name: Workflow audit (zizmor)
@@ -183,3 +219,12 @@ jobs:
         with:
           sarif_file: zizmor.sarif
           category: zizmor
+      - name: Summary
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/security-summary.py sarif --title "Workflows (zizmor)" \
+            --what "Unsafe GitHub Actions workflow settings: injection, token scope, unpinned actions." \
+            --sarif zizmor.sarif \
+            --category zizmor

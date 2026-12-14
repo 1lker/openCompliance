@@ -9,6 +9,10 @@ Thank you for helping. Open Compliance holds other teams' compliance evidence, s
 - **Security problems:** never in a public issue or pull request. Follow [SECURITY.md](SECURITY.md).
 - Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Find something to work on
+
+Browse the [open issues](https://github.com/1lker/openCompliance/issues). Issues labelled [`good first issue`](https://github.com/1lker/openCompliance/labels/good%20first%20issue) are small and self-contained; [`help wanted`](https://github.com/1lker/openCompliance/labels/help%20wanted) marks larger work we would welcome help with. Comment on an issue before you start so two people do not do the same work. To report a bug or ask for a feature, [open an issue](https://github.com/1lker/openCompliance/issues/new/choose).
+
 ## How a change reaches `main`
 
 1. Fork the repository and create a branch from `main`.
