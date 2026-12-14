@@ -447,7 +447,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(drawer401.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Allow collector webhook traffic.");
   await expect(formAlert(drawer401)).toBeVisible();
   await expect(formAlert(drawer401)).not.toContainText(/401|403|forbidden|role_not_allowed|sign_in_required|unauthenticated/i);
-  await expect(page.getByLabel("Access code")).toHaveCount(0);
+  await expect(page.getByLabel("Sign-in link or code")).toHaveCount(0);
   // The background check confirms the session ended; the drawer that holds the refused save stays.
   await checkSessionInBackground();
   await expect(drawer401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Production egress update");
@@ -458,7 +458,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await drawer401.getByRole("button", { name: "Save change", exact: true }).click();
   await expect(drawer401).toBeHidden();
   expect(posts - postsBeforeRetry).toBe(1);
-  await expect(page.getByLabel("Access code")).toHaveCount(0);
+  await expect(page.getByLabel("Sign-in link or code")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Production egress update" })).toBeVisible();
   const createdPeek = page.getByRole("dialog", { name: "Production egress update" });
   if (await createdPeek.isVisible()) {
@@ -476,7 +476,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await page.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(drawerSignedIn).toBeHidden();
   await expect(page.getByRole("button", { name: "New change", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Access code")).toHaveCount(0);
+  await expect(page.getByLabel("Sign-in link or code")).toHaveCount(0);
 
   // 4. Dismissing a drawer after a 401 save error proceeds to sign-in, also after the list behind it was refused.
   const drawerDismiss401 = await openAndFillChange("Staging DNS adjustment", "Point staging webhook to new collector.");
@@ -494,7 +494,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await drawerDismiss401.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(drawerDismiss401).toBeHidden();
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
 
   // 5. Once the member is back, a drawer over the refused list keeps what was typed, whatever the register renders.
   sessionStatus = 200;
@@ -535,7 +535,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   const drawerDraft = await openAndFillChange("Draft only", "Never saved.");
   sessionStatus = 401;
   await checkSessionOnce();
-  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
   await expect(drawerDraft).toHaveCount(0);
 
   // 8. A refused save from a footer action other than the primary keeps the drawer and its input, and its retry saves.
@@ -547,7 +547,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   sessionStatus = 401;
   await expect(formAlert(drawerSubmit)).toBeVisible();
   await expect(drawerSubmit.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Release freeze exception");
-  await expect(page.getByLabel("Access code")).toHaveCount(0);
+  await expect(page.getByLabel("Sign-in link or code")).toHaveCount(0);
   await checkSessionInBackground();
   await expect(drawerSubmit.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Release freeze exception");
   sessionStatus = 200;
@@ -556,7 +556,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await drawerSubmit.getByRole("button", { name: "Save & submit", exact: true }).click();
   await expect(drawerSubmit).toBeHidden();
   expect(posts - postsBeforeSubmit).toBe(1);
-  await expect(page.getByLabel("Access code")).toHaveCount(0);
+  await expect(page.getByLabel("Sign-in link or code")).toHaveCount(0);
 
   // 9. A refusal that reaches the session while a retry saves does not turn that saved retry into a sign-in.
   await page.goto("/changes");
@@ -576,7 +576,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   postHold = null;
   releasePost();
   await expect(drawerRetry).toBeHidden();
-  await expect(page.getByLabel("Access code")).toHaveCount(0);
+  await expect(page.getByLabel("Sign-in link or code")).toHaveCount(0);
 
   // 10. Another member's session replaces the screen at once, whatever the drawer holds.
   const priya: WorkspaceAccess = { ...changeOperator, memberId: "priya-shah" };

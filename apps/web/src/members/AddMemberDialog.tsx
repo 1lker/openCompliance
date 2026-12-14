@@ -69,8 +69,8 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, on
   return (
     <FormDrawer isOpen={isOpen} title="Add member" size={draft.role === "operator" ? "wide" : "default"}
       subtitle={method === "accessCode"
-        ? "They sign in with a one-time code you share with them."
-        : "They sign in through your identity provider."}
+        ? "You get an invitation link to send them. It works once, for 7 days."
+        : "You get an invitation link to send them. Their first sign-in through your identity provider links their account."}
       onClose={onClose} onSubmit={submit} submitLabel="Add member" isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
         hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
@@ -83,8 +83,8 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, on
       )}
       {method === "oidc" && (
         <TextInput label="Identity provider subject" value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
-          isRequired isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
-          description="The stable subject identifier your identity provider sends for this person."
+          isOptional isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
+          description="Only when you know it. Without it, their first sign-in links their account."
           status={fieldStatus(errors.oidcSubject)} />
       )}
     </FormDrawer>

@@ -119,7 +119,8 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
         let (has_sign_in, evidence_references): (bool, Vec<String>) = sqlx::query_as(
             "SELECT EXISTS (SELECT FROM sessions)
                  OR EXISTS (SELECT FROM access_codes)
-                 OR EXISTS (SELECT FROM oidc_login_attempts),
+                 OR EXISTS (SELECT FROM oidc_login_attempts)
+                 OR EXISTS (SELECT FROM identity_invitations),
                  ARRAY(SELECT artifact_digest FROM github_change_captures
                        WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL
                        UNION SELECT content_digest FROM evidence_document_versions

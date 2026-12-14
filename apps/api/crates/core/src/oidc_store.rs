@@ -17,6 +17,16 @@ pub struct LoginAttempt {
     pub workspace_id: String,
     pub pending: Json<PendingLogin>,
     pub previous_session_digest: Option<Vec<u8>>,
+    /// The digest of the invitation code the sign-in started from, when it started from one.
+    pub invitation_digest: Option<Vec<u8>>,
+}
+
+/// What a sign-in starts with besides the provider's pending login.
+pub struct StartContext<'a> {
+    pub workspace: &'a str,
+    pub generation: i64,
+    pub previous_session_digest: Option<&'a [u8]>,
+    pub invitation_digest: Option<&'a [u8]>,
 }
 
 fn state_digest(state: &str) -> [u8; 32] {
@@ -101,6 +111,18 @@ pub async fn activate_policy(
         .fetch_all(&mut *tx)
         .await?;
         invalidated_workspaces.extend(deleted_codes);
+
+        let deleted_invitations: Vec<String> = sqlx::query_scalar(
+            "WITH deleted AS (
+                 DELETE FROM identity_invitations
+                 RETURNING workspace_id, expires_at
+             )
+             SELECT DISTINCT workspace_id FROM deleted
+             WHERE expires_at > statement_timestamp()",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        invalidated_workspaces.extend(deleted_invitations);
     }
     if previous.as_deref() != fingerprint {
         let previous_generation = generation;
@@ -175,7 +197,8 @@ pub async fn require_current_policy(
     .map(|current| current.is_some())
 }
 
-/// Remove the sessions and access codes that have already expired, where a login begins.
+/// Remove the sessions, access codes and invitations that have already expired, where a login
+/// begins.
 /// Rows another writer holds are left for the next login, and a session that a pending
 /// login is about to replace stays until that login ends it.
 pub(crate) async fn purge_expired_credentials(
@@ -194,6 +217,13 @@ pub(crate) async fn purge_expired_credentials(
     sqlx::query(
         "DELETE FROM access_codes WHERE digest IN (
              SELECT digest FROM access_codes
+             WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
+    )
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM identity_invitations WHERE digest IN (
+             SELECT digest FROM identity_invitations
              WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
     )
     .execute(connection)
@@ -235,19 +265,24 @@ pub async fn start(
     pool: &PgPool,
     state: &str,
     browser_digest: &[u8],
-    workspace: &str,
     pending: &PendingLogin,
-    generation: i64,
-    previous_session_digest: Option<&[u8]>,
+    context: StartContext<'_>,
 ) -> Result<(), sqlx::Error> {
+    let StartContext {
+        workspace,
+        generation,
+        previous_session_digest,
+        invitation_digest,
+    } = context;
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM oidc_login_attempts WHERE expires_at <= statement_timestamp()")
         .execute(&mut *tx)
         .await?;
     let inserted = sqlx::query(
         "INSERT INTO oidc_login_attempts
-            (state_digest, browser_digest, workspace_id, pending, oidc_generation, previous_session_digest)
-         SELECT $1, $2, $3, $4, $5, $6
+            (state_digest, browser_digest, workspace_id, pending, oidc_generation, previous_session_digest,
+             invitation_digest)
+         SELECT $1, $2, $3, $4, $5, $6, $7
          FROM oidc_session_policy WHERE id AND fingerprint IS NOT NULL AND generation = $5",
     )
     .bind(state_digest(state).as_slice())
@@ -256,6 +291,7 @@ pub async fn start(
     .bind(Json(pending))
     .bind(generation)
     .bind(previous_session_digest)
+    .bind(invitation_digest)
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
@@ -276,7 +312,7 @@ pub async fn consume(
          WHERE state_digest = $1 AND browser_digest = $2 AND oidc_generation = $3
            AND expires_at > statement_timestamp()
            AND EXISTS (SELECT 1 FROM oidc_session_policy WHERE id AND fingerprint IS NOT NULL AND generation = $3)
-         RETURNING workspace_id, pending, previous_session_digest",
+         RETURNING workspace_id, pending, previous_session_digest, invitation_digest",
     )
     .bind(state_digest(state).as_slice())
     .bind(browser_digest)
@@ -509,14 +545,18 @@ mod tests {
             .fetch_one(&pool)
             .await
             .unwrap();
+        let invitation = [6; 32];
         start(
             &pool,
             state,
             &browser,
-            "default",
             &pending,
-            generation,
-            Some(&previous),
+            StartContext {
+                workspace: "default",
+                generation,
+                previous_session_digest: Some(&previous),
+                invitation_digest: Some(&invitation),
+            },
         )
         .await
         .unwrap();
@@ -542,6 +582,10 @@ mod tests {
             attempt.previous_session_digest.as_deref(),
             Some(previous.as_slice())
         );
+        assert_eq!(
+            attempt.invitation_digest.as_deref(),
+            Some(invitation.as_slice())
+        );
         assert!(
             consume(&pool, state, &browser, generation)
                 .await
@@ -550,7 +594,16 @@ mod tests {
         );
 
         start(
-            &pool, state, &browser, "default", &pending, generation, None,
+            &pool,
+            state,
+            &browser,
+            &pending,
+            StartContext {
+                workspace: "default",
+                generation,
+                previous_session_digest: None,
+                invitation_digest: None,
+            },
         )
         .await
         .unwrap();
@@ -680,10 +733,13 @@ mod tests {
             &pool,
             &live_state,
             &browser,
-            &ws_attempt,
             &live_pending,
-            gen1,
-            None,
+            StartContext {
+                workspace: &ws_attempt,
+                generation: gen1,
+                previous_session_digest: None,
+                invitation_digest: None,
+            },
         )
         .await
         .unwrap();

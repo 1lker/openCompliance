@@ -232,7 +232,7 @@ async function expectStageDone(page: Page, stageTitle: string) {
 
 async function signInUi(page: Page, path: string, code: string) {
   await page.goto(path);
-  const input = page.getByLabel("Access code");
+  const input = page.getByLabel("Sign-in link or code");
   await expect(input).toBeVisible();
   await input.fill(code);
   const sessionCreated = page.waitForResponse(

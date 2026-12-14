@@ -53,9 +53,9 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
   }
   if (!draft.role || !(draft.role in memberRoles)) errors.role = "Choose a role.";
   if (draft.role === "operator" && !draft.presets.length) errors.presets = "Choose at least one permission.";
-  if (method === "oidc" && (!subject || new TextEncoder().encode(subject).length > OIDC_SUBJECT_MAX_BYTES
+  if (method === "oidc" && subject && (new TextEncoder().encode(subject).length > OIDC_SUBJECT_MAX_BYTES
     || !/^[\x21-\x7e]+$/.test(subject))) {
-    errors.oidcSubject = "Enter the subject your identity provider sends for this person.";
+    errors.oidcSubject = "Enter the subject your identity provider sends for this person, or leave it empty.";
   }
   if (Object.keys(errors).length) return { errors };
   return {
@@ -65,7 +65,7 @@ export function validateDraft(draft: MemberDraft, method: SignInMethod):
       contactEmail: contactEmail || null,
       role: draft.role as MemberRole,
       ...(draft.role === "operator" ? { presets: [...draft.presets] } : {}),
-      oidcSubject: method === "oidc" ? subject : null,
+      oidcSubject: method === "oidc" && subject ? subject : null,
     },
   };
 }
