@@ -32,10 +32,12 @@ const emptyPeopleJoins: components["schemas"]["PeopleJoinsStatus"] = {
   access: operator,
   health: "not_configured",
   hrRosterSources: null,
+  connectedHrProviders: [],
   latestScreeningImport: null,
   latestTrainingImport: null,
   apiTrainingSnapshots: [],
   latestRun: null,
+  importsAfterLatestRun: [],
   setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
 };
 

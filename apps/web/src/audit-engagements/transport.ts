@@ -69,6 +69,7 @@ import {
   type AuditReportEvidence,
   type CreateAuditEngagement,
   type EngagementActor,
+  type EngagementListCounts,
   type EngagementExportRestrictionsResponse,
   type EngagementFrameworkReadiness,
   type FollowUpTurnState,
@@ -466,6 +467,10 @@ function isPinnedManualEvidence(value: unknown): value is PinnedManualEvidenceSe
 
 export { fetchJson, parseErrorResponse } from "./http";
 
+function isListCounts(value: unknown): value is EngagementListCounts {
+  return isRecord(value) && isNonNegativeSafeInteger(value.open) && isNonNegativeSafeInteger(value.closed);
+}
+
 export async function listAuditEngagements(
   after?: string,
   signal?: AbortSignal,
@@ -475,6 +480,7 @@ export async function listAuditEngagements(
   if (after) params.set("after", after);
   if (filters?.q?.trim()) params.set("q", filters.q.trim());
   if (filters?.state) params.set("state", filters.state);
+  if (filters?.list) params.set("list", filters.list);
   const query = params.toString();
   const path = query ? `/api/audit-engagements?${query}` : "/api/audit-engagements";
   const payload = await fetchJson(path, { method: "GET", signal });
@@ -482,13 +488,15 @@ export async function listAuditEngagements(
     || !isMember(payload.access)
     || !Array.isArray(payload.engagements)
     || !payload.engagements.every(isAuditEngagement)
-    || (payload.nextAfter !== undefined && payload.nextAfter !== null && !isNonEmptyString(payload.nextAfter))) {
+    || (payload.nextAfter !== undefined && payload.nextAfter !== null && !isNonEmptyString(payload.nextAfter))
+    || (payload.counts !== undefined && !isListCounts(payload.counts))) {
     throw new Error("Invalid audit engagements page");
   }
   return {
     access: payload.access,
     engagements: payload.engagements,
     nextAfter: payload.nextAfter ?? null,
+    ...(payload.counts !== undefined ? { counts: payload.counts } : {}),
   };
 }
 

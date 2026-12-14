@@ -411,22 +411,34 @@ async fn load_settings(
     })
 }
 
+/// The `WHERE` condition that selects the vendors a Trust Center lists as subprocessors from
+/// `vendor_current v`: the workspace's subprocessors that are in use. `workspace` is an SQL
+/// expression for the workspace ID. The page lists exactly these ([`load_subprocessors`]) and the
+/// sitemaps ask whether there is one, so the two cannot drift apart.
+pub(crate) fn listed_subprocessor_condition(workspace: &str) -> String {
+    format!(
+        "v.workspace_id = {workspace}
+           AND v.processing_role = 'subprocessor'
+           AND v.status = 'in_use'"
+    )
+}
+
 async fn load_subprocessors(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<Vec<PublicSubprocessor>, AppError> {
-    sqlx::query_as::<_, PublicSubprocessor>(
+    let statement = format!(
         "SELECT v.name, v.processing_role, v.status
          FROM vendor_current v
-         WHERE v.workspace_id = $1
-           AND v.processing_role = 'subprocessor'
-           AND v.status = 'in_use'
+         WHERE {}
          ORDER BY lower(v.name) ASC, v.vendor_id ASC",
-    )
-    .bind(workspace_id)
-    .fetch_all(connection)
-    .await
-    .map_err(errors::database_unavailable)
+        listed_subprocessor_condition("$1")
+    );
+    sqlx::query_as::<_, PublicSubprocessor>(&statement)
+        .bind(workspace_id)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 async fn load_document(
@@ -1218,10 +1230,21 @@ pub async fn public_view(
 /// A workspace's public Trust Center as anonymous visitors see it.
 pub(crate) struct PublicPage {
     payload: PublicTrustCenter,
-    /// Whether the operator has written settings or published a document. An untouched Trust
-    /// Center still answers, with the default title and nothing published, but is not offered
-    /// to crawlers.
+    /// Whether anything is public ([`has_public_content`]). A Trust Center with nothing public
+    /// still answers, with its title and nothing published, but is not offered to crawlers.
     has_content: bool,
+}
+
+/// Whether a Trust Center has public content: a document that is published now (not withdrawn)
+/// or a subprocessor list that is switched on and has a vendor to show
+/// ([`listed_subprocessor_condition`]). Saved settings alone are not content, and neither is an
+/// empty list, which the page does not show. The page asks crawlers to index itself, and the
+/// sitemaps list it, exactly when this holds.
+pub(crate) fn has_public_content(
+    has_published_document: bool,
+    has_listed_subprocessor: bool,
+) -> bool {
+    has_published_document || has_listed_subprocessor
 }
 
 /// The public Trust Center of `slug`, or `None` when no workspace of that ID serves one.
@@ -1256,7 +1279,6 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     .await
     .map_err(errors::database_unavailable)?;
 
-    let has_settings = settings_row.is_some();
     let (title, summary, subprocessors_enabled, settings_updated_at) = match settings_row {
         Some((title, summary, enabled, updated_at)) => (title, summary, enabled, Some(updated_at)),
         None => (DEFAULT_TITLE.to_owned(), None, false, None),
@@ -1307,7 +1329,7 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     };
 
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let has_content = has_settings || !documents.is_empty();
+    let has_content = has_public_content(!documents.is_empty(), !subprocessors.is_empty());
     Ok(Some(PublicPage {
         payload: PublicTrustCenter {
             slug,

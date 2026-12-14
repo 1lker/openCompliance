@@ -3150,6 +3150,8 @@ async fn start_holding_tls_gitlab(
     let leaf_key = rcgen::KeyPair::generate().unwrap();
     let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
 
+    // rustls 0.23.48 deprecated ServerConfig::builder(); this test keeps the default provider.
+    #[allow(deprecated)]
     let server_config = rustls::ServerConfig::builder()
         .with_no_client_auth()
         .with_single_cert(

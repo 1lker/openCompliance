@@ -492,3 +492,101 @@ async fn vulnerability_register_pages_across_the_page_boundary_in_every_order_wi
     assert_eq!(by_number["hasMore"], false);
     assert!(by_number["nextBefore"].is_null());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vulnerability_register_pages_a_reviewer_through_the_selected_findings_only_in_every_order()
+{
+    let r = register().await;
+    seed_findings(&r).await;
+    seed_paged_findings(&r).await;
+    let auditor = sign_in(
+        &r.app,
+        &r.pool,
+        &r.workspace,
+        "rev-1",
+        "Daniel Okafor",
+        Role::Reviewer,
+    )
+    .await;
+
+    // An open, released engagement of the reviewer selects 32 of the 36 findings: the 30 paged
+    // ones, Delta high and Echo critical.
+    let engagement = "eng-vuln-sort-1";
+    sqlx::query(
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, created_by_member_id,
+              released_at, released_by_member_id, request_id, request_digest)
+         VALUES ($1, $2, 'SOC 2 Vulnerability Sort', DATE '2026-01-01', DATE '2026-12-31',
+                 'op-a', statement_timestamp(), 'op-a', 'eng-sort-req', $3)",
+    )
+    .bind(&r.workspace)
+    .bind(engagement)
+    .bind([1u8; 32].as_slice())
+    .execute(&r.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers
+             (workspace_id, engagement_id, member_id, lead, invited_by_member_id)
+         VALUES ($1, $2, 'rev-1', true, 'op-a')",
+    )
+    .bind(&r.workspace)
+    .bind(engagement)
+    .execute(&r.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vulnerability_reviewer_selections
+             (workspace_id, vulnerability_id, engagement_id, selected_by_member_id)
+         SELECT workspace_id, id, $2, 'op-a' FROM vulnerabilities
+         WHERE workspace_id = $1
+           AND title NOT IN ('Alpha low', 'Bravo critical', 'Charlie medium', 'Foxtrot low')",
+    )
+    .bind(&r.workspace)
+    .bind(engagement)
+    .execute(&r.pool)
+    .await
+    .unwrap();
+
+    let orders: [(&str, &[&str], &[&str]); 4] = [
+        ("severity_desc", &["Echo critical", "Delta high"], &[]),
+        ("severity_asc", &[], &["Delta high", "Echo critical"]),
+        ("due_asc", &["Delta high", "Echo critical"], &[]),
+        ("due_desc", &[], &["Echo critical", "Delta high"]),
+    ];
+    for (sort, head, tail) in orders {
+        let mut pages = Vec::new();
+        for number in 1..=3 {
+            let (status, page) = call(
+                &r.app,
+                Method::GET,
+                &format!("{VULNERABILITIES}?sort={sort}&page={number}"),
+                &auditor,
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{sort} page {number}: {page}");
+            pages.push(page);
+        }
+        let (first, second) = (rows(&pages[0]), rows(&pages[1]));
+        assert_eq!(first.len(), PAGE_SIZE, "{sort}");
+        assert_eq!(second.len(), 2, "{sort}");
+        assert_eq!(pages[0]["hasMore"], true, "{sort}");
+        assert_eq!(pages[1]["hasMore"], false, "{sort}");
+        assert!(pages[0]["nextBefore"].is_null(), "{sort}");
+        assert!(pages[1]["nextBefore"].is_null(), "{sort}");
+        assert!(rows(&pages[2]).is_empty(), "{sort}");
+        let distinct: BTreeSet<i64> = first.iter().chain(&second).map(|(id, _)| *id).collect();
+        assert_eq!(
+            distinct.len(),
+            32,
+            "{sort}: a finding repeats or is missing"
+        );
+        assert_run_between(&first, &second, head, tail, sort);
+    }
+
+    // The operator's register is not narrowed by the engagement.
+    let all = list_ok(&r, "sort=severity_desc&page=2").await;
+    assert_eq!(rows(&all).len(), 6);
+}

@@ -36,7 +36,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement by writing privately to a maintainer listed in [`.github/CODEOWNERS`](.github/CODEOWNERS) ([@1lker](https://github.com/1lker) or [@canerkosem](https://github.com/canerkosem)), using the contact details on their GitHub profile. Do not open a public issue for a conduct report. All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement by writing privately to a maintainer ([@1lker](https://github.com/1lker) or [@canerkosem](https://github.com/canerkosem)), using the contact details on their GitHub profile. Do not open a public issue for a conduct report. All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 

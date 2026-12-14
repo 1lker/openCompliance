@@ -107,14 +107,30 @@ function awaitsEmergencyReview(record: ChangeRecord): boolean {
 }
 
 /**
+ * The follow-up review's clock, beside an awaiting emergency change's status: when the review is due, in primary ink
+ * once the server says it is overdue. A review with no due time says so; an overdue one with none needs no more than its
+ * status.
+ */
+function reviewClock(record: ChangeRecord): ReactNode {
+  const dueAt = record.emergencyApprovalDueAt;
+  if (record.emergencyApprovalStatus === "overdue") {
+    return dueAt ? <Text as="span" color="primary">was due <DateText value={dueAt} withTime /></Text> : null;
+  }
+  if (record.emergencyApprovalStatus === "pending") {
+    return dueAt ? <>due <DateText value={dueAt} withTime /></> : "no due time";
+  }
+  return null;
+}
+
+/**
  * A register row's one status mark, on one line in the end slot of the title line. An implemented emergency change
- * shows its follow-up review state (its due time is the row's date); a closed change implemented without approval keeps
+ * shows its follow-up review state with when the review is due; a closed change implemented without approval keeps
  * the attention form, with "without approval" as the mark's detail in primary ink (a change that ran without approval
  * is a finding), so the audit flag never leaves the row.
  */
 export function ChangeRowStatus({ record }: { record: ChangeRecord }) {
   if (awaitsEmergencyReview(record)) {
-    return <EmergencyApprovalStatusText status={record.emergencyApprovalStatus} detail={null} />;
+    return <EmergencyApprovalStatusText status={record.emergencyApprovalStatus} detail={reviewClock(record)} />;
   }
   if (record.implementedWithoutApproval && record.state !== "implemented_without_approval") {
     return (
@@ -129,25 +145,12 @@ export function ChangeRowStatus({ record }: { record: ChangeRecord }) {
 }
 
 /**
- * The one date of a register row, under its status: the follow-up review's due time while an emergency change waits
- * for it (in primary ink once the server says it is overdue), else when the change ran, else when it is planned;
- * null when the change has no time yet, so the row keeps no empty date slot.
+ * The one date of a register row, under its status: the date "Latest date" and "Earliest date" order the register by.
+ * That is when the change ran, else when it is planned, else when it was recorded, whatever the change's state, so an
+ * emergency change awaiting its review reads the same way (its review's due time is in its status).
  */
 export function changeScheduleFact(record: ChangeRecord): ReactNode {
-  if (awaitsEmergencyReview(record)) {
-    const dueAt = record.emergencyApprovalDueAt;
-    if (record.emergencyApprovalStatus === "overdue") {
-      return (
-        <Text type="supporting" color="primary">
-          {dueAt ? <>Review was due <DateText value={dueAt} withTime /></> : "Review overdue"}
-        </Text>
-      );
-    }
-    if (record.emergencyApprovalStatus === "pending") {
-      return dueAt ? <>Review due <DateText value={dueAt} withTime /></> : <>No review due time</>;
-    }
-  }
   if (record.actualAt) return <>Actual <DateText value={record.actualAt} withTime /></>;
   if (record.plannedAt) return <>Planned <DateText value={record.plannedAt} withTime /></>;
-  return null;
+  return <>Recorded <DateText value={record.createdAt} withTime /></>;
 }

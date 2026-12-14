@@ -12,7 +12,7 @@ import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from 
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
 import { dayBefore, engagementHref } from "./helpers";
-import type { AuditEngagement } from "./types";
+import type { AuditEngagement, EngagementListParams } from "./types";
 
 /** The audit team as people counts, with removals kept visible as their own fact: `2 reviewers`, `1 removed`. */
 export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement): string[] {
@@ -103,6 +103,7 @@ export function EngagementList({
   engagements,
   activePeekId,
   after,
+  listParams,
   page,
   hasMore,
   loadingPage,
@@ -113,6 +114,8 @@ export function EngagementList({
   engagements: AuditEngagement[];
   activePeekId?: string;
   after?: string;
+  /** The list, search and status the peek links keep. */
+  listParams?: EngagementListParams;
   page: number;
   hasMore: boolean;
   loadingPage: boolean;
@@ -163,7 +166,7 @@ export function EngagementList({
         return (
           <TightStack>
             <Link
-              href={engagementHref({ after, peekId: engagement.id })}
+              href={engagementHref({ ...listParams, after, peekId: engagement.id })}
               aria-current={selected ? "true" : undefined}
               onClick={(event) => {
                 if (!isPlainClick(event)) return;

@@ -7,4 +7,5 @@ mod fetch_drata_snapshot;
 mod installation_recovery;
 mod ops_pins;
 mod prowler_offline;
+mod proxy_entrypoint;
 mod recovery_script_fixes;

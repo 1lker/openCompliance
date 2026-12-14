@@ -1,0 +1,221 @@
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError, isControlDate } from "../controls/transport";
+import type { components } from "../generated/schema";
+import { isPersonOf } from "../people/personRecord";
+import { parseContentDispositionFilename } from "../policies/transport";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
+import type { LeaverPeriod, LeaverStateFilter } from "./route";
+
+type Schemas = components["schemas"];
+export type OffboardingRecord = Schemas["OffboardingRecord"];
+export type OffboardingItem = Schemas["OffboardingItem"];
+export type OffboardingState = Schemas["OffboardingState"];
+export type OffboardingSystem = Schemas["OffboardingSystem"];
+export type OffboardingConnector = Schemas["OffboardingConnector"];
+export type OffboardingSettings = Schemas["OffboardingSettings"];
+export type OffboardingSummary = Schemas["OffboardingSummary"];
+export type OffboardingSystemKind = Schemas["OffboardingSystemKind"];
+
+export type OffboardingQuery = { period: LeaverPeriod; state: LeaverStateFilter; page: number };
+export type OffboardingPage = {
+  settings: OffboardingSettings;
+  systems: OffboardingSystem[];
+  connectors: OffboardingConnector[];
+  records: OffboardingRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: OffboardingSummary;
+};
+
+const STATES = ["overdue", "late", "open", "on_time"] as const satisfies readonly OffboardingState[];
+const KINDS = ["connector", "system", "shared_account"] as const satisfies readonly OffboardingSystemKind[];
+const EVIDENCE = ["observed", "confirmed", "still_active", "not_verified"] as const satisfies readonly Schemas["OffboardingEvidence"][];
+
+const path = "/api/program/offboarding";
+
+/** `3 of 4 systems removed`, or what is left to say when nothing applies. */
+export function removalText(record: OffboardingRecord): string {
+  const { systems, onTime, late } = record.counts;
+  if (systems === 0) return "No system to check";
+  return `${onTime + late} of ${systems} ${systems === 1 ? "system" : "systems"} removed`;
+}
+
+function isId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
+}
+
+function isNullable<T>(value: unknown, check: (item: unknown) => item is T): boolean {
+  return value === null || check(value);
+}
+
+function isCount(value: unknown, keys: readonly string[]): boolean {
+  return isRecord(value) && keys.every((key) => isNonNegativeSafeInteger(value[key]));
+}
+
+function isConfirmation(value: unknown): boolean {
+  return isRecord(value) && isId(value.id) && isControlDate(value.removedOn) && isNonBlankString(value.reference)
+    && isRecord(value.confirmedBy) && typeof value.confirmedBy.id === "string"
+    && isPersonOf(value.confirmedBy, value.confirmedBy.id) && isTimestamp(value.confirmedAt);
+}
+
+function isItem(value: unknown): value is OffboardingItem {
+  return isRecord(value) && isNonBlankString(value.key) && isOneOf(KINDS, value.kind) && isNonBlankString(value.name)
+    && isNullable(value.targetName, isNonBlankString) && isNullable(value.systemId, isId)
+    && isOneOf(STATES, value.state) && isOneOf(EVIDENCE, value.evidence)
+    && isNullable(value.removedOn, isControlDate) && isNullable(value.observedAt, isTimestamp)
+    && isNullable(value.observedCheckId, isNonBlankString) && isNullable(value.lastActiveAt, isTimestamp)
+    && (value.confirmation === null || isConfirmation(value.confirmation));
+}
+
+function isOffboardingRecord(value: unknown): value is OffboardingRecord {
+  if (!isRecord(value) || !isRecord(value.person)) return false;
+  const { person } = value;
+  return isId(value.id) && isId(person.id) && isNonBlankString(person.displayName)
+    && isNullable(person.email, isNonBlankString) && isNullable(person.department, isNonBlankString)
+    && isControlDate(value.leftOn) && isTimestamp(value.recordedAt) && typeof value.reason === "string"
+    && isControlDate(value.deadlineOn) && isOneOf(STATES, value.state)
+    && isCount(value.counts, ["systems", "onTime", "late", "open", "overdue"])
+    && Array.isArray(value.items) && value.items.every(isItem);
+}
+
+function isSystem(value: unknown): value is OffboardingSystem {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.name) && isOneOf(KINDS, value.kind)
+    && isTimestamp(value.createdAt) && isNullable(value.archivedAt, isTimestamp);
+}
+
+function isConnector(value: unknown): value is OffboardingConnector {
+  return isRecord(value) && isNonBlankString(value.key) && isNonBlankString(value.provider)
+    && isNonBlankString(value.name) && isNonBlankString(value.targetName) && isTimestamp(value.lastRunAt);
+}
+
+function isSettings(value: unknown): value is OffboardingSettings {
+  return isRecord(value) && isNonNegativeSafeInteger(value.removalDays) && typeof value.isDefault === "boolean";
+}
+
+/** Sends a request as the signed-in operator and checks the answer names the same session. */
+async function send(url: string, access: WorkspaceAccess, init: RequestInit = {}): Promise<Record<string, unknown>> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  const response = await fetch(url, { ...init, cache: "no-store" });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  if (!isRecord(payload) || !isRecord(payload.access)
+    || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)) {
+    throw new ControlScopeError();
+  }
+  return payload;
+}
+
+function body(access: WorkspaceAccess, method: "POST" | "PUT", input: object, signal: AbortSignal): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...input }),
+    signal,
+  };
+}
+
+function isoDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** The end dates a period covers, counted in UTC from `now`. */
+export function periodRange(period: LeaverPeriod, now = new Date()): { from?: string; to?: string } {
+  const year = now.getUTCFullYear();
+  const daysAgo = (days: number) => isoDay(new Date(now.getTime() - days * 86_400_000));
+  switch (period) {
+    case "90d": return { from: daysAgo(90) };
+    case "12m": return { from: daysAgo(365) };
+    case "year": return { from: `${year}-01-01` };
+    case "last_year": return { from: `${year - 1}-01-01`, to: `${year - 1}-12-31` };
+    default: return {};
+  }
+}
+
+function periodParams(period: LeaverPeriod): URLSearchParams {
+  const params = new URLSearchParams();
+  const { from, to } = periodRange(period);
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  return params;
+}
+
+export async function listOffboarding(access: WorkspaceAccess, query: OffboardingQuery,
+  signal: AbortSignal): Promise<OffboardingPage> {
+  const params = periodParams(query.period);
+  if (query.state !== "all") params.set("state", query.state);
+  if (query.page > 1) params.set("page", String(query.page));
+  const suffix = params.toString() ? `?${params}` : "";
+  const payload = await send(`${path}${suffix}`, access, { signal });
+  const { settings, systems, connectors, records, total, page, pageSize, summary } = payload;
+  if (!isSettings(settings) || !Array.isArray(systems) || !systems.every(isSystem)
+    || !Array.isArray(connectors) || !connectors.every(isConnector)
+    || !Array.isArray(records) || !records.every(isOffboardingRecord)
+    || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(page) || !isNonNegativeSafeInteger(pageSize)
+    || !isCount(summary, ["leavers", "overdue", "late", "open", "onTime"])) {
+    throw new Error("Invalid leavers page");
+  }
+  return { settings, systems, connectors, records, total, page, pageSize, summary: summary as OffboardingSummary };
+}
+
+function decodeRecord(payload: Record<string, unknown>): OffboardingRecord {
+  if (!isOffboardingRecord(payload.record)) throw new Error("Invalid leaver");
+  return payload.record;
+}
+
+export async function readOffboardingRecord(access: WorkspaceAccess, id: string,
+  signal: AbortSignal): Promise<OffboardingRecord> {
+  return decodeRecord(await send(`${path}/${encodeURIComponent(id)}`, access, { signal }));
+}
+
+export async function confirmRemoval(access: WorkspaceAccess, id: string,
+  input: { itemKey: string; removedOn: string; reference: string }, signal: AbortSignal): Promise<OffboardingRecord> {
+  return decodeRecord(await send(`${path}/${encodeURIComponent(id)}/confirmations`, access,
+    body(access, "POST", input, signal)));
+}
+
+export async function withdrawConfirmation(access: WorkspaceAccess, id: string, confirmationId: string,
+  signal: AbortSignal): Promise<OffboardingRecord> {
+  return decodeRecord(await send(
+    `${path}/${encodeURIComponent(id)}/confirmations/${encodeURIComponent(confirmationId)}/withdraw`,
+    access, body(access, "POST", {}, signal),
+  ));
+}
+
+export async function saveRemovalDays(access: WorkspaceAccess, removalDays: number,
+  signal: AbortSignal): Promise<OffboardingSettings> {
+  const { settings } = await send(`${path}/settings`, access, body(access, "PUT", { removalDays }, signal));
+  if (!isSettings(settings)) throw new Error("Invalid settings");
+  return settings;
+}
+
+export async function addSystem(access: WorkspaceAccess, input: { name: string; kind: OffboardingSystemKind },
+  signal: AbortSignal): Promise<OffboardingSystem> {
+  const { system } = await send(`${path}/systems`, access, body(access, "POST", input, signal));
+  if (!isSystem(system)) throw new Error("Invalid system");
+  return system;
+}
+
+export async function archiveSystem(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<OffboardingSystem> {
+  const { system } = await send(`${path}/systems/${encodeURIComponent(id)}/archive`, access,
+    body(access, "POST", {}, signal));
+  if (!isSystem(system)) throw new Error("Invalid system");
+  return system;
+}
+
+/** The leavers of a period as CSV, with the file name the server chose. */
+export async function exportOffboarding(access: WorkspaceAccess, period: LeaverPeriod,
+  signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  const params = periodParams(period);
+  const suffix = params.toString() ? `?${params}` : "";
+  const response = await fetch(`${path}/export${suffix}`, { cache: "no-store", signal });
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  }
+  const blob = await response.blob();
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), "leavers.csv") };
+}

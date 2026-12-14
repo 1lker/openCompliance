@@ -1282,6 +1282,25 @@ pub async fn latest_with_configured(
     workspace: &str,
     configured: &[Provider],
 ) -> Result<Latest, sqlx::Error> {
+    Ok(read_active(connection, workspace, configured).await?.0)
+}
+
+/// [`latest`], with every HR provider it counts as active read in the same snapshot: connected or
+/// configured, whether or not it has recorded a roster yet, in canonical `provider.as_str()` order.
+/// A disconnected provider is not active, so the list is empty once the last one is disconnected.
+pub async fn latest_with_active_providers(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(Latest, Vec<Provider>), sqlx::Error> {
+    let configured = configured_providers_for(workspace);
+    read_active(connection, workspace, &configured).await
+}
+
+async fn read_active(
+    connection: &mut PgConnection,
+    workspace: &str,
+    configured: &[Provider],
+) -> Result<(Latest, Vec<Provider>), sqlx::Error> {
     let configured_slugs: Vec<String> = configured
         .iter()
         .copied()
@@ -1324,7 +1343,6 @@ pub async fn latest_with_configured(
          UNION ALL
          SELECT au.provider, au.as_of, false AS complete, NULL::jsonb AS roster
          FROM active_uncollected au
-         WHERE EXISTS (SELECT 1 FROM eligible_rosters)
          ORDER BY provider ASC",
     )
     .bind(workspace)
@@ -1332,16 +1350,19 @@ pub async fn latest_with_configured(
     .fetch_all(connection)
     .await?;
 
-    if rows.is_empty() {
-        return Ok(Latest::None);
-    }
-
+    let mut active = Vec::with_capacity(rows.len());
     let mut parsed = Vec::with_capacity(rows.len());
+    let mut collected = false;
     for (provider, as_of, col_complete, roster) in rows {
         let provider = Provider::parse(&provider)
             .ok_or_else(|| sqlx::Error::Decode("unknown HR roster provider".into()))?;
+        active.push(provider);
+        // `hr_rosters.roster` is never null, so only an active provider with no roster has none.
         let roster = match roster {
-            Some(Json(roster)) => roster,
+            Some(Json(roster)) => {
+                collected = true;
+                roster
+            }
             None => Roster {
                 as_of,
                 complete: false,
@@ -1353,7 +1374,11 @@ pub async fn latest_with_configured(
         parsed.push((provider, col_complete, roster));
     }
 
-    Ok(compose(parsed))
+    // A provider with no roster yet only makes the roster another provider recorded incomplete.
+    if !collected {
+        return Ok((Latest::None, active));
+    }
+    Ok((compose(parsed), active))
 }
 
 /// The active HR people roster state for `workspace`, skipping any HR provider disconnected or
