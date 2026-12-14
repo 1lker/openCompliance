@@ -1010,7 +1010,7 @@ test("register hides unconfigured emergency window for read-only roles and omits
   await expect(page.getByRole("button", { name: "Configure window", exact: true })).toHaveCount(0);
 });
 
-test("register emergency rows keep their state label beside the due date with a single status mark", async ({ page }) => {
+test("a register row shows the date the register sorts by, and an emergency change awaiting review keeps its review's due time beside its status", async ({ page }) => {
   const pendingWithDue: ChangeRecord = {
     ...unapprovedNormalChange,
     id: "305",
@@ -1031,25 +1031,63 @@ test("register emergency rows keep their state label beside the due date with a 
     emergencyApprovalDueAt: "2026-12-10T10:00:00Z",
     emergencyApprovalStatus: "overdue",
   };
+  const pendingWithoutDue: ChangeRecord = {
+    ...pendingWithDue,
+    id: "307",
+    title: "Emergency VPN gateway swap",
+    emergencyApprovalWindowHours: null,
+    emergencyApprovalDueAt: null,
+  };
+  const plannedOnly: ChangeRecord = { ...awaitingApprovalOtherRequester, id: "308", title: "Planned DNS cutover" };
+  const recordedOnly: ChangeRecord = {
+    ...awaitingApprovalOtherRequester,
+    id: "309",
+    title: "Unscheduled NTP review",
+    state: "draft",
+    plannedAt: null,
+    actualAt: null,
+  };
+  const all = [pendingWithDue, overdueWithDue, pendingWithoutDue, plannedOnly, recordedOnly];
 
   await mockSession(page, operator);
   await mockChangeRoutes(page, operator, {
-    pages: () => ({ changes: [pendingWithDue, overdueWithDue], total: 2, nextAfter: null }),
+    pages: () => ({ changes: all, total: all.length, nextAfter: null }),
     settings: { emergencyApprovalWindowHours: 24, updatedAt: "2026-12-05T09:00:00Z", updatedBy: priya },
   });
   await page.goto("/changes");
   const table = page.getByRole("table", { name: "Change records" });
   await expect(table).toBeVisible();
+  const rowOf = (record: ChangeRecord) => table.getByRole("row", { name: new RegExp(record.title) });
 
-  const pendingRow = table.getByRole("row", { name: new RegExp(pendingWithDue.title) });
+  // The row's last date is the one "Latest date" and "Earliest date" order by: when the change ran, else when it is
+  // planned, else when it was recorded, for an emergency change awaiting review as for any other.
+  for (const [record, label, value] of [
+    [pendingWithDue, "Actual", pendingWithDue.actualAt],
+    [overdueWithDue, "Actual", overdueWithDue.actualAt],
+    [pendingWithoutDue, "Actual", pendingWithoutDue.actualAt],
+    [plannedOnly, "Planned", plannedOnly.plannedAt],
+    [recordedOnly, "Recorded", recordedOnly.createdAt],
+  ] as const) {
+    const row = rowOf(record);
+    await expect(row.locator("time").last()).toHaveAttribute("datetime", value!);
+    await expect(row).toContainText(new RegExp(`${label} \\d{1,2} \\w{3} 2026`));
+  }
+  await expect(table).not.toContainText("Review due");
+  await expect(table).not.toContainText("Review was due");
+
+  // The review's due time stays on the row, beside the one status mark, so no date is dropped.
+  const pendingRow = rowOf(pendingWithDue);
   await expect(pendingRow.locator("[data-status-form]")).toHaveCount(1);
   await expect(pendingRow).toContainText("Waiting for review");
-  await expect(pendingRow).toContainText(/Review due 13 Dec 2026/);
+  await expect(pendingRow).toContainText(/due 13 Dec 2026, 10:00 UTC/);
+  await expect(pendingRow.locator('time[datetime="2026-12-13T10:00:00Z"]')).toHaveCount(1);
 
-  const overdueRow = table.getByRole("row", { name: new RegExp(overdueWithDue.title) });
+  const overdueRow = rowOf(overdueWithDue);
   await expect(overdueRow.locator("[data-status-form]")).toHaveCount(1);
   await expect(overdueRow).toContainText("Follow-up approval overdue");
-  await expect(overdueRow).toContainText(/Review was due 10 Dec 2026/);
+  await expect(overdueRow).toContainText(/was due 10 Dec 2026, 10:00 UTC/);
+
+  await expect(rowOf(pendingWithoutDue)).toContainText("no due time");
 });
 
 test("overdue emergency implementation renders a single overdue status mark", async ({ page }) => {
