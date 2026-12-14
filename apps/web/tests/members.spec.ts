@@ -3,10 +3,12 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { EMAIL_MAX } from "../src/shared/limits";
 import { scanAccessibility } from "./support/accessibility";
+import { memberPage } from "./support/personPicker";
 import { dismissToasts, notifications } from "./support/toast";
 
 type Row = components["schemas"]["MemberRow"];
 type Add = components["schemas"]["AddMember"];
+type OwnedGroup = components["schemas"]["OwnedWorkGroup"];
 const membersPath = /\/api\/members(?:\?|$)/;
 const operator = { workspaceId: "members-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
 const owner: Row = {
@@ -49,8 +51,28 @@ async function mockDirectory(
   rows: Row[],
   writes: Array<{ path: string; body: unknown }> = [],
   failures: { deactivate?: number; vanished?: string } = {},
+  owned: Record<string, OwnedGroup[]> = {},
 ) {
   let members = [...rows];
+  await page.route(/\/api\/members\/[a-z0-9_-]+\/owned-work(?:\?|$)/, (route) => {
+    const memberId = new URL(route.request().url()).pathname.split("/")[3];
+    const groups = owned[memberId] ?? [];
+    const role = new URL(route.request().url()).searchParams.get("role");
+    return route.fulfill({ json: { access: operator, memberId, groups: groups.map((group) => ({
+      ...group, memberMayOwn: role === null || (role === "participant" && group.kind === "evidence_request"),
+    })) } });
+  });
+  await page.route(/\/api\/members\/[a-z0-9_-]+\/handover$/, (route) => {
+    const url = new URL(route.request().url());
+    const body = route.request().postDataJSON() as { assignments: Array<{ kind: string; ownerMemberId: string }> };
+    writes.push({ path: url.pathname, body });
+    const memberId = url.pathname.split("/")[3];
+    const moved = body.assignments.flatMap((assignment) => (owned[memberId] ?? [])
+      .filter((group) => group.kind === assignment.kind)
+      .flatMap((group) => group.items.map((item) => ({ kind: group.kind, id: item.id, ownerMemberId: assignment.ownerMemberId }))));
+    owned[memberId] = (owned[memberId] ?? []).filter((group) => !body.assignments.some((assignment) => assignment.kind === group.kind));
+    return route.fulfill({ status: 201, json: { access: operator, handedOver: moved, skipped: [] } });
+  });
   let deactivateFailures = failures.deactivate ?? 0;
   let vanished = failures.vanished;
   await page.route(membersPath, (route) => {
@@ -893,4 +915,91 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
   await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
   await expect(codeDialog).toBeHidden();
+});
+
+const lena: Row = { ...omar, memberId: "lena", displayName: "Lena Leaver", presets: ["control_owner", "contributor"] };
+const lenasWork = (): OwnedGroup[] => [
+  { kind: "control", total: 2, memberMayOwn: true, nextAfter: null, items: [
+    { id: "11", title: "Access reviews", detail: "Review due 18 Dec 2026" },
+    { id: "12", title: "Backups", detail: null },
+  ] },
+  { kind: "evidence_request", total: 1, memberMayOwn: true, nextAfter: null, items: [
+    { id: "21", parentId: "11", title: "Quarterly access list", detail: "Access reviews" },
+  ] },
+];
+
+async function mockAssignableOwners(page: Page) {
+  await page.route("**/api/workspace/members?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: memberPage({ workspaceId: query.get("workspaceId"), memberId: query.get("memberId"),
+      role: "operator" }, [["omar", "Omar Haddad"], ["lena", "Lena Leaver"]]) });
+  });
+}
+
+test("deactivating a member who owns work hands it over first and leaves the rest only by choice", async ({ page }) => {
+  await mockSession(page);
+  await mockAssignableOwners(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, omar, lena], writes, {}, { lena: lenasWork() });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Lena Leaver");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+  await expect(drawer.getByRole("list", { name: "Controls" }).getByText("Access reviews")).toBeVisible();
+  await expect(drawer.getByRole("list", { name: "Evidence requests" }).getByText("Quarterly access list")).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Deactivate member" })).toBeDisabled();
+
+  await drawer.getByRole("combobox", { name: /New control owner/ }).click();
+  await expect(page.getByRole("option", { name: /Lena Leaver/ })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(drawer.getByRole("button", { name: "Hand over and deactivate" })).toBeDisabled();
+  await drawer.getByRole("checkbox", { name: "Leave 1 item without an active owner" }).check();
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+  expect(writes).toHaveLength(0);
+  await drawer.getByRole("textbox", { name: /Reason/ }).fill("Leaving the company");
+  await drawer.getByRole("button", { name: "Hand over and deactivate" }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover", "/api/members/lena/deactivate"]);
+  expect(writes[0].body).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId, reason: "Leaving the company",
+    assignments: [{ kind: "control", ownerMemberId: "omar" }],
+  });
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Lena Leaver" });
+  await expect(row.getByText("Ended")).toBeVisible();
+});
+
+test("a role change that would leave work its owner can no longer hold asks for new owners first", async ({ page }) => {
+  await mockSession(page);
+  await mockAssignableOwners(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/owned-work")) reads.push(new URL(request.url()).search);
+  });
+  await mockDirectory(page, [owner, omar, lena], writes, {}, { lena: lenasWork() });
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Lena Leaver");
+  await page.getByRole("menuitem", { name: "Change role" }).click();
+  const roleDialog = page.getByRole("dialog", { name: "Change role for Lena Leaver" });
+  await roleDialog.getByRole("combobox", { name: /New role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await roleDialog.getByRole("button", { name: "Change role" }).click();
+
+  // A participant may still answer evidence requests, so only the controls need a new owner.
+  const drawer = page.getByRole("dialog", { name: "Hand over Lena Leaver's work" });
+  await expect(drawer.getByRole("list", { name: "Controls" })).toBeVisible();
+  await expect(drawer.getByRole("list", { name: "Evidence requests" })).toHaveCount(0);
+  expect(reads).toEqual(["?role=participant"]);
+  expect(writes).toHaveLength(0);
+  await drawer.getByRole("combobox", { name: /New control owner/ }).click();
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await drawer.getByRole("textbox", { name: /Reason/ }).fill("Moving to a participant role");
+  await drawer.getByRole("button", { name: "Hand over and change role" }).click();
+
+  await expect(drawer).toBeHidden();
+  expect(writes.map((write) => write.path)).toEqual(["/api/members/lena/handover", "/api/members/lena/role"]);
+  expect((writes[1].body as { role: string }).role).toBe("participant");
 });
