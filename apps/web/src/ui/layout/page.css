@@ -291,6 +291,10 @@ ol.oc-rows:has(> .oc-list-row-item) {
   list-style: none;
 }
 
+.oc-setting-row:not([data-described]) {
+  align-items: center;
+}
+
 .oc-setting-row + .oc-setting-row {
   border-block-start: 1px solid var(--color-border);
 }
@@ -307,8 +311,10 @@ ol.oc-rows:has(> .oc-list-row-item) {
 }
 
 @media (width < 40rem) {
-  .oc-setting-row {
+  .oc-setting-row,
+  .oc-setting-row:not([data-described]) {
     flex-direction: column;
+    align-items: flex-start;
     gap: var(--spacing-1);
   }
 
