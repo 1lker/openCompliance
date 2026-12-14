@@ -3,7 +3,7 @@ import { mockOperatorWorld, northwindWorld } from "./support/auditTeamMocks";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { continueToEvidence, fillEngagementScope, openEngagementDrawer, trayCount } from "./support/engagementPicker";
 import { chosenPerson } from "./support/personPicker";
-import { expectBlockedWithReason } from "./support/submitReason";
+import { expectBlockedWithDescribedReason, expectBlockedWithReason } from "./support/submitReason";
 
 // The create drawer takes the engagement in two steps: its scope and who may see it, then the evidence it holds.
 
@@ -112,4 +112,34 @@ test("a first-step answer the server refuses sends the person back to the first 
   await expect(drawer.getByLabel("Access ends")).toHaveValue("31 Dec 2027");
   await expect(continueButton(drawer)).toBeEnabled();
   await expect(createButton(drawer)).toHaveCount(0);
+});
+
+test("a create refused for the person's role keeps the drawer and its input, and Back waits until the refusal ends", async ({ page }) => {
+  const { world, drawer } = await openDrawer(page);
+  let refused = true;
+  let posts = 0;
+  await page.route("**/api/audit-engagements", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    return refused ? route.fulfill({ status: 403, json: { error: "role_not_allowed" } }) : route.fallback();
+  });
+
+  await fillEngagementScope(page);
+  await continueToEvidence(drawer);
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+  await createButton(drawer).click();
+
+  // The refusal stays in the drawer, with everything entered, so it can still be copied.
+  await expect(drawer.getByRole("alert").filter({ hasText: "permission" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
+  // Leaving the step would end the refusal and take the drawer with it, so Back says it is unavailable instead.
+  await expectBlockedWithDescribedReason(backButton(drawer));
+  await expect(drawer.getByRole("checkbox", { name: "Production change approval", exact: true })).toBeChecked();
+
+  // Create tries again, and once it goes through the drawer closes and Back is not left behind.
+  refused = false;
+  await createButton(drawer).click();
+  await expect(drawer).toHaveCount(0);
+  expect(posts).toBe(2);
+  expect(world.writes.filter(({ path }) => path === "/api/audit-engagements")).toHaveLength(1);
 });
