@@ -49,7 +49,8 @@ for (const file of pages) {
     if (!/\bwidth="\d+"/.test(img) || !/\bheight="\d+"/.test(img)) say(`image without width and height: ${img.slice(0, 80)}`);
   }
   for (const [, href] of text.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) {
-    if (!exists(href)) say(`broken internal link ${href}`);
+    // Vercel serves its Web Analytics and Speed Insights scripts under /_vercel/ itself.
+    if (!href.startsWith("/_vercel/") && !exists(href)) say(`broken internal link ${href}`);
   }
   for (const [, id] of text.matchAll(/href="#([^"]+)"/g)) {
     if (!text.includes(`id="${id}"`)) say(`link to missing anchor #${id}`);
