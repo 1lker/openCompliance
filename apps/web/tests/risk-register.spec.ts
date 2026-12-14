@@ -8,6 +8,7 @@ import { filterScopeEntries, showTrayItems, trayCount } from "./support/engageme
 import { openOverflowFilters, revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { fieldError } from "./support/fields";
+import { expectSelectedTabPanel } from "./support/tabs";
 import { expectOneToastOnly, notifications } from "./support/toast";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
@@ -173,17 +174,20 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(backToRegister).toHaveAttribute("href", "/risk-register");
   await expect(page.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Treatment controls", exact: true })).toBeVisible();
+  await expectSelectedTabPanel(page, "Risk sections", "Treatment controls");
 
   // Switch tabs and verify URL keeps the active tab.
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL("/risk-register?risk=29&tab=details");
+  await expectSelectedTabPanel(page, "Risk sections", "Details");
   const scopeRegion = page.getByRole("region", { name: "Scope entries", exact: true });
   await expect(scopeRegion).toContainText(publicEntry.name);
   await expect(scopeRegion).not.toContainText(publicEntry.id);
 
-  await page.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("tab", { name: /^History/ }).click();
   await expect(page).toHaveURL("/risk-register?risk=29&tab=history");
   await expect(page.getByRole("list", { name: "Risk revisions" })).toContainText("Revision 1");
+  await expectSelectedTabPanel(page, "Risk sections", /^History/);
 
   // Below 640 px the row title links straight to the full record instead of opening a peek, with no checkboxes.
   await backToRegister.click();
@@ -565,7 +569,7 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
   ]);
 
   // Open History tab and verify preserved revisions and paging.
-  await page.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("tab", { name: /^History/ }).click();
   const history = page.getByRole("main");
   const revisions = history.getByRole("list", { name: "Risk revisions" });
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 3/ })).toContainText("Reassessed by Unknown member");

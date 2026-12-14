@@ -397,7 +397,7 @@ test("operator queries policy timeline on a date and during a period and inspect
   await routeTimelineAndRoster(page, timelineQueries, exportFormats, true);
 
   await page.goto(`/policies?policy=${POLICY_ID}`);
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
 
   const historyRegion = page.getByRole("region", { name: "Revision history" });
   await expect(historyRegion).toContainText("Revision 1");
