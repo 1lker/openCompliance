@@ -978,7 +978,7 @@ test(
     // 1. Direct URL to redacted shared check makes zero /api/checks/* calls and shows redacted copy.
     await page.goto("/evidence?check=chk-redacted");
     await expect(page.getByRole("heading", { name: "Redacted change review" })).toBeVisible();
-    await expect(page.getByText(/Redacted derivative/i)).toBeVisible();
+    await expect(page.getByText(/Redacted copy/i)).toBeVisible();
     expect(legacyCheckRequests).toEqual([]);
 
     // 2. Direct URL to withdrawn shared check makes zero /api/checks/* or /revisions/ calls and shows inline refusal.
@@ -1011,7 +1011,7 @@ test(
     await restrictedResponse;
     await expect(
       page.getByRole("alert").getByText(
-        "This engagement restricts connector check receipts to redacted derivatives, and no redacted derivative is available for this check yet",
+        "This engagement restricts connector check receipts to redacted copies, and no redacted copy is available for this check yet",
         { exact: true },
       ),
     ).toBeVisible();

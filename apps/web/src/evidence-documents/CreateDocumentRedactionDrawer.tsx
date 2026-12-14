@@ -32,7 +32,7 @@ type RedactionMode = "file" | "text";
 
 const MAX_REASON_CHARS = TEXT_MAX;
 
-const TEXT_MEDIA_TYPE_MESSAGE = "Server-side text redaction is only supported for plain text and CSV documents.";
+const TEXT_MEDIA_TYPE_MESSAGE = "Text values can be hidden on the server only in plain text and CSV documents.";
 
 const redactionFailureMessages: Record<string, string> = {
   ...uploadFailureMessages,
@@ -40,8 +40,8 @@ const redactionFailureMessages: Record<string, string> = {
   evidence_tombstoned: "This document version was deleted under retention and cannot be redacted.",
   unsupported_media_type: TEXT_MEDIA_TYPE_MESSAGE,
   role_not_allowed: "Your role cannot create redacted document copies.",
-  request_id_reused: "This request conflicts with an earlier redaction submission. Submit again to retry.",
-  conflict: "This request conflicts with an earlier redaction submission. Try again.",
+  request_id_reused: "This request conflicts with an earlier request for a redacted copy. Submit again to retry.",
+  conflict: "This request conflicts with an earlier request for a redacted copy. Try again.",
 };
 
 function parseListInput(raw: string): string[] {
@@ -247,7 +247,7 @@ export function CreateDocumentRedactionDrawer({
     <FormDrawer
       isOpen={isOpen && activeVersion !== null}
       title="Create redacted copy"
-      subtitle={activeVersion ? `${documentTitle} · Version ${activeVersion.version}. Original bytes stay unchanged.` : undefined}
+      subtitle={activeVersion ? `${documentTitle} · Version ${activeVersion.version}. The original stays unchanged.` : undefined}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Create redacted copy"
@@ -275,7 +275,7 @@ export function CreateDocumentRedactionDrawer({
 
       {supportsTextRedaction && (
         <RadioList
-          label="Redaction method"
+          label="How to make the copy"
           value={mode}
           isDisabled={busy}
           onChange={(next) => setMode(next === "file" ? "file" : "text")}
@@ -310,7 +310,7 @@ export function CreateDocumentRedactionDrawer({
 
       <TextInput
         label="Redacted fields"
-        description="Comma-separated field labels removed in this derivative."
+        description="The labels of the fields this copy hides, separated by commas."
         placeholder="email, phone_number"
         value={fieldsRaw}
         onChange={setFieldsRaw}
@@ -320,7 +320,7 @@ export function CreateDocumentRedactionDrawer({
 
       <TextArea
         label="Reason"
-        description="Recorded in Activity log and alongside the derivative digest."
+        description="Recorded in Activity log alongside the copy fingerprint."
         value={reason}
         onChange={setReason}
         rows={3}
