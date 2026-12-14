@@ -198,6 +198,9 @@ test("changing review interval and marking an in-force policy reviewed persist a
   await expect(facts).toContainText("every 6 months");
   await expect(facts).toContainText("Dana Okafor");
   await expect(facts).not.toContainText("No review date");
+  // The revision in force takes its effective date and next review from the facts strip only.
+  await expect(page.getByRole("region", { name: "Sign-off" }).getByRole("term")
+    .filter({ hasText: /^(Effective from|Next review)$/ })).toHaveCount(0);
 
   // 2. Record a periodic review; the server computes the next review date from the interval.
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();

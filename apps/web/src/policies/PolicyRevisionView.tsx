@@ -4,11 +4,10 @@ import { Fragment, type Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ContentStack, Facts, InlineFacts, InlineRow, Region, TightStack, type FactItem } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ProseMeasure, Region, TightStack, type FactItem } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { PolicyDate } from "./dates";
-import PolicyStatus from "./PolicyStatus";
 import type { Policy, PolicyRevision } from "./transport";
 
 function RecordLine({ label, member, timestamp }: { label: string; member: PersonRecord | string; timestamp: string }) {
@@ -72,8 +71,6 @@ export default function PolicyRevisionView({
   headingLevel = 2,
   headingText,
   showHeading = true,
-  showStatus = true,
-  showDraftLine = true,
 }: {
   revision: PolicyRevision;
   policy?: Pick<Policy, "inForceRevision" | "nextReviewOn">;
@@ -81,34 +78,23 @@ export default function PolicyRevisionView({
   headingLevel?: 2 | 3;
   headingText?: string;
   showHeading?: boolean;
-  showStatus?: boolean;
-  showDraftLine?: boolean;
 }) {
   const hasProcessLog = Boolean(
-    showDraftLine
-    || revision.change
+    revision.change
     || revision.submission
     || revision.review
     || revision.publication,
   );
   return (
     <ContentStack>
-      {(showHeading || showStatus) && (
-        <InlineRow>
-          {showHeading && (
-            <Heading level={headingLevel} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
-              {headingText ?? `Revision ${revision.revision}`}
-            </Heading>
-          )}
-          {showStatus && <PolicyStatus state={revision.state} />}
-        </InlineRow>
+      {showHeading && (
+        <Heading level={headingLevel} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+          {headingText ?? `Revision ${revision.revision}`}
+        </Heading>
       )}
       <WrittenText as="p" dir="auto">{revision.content}</WrittenText>
       {hasProcessLog && (
         <TightStack>
-          {showDraftLine && (
-            <RecordLine label="Drafted by" member={revision.createdBy ?? revision.createdByMemberId} timestamp={revision.createdAt} />
-          )}
           {revision.change && (
             <WrittenText as="p" type="supporting" color="secondary">
               {revision.change.class === "material" ? "Material change: people must acknowledge it again" : "Minor change"}
@@ -137,7 +123,7 @@ function SignedBy({ person, at }: { person: PersonRecord | null | undefined; at:
 }
 
 /**
- * The sign-off of one revision on the policy record (record-page-body; region and facts specs): who drafted, submitted,
+ * The sign-off of one revision on the policy record (DESIGN.md "Record page" and facts strip): who drafted, submitted,
  * approved and scheduled it, each name over its date in one row of facts, then the reasons given, each under its own
  * label. The effective date and next review of the revision in force are in the page's facts strip, so they are left
  * out here for that revision only; a revision scheduled for later keeps its own.
@@ -189,7 +175,7 @@ export function PolicySignOff({
       ),
     }] : []),
     ...(review ? [{
-      label: review.decision === "approved" ? "Approval" : "Changes requested",
+      label: "Review reason",
       value: (
         <TightStack>
           {review.singleOperator && <Text as="p">No independent approver: the author approved this revision.</Text>}
@@ -210,7 +196,11 @@ export function PolicySignOff({
     <Region title="Sign-off">
       <ContentStack>
         <Facts placement="page" aria-label="Sign-off" items={steps} />
-        {reasons.length > 0 && <Facts placement="stack" aria-label="Reasons" items={reasons} />}
+        {reasons.length > 0 && (
+          <ProseMeasure>
+            <Facts placement="stack" aria-label="Reasons" items={reasons} />
+          </ProseMeasure>
+        )}
       </ContentStack>
     </Region>
   );

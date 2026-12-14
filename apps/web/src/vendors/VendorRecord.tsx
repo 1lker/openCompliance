@@ -557,7 +557,7 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
       : []),
   ];
   // Grouped the way a reviewer reads a vendor: what it does with our data, what is agreed with it, how its tier was
-  // answered, then where its own pages are (record-page-body: headed regions, long text at a reading measure).
+  // answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
     <ContentStack>
       <DetailRegion title="Service">
