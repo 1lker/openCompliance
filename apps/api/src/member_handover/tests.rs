@@ -795,8 +795,11 @@ async fn corrective_actions_and_policies_are_handed_over_and_each_items_history_
     // The corrective action and the policy are listed as the leaver's work.
     let (status, owned) = call(&app, OWNED, Some(&admin), None).await;
     assert_eq!(status, StatusCode::OK, "{owned}");
-    assert_eq!(ids(group(&owned, "corrective_action")), [nc.clone()]);
-    assert_eq!(ids(group(&owned, "policy")), [policy.clone()]);
+    assert_eq!(
+        ids(group(&owned, "corrective_action")),
+        std::slice::from_ref(&nc)
+    );
+    assert_eq!(ids(group(&owned, "policy")), std::slice::from_ref(&policy));
     assert_eq!(
         group(&owned, "policy")["items"][0]["title"],
         "Access Control Policy"

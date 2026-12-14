@@ -19359,7 +19359,10 @@ export interface components {
             ownerMemberId: string;
             parentId?: string | null;
         };
-        /** @description Why an administrator handed a record over to a new owner, shown on the history entry the handover wrote. */
+        /**
+         * @description Why an administrator handed a record over to a new owner, shown on the history entry the
+         *     handover wrote.
+         */
         HandoverNote: {
             /** @description The reason the administrator gave when handing the record over. */
             reason: string;
@@ -65804,7 +65807,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission and open remediation tasks the member owns, whether the member may own that kind, and up to 30 of them in ID order */
+            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order */
             200: {
                 headers: {
                     [name: string]: unknown;
