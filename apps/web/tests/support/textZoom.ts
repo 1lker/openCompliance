@@ -1,13 +1,19 @@
 import type { Locator, Page } from "@playwright/test";
 
+/** Chromium pages whose text size is already doubled. */
+const doubledPages = new WeakSet<Page>();
+
 /**
  * Doubles the browser's text size (WCAG 1.4.4). In Chromium this is the browser's own default font size, as its text
  * size setting changes it, so `rem` and the `40rem` and `64rem` media queries (and `useIsNarrow`) move with the text:
  * at 768 px the page takes its narrow layout. WebKit has no such switch for tests, so there the root font size doubles
- * instead; that doubles `rem` but leaves the media queries at their default-size widths.
+ * instead; that doubles `rem` but leaves the media queries at their default-size widths, and is redone on each document.
  */
 export async function doubleTextSize(page: Page) {
   if (page.context().browser()?.browserType().name() === "chromium") {
+    // The browser's setting stays across navigations: a page that already has it keeps it.
+    if (doubledPages.has(page)) return;
+    doubledPages.add(page);
     const standard = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
     const session = await page.context().newCDPSession(page);
     await session.send("Page.setFontSizes", { fontSizes: { standard: 2 * standard } });
