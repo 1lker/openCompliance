@@ -146190,6 +146190,7 @@
         "description": "Workspace Trust Center display and subprocessor publication settings.",
         "required": [
           "slug",
+          "publicUrl",
           "title",
           "summary",
           "subprocessorsEnabled",
@@ -146197,6 +146198,10 @@
           "updatedBy"
         ],
         "properties": {
+          "publicUrl": {
+            "type": "string",
+            "description": "The public page's address: the Trust Center site's origin when this workspace is the one\n`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`."
+          },
           "slug": {
             "type": "string"
           },
