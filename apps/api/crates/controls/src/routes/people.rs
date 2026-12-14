@@ -5,7 +5,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{self, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM};
 
-use crate::{people_register, training};
+use crate::{offboarding, people_register, training};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -38,6 +38,43 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/program/trainings/{id}/completions/{completion_id}/withdraw",
             route_guard::post(Members(MANAGE_PROGRAM), training::withdraw_completion)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/offboarding",
+            route_guard::get(Members(MANAGE_PROGRAM), offboarding::list),
+        )
+        .route(
+            "/program/offboarding/export",
+            route_guard::get(Members(MANAGE_PROGRAM), offboarding::export),
+        )
+        .route(
+            "/program/offboarding/settings",
+            route_guard::put(Members(MANAGE_PROGRAM), offboarding::update_settings)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/offboarding/systems",
+            route_guard::post(Members(MANAGE_PROGRAM), offboarding::create_system)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/offboarding/systems/{id}/archive",
+            route_guard::post(Members(MANAGE_PROGRAM), offboarding::archive_system)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/offboarding/{id}",
+            route_guard::get(Members(MANAGE_PROGRAM), offboarding::detail),
+        )
+        .route(
+            "/program/offboarding/{id}/confirmations",
+            route_guard::post(Members(MANAGE_PROGRAM), offboarding::confirm)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/offboarding/{id}/confirmations/{confirmation_id}/withdraw",
+            route_guard::post(Members(MANAGE_PROGRAM), offboarding::withdraw)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

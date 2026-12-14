@@ -92,7 +92,7 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   /** Optional ref forwarded to the rendered `<table>` with `tabIndex={-1}` for programmatic focus return (DESIGN pattern 10). */
   tableRef?: Ref<HTMLTableElement>;
   /**
-   * The register is one column of two-line rows (`RowSummary`) at every width, optionally followed by
+   * The register is one column of two-line rows (`RowSummary`, which adds a third note line only for a search match) at every width, optionally followed by
    * one figure column (a `ProgressFigure`). Its header row names nothing the rows do not show
    * (list-row spec): without select-all it takes no height; with select-all it keeps the checkbox and
    * hides the columns' labels.

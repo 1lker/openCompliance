@@ -6,10 +6,8 @@ const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
 const repoRoot = new URL("../../../", import.meta.url);
 const workspace = "approval-example";
-const repository = "example/approval-demo";
-const headSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const olderSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-const syntheticSource = "Bundled synthetic evidence";
+const repository = "1lker/opencompliance";
+const exampleSource = "Bundled example snapshot";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 test.skip(!project || !origin, "Run the isolated Docker approval example to exercise this spec.");
@@ -29,7 +27,7 @@ function operatorCode(member: string): string {
   return issued;
 }
 
-test("reads the bundled synthetic approval outcomes and exact evidence", async ({ page }, info) => {
+test("reads the bundled approval outcomes and exact evidence", async ({ page }, info) => {
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
@@ -43,15 +41,27 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
   await expect(identityNav.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
 
   const table = page.getByRole("list", { name: "Checks", exact: true });
+  // Three real pull requests of the Open Compliance repository, bundled as snapshots.
   const scenarios = [
-    { number: 101, outcome: "Passed", reviewedSha: headSha, dismissals: "complete" },
-    { number: 102, outcome: "Failed", reviewedSha: olderSha, dismissals: "complete" },
-    { number: 103, outcome: "Insufficient evidence", reviewedSha: headSha, dismissals: "incomplete" },
+    {
+      number: 720, outcome: "Passed", dismissals: "complete",
+      headSha: "f62443e64f9ff71c9b8b073855d895982c400e2b",
+      reviewedSha: "f62443e64f9ff71c9b8b073855d895982c400e2b",
+    },
+    {
+      number: 712, outcome: "Failed", dismissals: "complete",
+      headSha: "26af4e2107ede43d74bc8f9f18dbcfcd2e5b4097", reviewedSha: null,
+    },
+    {
+      number: 532, outcome: "Insufficient evidence", dismissals: "incomplete",
+      headSha: "cbc482857f8d4727f43f92447d4e6e4765c280bb",
+      reviewedSha: "cbc482857f8d4727f43f92447d4e6e4765c280bb",
+    },
   ];
 
   await expect(table.getByRole("link")).toHaveCount(scenarios.length);
-  for (const { number, outcome, reviewedSha, dismissals } of scenarios) {
-    const title = `Synthetic change approval #${number}`;
+  for (const { number, outcome, headSha, reviewedSha, dismissals } of scenarios) {
+    const title = `Change approval #${number}`;
     const row = table.getByRole("listitem").filter({
       has: page.getByRole("link", { name: `${title} ${repository}`, exact: true }),
     });
@@ -66,13 +76,17 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
       has: page.getByText(label, { exact: true }),
     });
     await expect(observation("Pull request merged")).toContainText(
-      `The example records the merge of pull request #${number}. Final head commit ${headSha}.`,
+      `The bundled snapshot records the merge of pull request #${number}. Final head commit ${headSha}.`,
     );
-    await expect(observation("Pull request review")).toContainText(`Reviewed commit ${reviewedSha}.`);
+    if (reviewedSha) {
+      await expect(observation("Pull request review").last()).toContainText(`Reviewed commit ${reviewedSha}.`);
+    } else {
+      await expect(observation("Pull request review")).toHaveCount(0);
+    }
     await expect(observation("GitHub source coverage")).toContainText(
       `Submitted review coverage is complete. Dismissal history coverage is ${dismissals}.`,
     );
-    await expect(observations.getByText(syntheticSource, { exact: true })).toHaveCount(
+    await expect(observations.getByText(exampleSource, { exact: true })).toHaveCount(
       await observations.getByRole("listitem").count(),
     );
   }
@@ -92,7 +106,7 @@ test("enters every example role from the browser and records each switch", async
   const switchFromAccountArea = async (role: string) => {
     await navigation().getByRole("button", { name: /Example workspace/ }).click();
     await page.getByRole("menuitem", { name: "Switch role", exact: true }).click();
-    // A roster item is named by the person, with the role after it ("Lena Fischer Tester").
+    // A roster item is named by the person, with the role after it ("Penetration tester Tester").
     await page.getByRole("menuitemradio", { name: new RegExp(`${role}$`) }).click();
   };
   // A switch lands on the role's start screen, My work; the role's own list holds its example record.
@@ -107,15 +121,15 @@ test("enters every example role from the browser and records each switch", async
   await page.getByRole("region", { name: "Example workspace" })
     .getByRole("button", { name: /\bReviewer\b/ }).click();
   await openRoleList("Audits", /\/audits\/engagements$/);
-  await expect(page.getByText("Example change approval review (synthetic)").first()).toBeVisible();
+  await expect(page.getByText("SOC 2 change approval review, December 2026").first()).toBeVisible();
 
   await switchFromAccountArea("Tester");
   await openRoleList("Audits", /\/audits\/findings$/);
-  await expect(page.getByText("Example penetration test finding (synthetic)").first()).toBeVisible();
+  await expect(page.getByText("Example finding: plain HTTP served without HTTPS redirect").first()).toBeVisible();
 
   await switchFromAccountArea("Participant");
   await openRoleList("Assigned policies", /\/assigned-policies$/);
-  await expect(page.getByText("Example change approval policy (synthetic)").first()).toBeVisible();
+  await expect(page.getByText("Code review and change management policy").first()).toBeVisible();
 
   await switchFromAccountArea("Operator");
   await expect(page).toHaveURL(/\/$/);

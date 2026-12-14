@@ -1,8 +1,10 @@
 FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
 WORKDIR /workspace/apps/web
+# Node 25 and later no longer ship corepack, so install it first, from a lockfile checked by hash.
+COPY deploy/docker/corepack/package.json deploy/docker/corepack/package-lock.json /opt/corepack/
+ENV PATH=/opt/corepack/node_modules/.bin:$PATH
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
-# Node 25 and later no longer ship corepack, so install it first.
-RUN npm install --global corepack@0.37.0 \
+RUN npm ci --prefix /opt/corepack --ignore-scripts --no-audit --no-fund \
     && corepack enable \
     && corepack prepare --activate \
     && pnpm install --frozen-lockfile --ignore-scripts

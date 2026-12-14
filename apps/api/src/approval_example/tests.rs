@@ -715,7 +715,7 @@ async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed()
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn the_example_workspace_has_a_synthetic_name_that_a_restart_keeps_changed() {
+async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
     let (pool, _turn) = example_pool().await;
     let name = || async {
         sqlx::query_scalar::<_, Option<String>>("SELECT display_name FROM workspaces WHERE id = $1")
@@ -826,8 +826,11 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
         .iter()
         .filter(|pack| pack["active"] == true)
         .collect();
-    assert_eq!(active.len(), 1);
-    assert_eq!(active[0]["origin"], "shipped");
+    assert_eq!(
+        active.len(),
+        1 + super::program_content::MORE_FRAMEWORKS.len()
+    );
+    assert!(active.iter().all(|pack| pack["origin"] == "shipped"));
 
     let controls = get(&app, &operator, "/api/controls").await;
     assert!(!items(&controls, "controls").is_empty());
@@ -851,11 +854,15 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
 
     assert_eq!(
         items(&get(&app, &operator, "/api/program/risks").await, "risks").len(),
-        2
+        5
     );
     assert_eq!(
         items(&get(&app, &operator, "/api/program/scope").await, "entries").len(),
-        3
+        4
+    );
+    assert_eq!(
+        items(&get(&app, &operator, "/api/vendors").await, "vendors").len(),
+        super::program_content::VENDORS.len()
     );
     let linked: (i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM control_evidence_links WHERE workspace_id = $1),
@@ -866,7 +873,7 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(linked.0 > 0 && linked.1 > 0 && linked.2 >= 2, "{linked:?}");
+    assert!(linked.0 > 0 && linked.1 > 0 && linked.2 >= 5, "{linked:?}");
 
     let statements = get(&app, &operator, "/api/program/applicability-statements").await;
     let statements = items(&statements, "statements");

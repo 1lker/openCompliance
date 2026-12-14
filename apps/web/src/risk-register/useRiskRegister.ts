@@ -165,6 +165,7 @@ export function useRiskRegister(
       nextBefore: shown.nextBefore,
       hasMore: shownIndex < data.pages.length - 1 || shown.hasMore,
       owners: data.pages[0]?.owners ?? [],
+      ...(shown.counts ? { counts: shown.counts } : {}),
     };
   }, [data, isSorted, reaching, shownIndex]);
 

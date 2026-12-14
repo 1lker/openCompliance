@@ -335,6 +335,33 @@ export function dsrFullTitle(request: Pick<DataSubjectRequestSummary, "requester
   return `${request.requesterRef} · ${rightPart}`;
 }
 
+/**
+ * A text with each code point lower-cased to one code point, so an index into the folded code points is the same
+ * index into the text. Postgres `lower()` folds a character at a time; `toLowerCase` on a whole string turns one
+ * code point into several ("İ" becomes "i" and a combining dot), which would shift every index after it.
+ */
+function foldedCodePoints(text: string): string[] {
+  return Array.from(text, (codePoint) => Array.from(codePoint.toLowerCase())[0] ?? codePoint);
+}
+
+/**
+ * The part of a request's summary that starts at the search term, for the register row to show why the search found
+ * it: the term is the first thing on the line, so the row's one-line cut never hides it, and a leading ellipsis says
+ * that the summary began earlier. The server matches the trimmed term anywhere in the summary regardless of case; null
+ * when the summary does not hold it (the request matched by its reference).
+ */
+export function dsrSummaryMatch(summary: string, term: string): string | null {
+  const needle = foldedCodePoints(term.trim()).join("");
+  if (needle === "") return null;
+  const folded = foldedCodePoints(summary).join("");
+  const at = folded.indexOf(needle);
+  if (at < 0) return null;
+  const start = Array.from(folded.slice(0, at)).length;
+  const codePoints = Array.from(summary);
+  const leading = codePoints.slice(0, start).join("").trim() === "" ? "" : "…";
+  return leading + codePoints.slice(start).join("").replace(/\s+/g, " ").trim();
+}
+
 /** Plain summary of deadline modifiers (extension, identity pause, late closure) for supporting lines. */
 export function deadlineModifierNote(
   request: Pick<

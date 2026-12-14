@@ -14,9 +14,13 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, SecondsFormat, Utc};
+use futures_util::TryStreamExt;
 use serde_json::{Value, json};
 
-use super::{PublicPage, PublicTrustCenter, load_public, public_url};
+use super::{
+    PublicPage, PublicTrustCenter, has_public_content, listed_subprocessor_condition, load_public,
+    public_url,
+};
 use crate::{
     AppState, access,
     route_guard::{NOINDEX, X_ROBOTS_TAG},
@@ -31,7 +35,7 @@ const PAYLOAD_ID: &str = "oc-public-trust-center";
 /// What the page says when the operator wrote no summary.
 const DEFAULT_DESCRIPTION: &str = "Security and compliance documents this organization publishes.";
 /// The protocol's own limit on URLs in one sitemap file.
-const SITEMAP_MAX_URLS: i64 = 50_000;
+const SITEMAP_MAX_URLS: usize = 50_000;
 /// Used when the web app's build is missing, so the page still carries its content.
 const FALLBACK_TEMPLATE: &str = "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>Open Compliance</title>\n  </head>\n  <body>\n    <div id=\"root\"></div>\n  </body>\n</html>\n";
 
@@ -286,11 +290,13 @@ fn fill(template: &str, title: &str, head: &str, root: &str) -> String {
     page
 }
 
-/// Styles for the content the server writes, which the web app's stylesheet does not know. A
-/// browser that runs the web app hides it until the web app replaces it with the same page, so it
-/// never flashes; a reader without scripts gets the web app's 960 px column.
-const CONTENT_STYLE: &str = "<style>\
-    @media (scripting:enabled){.oc-prerender{visibility:hidden}}\
+/// Hides the content the server writes from a browser that runs the web app, until the web app
+/// replaces it with the same page, so it never flashes.
+const HIDE_UNTIL_REPLACED: &str = "@media (scripting:enabled){.oc-prerender{visibility:hidden}}";
+
+/// Styles for the content the server writes, which the web app's stylesheet does not know: a
+/// reader without scripts gets the web app's 960 px column.
+const CONTENT_STYLE: &str = "\
     .oc-prerender{box-sizing:border-box;max-inline-size:60rem;margin-inline:auto;\
     padding:var(--spacing-8,2rem) var(--spacing-6,1.5rem);\
     font-family:var(--font-family-body,system-ui,sans-serif);line-height:1.5;overflow-wrap:anywhere}\
@@ -299,8 +305,7 @@ const CONTENT_STYLE: &str = "<style>\
     .oc-prerender a{color:inherit;text-decoration:underline;font-weight:600}\
     .oc-prerender ul{padding-inline-start:0;list-style:none}\
     .oc-prerender li+li{margin-block-start:var(--spacing-4,1rem)}\
-    .oc-prerender p{margin-block:var(--spacing-1,0.25rem)}\
-    </style>";
+    .oc-prerender p{margin-block:var(--spacing-1,0.25rem)}";
 
 fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: bool) -> String {
     let payload = &found.payload;
@@ -343,7 +348,13 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
         script_json(&structured_data(payload, canonical, &description)),
         script_json(&serde_json::to_value(payload).expect("the payload serializes")),
     );
+    head.push_str("<style>");
+    // Without the web app's build nothing replaces the content, so it stays readable.
+    if template != FALLBACK_TEMPLATE {
+        head.push_str(HIDE_UNTIL_REPLACED);
+    }
     head.push_str(CONTENT_STYLE);
+    head.push_str("</style>");
     fill(template, title, &head, &content(payload))
 }
 
@@ -390,7 +401,7 @@ fn robots(state: &AppState, surface: Surface) -> Response {
         },
         Surface::App if state.access.public_demo => "User-agent: *\nDisallow: /\n".to_owned(),
         Surface::App => format!(
-            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\n\nSitemap: {}/sitemap.xml\n",
+            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\nAllow: /api/public/trust-center/\n\nSitemap: {}/sitemap.xml\n",
             state.access.origin()
         ),
     };
@@ -424,9 +435,10 @@ async fn sitemap(state: &AppState, surface: Surface) -> Response {
     response
 }
 
-/// The Trust Center pages worth offering to crawlers: those with settings or a published
-/// document. The site lists its own page; the app lists every other workspace's page, since the
-/// site's page has the site as its canonical address.
+/// The Trust Center pages worth offering to crawlers: those the page itself asks crawlers to
+/// index, which have public content ([`has_public_content`]). The site lists its own page; the
+/// app lists every other workspace's page, since the site's page has the site as its canonical
+/// address.
 async fn sitemap_entries(
     state: &AppState,
     surface: Surface,
@@ -442,8 +454,14 @@ async fn sitemap_entries(
     if surface == Surface::TrustCenter && site_workspace.is_none() {
         return Ok(Vec::new());
     }
-    let rows: Vec<(String, Option<DateTime<Utc>>)> = sqlx::query_as(
-        "SELECT w.id, GREATEST(s.updated_at, d.published_at) AS modified
+    // Every workspace that has settings or a published document; a workspace with neither has
+    // nothing public. `has_public_content` then decides, as it does for the page: the list counts
+    // only when it is switched on and has a vendor the page would show.
+    let statement = format!(
+        "SELECT w.id, d.workspace_id IS NOT NULL,
+                COALESCE(s.subprocessors_enabled, false)
+                    AND EXISTS (SELECT 1 FROM vendor_current v WHERE {listed}),
+                GREATEST(s.updated_at, d.published_at)
          FROM workspaces w
          LEFT JOIN trust_center_settings s ON s.workspace_id = w.id
          LEFT JOIN (
@@ -455,20 +473,27 @@ async fn sitemap_entries(
          WHERE w.id <> $1
            AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL)
            AND ($2::text IS NULL OR ($3 AND w.id = $2) OR (NOT $3 AND w.id <> $2))
-         ORDER BY w.id
-         LIMIT $4",
-    )
-    .bind(access::DEMO_WORKSPACE)
-    .bind(site_workspace.as_deref())
-    .bind(surface == Surface::TrustCenter)
-    .bind(SITEMAP_MAX_URLS)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(crate::errors::database_unavailable)?;
-    Ok(rows
-        .into_iter()
-        .map(|(workspace, modified)| (public_url(&state.access, &workspace), modified))
-        .collect())
+         ORDER BY w.id",
+        listed = listed_subprocessor_condition("w.id"),
+    );
+    let mut candidates =
+        sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(&statement)
+            .bind(access::DEMO_WORKSPACE)
+            .bind(site_workspace.as_deref())
+            .bind(surface == Surface::TrustCenter)
+            .fetch(&state.pool);
+    let mut entries = Vec::new();
+    while entries.len() < SITEMAP_MAX_URLS
+        && let Some((workspace, has_document, has_subprocessor, modified)) = candidates
+            .try_next()
+            .await
+            .map_err(crate::errors::database_unavailable)?
+    {
+        if has_public_content(has_document, has_subprocessor) {
+            entries.push((public_url(&state.access, &workspace), modified));
+        }
+    }
+    Ok(entries)
 }
 
 #[cfg(test)]
@@ -577,6 +602,26 @@ mod tests {
             "<a href=\"/api/public/trust-center/acme/documents/soc2/download\">SOC 2 &lt;/script&gt; summary</a>"
         ));
         assert!(root.contains("<h2>Subprocessors</h2><ul><li>Northwind Mail</li></ul>"));
+    }
+
+    #[test]
+    fn the_content_is_hidden_only_where_the_web_app_replaces_it() {
+        const WEB_APP: &str = "<!doctype html><html><head><title>Open Compliance</title>\
+            <script type=\"module\" src=\"/assets/app.js\"></script></head>\
+            <body><div id=\"root\"></div></body></html>";
+        let found = PublicPage {
+            payload: payload(),
+            has_content: true,
+        };
+        let canonical = "https://trust.acme.test/";
+        let with_app = published_page(WEB_APP, &found, canonical, false);
+        assert!(with_app.contains(HIDE_UNTIL_REPLACED), "{with_app}");
+        let without_app = published_page(FALLBACK_TEMPLATE, &found, canonical, false);
+        assert!(!without_app.contains("visibility:hidden"), "{without_app}");
+        assert!(
+            without_app.contains(".oc-prerender{box-sizing"),
+            "it keeps its own styles"
+        );
     }
 
     #[test]

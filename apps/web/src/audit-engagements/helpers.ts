@@ -24,6 +24,8 @@ import {
   type AuditFeedbackEvent,
   type AuditFeedbackKind,
   type AuditSelection,
+  type EngagementList,
+  type EngagementListParams,
   type EngagementReviewer,
   type EngagementState,
   type EvidenceKindFeedbackTarget,
@@ -665,8 +667,34 @@ export function canonicalizePolicyRosterSelections(
     || compareStrings(left.roundId ?? "", right.roundId ?? ""),
   );
 }
+/** The states of the Open list, in the order the Status filter offers them. */
+export const OPEN_ENGAGEMENT_STATES: readonly EngagementState[] = ["draft", "released", "access_scheduled", "in_review", "reviewer_removed"];
+/** The states of the Closed list: completed, or access ended. */
+export const CLOSED_ENGAGEMENT_STATES: readonly EngagementState[] = ["completed", "access_ended"];
+
+/** The list an engagement in this state belongs to. */
+export function engagementListOf(state: EngagementState): EngagementList {
+  return CLOSED_ENGAGEMENT_STATES.includes(state) ? "closed" : "open";
+}
+
+function parseEngagementState(raw: string | null): EngagementState | undefined {
+  return OPEN_ENGAGEMENT_STATES.find((state) => state === raw) ?? CLOSED_ENGAGEMENT_STATES.find((state) => state === raw);
+}
+
+/** Longest search the engagements list sends; the API refuses longer. */
+export const ENGAGEMENT_SEARCH_MAX = 200;
+
+function parseListParams(params: URLSearchParams): EngagementListParams {
+  const list: EngagementList = params.get("list") === "closed" ? "closed" : "open";
+  const rawQ = params.get("q")?.trim() ?? "";
+  const q = rawQ.includes("\0") ? "" : rawQ.slice(0, ENGAGEMENT_SEARCH_MAX);
+  const state = parseEngagementState(params.get("state"));
+  return { list, q, ...(state && engagementListOf(state) === list ? { state } : {}) };
+}
+
 export function parseEngagementParams(search: string): ParsedEngagementParams {
   const params = new URLSearchParams(search);
+  const listParams = parseListParams(params);
   const engagementId = params.get("engagement") || undefined;
   const peekId = engagementId ? undefined : params.get("peek") || undefined;
   const rawAfter = engagementId ? null : params.get("after");
@@ -689,7 +717,7 @@ export function parseEngagementParams(search: string): ParsedEngagementParams {
   } else if (itemKind !== null) {
     item = "invalid";
   }
-  return { engagementId, peekId, after, item, followUpId };
+  return { ...listParams, engagementId, peekId, after, item, followUpId };
 }
 
 export const ENGAGEMENT_SECTIONS = [
@@ -735,6 +763,9 @@ export function buildEngagementsSearch({
   after,
   item,
   followUpId,
+  list,
+  q,
+  state,
 }: {
   engagementId?: string;
   section?: EngagementSectionId;
@@ -742,12 +773,15 @@ export function buildEngagementsSearch({
   after?: string;
   item?: AuditSelection;
   followUpId?: string;
-}): string {
+} & Partial<EngagementListParams>): string {
   const params = new URLSearchParams({ view: "engagements" });
   if (engagementId) {
     params.set("engagement", engagementId);
     if (section && section !== "overview") params.set("section", section);
   } else {
+    if (list === "closed") params.set("list", list);
+    if (q?.trim()) params.set("q", q.trim());
+    if (state) params.set("state", state);
     if (after) params.set("after", after);
     if (peekId) params.set("peek", peekId);
   }
@@ -774,7 +808,7 @@ export function engagementHref(params: {
   after?: string;
   item?: AuditSelection;
   followUpId?: string;
-} = {}): string {
+} & Partial<EngagementListParams> = {}): string {
   return hrefForViewSearch(buildEngagementsSearch(params));
 }
 
