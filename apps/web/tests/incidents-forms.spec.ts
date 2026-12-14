@@ -639,6 +639,78 @@ test("requires a reason for delay on late authority notification and keeps the b
   });
 });
 
+test("the breach assessment shows one step at a time, keeps input across steps, and saving reopens the first step with a problem", async ({ page }) => {
+  await routeBaseSession(page);
+  const current = makeBreachDetail({
+    dataSubjectCategories: [],
+    authorityNotificationDecision: "pending",
+    dataSubjectsNotificationDecision: "pending",
+  });
+  const savedPayloads: Record<string, unknown>[] = [];
+  await page.route(/\/api\/incidents\/202$/, (route) =>
+    route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } }),
+  );
+  await page.route(/\/api\/incidents\/202\/breach$/, (route) => {
+    savedPayloads.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: { access: operator, asOf: "2026-12-06T12:00:00Z", settings, incident: current } });
+  });
+
+  await page.goto("/incidents/202?tab=breach");
+  await page.getByRole("button", { name: "Update assessment", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Breach assessment", exact: true });
+  await expect(drawer).toBeVisible();
+
+  const categories = drawer.getByRole("textbox", { name: /^Categories of data subjects/ });
+  const authorityDecision = drawer.getByRole("radiogroup", { name: /^Authority notification decision/ });
+  const subjectsDecision = drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ });
+
+  // The first step holds the breach and its impact only; the decisions wait for their own steps.
+  await expect(categories).toBeVisible();
+  await expect(authorityDecision).toHaveCount(0);
+  await expect(subjectsDecision).toHaveCount(0);
+  await expect(drawer.getByRole("button", { name: "Save assessment", exact: true })).toHaveCount(0);
+  await categories.fill("Customers, Employees");
+
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(authorityDecision).toBeVisible();
+  await expect(categories).toHaveCount(0);
+  await expect(subjectsDecision).toHaveCount(0);
+  await authorityDecision.getByRole("radio", { name: "Notify", exact: true }).check();
+
+  // Back keeps what was entered on every step.
+  await drawer.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(categories).toHaveValue("Customers, Employees");
+
+  // The steps list opens the last step directly; the authority reasoning it skipped is still missing.
+  await drawer.getByRole("list", { name: "Breach assessment" }).getByRole("button", { name: /Data subjects/ }).click();
+  await expect(subjectsDecision).toBeVisible();
+  await subjectsDecision.getByRole("radio", { name: "Not required", exact: true }).check();
+  await drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ }).fill("Low likelihood of high risk.");
+
+  // Saving checks every step: the authority step opens with focus on its missing reasoning, and nothing is sent.
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+  const authorityReasoning = drawer.getByRole("textbox", { name: /^Authority decision reasoning/ });
+  await expect(authorityReasoning).toBeVisible();
+  await expect(authorityReasoning).toHaveAttribute("aria-invalid", "true");
+  await expect(authorityReasoning).toBeFocused();
+  expect(savedPayloads).toHaveLength(0);
+
+  await authorityReasoning.fill("Customer contact details were readable by anyone with the link.");
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(drawer.getByRole("textbox", { name: /^Data subjects decision reasoning/ })).toHaveValue("Low likelihood of high risk.");
+  await drawer.getByRole("button", { name: "Save assessment", exact: true }).click();
+
+  await expect(toast(page, "Breach assessment saved.")).toBeVisible();
+  expect(savedPayloads).toHaveLength(1);
+  expect(savedPayloads[0]).toMatchObject({
+    dataSubjectCategories: ["Customers", "Employees"],
+    authorityNotificationDecision: "notify",
+    authorityDecisionReasoning: "Customer contact details were readable by anyone with the link.",
+    dataSubjectsNotificationDecision: "not_required",
+    dataSubjectsDecisionReasoning: "Low likelihood of high risk.",
+  });
+});
+
 test("appends an immutable timeline entry and exposes no edit or delete affordances", async ({ page }) => {
   await routeBaseSession(page);
   let current = makeSecurityDetail();
