@@ -1,5 +1,8 @@
-//! Synthetic content of the approval example's compliance program. Every name and text says
-//! it is synthetic, like the rest of the example.
+//! Content of the approval example's compliance program. The example workspace is the Open
+//! Compliance project itself: its repository, its public demo and its maintainers. Facts come
+//! from the public repository (CONTRIBUTING.md, SECURITY.md, CODEOWNERS, the workflows); the
+//! records built on them (audits, reviews, requests, findings) are example records, and nothing
+//! here holds a secret or a private person's data.
 
 use serde_json::{Value, json};
 
@@ -41,6 +44,16 @@ pub(super) const DEFINITION_FIELDS: [&str; 6] = [
     "applicabilityRationale",
 ];
 
+/// Further packs the example activates beside SOC 2, with the starter entries they map to.
+pub(super) const MORE_FRAMEWORKS: [(&str, &str, &str); 2] = [
+    (
+        "iso-iec-27001",
+        "2022",
+        "example-framework-activation-iso27001",
+    ),
+    ("eu-gdpr", "2016-679", "example-framework-activation-gdpr"),
+];
+
 /// Starter library entries the example uses beyond adopting the whole set.
 pub(super) const CHANGE_APPROVAL_ENTRY: &str = "change-approval";
 pub(super) const ACCESS_REVIEW_ENTRY: &str = "access-review";
@@ -51,7 +64,7 @@ pub(super) const REVIEW_OVERDUE_DAYS: u64 = 7;
 /// Days before the program's first day that the example penetration test was assessed.
 pub(super) const REPORT_ASSESSED_DAYS: u64 = 14;
 
-pub(super) const APPLICABILITY_TITLE: &str = "SOC 2 Security applicability (synthetic)";
+pub(super) const APPLICABILITY_TITLE: &str = "SOC 2 Security applicability for Open Compliance";
 
 /// One control of the applicability statement: the starter entry, why it applies and where it
 /// stands.
@@ -64,17 +77,17 @@ pub(super) struct ApplicabilityEntry {
 pub(super) const APPLICABILITY_ENTRIES: [ApplicabilityEntry; 3] = [
     ApplicabilityEntry {
         entry: CHANGE_APPROVAL_ENTRY,
-        rationale: "Synthetic rationale: every change to the example service reaches production through a pull request.",
+        rationale: "Every change reaches main through a pull request that a code owner (CODEOWNERS: 1lker, canerkosem) approves at its latest commit, and the change approval check records each merge.",
         status: "implemented",
     },
     ApplicabilityEntry {
         entry: ACCESS_REVIEW_ENTRY,
-        rationale: "Synthetic rationale: accounts on the example service need a periodic review; the current review is overdue.",
+        rationale: "Write access to the repository, the GHCR package and the Oracle Cloud compartment needs a quarterly review; the current review is overdue.",
         status: "in_progress",
     },
     ApplicabilityEntry {
         entry: "security-policy",
-        rationale: "Synthetic rationale: the change approval policy is published, the wider security policy is still being drafted.",
+        rationale: "SECURITY.md and the code review policy are published; the wider information security policy is still a draft.",
         status: "not_implemented",
     },
 ];
@@ -89,20 +102,26 @@ pub(super) struct ScopeEntry {
 pub(super) const SERVICE: ScopeEntry = ScopeEntry {
     request_id: "example-scope-service",
     kind: "system",
-    name: "Example change approval service (synthetic)",
-    description: "Synthetic system: the service whose merged pull requests the example checks.",
+    name: "Open Compliance API and web app",
+    description: "The Rust API and React web app in 1lker/opencompliance, built by GitHub Actions and shipped as the ghcr.io/1lker/opencompliance image with signed build provenance.",
 };
 pub(super) const PRODUCTION: ScopeEntry = ScopeEntry {
     request_id: "example-scope-production",
     kind: "environment",
-    name: "Example production (synthetic)",
-    description: "Synthetic environment: where approved changes to the example service run.",
+    name: "Public demo (compliance.secoa.ai)",
+    description: "The public demo on an Oracle Cloud Always Free VM. It runs with demo data only and is kept apart from the maintainers' own workspace.",
 };
 pub(super) const ENTITY: ScopeEntry = ScopeEntry {
     request_id: "example-scope-entity",
     kind: "entity",
-    name: "Example Ltd (synthetic)",
-    description: "Synthetic organizational entity that runs the example program.",
+    name: "Open Compliance project",
+    description: "The open-source project and its maintainers, who run this compliance program for the code, the releases and the public demo.",
+};
+pub(super) const REPOSITORY: ScopeEntry = ScopeEntry {
+    request_id: "example-scope-repository",
+    kind: "system",
+    name: "GitHub repository 1lker/opencompliance",
+    description: "Source code, pull requests and reviews, Actions CI and the security scans (CodeQL, secret scan, dependency review, OSV, Trivy, Scorecard). Changes reach main only through pull requests.",
 };
 
 pub(super) struct Risk {
@@ -116,51 +135,153 @@ pub(super) struct Risk {
 
 pub(super) const UNAPPROVED_CHANGE: Risk = Risk {
     request_id: "example-risk-unapproved-change",
-    title: "Unapproved change reaches production (synthetic)",
-    statement: "Synthetic risk: a change merged without an independent approval of its final commit reaches production.",
+    title: "A change reaches main without an independent review",
+    statement: "A pull request, a Dependabot bump included, is merged before a code owner other than its author approves its latest commit, while the main branch ruleset is not yet enforced on the private repository.",
     likelihood: "medium",
     impact: "high",
-    rationale: "Synthetic plan: every production change needs an independent approval of its final commit.",
+    rationale: "Apply the main branch ruleset from .github/rulesets when the repository goes public (code owner approval of the latest commit, required checks, no bypass). Until then the change approval check flags every merge without an independent approval.",
 };
 pub(super) const DEPARTED_ACCESS: Risk = Risk {
     request_id: "example-risk-departed-access",
-    title: "Former staff keep access (synthetic)",
-    statement: "Synthetic risk: an account of someone who left the company still reaches the example service.",
+    title: "A former maintainer keeps write access",
+    statement: "Someone who stops contributing keeps write access to the repository, the GHCR package or the Oracle Cloud compartment.",
+    likelihood: "low",
+    impact: "high",
+    rationale: "Review repository collaborators, the OpenComplianceAdmins group and deploy keys every quarter, and remove access that is no longer needed.",
+};
+pub(super) const SUPPLY_CHAIN: Risk = Risk {
+    request_id: "example-risk-supply-chain",
+    title: "A compromised dependency or GitHub Action reaches a release",
+    statement: "A malicious crate, npm package, base image or Action ends up in the image that self-hosters pull from ghcr.io.",
+    likelihood: "medium",
+    impact: "high",
+    rationale: "Lockfiles, Actions pinned by commit SHA, grouped Dependabot updates, daily OSV and Trivy scans, and a signed build provenance attestation on every release image.",
+};
+pub(super) const KEY_PERSON: Risk = Risk {
+    request_id: "example-risk-key-person",
+    title: "The project depends on two maintainers",
+    statement: "Only two code owners can approve and release changes, so an absence stalls security fixes and releases.",
+    likelihood: "medium",
+    impact: "medium",
+    rationale: "Document release and recovery steps in docs/maintainers.md, keep break-glass access for both maintainers, and grow the list of code owners as contributors join.",
+};
+pub(super) const DEMO_EXPOSURE: Risk = Risk {
+    request_id: "example-risk-demo-exposure",
+    title: "Real data reaches the public demo",
+    statement: "A visitor or a maintainer enters real evidence or personal data into the public demo, where anyone can read it.",
     likelihood: "low",
     impact: "medium",
-    rationale: "Synthetic plan: a periodic access review removes accounts that are no longer needed.",
+    rationale: "The public demo runs read-only with demo data on its own VM, separate from the maintainers' own workspace, and resets with every rebuild.",
 };
 
-pub(super) const EVIDENCE_REQUEST_PROMPT: &str =
-    "Synthetic request: export the approval history of the example service's merged pull requests.";
+pub(super) const EVIDENCE_REQUEST_PROMPT: &str = "Export the review history of every pull request merged into main this quarter, Dependabot bumps included.";
 
-pub(super) const FOLLOW_UP_ANSWER: &str = "Synthetic answer: the approval history shows an independent reviewer approved the final commit before the merge.";
+pub(super) const FOLLOW_UP_ANSWER: &str = "1lker approved the latest commit of the pull request before the merge; the review history on GitHub lists the earlier review that a new push dismissed.";
 
-pub(super) const ACCEPTED_RATIONALE: &str =
-    "Synthetic disposition: the recorded evidence supports the check result.";
+pub(super) const ACCEPTED_RATIONALE: &str = "The recorded review approves the latest commit before the merge, by a code owner who did not write the change.";
 pub(super) const FOLLOW_UP_RATIONALE: &str =
-    "Synthetic disposition: the source coverage is incomplete, so the result needs a follow-up.";
-pub(super) const EXCEPTION_RATIONALE: &str =
-    "Synthetic disposition: the failed result is noted as an exception for this period.";
+    "The dismissal history was not part of the snapshot, so the approval cannot be confirmed yet.";
+pub(super) const EXCEPTION_RATIONALE: &str = "The Dependabot bump merged without a review while the ruleset was not enforced; noted as an exception for this period, with the ruleset as the fix.";
 
-/// The synthetic document pinned to the access review control.
-pub(super) const DOCUMENT_TITLE: &str = "Access review register (synthetic)";
+/// The document pinned to the access review control: who has write access, and the decision.
+pub(super) const DOCUMENT_TITLE: &str = "Repository access review, Q4 2026";
 pub(super) const DOCUMENT_CLASSIFICATION: &str = "internal";
-pub(super) const DOCUMENT_FILE_NAME: &str = "access-review-register.csv";
+pub(super) const DOCUMENT_FILE_NAME: &str = "repository-access-review-2026-q4.csv";
 pub(super) const DOCUMENT_CONTENT_TYPE: &str = "text/csv";
-pub(super) const DOCUMENT_CONTENT: &str = "account,system,decision,note
-synthetic-account-1,Example change approval service (synthetic),keep,Synthetic example row
-synthetic-account-2,Example change approval service (synthetic),remove,Synthetic example row
+pub(super) const DOCUMENT_CONTENT: &str = "account,system,access,decision,note
+1lker,GitHub 1lker/opencompliance,admin,keep,Code owner and release manager
+canerkosem,GitHub 1lker/opencompliance,write,keep,Code owner
+dependabot[bot],GitHub 1lker/opencompliance,pull requests only,keep,Dependency updates; merges need a code owner review
+OpenComplianceAdmins,Oracle Cloud compartment opencompliance,manage,keep,Two members; hosts the public demo
 ";
 /// Only the path and query of this address are sent; the seed calls the router directly.
 pub(super) const DOCUMENT_UPLOAD_URL: &str = "http://localhost/api/documents";
 
-pub(super) const REPORT_REFERENCE: &str = "example-penetration-test-report.pdf";
+pub(super) const REPORT_REFERENCE: &str = "open-compliance-pentest-2026-q4.pdf";
 /// Hashed to stand in for the report file's digest; the example stores no report file.
 pub(super) const REPORT_DIGEST_SOURCE: &str =
-    "Synthetic penetration test report for the example workspace.";
-pub(super) const REPORT_SUMMARY: &str =
-    "Synthetic report: the example service accepted a session token after sign-out.";
+    "Example penetration test report for the Open Compliance public demo.";
+pub(super) const REPORT_SUMMARY: &str = "Example report: the public demo's plain HTTP address answered without redirecting to HTTPS, so its first response carried no Strict-Transport-Security header.";
+
+/// A vendor the project relies on, from the starter vendor catalog.
+pub(super) struct Vendor {
+    pub(super) request_id: &'static str,
+    pub(super) catalog_id: &'static str,
+    pub(super) name: &'static str,
+    pub(super) service: &'static str,
+    pub(super) data_shared: &'static str,
+    pub(super) processing_role: &'static str,
+    pub(super) website: &'static str,
+    /// The data processing agreement, for a vendor that receives personal data.
+    pub(super) dpa_url: Option<&'static str>,
+    /// Tiering answers: the vendor reaches the project's systems, and an outage stops a service
+    /// in scope.
+    pub(super) system_access: bool,
+    pub(super) service_dependency: bool,
+}
+
+pub(super) const VENDORS: [Vendor; 4] = [
+    Vendor {
+        request_id: "example-vendor-github",
+        catalog_id: "github",
+        name: "GitHub",
+        service: "Source code, pull requests and reviews, Actions CI, security scans and the GHCR image registry.",
+        data_shared: "personal",
+        processing_role: "processor",
+        website: "https://github.com",
+        dpa_url: Some("https://github.com/customer-terms/github-data-protection-agreement"),
+        system_access: true,
+        service_dependency: true,
+    },
+    Vendor {
+        request_id: "example-vendor-oracle",
+        catalog_id: "oracle-cloud-infrastructure",
+        name: "Oracle Cloud Infrastructure",
+        service: "Always Free VM that hosts the public demo at compliance.secoa.ai.",
+        data_shared: "internal",
+        processing_role: "none",
+        website: "https://www.oracle.com/cloud/",
+        dpa_url: None,
+        system_access: true,
+        service_dependency: true,
+    },
+    Vendor {
+        request_id: "example-vendor-vercel",
+        catalog_id: "vercel",
+        name: "Vercel",
+        service: "DNS for secoa.ai, including the public demo's domain.",
+        data_shared: "none",
+        processing_role: "none",
+        website: "https://vercel.com",
+        dpa_url: None,
+        system_access: false,
+        service_dependency: true,
+    },
+    Vendor {
+        request_id: "example-vendor-linear",
+        catalog_id: "linear",
+        name: "Linear",
+        service: "Issue tracking and planning for the maintainers.",
+        data_shared: "internal",
+        processing_role: "none",
+        website: "https://linear.app/",
+        dpa_url: None,
+        system_access: false,
+        service_dependency: false,
+    },
+];
+
+/// The project's published policies besides the code review policy the participant
+/// acknowledges: title, text and request ID prefix.
+pub(super) const DISCLOSURE_POLICY: (&str, &str, &str) = (
+    "Vulnerability disclosure policy",
+    "Report a security problem privately through the repository's Security tab (Report a vulnerability), never in a public issue or pull request.
+We acknowledge a report within 3 working days and confirm the problem, or explain why it is not a vulnerability, within 10 working days.
+We fix confirmed problems in main first, publish a release and a GitHub security advisory, and credit the reporter unless they ask us not to.
+We ask reporters to keep details private until the advisory is published, or for 90 days after the report, whichever comes first.
+In scope: this repository's code, the container image published from it, and its Compose and deployment files.",
+    "example-policy-disclosure",
+);
 
 /// The risk's request body without the workspace binding and scope entries.
 pub(super) fn risk_body(risk: &Risk) -> Value {

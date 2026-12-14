@@ -60,6 +60,15 @@ pub(super) async fn seed(
         ),
     )
     .await?;
+    for (framework, edition, request_id) in text::MORE_FRAMEWORKS {
+        send(
+            app,
+            operator,
+            &format!("/api/framework-packs/shipped/{framework}/{edition}/activation"),
+            write(operator, request_id, json!({ "active": true })),
+        )
+        .await?;
+    }
     let first_day = first_day(&state.pool).await?;
     let controls = adopt(app, operator).await?;
     let change_control = control(&controls, text::CHANGE_APPROVAL_ENTRY)?;
@@ -70,11 +79,12 @@ pub(super) async fn seed(
     let service = scope_entry(app, operator, &text::SERVICE).await?;
     let production = scope_entry(app, operator, &text::PRODUCTION).await?;
     let entity = scope_entry(app, operator, &text::ENTITY).await?;
+    let repository = scope_entry(app, operator, &text::REPOSITORY).await?;
     risk(
         app,
         operator,
         &text::UNAPPROVED_CHANGE,
-        &[&service, &production],
+        &[&repository, &service],
         (change_control, change_revision),
     )
     .await?;
@@ -82,11 +92,34 @@ pub(super) async fn seed(
         app,
         operator,
         &text::DEPARTED_ACCESS,
-        &[&entity],
+        &[&repository, &production],
         (access_control, access_revision),
     )
     .await?;
-    for entry in [&service, &production, &entity] {
+    for (risk_text, scope, entry) in [
+        (
+            &text::SUPPLY_CHAIN,
+            [&repository, &service],
+            "software-supply-chain-integrity",
+        ),
+        (
+            &text::KEY_PERSON,
+            [&entity, &repository],
+            "key-person-and-break-glass-continuity",
+        ),
+        (
+            &text::DEMO_EXPOSURE,
+            [&production, &service],
+            "environment-separation",
+        ),
+    ] {
+        let treatment = control(&controls, entry)?;
+        let revision = current_revision(app, operator, treatment).await?;
+        risk(app, operator, risk_text, &scope, (treatment, revision)).await?;
+    }
+    vendors(app, operator, first_day).await?;
+    disclosure_policy(app, operator).await?;
+    for entry in [&repository, &service, &production, &entity] {
         send(
             app,
             operator,
@@ -115,7 +148,7 @@ pub(super) async fn seed(
         operator,
         &engagement_id,
         (change_control, access_control),
-        &[&service, &production, &entity],
+        &[&service, &production, &entity, &repository],
         first_day,
     )
     .await?;
@@ -327,10 +360,19 @@ fn days_after(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
 /// operator, and returns the control of each adopted entry.
 async fn adopt(app: &Router, operator: &Actor) -> Result<HashMap<String, String>, Box<dyn Error>> {
     let library = request(app, operator, Method::GET, "/api/starter-controls", None).await?;
+    let packs: Vec<(&str, &str)> = std::iter::once((text::FRAMEWORK, text::EDITION))
+        .chain(
+            text::MORE_FRAMEWORKS
+                .iter()
+                .map(|(framework, edition, _)| (*framework, *edition)),
+        )
+        .collect();
     let mapped = |entry: &&Value| {
         entry["mappings"].as_array().is_some_and(|mappings| {
             mappings.iter().any(|mapping| {
-                mapping["framework"] == text::FRAMEWORK && mapping["edition"] == text::EDITION
+                packs.iter().any(|(framework, edition)| {
+                    mapping["framework"] == *framework && mapping["edition"] == *edition
+                })
             })
         })
     };
@@ -352,7 +394,10 @@ async fn adopt(app: &Router, operator: &Actor) -> Result<HashMap<String, String>
                 text::ADOPTION_REQUEST,
                 json!({
                     "libraryVersion": library["version"],
-                    "packs": [{ "framework": text::FRAMEWORK, "edition": text::EDITION }],
+                    "packs": packs
+                        .iter()
+                        .map(|(framework, edition)| json!({ "framework": framework, "edition": edition }))
+                        .collect::<Vec<_>>(),
                     "entryIds": entries,
                     "ownerMemberId": roster::OPERATOR,
                 }),
@@ -462,6 +507,124 @@ async fn risk(
             "controlId": treatment_control, "controlRevision": control_revision,
             "expectedRiskRevision": 1,
         }),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The vendors the project relies on, each from the starter vendor catalog and owned by the
+/// operator.
+async fn vendors(
+    app: &Router,
+    operator: &Actor,
+    first_day: NaiveDate,
+) -> Result<(), Box<dyn Error>> {
+    let answer = |yes: bool| if yes { "yes" } else { "no" };
+    for vendor in &text::VENDORS {
+        let created = send(
+            app,
+            operator,
+            "/api/vendors",
+            write(
+                operator,
+                vendor.request_id,
+                json!({
+                    "catalogVendorId": vendor.catalog_id,
+                    "name": vendor.name,
+                    "service": vendor.service,
+                    "ownerMemberId": roster::OPERATOR,
+                    "dataShared": vendor.data_shared,
+                    "processingRole": vendor.processing_role,
+                    "country": "United States",
+                    "website": vendor.website,
+                    "dpaUrl": vendor.dpa_url,
+                }),
+            ),
+        )
+        .await?;
+        let id = string(&created["vendor"], "id")?.to_owned();
+        let tiered = send(
+            app,
+            operator,
+            &format!("/api/vendors/{id}/tier"),
+            write(
+                operator,
+                &format!("{}-tier", vendor.request_id),
+                json!({
+                    "expectedRevision": created["vendor"]["revision"],
+                    "answers": {
+                        "system_access": answer(vendor.system_access),
+                        "service_dependency": answer(vendor.service_dependency),
+                    },
+                }),
+            ),
+        )
+        .await?;
+        let approved = send(
+            app,
+            operator,
+            &format!("/api/vendors/{id}/approval"),
+            write(
+                operator,
+                &format!("{}-approval", vendor.request_id),
+                json!({
+                    "expectedRevision": tiered["vendor"]["revision"],
+                    "approvedOn": days_before(first_day, 60)?,
+                }),
+            ),
+        )
+        .await?;
+        send(
+            app,
+            operator,
+            &format!("/api/vendors/{id}/use"),
+            write(
+                operator,
+                &format!("{}-use", vendor.request_id),
+                json!({ "expectedRevision": approved["vendor"]["revision"] }),
+            ),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// The vulnerability disclosure policy from SECURITY.md, reviewed and published.
+async fn disclosure_policy(app: &Router, operator: &Actor) -> Result<(), Box<dyn Error>> {
+    let (title, content, request) = text::DISCLOSURE_POLICY;
+    let created = send(
+        app,
+        operator,
+        "/api/program/policies",
+        write(
+            operator,
+            request,
+            json!({ "title": title, "content": content }),
+        ),
+    )
+    .await?;
+    let policy = string(&created["revision"], "policyId")?;
+    let revision = format!("/api/program/policies/{policy}/revisions/1");
+    send(
+        app,
+        operator,
+        &format!("{revision}/review"),
+        write(
+            operator,
+            &format!("{request}-review"),
+            json!({
+                "decision": "approved",
+                "reason": "Matches SECURITY.md in the repository.",
+                "singleOperator": true,
+            }),
+        ),
+    )
+    .await?;
+    send(
+        app,
+        operator,
+        &format!("{revision}/publish"),
+        write(operator, &format!("{request}-publication"), json!({})),
     )
     .await?;
     Ok(())
@@ -695,7 +858,7 @@ async fn applicability_statement(
     Ok(())
 }
 
-/// Seeds realistic synthetic ISO 27001 clause 9.2/9.3/10.2 governance records: one completed
+/// Seeds example ISO 27001 clause 9.2/9.3/10.2 governance records: one completed
 /// internal audit with a finding, one planned internal audit, one overdue corrective action linked
 /// to that finding, one completed management review listing both, one overdue draft management
 /// review, and pins the completed audit, completed review and corrective action to the example
@@ -709,6 +872,8 @@ async fn governance(
     scope: &[&String],
     first_day: NaiveDate,
 ) -> Result<(), Box<dyn Error>> {
+    let name = |member: &str| roster::find(member).map_or("", |member| member.display_name);
+    let (operator_name, maintainer_name) = (name(roster::OPERATOR), name(roster::PARTICIPANT));
     let completed_audit = send(
         app,
         operator,
@@ -717,22 +882,22 @@ async fn governance(
             operator,
             text::COMPLETED_AUDIT_REQUEST,
             json!({
-                "title": "Annual change and access internal audit (synthetic)",
-                "scope": "Synthetic scope: change approval workflow and periodic access reviews for the example service.",
+                "title": "Annual change and access internal audit",
+                "scope": "Pull request approvals into main and the quarterly review of who can write to the repository, the image registry and the demo server.",
                 "criteria": "ISO/IEC 27001:2022 clauses 9.2, A.8.32 and A.5.18",
                 "frameworkCodes": ["iso-iec-27001:2022"],
-                "scopeEntryIds": [&scope[0], &scope[1]],
+                "scopeEntryIds": [&scope[3], &scope[0]],
                 "plannedDate": days_before(first_day, 21)?,
                 "status": "completed",
-                "auditorName": "Nadia Okafor (synthetic external auditor)",
-                "auditorAffiliation": "Synthetic Assurance Advisory",
-                "independenceNote": "Synthetic independence note: auditor has no operational ownership over change approval or access review controls.",
+                "auditorName": "Example external auditor",
+                "auditorAffiliation": "Example assurance firm",
+                "independenceNote": "The auditor neither writes, reviews nor merges changes to the project and owns none of its controls.",
                 "auditedControlIds": [change_control, access_control],
-                "testingGuardrails": "Synthetic guardrails: read-only review of pull request logs and access review registers.",
+                "testingGuardrails": "Read-only: pull request and review history through the GitHub API, and the access review register.",
                 "auditDate": days_before(first_day, 18)?,
-                "areasCovered": "Synthetic areas: production pull request approvals and quarterly user access reviews.",
-                "evidenceReviewed": "Synthetic evidence: GitHub approval receipts and the access review register.",
-                "summary": "Synthetic summary: change approval operates consistently; quarterly access review missed its review deadline."
+                "areasCovered": "Code owner approvals of pull requests merged into main, Dependabot merges, and the quarterly access review.",
+                "evidenceReviewed": "Change approval checks for pull requests #720, #712 and #532, CODEOWNERS, the draft rulesets and the access review register.",
+                "summary": "Code owner reviews work for contributor pull requests, but one Dependabot bump merged without a review and the quarterly access review missed its date."
             }),
         ),
     )
@@ -748,8 +913,8 @@ async fn governance(
             text::COMPLETED_AUDIT_FINDING_REQUEST,
             json!({
                 "grade": "minor_nonconformity",
-                "title": "Quarterly access review completed after scheduled date (synthetic)",
-                "description": "Synthetic finding: the example service access review passed its due date before management sign-off.",
+                "title": "Quarterly access review completed after its scheduled date",
+                "description": "The Q4 review of repository and server access was signed off after its due date.",
                 "controlId": access_control,
                 "clauseRef": "A.5.18"
             }),
@@ -771,16 +936,16 @@ async fn governance(
             operator,
             text::PLANNED_AUDIT_REQUEST,
             json!({
-                "title": "Q2 infrastructure and supplier internal audit (synthetic)",
-                "scope": "Synthetic scope: entity governance and supplier oversight controls.",
+                "title": "Hosting and supplier internal audit",
+                "scope": "The public demo on Oracle Cloud, DNS on Vercel, the GHCR image and the vendors the project relies on.",
                 "criteria": "ISO/IEC 27001:2022 clauses 9.2 and A.5.19",
                 "frameworkCodes": ["iso-iec-27001:2022"],
-                "scopeEntryIds": [&scope[2]],
+                "scopeEntryIds": [&scope[1], &scope[2]],
                 "plannedDate": days_after(first_day, 45)?,
                 "status": "planned",
-                "auditorName": "Nadia Okafor (synthetic external auditor)",
-                "auditorAffiliation": "Synthetic Assurance Advisory",
-                "independenceNote": "Synthetic independence note: independent internal auditor with no operational control ownership.",
+                "auditorName": "Example external auditor",
+                "auditorAffiliation": "Example assurance firm",
+                "independenceNote": "The auditor runs none of the project's infrastructure and owns none of its controls.",
                 "auditedControlIds": [access_control]
             }),
         ),
@@ -799,11 +964,11 @@ async fn governance(
                 "internalAuditId": &completed_audit_id,
                 "internalAuditFindingId": &finding_id,
                 "controlId": access_control,
-                "title": "Automate quarterly access review reminders (synthetic)",
-                "description": "Synthetic nonconformity: quarterly access review missed its scheduled completion window during the internal audit period.",
-                "correction": "Synthetic correction: completed ad-hoc review of current production accounts.",
-                "rootCause": "Synthetic root cause: review reminders relied on manual calendar entries without escalation.",
-                "correctiveAction": "Synthetic corrective action: enable recurring evidence requests and escalation reminders 14 days before review due dates.",
+                "title": "Automate quarterly access review reminders",
+                "description": "The quarterly access review missed its completion date during the internal audit period.",
+                "correction": "Reviewed the repository collaborators and the OpenComplianceAdmins group right away; no access had to be removed.",
+                "rootCause": "The review relied on a maintainer remembering it; nothing reminded or escalated.",
+                "correctiveAction": "Use a recurring evidence request for the access review, with a reminder 14 days before it is due.",
                 "severity": "high",
                 "ownerMemberId": roster::OPERATOR,
                 "discoveredOn": days_before(first_day, 40)?
@@ -821,31 +986,29 @@ async fn governance(
             operator,
             text::COMPLETED_REVIEW_REQUEST,
             json!({
-                "title": "Q1 ISMS management review (synthetic)",
+                "title": "Q3 project security review",
                 "reviewDate": days_before(first_day, 14)?,
                 "attendees": [
-                    { "memberId": roster::OPERATOR, "name": "Priya Shah", "roleTitle": "ISMS Manager" },
-                    { "name": "Marcus Reed (synthetic)", "roleTitle": "Executive Sponsor" },
-                    { "name": "Elena Park (synthetic)", "roleTitle": "Engineering Lead" },
-                    { "name": "David Patel (synthetic)", "roleTitle": "Legal and Privacy Lead" }
+                    { "memberId": roster::OPERATOR, "name": operator_name, "roleTitle": "Project lead" },
+                    { "memberId": roster::PARTICIPANT, "name": maintainer_name, "roleTitle": "Maintainer" }
                 ],
                 "inputs": [
-                    { "key": "prior_actions", "status": "addressed", "summary": "Synthetic input: all prior-quarter review actions completed on schedule." },
-                    { "key": "context_and_scope_changes", "status": "addressed", "summary": "Synthetic input: production scope unchanged for the example change approval service." },
-                    { "key": "performance_and_control_health", "status": "addressed", "summary": "Synthetic input: change approval checks active; quarterly access review flagged overdue." },
-                    { "key": "incidents_and_exercises", "status": "addressed", "summary": "Synthetic input: zero production security incidents recorded during the period." },
-                    { "key": "audit_results_and_nonconformities", "status": "addressed", "summary": "Synthetic input: annual internal audit completed with one minor nonconformity tracked for remediation." },
-                    { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "Synthetic input: two program risks actively treated; no expired risk acceptances." },
-                    { "key": "supplier_security", "status": "not_applicable", "notApplicableReason": "Synthetic reason: no external sub-processors onboarded in this example period." },
-                    { "key": "stakeholder_feedback_and_improvement", "status": "addressed", "summary": "Synthetic input: approved automation investment for recurring access review reminders." }
+                    { "key": "prior_actions", "status": "addressed", "summary": "All actions from the previous review are done." },
+                    { "key": "context_and_scope_changes", "status": "addressed", "summary": "New in scope: the public demo on Oracle Cloud and the one-step cloud installs for GCP, AWS and Oracle." },
+                    { "key": "performance_and_control_health", "status": "addressed", "summary": "Change approval checks run on every merge; the quarterly access review is overdue." },
+                    { "key": "incidents_and_exercises", "status": "addressed", "summary": "No security incidents and no vulnerability reports in the period." },
+                    { "key": "audit_results_and_nonconformities", "status": "addressed", "summary": "The internal audit found one minor nonconformity (the late access review), tracked as a corrective action." },
+                    { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "Five risks treated; the main one is changes merged without review until the ruleset is enforced." },
+                    { "key": "supplier_security", "status": "addressed", "summary": "GitHub, Oracle Cloud, Vercel and Linear are in the vendor register; only GitHub holds personal data (contributor accounts)." },
+                    { "key": "stakeholder_feedback_and_improvement", "status": "addressed", "summary": "Contributors asked for a clear security policy and signed releases; both are now in place." }
                 ],
                 "decisions": [
-                    { "category": "continual_improvement", "summary": "Synthetic output: automate quarterly access review reminders ahead of the next review window." },
-                    { "category": "isms_changes", "summary": "Synthetic output: maintain current ISMS scope and policy baseline through Q2." },
-                    { "category": "resource_allocation", "summary": "Synthetic output: allocate engineering capacity to complete corrective action automation." },
-                    { "category": "general", "summary": "Synthetic output: schedule Q2 management review following corrective action effectiveness check." }
+                    { "category": "continual_improvement", "summary": "Automate the quarterly access review reminder before the next review." },
+                    { "category": "isms_changes", "summary": "Apply the main branch ruleset as soon as the repository is public." },
+                    { "category": "resource_allocation", "summary": "Keep the public demo on Always Free resources only, with demo data." },
+                    { "category": "general", "summary": "Hold the next review after the corrective action is verified." }
                 ],
-                "summary": "Synthetic review minutes: leadership reviewed internal audit findings, corrective actions, and risk posture.",
+                "summary": "The maintainers reviewed the internal audit, the corrective action, the risks and the plan to open-source the repository.",
                 "internalAuditIds": [&completed_audit_id],
                 "nonconformityIds": [&nonconformity_id]
             }),
@@ -862,8 +1025,8 @@ async fn governance(
             operator,
             text::COMPLETED_REVIEW_ACTION_REQUEST,
             json!({
-                "title": "Verify automated access review reminder rollout (synthetic)",
-                "description": "Synthetic action: confirm recurring reminders trigger prior to the next quarterly access review.",
+                "title": "Verify the access review reminder works",
+                "description": "Confirm the recurring evidence request reminds the owner before the next quarterly access review.",
                 "ownerMemberId": roster::OPERATOR,
                 "dueOn": days_after(first_day, 21)?
             }),
@@ -893,16 +1056,15 @@ async fn governance(
             operator,
             text::OVERDUE_REVIEW_DRAFT_REQUEST,
             json!({
-                "title": "Q2 ISMS management review (synthetic)",
+                "title": "Q4 project security review",
                 "reviewDate": days_before(first_day, 5)?,
                 "attendees": [
-                    { "memberId": roster::OPERATOR, "name": "Priya Shah", "roleTitle": "ISMS Manager" },
-                    { "name": "Marcus Reed (synthetic)", "roleTitle": "Executive Sponsor" }
+                    { "memberId": roster::OPERATOR, "name": operator_name, "roleTitle": "Project lead" }
                 ],
                 "inputs": [
-                    { "key": "prior_actions", "status": "addressed", "summary": "Synthetic input: reminder rollout action remains in progress." },
-                    { "key": "audit_results_and_nonconformities", "status": "addressed", "summary": "Synthetic input: reviewing open access review corrective action." },
-                    { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "Synthetic input: no new critical risks identified." }
+                    { "key": "prior_actions", "status": "addressed", "summary": "The access review reminder is still being set up." },
+                    { "key": "audit_results_and_nonconformities", "status": "addressed", "summary": "The access review corrective action is still open." },
+                    { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "No new critical risks; going public raises the volume of outside pull requests." }
                 ],
                 "internalAuditIds": [&completed_audit_id],
                 "nonconformityIds": [&nonconformity_id]
@@ -939,7 +1101,7 @@ async fn governance(
     Ok(())
 }
 
-/// Seeds four synthetic data subject requests covering on-track, due-soon, overdue, and
+/// Seeds four example data subject requests covering on-track, due-soon, overdue, and
 /// permanently late closed states, and pins two to the example audit engagement so reviewers
 /// see selected pseudonymised rows.
 async fn seed_dsrs(
@@ -967,17 +1129,17 @@ async fn seed_dsrs(
                 "receivedOn": on_track_received,
                 "intakeChannel": "web_form",
                 "processingRole": "controller",
-                "requesterType": "customer_user",
+                "requesterType": "prospect",
                 "requestTypes": ["access"],
-                "summary": "Customer access request for account profile and activity copy (synthetic).",
+                "summary": "A public demo visitor asks for a copy of the server logs held for their IP address.",
                 "ownerMemberId": roster::OPERATOR,
                 "identityVerificationStatus": "verified",
-                "identityVerificationMethod": "Authenticated account session",
+                "identityVerificationMethod": "Confirmed from the address the request came from",
                 "affectedSystemIds": [service_scope_id],
                 "requesterDetails": {
-                    "fullName": "Alex Morgan (synthetic)",
+                    "fullName": "Alex Morgan",
                     "contactEmail": "alex.morgan@example.invalid",
-                    "contactDetails": "Account ID cust-1042"
+                    "contactDetails": "Demo visit on compliance.secoa.ai"
                 }
             }),
         ),
@@ -996,15 +1158,15 @@ async fn seed_dsrs(
                 "receivedOn": due_soon_received,
                 "intakeChannel": "email",
                 "processingRole": "controller",
-                "requesterType": "customer_user",
+                "requesterType": "other",
                 "requestTypes": ["erasure", "restriction"],
-                "summary": "Erasure and temporary restriction request across primary application stores (synthetic).",
+                "summary": "A former contributor asks to remove their email from the project's issue tracker and mailing list; signed-off commits stay in the history under the DCO.",
                 "ownerMemberId": roster::OPERATOR,
                 "identityVerificationStatus": "verified",
-                "identityVerificationMethod": "Account email confirmation",
+                "identityVerificationMethod": "Reply from the email address on their GitHub account",
                 "affectedSystemIds": [service_scope_id],
                 "requesterDetails": {
-                    "fullName": "Samira Patel (synthetic)",
+                    "fullName": "Samira Patel",
                     "contactEmail": "samira.patel@example.invalid"
                 }
             }),
@@ -1024,15 +1186,15 @@ async fn seed_dsrs(
                 "receivedOn": overdue_received,
                 "intakeChannel": "support_ticket",
                 "processingRole": "controller",
-                "requesterType": "employee",
+                "requesterType": "other",
                 "requestTypes": ["rectification"],
-                "summary": "Rectification request for outdated directory and payroll profile fields (synthetic).",
+                "summary": "A security reporter asks to correct the name credited in a published advisory.",
                 "ownerMemberId": roster::OPERATOR,
                 "identityVerificationStatus": "requested",
-                "identityVerificationMethod": "Corporate directory verification",
+                "identityVerificationMethod": "Confirmed through their GitHub security advisory report",
                 "affectedSystemIds": [service_scope_id],
                 "requesterDetails": {
-                    "fullName": "Jordan Lee (synthetic)",
+                    "fullName": "Jordan Lee",
                     "contactEmail": "jordan.lee@example.invalid"
                 }
             }),
@@ -1054,13 +1216,13 @@ async fn seed_dsrs(
                 "processingRole": "controller",
                 "requesterType": "customer_user",
                 "requestTypes": ["portability"],
-                "summary": "Machine-readable export of account records provided after statutory due date (synthetic).",
+                "summary": "A sponsor asks for an export of their sponsorship and contact records; it was sent after the one-month deadline.",
                 "ownerMemberId": roster::OPERATOR,
                 "identityVerificationStatus": "verified",
-                "identityVerificationMethod": "Authenticated account session",
+                "identityVerificationMethod": "Confirmed from the address the request came from",
                 "affectedSystemIds": [service_scope_id],
                 "requesterDetails": {
-                    "fullName": "Taylor Brooks (synthetic)",
+                    "fullName": "Taylor Brooks",
                     "contactEmail": "taylor.brooks@example.invalid"
                 }
             }),
