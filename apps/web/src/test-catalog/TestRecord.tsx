@@ -26,17 +26,17 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  DetailRegion,
   Facts,
-  FoldedRows,
   InlineFact,
   InlineFacts,
   ItemLines,
   MachineText,
   Page,
   PageFailure,
-  ProseMeasure,
   Region,
   RegisterTable,
+  TechnicalDetails,
   useTabPanelIds,
   TightStack,
 } from "../ui/layout";
@@ -457,62 +457,49 @@ function TestDetails({
   const rawScopes = permissions.flatMap((permission) => (permission.raw ? [permission.raw] : []));
   return (
     <>
-      <Region level={2} title="How the result is decided">
-        <ProseMeasure>
-          <ContentStack>
-            {extraChecks && <Text>{extraChecks}</Text>}
-            {current && <Facts placement="stack">{conditionItems(current)}</Facts>}
-          </ContentStack>
-        </ProseMeasure>
-      </Region>
-      <Region level={2} title="How to fix a failure">
-        <ProseMeasure>
-          <ContentStack>
-            <Text>{entry.howToFix}</Text>
-            {setupNote && (
-              <Facts placement="stack">
-                <MetadataListItem label="Setup">{setupNote}</MetadataListItem>
-              </Facts>
+      <DetailRegion title="How the result is decided">
+        {extraChecks && <Text>{extraChecks}</Text>}
+        {current && <Facts placement="stack">{conditionItems(current)}</Facts>}
+      </DetailRegion>
+      <DetailRegion title="How to fix a failure">
+        <Text>{entry.howToFix}</Text>
+        {setupNote && (
+          <Facts placement="stack">
+            <MetadataListItem label="Setup">{setupNote}</MetadataListItem>
+          </Facts>
+        )}
+      </DetailRegion>
+      <DetailRegion title="What it reads">
+        <Facts placement="stack">
+          <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
+          <MetadataListItem label="Provider permissions">
+            {permissions.length === 0 ? (
+              <Text color="secondary">None required</Text>
+            ) : (
+              <TightStack>
+                {permissions.map((permission) => <Text key={permission.raw ?? permission.label}>{permission.label}</Text>)}
+              </TightStack>
             )}
-          </ContentStack>
-        </ProseMeasure>
-      </Region>
-      <Region level={2} title="What it reads">
-        <ProseMeasure>
-          <ContentStack>
-            <Facts placement="stack">
-              <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
-              <MetadataListItem label="Provider permissions">
-                {permissions.length === 0 ? (
-                  <Text color="secondary">None required</Text>
-                ) : (
-                  <TightStack>
-                    {permissions.map((permission) => <Text key={permission.raw ?? permission.label}>{permission.label}</Text>)}
-                  </TightStack>
-                )}
-              </MetadataListItem>
-            </Facts>
-            <FoldedRows label="Technical details">
-              <Facts placement="stack">
-                {rawScopes.length > 0 && (
-                  <MetadataListItem label="Provider scopes">
-                    <TightStack>
-                      {rawScopes.map((raw) => (
-                        <MachineText key={raw} as="span" type="supporting" color="secondary">
-                          <BreakAtSeparators value={raw} />
-                        </MachineText>
-                      ))}
-                    </TightStack>
-                  </MetadataListItem>
-                )}
-                <MetadataListItem label="Rule">
-                  <Identifier value={entry.version} label="rule version" isWhole />
-                </MetadataListItem>
-              </Facts>
-            </FoldedRows>
-          </ContentStack>
-        </ProseMeasure>
-      </Region>
+          </MetadataListItem>
+        </Facts>
+        <TechnicalDetails
+          facts={[
+            {
+              label: "Provider scopes",
+              value: rawScopes.length > 0 ? (
+                <TightStack>
+                  {rawScopes.map((raw) => (
+                    <MachineText key={raw} as="span" type="supporting" color="secondary">
+                      <BreakAtSeparators value={raw} />
+                    </MachineText>
+                  ))}
+                </TightStack>
+              ) : null,
+            },
+            { label: "Rule", value: <Identifier value={entry.version} label="rule version" isWhole /> },
+          ]}
+        />
+      </DetailRegion>
     </>
   );
 }
