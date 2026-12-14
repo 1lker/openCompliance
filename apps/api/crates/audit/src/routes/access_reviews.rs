@@ -1,0 +1,37 @@
+//! Route registrations for dated user access reviews.
+
+use axum::extract::DefaultBodyLimit;
+use open_compliance_core::limits;
+use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::{self, ANY_INTERNAL_MEMBER, ApiRoutes, MANAGE_PROGRAM};
+
+use crate::access_reviews;
+
+pub(super) fn routes() -> ApiRoutes {
+    ApiRoutes::new()
+        .route(
+            "/access-reviews",
+            route_guard::get(Members(ANY_INTERNAL_MEMBER), access_reviews::list)
+                .post(Members(MANAGE_PROGRAM), access_reviews::start)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/access-reviews/{id}",
+            route_guard::get(Members(ANY_INTERNAL_MEMBER), access_reviews::read),
+        )
+        .route(
+            "/access-reviews/{id}/decisions",
+            route_guard::post(Members(ANY_INTERNAL_MEMBER), access_reviews::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/access-reviews/{id}/removals",
+            route_guard::post(Members(ANY_INTERNAL_MEMBER), access_reviews::record_removal)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/access-reviews/{id}/sign-off",
+            route_guard::post(Members(MANAGE_PROGRAM), access_reviews::sign_off)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+}

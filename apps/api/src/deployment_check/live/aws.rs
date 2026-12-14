@@ -43,11 +43,34 @@ pub(super) fn refusal(error: ConfigError) -> Probe {
             "shared_sign_in_required",
             "Configure shared OIDC sign-in before enabling the AWS connector.",
         ),
-        ConfigError::Invalid(_) => Probe::failed(
-            ProbeId::AwsAccount,
-            "invalid_configuration",
-            FIX_CONFIGURATION,
-        ),
+        ConfigError::Invalid(setting) => {
+            let (code, hint) = match setting {
+                "OPEN_COMPLIANCE_AWS_WORKSPACE" => (
+                    "workspace_invalid",
+                    "Set OPEN_COMPLIANCE_AWS_WORKSPACE to the private workspace that owns the AWS connector.",
+                ),
+                "OPEN_COMPLIANCE_AWS_ACCOUNT_ID" => (
+                    "account_id_invalid",
+                    "Set OPEN_COMPLIANCE_AWS_ACCOUNT_ID to the 12-digit ID of the AWS account to read.",
+                ),
+                "OPEN_COMPLIANCE_AWS_ROLE_ARN" | "OPEN_COMPLIANCE_AWS_EXTERNAL_ID" => (
+                    "role_invalid",
+                    "Set OPEN_COMPLIANCE_AWS_ROLE_ARN to a role in OPEN_COMPLIANCE_AWS_ACCOUNT_ID together with OPEN_COMPLIANCE_AWS_EXTERNAL_ID, the external ID its trust policy requires (2 to 1224 characters of letters, digits and + = , . @ : / _ -), or remove both.",
+                ),
+                "OPEN_COMPLIANCE_AWS_REGIONS" => (
+                    "regions_invalid",
+                    "OPEN_COMPLIANCE_AWS_REGIONS must list AWS region names separated by commas, such as eu-west-1, or be removed.",
+                ),
+                "OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH"
+                | "OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION"
+                | "OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS" => (
+                    "password_standard_invalid",
+                    "Each OPEN_COMPLIANCE_AWS_PASSWORD_* setting must be a whole number above zero, or be removed to use its default.",
+                ),
+                _ => ("invalid_configuration", FIX_CONFIGURATION),
+            };
+            Probe::failed(ProbeId::AwsAccount, code, hint)
+        }
     }
 }
 

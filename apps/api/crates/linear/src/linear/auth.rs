@@ -80,9 +80,9 @@ impl AuthMode {
 /// requires no restart; neither file paths nor secret contents ever print in `Debug`.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credentials {
-    /// Mode A (backwards-compatible): OAuth 2.0 bearer token file (`Authorization: Bearer <token>`).
+    /// Mode B (backwards-compatible): OAuth 2.0 bearer token file (`Authorization: Bearer <token>`).
     TokenFile { file: PathBuf },
-    /// Mode B (recommended for scheduled runs): OAuth 2.0 `client_credentials` app.
+    /// Mode A (recommended for scheduled runs): OAuth 2.0 `client_credentials` app.
     OauthApp {
         client_id: String,
         client_secret_file: PathBuf,
@@ -233,9 +233,9 @@ impl OauthAccessToken {
 
 /// Per-run authorization session passed through Linear GraphQL calls. Never persists across runs.
 pub enum AuthSession<'a> {
-    /// Mode A: static OAuth 2.0 bearer token read from `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE`.
+    /// Mode B: static OAuth 2.0 bearer token read from `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE`.
     Static { header: header::HeaderValue },
-    /// Mode B: OAuth 2.0 `client_credentials` app token minted for this run, refreshed on
+    /// Mode A: OAuth 2.0 `client_credentials` app token minted for this run, refreshed on
     /// `expires_in` expiry or at most once on a mid-run `401` / `AUTHENTICATION_ERROR`.
     Oauth {
         client_id: &'a str,

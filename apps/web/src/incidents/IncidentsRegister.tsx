@@ -30,6 +30,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact } from "../ui/Person";
+import { SortMenu } from "../ui/SortMenu";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -57,6 +58,7 @@ import {
   buildIncidentDetailSearch,
   buildIncidentsRegisterSearch,
   hasActiveIncidentFilters,
+  INCIDENT_SORT_OPTIONS,
   incidentDetailHref,
   incidentPeekHref,
   incidentsRegisterHref,
@@ -104,14 +106,17 @@ export default function IncidentsRegister({
   const { syncSavedIncident, syncAfterTimelineAppend } = useIncidentCacheSync(access);
 
   // Track cursor stack for backward pagination within the active filter set.
-  const filterKey = JSON.stringify([route.search.trim(), route.kinds, route.severities, route.states, route.mode]);
+  const sorted = route.sort !== "newest";
+  const filterKey = JSON.stringify([route.search.trim(), route.kinds, route.severities, route.states, route.mode, route.sort]);
   const savedRowScopeKey = JSON.stringify([
     route.search.trim(),
     route.kinds,
     route.severities,
     route.states,
     route.mode,
+    route.sort,
     route.before,
+    route.page,
   ]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
   const [cursorTrail, setCursorTrail] = useState<{ key: string; cursors: string[] }>({ key: filterKey, cursors: [] });
@@ -139,7 +144,9 @@ export default function IncidentsRegister({
     severities: route.severities,
     states: route.states,
     exercises: route.mode === "exercises" ? "only" : "exclude",
-  }), [route.before, route.kinds, route.mode, route.search, route.severities, route.states]);
+    sort: route.sort,
+    page: route.page,
+  }), [route.before, route.kinds, route.mode, route.page, route.search, route.severities, route.sort, route.states]);
 
   const list = useIncidentsPage(access, listQuery, onAccessChange);
   const page = list.data;
@@ -170,20 +177,20 @@ export default function IncidentsRegister({
 
   const searchBox = useDebouncedSearch(route.search, (committed) => {
     setCursorTrail({ key: filterKey, cursors: [] });
-    updateRoute({ search: committed, before: null }, { replace: true, settled: true });
+    updateRoute({ search: committed, before: null, page: 1 }, { replace: true, settled: true });
   });
 
   function updateFilters(patch: Partial<IncidentsRegisterRoute>) {
     const nextSearch = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
     if ("search" in patch) searchBox.reset(nextSearch);
     setCursorTrail({ key: filterKey, cursors: [] });
-    updateRoute({ ...patch, search: nextSearch, before: null }, { replace: true, settled: true });
+    updateRoute({ ...patch, search: nextSearch, before: null, page: 1 }, { replace: true, settled: true });
   }
 
   function clearFilters() {
     searchBox.reset("");
     setCursorTrail({ key: filterKey, cursors: [] });
-    updateRoute({ search: "", kinds: [], severities: [], states: [], before: null }, { replace: true, settled: true });
+    updateRoute({ search: "", kinds: [], severities: [], states: [], before: null, page: 1 }, { replace: true, settled: true });
   }
 
   function openPeek(id: string, replace = route.peekId !== null) {
@@ -198,6 +205,10 @@ export default function IncidentsRegister({
 
   function goToPage(targetPage: number) {
     searchBox.discardPending();
+    if (sorted) {
+      updateRoute({ before: null, page: Math.max(targetPage, 1) }, { replace: true, settled: true });
+      return;
+    }
     const currentDepth = route.before ? Math.max(cursorTrail.cursors.length, 1) : 0;
     const currentPage = currentDepth + 1;
     if (targetPage > currentPage && page?.nextBefore) {
@@ -212,6 +223,7 @@ export default function IncidentsRegister({
   }
 
   function pageHrefFor(targetPage: number): string {
+    if (sorted) return incidentsRegisterHref({ ...route, before: null, page: Math.max(targetPage, 1), openCreate: false });
     const currentDepth = route.before ? Math.max(cursorTrail.cursors.length, 1) : 0;
     const currentPage = currentDepth + 1;
     if (targetPage > currentPage && page?.nextBefore) {
@@ -236,10 +248,12 @@ export default function IncidentsRegister({
         route.severities,
         route.states,
         nextMode,
+        route.sort,
         null,
+        1,
       ]);
       markSaved(saved.id, expectedScopeKey);
-      updateRoute({ mode: nextMode, before: null, peekId: saved.id }, { replace: route.peekId !== null, settled: true });
+      updateRoute({ mode: nextMode, before: null, page: 1, peekId: saved.id }, { replace: route.peekId !== null, settled: true });
     } else {
       markSaved(saved.id);
     }
@@ -349,7 +363,9 @@ export default function IncidentsRegister({
   }];
 
   const noun = isExercises ? "exercises" : "incidents";
-  const currentPageNumber = route.before ? Math.max(cursorTrail.cursors.length, 1) + 1 : 1;
+  const currentPageNumber = sorted ? route.page : route.before ? Math.max(cursorTrail.cursors.length, 1) + 1 : 1;
+  const pastFirstPage = sorted ? route.page > 1 : route.before !== null;
+  const hasMore = sorted ? (page?.hasMore ?? false) : (page?.nextBefore ?? null) !== null;
   const filtered = hasActiveIncidentFilters(route);
   const pastDeadlineCount = page && !isExercises && !filtered ? page.summary.breachesPastDeadline : 0;
   // The count is a plain number; "of" appears only when this page holds part of what matches. A breach past its
@@ -375,7 +391,7 @@ export default function IncidentsRegister({
   const modeTotal = page
     ? (isExercises ? page.summary.exerciseCount : page.summary.totalIncidents)
     : 0;
-  const showFilters = Boolean(page && (filtered || route.before !== null || modeTotal > 0 || incidents.length > 0));
+  const showFilters = Boolean(page && (filtered || sorted || pastFirstPage || modeTotal > 0 || incidents.length > 0));
   const searchLabel = isExercises ? "Search exercises" : "Search incidents";
 
   const kindOptions = INCIDENT_KINDS.map((value) => ({ value, label: INCIDENT_KIND_LABELS[value] }));
@@ -604,10 +620,18 @@ export default function IncidentsRegister({
 
   const activeFacetCount = route.kinds.length + route.severities.length + route.states.length;
   const filterBarLabel = isExercises ? "Filter exercises" : "Filter incidents";
+  const sortControl = (
+    <SortMenu
+      options={INCIDENT_SORT_OPTIONS}
+      value={route.sort}
+      onChange={(sort) => updateFilters({ sort })}
+    />
+  );
   const filterBar = showFilters ? (
     <FilterBar
       label={filterBarLabel}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countFacts}
+      endContent={sortControl}
     >
       {searchInput}
       {narrow ? (
@@ -639,12 +663,12 @@ export default function IncidentsRegister({
         {
           id: "incidents",
           label: "Incidents",
-          href: incidentsRegisterHref({ ...route, mode: "incidents", before: null, peekId: null, openCreate: false }),
+          href: incidentsRegisterHref({ ...route, mode: "incidents", before: null, page: 1, peekId: null, openCreate: false }),
         },
         {
           id: "exercises",
           label: "Exercises",
-          href: incidentsRegisterHref({ ...route, mode: "exercises", before: null, peekId: null, openCreate: false }),
+          href: incidentsRegisterHref({ ...route, mode: "exercises", before: null, page: 1, peekId: null, openCreate: false }),
         },
       ]}
       currentId={route.mode}
@@ -715,19 +739,19 @@ export default function IncidentsRegister({
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
-            pagination={(route.before !== null || page.nextBefore !== null) ? (
+            pagination={(pastFirstPage || hasMore) ? (
               <Pagination
                 variant="none"
                 label="Incident pages"
                 page={currentPageNumber}
-                hasMore={page.nextBefore !== null}
+                hasMore={hasMore}
                 isDisabled={list.isFetching}
                 onChange={goToPage}
                 getPageHref={pageHrefFor}
               />
             ) : undefined}
           />
-        ) : page && route.before !== null && page.total > 0 ? (
+        ) : page && pastFirstPage && page.total > 0 ? (
           <EmptyState
             isCompact
             headingLevel={3}
@@ -739,7 +763,7 @@ export default function IncidentsRegister({
                 variant="secondary"
                 onClick={() => {
                   searchBox.discardPending();
-                  updateRoute({ before: null }, { replace: true, settled: true });
+                  updateRoute({ before: null, page: 1 }, { replace: true, settled: true });
                 }}
               />
             }

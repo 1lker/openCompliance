@@ -22,6 +22,10 @@ pub struct ActiveScmConfig {
     pub azure_devops_configured: bool,
     pub bitbucket_configured: bool,
     pub gitlab_configured: bool,
+    /// Connectors set up for this workspace whose settings were refused at startup. Their
+    /// repositories cannot be listed, so a scope built from the connected SCM connectors lacks
+    /// them.
+    pub refused: Vec<Provider>,
 }
 
 /// Deployment-wide workspace ownership of configured SCM connectors.
@@ -34,6 +38,10 @@ pub struct ScmDeploymentScope {
     pub azure_devops_workspace: Option<String>,
     pub bitbucket_workspace: Option<String>,
     pub gitlab_workspace: Option<String>,
+    /// Each connector whose settings were refused at startup, with the workspace those settings
+    /// name. `None` when they name no valid workspace: that connector may hold any workspace's
+    /// repositories, so it counts for every workspace.
+    pub refused: Vec<(Provider, Option<String>)>,
 }
 
 impl ScmDeploymentScope {
@@ -48,6 +56,12 @@ impl ScmDeploymentScope {
             azure_devops_configured: self.azure_devops_workspace.as_deref() == Some(workspace),
             bitbucket_configured: self.bitbucket_workspace.as_deref() == Some(workspace),
             gitlab_configured: self.gitlab_workspace.as_deref() == Some(workspace),
+            refused: self
+                .refused
+                .iter()
+                .filter(|(_, owner)| owner.as_deref().is_none_or(|owner| owner == workspace))
+                .map(|(provider, _)| *provider)
+                .collect(),
         }
     }
 }
@@ -795,6 +809,7 @@ mod tests {
             azure_devops_workspace: Some("ws-alpha".to_owned()),
             bitbucket_workspace: Some("ws-beta".to_owned()),
             gitlab_workspace: Some("ws-alpha".to_owned()),
+            refused: Vec::new(),
         };
         assert_eq!(
             scope.for_workspace("ws-alpha"),
@@ -803,6 +818,7 @@ mod tests {
                 azure_devops_configured: true,
                 bitbucket_configured: false,
                 gitlab_configured: true,
+                refused: Vec::new(),
             }
         );
         assert_eq!(
@@ -812,6 +828,7 @@ mod tests {
                 azure_devops_configured: false,
                 bitbucket_configured: true,
                 gitlab_configured: false,
+                refused: Vec::new(),
             }
         );
         assert_eq!(scope.for_workspace("ws-other"), ActiveScmConfig::default());
@@ -835,6 +852,33 @@ mod tests {
             Some("git.corp.example".to_owned())
         );
         assert_eq!(parse_url_host("acme/api"), None);
+    }
+
+    #[test]
+    fn a_refused_scm_counts_for_the_workspace_its_settings_name_or_for_every_workspace() {
+        let scope = ScmDeploymentScope {
+            gitlab_workspace: Some("ws-alpha".to_owned()),
+            refused: vec![
+                (Provider::Bitbucket, Some("ws-beta".to_owned())),
+                (Provider::Github, None),
+            ],
+            ..ScmDeploymentScope::default()
+        };
+        assert_eq!(
+            scope.for_workspace("ws-alpha").refused,
+            [Provider::Github],
+            "a refusal that names no workspace may hold any workspace's repositories"
+        );
+        assert_eq!(
+            scope.for_workspace("ws-beta").refused,
+            [Provider::Bitbucket, Provider::Github]
+        );
+        assert!(
+            ScmDeploymentScope::default()
+                .for_workspace("ws-alpha")
+                .refused
+                .is_empty()
+        );
     }
 
     #[tokio::test]
@@ -943,6 +987,7 @@ mod tests {
             azure_devops_configured: true,
             bitbucket_configured: true,
             gitlab_configured: true,
+            refused: Vec::new(),
         };
 
         let mut conn = pool.acquire().await.unwrap();
@@ -1107,6 +1152,7 @@ mod tests {
             azure_devops_workspace: None,
             bitbucket_workspace: Some("other-workspace".to_owned()),
             gitlab_workspace: Some(workspace.clone()),
+            refused: Vec::new(),
         };
 
         let mut conn = pool.acquire().await.unwrap();

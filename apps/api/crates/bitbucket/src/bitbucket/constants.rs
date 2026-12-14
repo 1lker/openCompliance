@@ -13,7 +13,7 @@ use crate::{
 
 /// Environment setting naming the private workspace that owns this deployment's Bitbucket
 /// Cloud connector.
-pub(crate) const WORKSPACE_ENV: &str = "OPEN_COMPLIANCE_BITBUCKET_WORKSPACE";
+pub const WORKSPACE_ENV: &str = "OPEN_COMPLIANCE_BITBUCKET_WORKSPACE";
 
 /// Environment setting naming the operator-managed regular file holding the scoped Bitbucket
 /// Cloud API token.

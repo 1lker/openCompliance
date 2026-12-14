@@ -10,6 +10,7 @@ import {
 import type {
   VulnerabilityListFilters,
   VulnerabilitySeverity,
+  VulnerabilitySort,
   VulnerabilitySource,
   VulnerabilityStatus,
   VulnerabilityTimeliness,
@@ -20,10 +21,41 @@ export type VulnerabilityRecordTab = "overview" | "closure" | "history";
 export const VULNERABILITY_RECORD_TABS: readonly VulnerabilityRecordTab[] = ["overview", "closure", "history"];
 
 export interface VulnerabilityRegisterRoute {
+  /** Search, filters and a non-default `sort`; never `page`, which the route keeps beside them. */
   filters: VulnerabilityListFilters;
+  /** Cursor of the newest order; a `sort` order pages by `page` alone. */
   before: string | null;
   page: number;
   peekId: string | null;
+}
+
+export const VULNERABILITY_SORT_OPTIONS: { value: VulnerabilitySort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "severity_desc", label: "Highest severity" },
+  { value: "severity_asc", label: "Lowest severity" },
+  { value: "due_asc", label: "Due first" },
+  { value: "due_desc", label: "Due last" },
+];
+
+function parseSort(raw: string | null): Exclude<VulnerabilitySort, "newest"> | undefined {
+  const value = VULNERABILITY_SORT_OPTIONS.find((option) => option.value === raw)?.value;
+  return value === "newest" ? undefined : value;
+}
+
+function parseSortedPage(raw: string | null): number {
+  if (!raw || !/^[1-9][0-9]{0,6}$/.test(raw)) return 1;
+  return Number(raw);
+}
+
+/** Sets the order and page on search params: the cursor in the newest order, a page number in any other. */
+function setPaging(params: URLSearchParams, route: Pick<VulnerabilityRegisterRoute, "filters" | "before" | "page">) {
+  if (route.filters.sort) {
+    params.set("sort", route.filters.sort);
+    if (route.page > 1) params.set("page", String(route.page));
+  } else if (route.before) {
+    params.set("before", route.before);
+    if (route.page > 1) params.set("page", String(route.page));
+  }
 }
 
 export interface VulnerabilityRecordRoute {
@@ -66,9 +98,10 @@ export function parseVulnerabilityRegisterRoute(search: string): VulnerabilityRe
   const foundFrom = rawFrom && isControlDate(rawFrom) ? rawFrom : undefined;
   const rawTo = params.get("foundTo");
   const foundTo = rawTo && isControlDate(rawTo) ? rawTo : undefined;
-  const rawBefore = params.get("before");
+  const sort = parseSort(params.get("sort"));
+  const rawBefore = sort ? null : params.get("before");
   const before = rawBefore && isProgramRecordId(rawBefore) ? rawBefore : null;
-  const page = parsePage(params.get("page"), before);
+  const page = sort ? parseSortedPage(params.get("page")) : parsePage(params.get("page"), before);
   const peekId = parsePeekId(params.get("peek"));
 
   return {
@@ -82,6 +115,7 @@ export function parseVulnerabilityRegisterRoute(search: string): VulnerabilityRe
       ...(ownerMemberId ? { ownerMemberId } : {}),
       ...(foundFrom ? { foundFrom } : {}),
       ...(foundTo ? { foundTo } : {}),
+      ...(sort ? { sort } : {}),
     },
     before,
     page,
@@ -101,10 +135,7 @@ export function buildVulnerabilityRegisterSearch(route: VulnerabilityRegisterRou
   if (filters.ownerMemberId) params.set("ownerMemberId", filters.ownerMemberId);
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
   if (filters.foundTo) params.set("foundTo", filters.foundTo);
-  if (before) {
-    params.set("before", before);
-    if (page > 1) params.set("page", String(page));
-  }
+  setPaging(params, { filters, before, page });
   if (peekId) params.set("peek", `${PEEK_PREFIX}${peekId}`);
   return `?${params}`;
 }
@@ -126,10 +157,7 @@ export function serializeRegisterFrom(route: VulnerabilityRegisterRoute): string
   if (filters.ownerMemberId) params.set("ownerMemberId", filters.ownerMemberId);
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
   if (filters.foundTo) params.set("foundTo", filters.foundTo);
-  if (before) {
-    params.set("before", before);
-    if (page > 1) params.set("page", String(page));
-  }
+  setPaging(params, { filters, before, page });
   const query = params.toString();
   return query ? `?${query}` : null;
 }

@@ -1,5 +1,6 @@
-//! HTTP route registrations for audit engagements, governance, privacy, retention, and trust.
+//! HTTP route registrations for access reviews, audit engagements, governance, privacy, retention, and trust.
 
+mod access_reviews;
 mod engagements;
 mod governance;
 mod privacy;
@@ -9,6 +10,7 @@ use open_compliance_core::route_guard::ApiRoutes;
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .merge(access_reviews::routes())
         .merge(engagements::routes())
         .merge(governance::routes())
         .merge(privacy::routes())

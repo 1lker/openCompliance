@@ -15,6 +15,7 @@ pub mod lifecycle_catalog;
 pub mod microsoft_graph;
 pub mod repository_scope;
 pub mod secret_file;
+pub mod startup;
 pub mod test_settings;
 pub mod ticketing_approval;
 pub mod training_roster;

@@ -10,6 +10,574 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/access-reviews": {
+      "get": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "listAccessReviews",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only reviews in this status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AccessReviewStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 access reviews, newest first: every review for program management, otherwise the reviews assigned to the viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Internal member required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Access reviews could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      },
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "startAccessReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartAccessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The review this requestId already started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Review started with its list of accounts frozen now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid review, a pasted list with no accounts or a repeated account, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId was already used for a different review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Access review could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/access-reviews/{id}": {
+      "get": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "readAccessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review with its frozen list of accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid access review ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Internal member required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Access review could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/decisions": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "decideAccessReviewAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded; the review as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision, or a revoke without a reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or account unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is signed off (access_review_completed), or the account's removal is already recorded (access_review_removal_recorded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/removals": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "recordAccessReviewRemoval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Removal recorded, or the same removal was already recorded; the review as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid removal, or a removal day before the review started or after today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or account unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is signed off (access_review_completed), the account is not revoked (access_review_account_not_revoked), or another removal is recorded (access_review_removal_recorded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Removal could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/sign-off": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "signOffAccessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOffAccessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Review signed off and locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already signed off (access_review_completed), or an account is undecided or a removal is not recorded (access_review_not_ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Sign-off could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/api-tokens": {
       "get": {
         "tags": [
@@ -5464,7 +6032,33 @@
           {
             "name": "after",
             "in": "query",
-            "description": "Copy nextAfter from the preceding page.",
+            "description": "Copy nextAfter from the preceding page (default newest order only; cannot be combined with\npage).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the change register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "date_desc",
+                "date_asc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with after.",
             "required": false,
             "schema": {
               "type": "string"
@@ -5473,7 +6067,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings",
+            "description": "Up to 30 non-code change records matching the period and filters, ordered by sort (newest first by default), with source metadata and workspace emergency-approval settings",
             "content": {
               "application/json": {
                 "schema": {
@@ -5483,7 +6077,7 @@
             }
           },
           "400": {
-            "description": "Invalid period, filter or cursor",
+            "description": "Invalid period, filter, cursor, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -34033,7 +34627,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Cursor from nextBefore on the preceding page",
+            "description": "Cursor from nextBefore on the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
@@ -34110,11 +34704,36 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc or deadline_asc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the incident register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "deadline_asc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 incidents newest first with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements",
+            "description": "Up to 30 incidents ordered by sort (newest first by default) with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements",
             "content": {
               "application/json": {
                 "schema": {
@@ -34124,7 +34743,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter or page cursor",
+            "description": "Invalid filter, page cursor, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -59279,7 +59898,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
@@ -59338,11 +59957,37 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), name_asc, name_desc, next_review_asc or next_review_desc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vendor register page.",
+              "enum": [
+                "newest",
+                "name_asc",
+                "name_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements",
+            "description": "Up to 30 vendors, ordered by sort (newest first by default); a reviewer sees only vendors selected in their open engagements",
             "content": {
               "application/json": {
                 "schema": {
@@ -59352,7 +59997,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, view, filter or catalog vendor ID",
+            "description": "Invalid page cursor, view, filter, catalog vendor ID, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -61015,7 +61660,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use `nextBefore` from the preceding page.",
+            "description": "Use `nextBefore` from the preceding page (default newest order only; cannot be combined\nwith page).",
             "required": false,
             "schema": {
               "type": "string"
@@ -61126,11 +61771,37 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vulnerability register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "due_asc",
+                "due_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 vulnerabilities visible to this member, newest first, with summary counts",
+            "description": "Up to 30 vulnerabilities visible to this member, ordered by sort (newest first by default), with summary counts",
             "content": {
               "application/json": {
                 "schema": {
@@ -61140,7 +61811,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor, filter or date range",
+            "description": "Invalid cursor, filter, date range, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -64265,6 +64936,14 @@
           "lapsed"
         ]
       },
+      "AccessDecision": {
+        "type": "string",
+        "description": "The reviewer's decision on one account.",
+        "enum": [
+          "keep",
+          "revoke"
+        ]
+      },
       "AccessEndReason": {
         "type": "string",
         "enum": [
@@ -64324,6 +65003,305 @@
             "description": "Always `access_ended`."
           }
         }
+      },
+      "AccessReview": {
+        "type": "object",
+        "description": "One access review with its progress.",
+        "required": [
+          "id",
+          "systemName",
+          "source",
+          "sourceNote",
+          "asOf",
+          "dueOn",
+          "reviewer",
+          "startedBy",
+          "status",
+          "signedOffBy",
+          "signedOffAt",
+          "accountCount",
+          "decidedCount",
+          "revokedCount",
+          "openRemovalCount",
+          "overdue"
+        ],
+        "properties": {
+          "accountCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the review started and its list of accounts was frozen."
+          },
+          "decidedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "openRemovalCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Revoked accounts whose removal is not recorded yet."
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Still in review after its due date (UTC)."
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revokedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "signedOffAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "signedOffBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/AccessReviewSource"
+          },
+          "sourceNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which export a pasted list came from; null for workspace members."
+          },
+          "startedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccessReviewStatus"
+          },
+          "systemName": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessReviewAccount": {
+        "type": "object",
+        "description": "One account of a review's frozen list, with its decision and removal.",
+        "required": [
+          "id",
+          "account",
+          "displayName",
+          "role",
+          "isMember",
+          "state",
+          "decision",
+          "reason",
+          "decidedBy",
+          "decidedAt",
+          "removedOn",
+          "removalReference",
+          "removalRecordedBy",
+          "removalRecordedAt",
+          "own"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The account's identifier in the system: a member ID, a login or an email."
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccessDecision"
+              }
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "isMember": {
+            "type": "boolean",
+            "description": "Whether the account belongs to a member of this workspace."
+          },
+          "own": {
+            "type": "boolean",
+            "description": "The viewer's own account, which they may not decide."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "removalRecordedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "removalRecordedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "removalReference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ticket or change that removed it."
+          },
+          "removedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the access was removed in the system."
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccessReviewAccountState"
+          }
+        }
+      },
+      "AccessReviewAccountState": {
+        "type": "string",
+        "description": "Where one account stands: not decided yet, kept, revoked with its removal still to record, or\nrevoked and removed.",
+        "enum": [
+          "to_decide",
+          "kept",
+          "removal_open",
+          "removed"
+        ]
+      },
+      "AccessReviewDetail": {
+        "type": "object",
+        "description": "One access review with its frozen list and what the viewer may do with it.",
+        "required": [
+          "access",
+          "review",
+          "accounts",
+          "canDecide",
+          "canSignOff"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewAccount"
+            }
+          },
+          "canDecide": {
+            "type": "boolean",
+            "description": "Whether the viewer may decide accounts (other than their own) and record removals."
+          },
+          "canSignOff": {
+            "type": "boolean",
+            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\nthe reviewer and decided none of its accounts."
+          },
+          "review": {
+            "$ref": "#/components/schemas/AccessReview"
+          }
+        }
+      },
+      "AccessReviewPage": {
+        "type": "object",
+        "description": "A page of access reviews, newest first.",
+        "required": [
+          "access",
+          "reviews",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReview"
+            }
+          }
+        }
+      },
+      "AccessReviewSource": {
+        "type": "string",
+        "description": "Where a review's frozen list of accounts came from.",
+        "enum": [
+          "workspace_members",
+          "pasted_list"
+        ]
+      },
+      "AccessReviewStatus": {
+        "type": "string",
+        "description": "Whether a review is still being worked on or signed off.",
+        "enum": [
+          "in_review",
+          "completed"
+        ]
       },
       "AcknowledgePolicy": {
         "type": "object",
@@ -73079,6 +74057,7 @@
           "changes",
           "total",
           "nextAfter",
+          "hasMore",
           "settings"
         ],
         "properties": {
@@ -73090,6 +74069,10 @@
             "items": {
               "$ref": "#/components/schemas/ChangeRecord"
             }
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active period, filters and sort."
           },
           "nextAfter": {
             "type": [
@@ -89677,6 +90660,14 @@
           "acceptance_pending",
           "acceptance_withdrawn",
           "access_ended",
+          "access_review_account_not_revoked",
+          "access_review_completed",
+          "access_review_not_ready",
+          "access_review_own_account",
+          "access_review_removal_recorded",
+          "access_review_reviewer_not_eligible",
+          "access_review_signer_decided",
+          "access_review_signer_is_reviewer",
           "access_unavailable",
           "access_window_too_long",
           "already_accepted",
@@ -99746,6 +100737,7 @@
           "asOf",
           "total",
           "nextBefore",
+          "hasMore",
           "summary",
           "settings",
           "incidents"
@@ -99757,6 +100749,10 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active search, filters and sort."
           },
           "incidents": {
             "type": "array",
@@ -118754,6 +119750,31 @@
           "acknowledged"
         ]
       },
+      "PastedAccount": {
+        "type": "object",
+        "description": "One account of a pasted list.",
+        "required": [
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "PauseDsrClock": {
         "type": "object",
         "required": [
@@ -126405,6 +127426,69 @@
             "type": "string"
           }
         }
+      },
+      "RecordAccessDecision": {
+        "type": "object",
+        "description": "Keeps or revokes one account. A revoke needs a reason.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId",
+          "decision"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AccessDecision"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordAccessRemoval": {
+        "type": "object",
+        "description": "Records the removal of one revoked account.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId",
+          "removedOn",
+          "reference"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "description": "The ticket or change that removed it."
+          },
+          "removedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the access was removed in the system (UTC), between the review's start and today."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RecordActivityReview": {
         "type": "object",
@@ -137681,6 +138765,23 @@
           "oidc"
         ]
       },
+      "SignOffAccessReview": {
+        "type": "object",
+        "description": "Signs a review off.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SigningKey": {
         "type": "object",
         "description": "A signing key as operators see it: never the private part.",
@@ -139719,6 +140820,61 @@
           "nonconformity",
           "data_subject_request"
         ]
+      },
+      "StartAccessReview": {
+        "type": "object",
+        "description": "Starts a review: freezes the list of accounts now.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "systemName",
+          "source",
+          "reviewerMemberId",
+          "dueOn"
+        ],
+        "properties": {
+          "accounts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PastedAccount"
+            },
+            "description": "The pasted list; required for a pasted list, absent otherwise."
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reviewerMemberId": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AccessReviewSource"
+          },
+          "sourceNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which export the pasted list came from; required for a pasted list, absent otherwise."
+          },
+          "systemName": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "StartLogin": {
         "type": "object",
@@ -144949,11 +146105,16 @@
           "vendors",
           "total",
           "nextBefore",
+          "hasMore",
           "owners"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active view, search, filters and sort."
           },
           "nextBefore": {
             "type": [
@@ -146580,11 +147741,16 @@
           "access",
           "vulnerabilities",
           "nextBefore",
+          "hasMore",
           "summary"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active search, filters and sort."
           },
           "nextBefore": {
             "type": [

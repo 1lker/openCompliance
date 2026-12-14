@@ -11,6 +11,7 @@ export const viewPaths = {
   engagements: "/audits/engagements",
   findings: "/audits/findings",
   "internal-audits": "/audits/internal",
+  "access-reviews": "/audits/access-reviews",
   controls: "/controls",
   "program-scope": "/settings/program-scope",
   "risk-register": "/risk-register",

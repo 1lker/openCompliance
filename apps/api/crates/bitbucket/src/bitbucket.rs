@@ -27,9 +27,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
+pub use self::constants::WORKSPACE_ENV;
 use self::{
     client::ApiToken,
-    constants::{SETTINGS, TOKEN_FILE_ENV, WORKSPACE_ENV},
+    constants::{SETTINGS, TOKEN_FILE_ENV},
 };
 use crate::{
     access::{self, AccessPolicy},

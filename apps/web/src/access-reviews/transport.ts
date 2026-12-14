@@ -1,0 +1,158 @@
+import type { WorkspaceAccess } from "../api";
+import { isControlDate, requestControlPayload } from "../controls/transport";
+import type { components } from "../generated/schema";
+import { isPersonOf } from "../people/personRecord";
+import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
+
+export type AccessReview = components["schemas"]["AccessReview"];
+export type AccessReviewAccount = components["schemas"]["AccessReviewAccount"];
+export type AccessReviewStatus = components["schemas"]["AccessReviewStatus"];
+export type AccessReviewSource = components["schemas"]["AccessReviewSource"];
+export type AccessDecision = components["schemas"]["AccessDecision"];
+export type AccessReviewAccountState = components["schemas"]["AccessReviewAccountState"];
+export type PastedAccount = components["schemas"]["PastedAccount"];
+type StartBody = components["schemas"]["StartAccessReview"];
+type DecisionBody = components["schemas"]["RecordAccessDecision"];
+type RemovalBody = components["schemas"]["RecordAccessRemoval"];
+
+export type AccessReviewPage = { items: AccessReview[]; nextBefore: string | null };
+export type AccessReviewDetail = {
+  review: AccessReview;
+  accounts: AccessReviewAccount[];
+  canDecide: boolean;
+  canSignOff: boolean;
+};
+export type NewAccessReview = Omit<StartBody, "workspaceId" | "memberId" | "requestId">;
+
+const reviewsPath = "/api/access-reviews";
+const STATUSES = ["in_review", "completed"] as const satisfies readonly AccessReviewStatus[];
+const SOURCES = ["workspace_members", "pasted_list"] as const satisfies readonly AccessReviewSource[];
+const DECISIONS = ["keep", "revoke"] as const satisfies readonly AccessDecision[];
+const ACCOUNT_STATES = ["to_decide", "kept", "removal_open", "removed"] as const satisfies readonly AccessReviewAccountState[];
+
+function isId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
+}
+
+function isPerson(value: unknown) {
+  return isRecord(value) && typeof value.id === "string" && isPersonOf(value, value.id);
+}
+
+function isOptional<T>(value: unknown, check: (item: unknown) => item is T): boolean {
+  return value === undefined || value === null || check(value);
+}
+
+function isOptionalPerson(value: unknown): boolean {
+  return value === undefined || value === null || isPerson(value);
+}
+
+function isAccessReview(value: unknown): value is AccessReview {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.systemName)
+    && isOneOf(SOURCES, value.source) && isOptional(value.sourceNote, isNonBlankString)
+    && (value.source === "pasted_list") === isNonBlankString(value.sourceNote)
+    && isTimestamp(value.asOf) && isControlDate(value.dueOn)
+    && isPerson(value.reviewer) && isPerson(value.startedBy)
+    && isOneOf(STATUSES, value.status)
+    && isOptionalPerson(value.signedOffBy) && isOptional(value.signedOffAt, isTimestamp)
+    && (value.status === "completed") === isTimestamp(value.signedOffAt)
+    && isNonNegativeSafeInteger(value.accountCount) && isNonNegativeSafeInteger(value.decidedCount)
+    && isNonNegativeSafeInteger(value.revokedCount) && isNonNegativeSafeInteger(value.openRemovalCount)
+    && value.decidedCount <= value.accountCount && value.revokedCount <= value.decidedCount
+    && value.openRemovalCount <= value.revokedCount && typeof value.overdue === "boolean";
+}
+
+function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.account)
+    && isOptional(value.displayName, isNonBlankString) && isOptional(value.role, isNonBlankString)
+    && typeof value.isMember === "boolean" && isOneOf(ACCOUNT_STATES, value.state)
+    && (value.decision === undefined || value.decision === null || isOneOf(DECISIONS, value.decision))
+    && isOptional(value.reason, isNonBlankString) && isOptionalPerson(value.decidedBy)
+    && isOptional(value.decidedAt, isTimestamp) && isOptional(value.removedOn, isControlDate)
+    && isOptional(value.removalReference, isNonBlankString) && isOptionalPerson(value.removalRecordedBy)
+    && isOptional(value.removalRecordedAt, isTimestamp) && typeof value.own === "boolean"
+    && (value.state === "to_decide") === (value.decision == null)
+    && (value.state === "kept") === (value.decision === "keep")
+    && (value.state === "removed") === isControlDate(value.removedOn);
+}
+
+function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
+  const { review, accounts, canDecide, canSignOff } = payload;
+  if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
+    || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean") {
+    throw new Error("Invalid access review");
+  }
+  return { review, accounts, canDecide, canSignOff };
+}
+
+export async function listAccessReviews(access: WorkspaceAccess, status: AccessReviewStatus, before: string | null,
+  signal: AbortSignal): Promise<AccessReviewPage> {
+  const query = new URLSearchParams({ status });
+  if (before) query.set("before", before);
+  const { reviews, nextBefore } = await requestControlPayload(`${reviewsPath}?${query}`, access, { signal });
+  if (!Array.isArray(reviews) || !reviews.every(isAccessReview) || (nextBefore !== null && !isId(nextBefore))) {
+    throw new Error("Invalid access review page");
+  }
+  return { items: reviews, nextBefore };
+}
+
+export async function readAccessReview(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<AccessReviewDetail> {
+  const payload = await requestControlPayload(`${reviewsPath}/${encodeURIComponent(id)}`, access, { signal });
+  return decodeDetail(payload);
+}
+
+async function post(access: WorkspaceAccess, path: string, body: object, signal: AbortSignal) {
+  const payload = await requestControlPayload(path, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...body }),
+    signal,
+  });
+  return decodeDetail(payload);
+}
+
+export function startAccessReview(access: WorkspaceAccess, input: NewAccessReview, requestId: string,
+  signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, reviewsPath, { ...input, requestId }, signal);
+}
+
+export function recordAccessDecision(access: WorkspaceAccess, reviewId: string,
+  input: Omit<DecisionBody, "workspaceId" | "memberId">, signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/decisions`, input, signal);
+}
+
+export function recordAccessRemoval(access: WorkspaceAccess, reviewId: string,
+  input: Omit<RemovalBody, "workspaceId" | "memberId">, signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/removals`, input, signal);
+}
+
+export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, {}, signal);
+}
+
+/**
+ * Reads pasted lines as accounts: one per line, `account, name, role`, the name and role optional.
+ * Blank lines are skipped. A line whose account repeats an earlier one, ignoring case, is a problem.
+ */
+export function parsePastedAccounts(text: string): { accounts: PastedAccount[]; repeated: string | null } {
+  const accounts: PastedAccount[] = [];
+  const seen = new Set<string>();
+  let repeated: string | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    const [account = "", displayName = "", ...role] = line.split(",").map((part) => part.trim());
+    if (account === "") continue;
+    const key = account.toLowerCase();
+    if (seen.has(key)) {
+      repeated ??= account;
+      continue;
+    }
+    seen.add(key);
+    const roleText = role.join(", ").trim();
+    accounts.push({
+      account,
+      ...(displayName ? { displayName } : {}),
+      ...(roleText ? { role: roleText } : {}),
+    });
+  }
+  return { accounts, repeated };
+}

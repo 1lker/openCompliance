@@ -37,7 +37,7 @@ use crate::{
     test_settings::{self, Settings},
 };
 
-const WORKSPACE: &str = "OPEN_COMPLIANCE_RIPPLING_WORKSPACE";
+pub(crate) const WORKSPACE: &str = "OPEN_COMPLIANCE_RIPPLING_WORKSPACE";
 const TOKEN_FILE: &str = "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE";
 /// Every Rippling setting: the connector is configured when any of them is set.
 const SETTINGS: [&str; 2] = [WORKSPACE, TOKEN_FILE];
