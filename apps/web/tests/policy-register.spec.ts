@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { POLICY_OWNER_FILTER_MAX } from "../src/shared/limits";
 import { person } from "./support/people";
 
 type Policy = components["schemas"]["PolicySummary"];
@@ -285,6 +286,40 @@ test("a policy filter chosen on a later page starts the list again on page 1, an
     { state: "in_force", before: null },
     { state: "in_force", before: encryptionPolicy.id },
   ]);
+});
+
+test("an owner the link names that the workspace does not list is not shown as a member ID", async ({ page }) => {
+  await fixture(page);
+  const unlisted = "zz-anything";
+  const requested: string[] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    requested.push(new URL(route.request().url()).searchParams.get("owner") ?? "");
+    return route.fulfill({ json: { access: actor, policies: [inForcePolicy], nextBefore: null, owners: [priya] } });
+  });
+
+  await page.goto(`/policies?owner=${unlisted}`);
+  await expect(policiesTable(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  const ownerTrigger = page.getByRole("combobox", { name: "Owner" });
+  await expect(ownerTrigger).toBeVisible();
+  await expect(ownerTrigger).not.toContainText(unlisted);
+  expect(requested).toContain(unlisted);
+});
+
+test("a link that names more owners than the server takes keeps the first ones", async ({ page }) => {
+  await fixture(page);
+  const owners = Array.from({ length: POLICY_OWNER_FILTER_MAX + 2 }, (_, index) => `member-${String(index + 1).padStart(2, "0")}`);
+  const requested: string[][] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    requested.push((new URL(route.request().url()).searchParams.get("owner") ?? "").split(",").filter(Boolean));
+    return route.fulfill({ json: { access: actor, policies: [inForcePolicy], nextBefore: null, owners: [priya] } });
+  });
+
+  await page.goto(`/policies?${owners.map((owner) => `owner=${owner}`).join("&")}`);
+  await expect(policiesTable(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  // The list also reads without a filter, for the workspace's owners; every read that names owners names the first ones.
+  const narrowed = requested.filter((read) => read.length > 0);
+  expect(narrowed.length).toBeGreaterThan(0);
+  for (const read of narrowed) expect(read).toEqual(owners.slice(0, POLICY_OWNER_FILTER_MAX));
 });
 
 test("a policy search survives opening a policy, going Back and a reload", async ({ page }) => {

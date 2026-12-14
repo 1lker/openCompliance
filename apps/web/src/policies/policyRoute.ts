@@ -1,6 +1,7 @@
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
+import { POLICY_OWNER_FILTER_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import { isPolicyRecipientState, type PolicyRecipientState, type PolicyReviewFilter, type PolicyState } from "./transport";
 
@@ -50,7 +51,8 @@ function chosen<T extends string>(params: URLSearchParams, key: string, accepts:
 function parsePolicyFacets(params: URLSearchParams): PolicyFacets {
   return {
     state: chosen(params, "state", (value): value is PolicyState => (POLICY_STATES as readonly string[]).includes(value)),
-    owner: chosen(params, "owner", (value): value is string => isValidMemberId(value)),
+    // The server refuses a list read that names more owners than it takes, so the first ones are kept.
+    owner: chosen(params, "owner", (value): value is string => isValidMemberId(value)).slice(0, POLICY_OWNER_FILTER_MAX),
     review: chosen(params, "review", (value): value is PolicyReviewFilter => (POLICY_REVIEWS as readonly string[]).includes(value)),
   };
 }

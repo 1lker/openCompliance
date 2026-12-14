@@ -197,10 +197,16 @@ export default function PolicyLibrary({
     for (const policy of policies) {
       map.set(policy.ownerMemberId, policy.owner ? personName(policy.owner) : policy.ownerMemberId);
     }
-    return [...map.entries()]
+    const options = [...map.entries()]
       .map(([value, label]) => ({ value, label }))
       .sort((left, right) => left.label.localeCompare(right.label));
-  }, [knownOwners, policies, scopeKey, vm.owners]);
+    // An owner the URL names that no policy or member list shows (a member who owns no policy, or a link from another
+    // workspace) keeps a label of its own, never the member ID.
+    for (const owner of ownerFilter) {
+      if (!map.has(owner)) options.push({ value: owner, label: "Selected owner" });
+    }
+    return options;
+  }, [knownOwners, ownerFilter, policies, scopeKey, vm.owners]);
 
   /** Whether the workspace has a policy at all; no search says it has none. Unknown until the unsearched list is read. */
   const hasPolicies = vm.hasPolicies === true;
