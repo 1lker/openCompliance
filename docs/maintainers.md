@@ -20,7 +20,7 @@ To update an existing ruleset, find its ID with `gh api repos/1lker/openComplian
 
 | Ruleset | What it enforces | Who can bypass |
 |---|---|---|
-| `main-checks.json` | No deletion, no force push, linear history, changes only by pull request, squash merge only, conversations resolved, required checks green (`verify`, `DCO`, `Secret scan`, `Workflow security`, `Dependency review`) and no new high CodeQL alert | Nobody |
+| `main-checks.json` | No deletion, no force push, linear history, changes only by pull request, squash merge only, conversations resolved, required checks green (`verify`, `DCO`, `Secret scan`, `Workflow security`, `Dependency review`) and no new high CodeQL alert | Repository admins, by merging a pull request (they run the same checks locally) |
 | `main-review.json` | One approving review from a code owner (@1lker), on the latest push, by someone other than the last pusher | Repository admins, by merging a pull request (never by pushing) |
 | `release-tags.json` | Only admins create `v*` tags; tags cannot be moved or deleted | Repository admins |
 
