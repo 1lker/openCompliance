@@ -14,7 +14,7 @@ const SAYS_UTC = /\bUTC\b/;
  * A typed date is a UTC day, and the field says so once (DESIGN.md, Dates): in its label, unless the label or its help
  * already names the zone.
  */
-export function utcDateLabel(label: string, description?: string): string {
+function utcDateLabel(label: string, description?: string): string {
   return SAYS_UTC.test(label) || (description !== undefined && SAYS_UTC.test(description)) ? label : `${label} (UTC)`;
 }
 
