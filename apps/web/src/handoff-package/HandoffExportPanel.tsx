@@ -225,7 +225,7 @@ export function HandoffExportPanel({
             status="error"
             role="alert"
             collapsible={false}
-            title="This handoff exceeds the maximum export size."
+            title="This handoff exceeds the maximum export size"
           />
         )}
         {previewStatus === "error" && !preview && (

@@ -56,10 +56,10 @@ export default function CreateEngagementWindow({
         <>
           <GitHubWindowFacts window={pinned.window} sampled={pinned.samples.length} />
           {!windowFits(pinned.window, periodFrom, periodUntil) && (
-            <Banner status="warning" title="The pinned window must fit within the engagement’s UTC dates." />
+            <Banner status="warning" title="The pinned window must fit within the engagement’s UTC dates" />
           )}
           {pinned.window.populationCount > 0 && pinned.samples.length === 0 && (
-            <Banner status="warning" title="Remove this window sample and choose at least one check before pinning it again." />
+            <Banner status="warning" title="Remove this window sample and choose at least one check before pinning it again" />
           )}
         </>
       ) : open && (

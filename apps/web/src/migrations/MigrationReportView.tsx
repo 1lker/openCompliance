@@ -149,7 +149,7 @@ export default function MigrationReportView({
     <Banner
       status="info"
       role="status"
-      title="Existing import reused."
+      title="Existing import reused"
       description="This export had already been imported. Existing records were reused without creating duplicate evidence."
     />
   ) : undefined;
@@ -206,7 +206,7 @@ export default function MigrationReportView({
             status="error"
             role="alert"
             collapsible={false}
-            title="Could not export the import report."
+            title="Could not export the import report"
             description="Some remaining pages could not be loaded."
             endContent={<Button label="Retry" variant="secondary" onClick={() => void exportReportJson()} />}
           />

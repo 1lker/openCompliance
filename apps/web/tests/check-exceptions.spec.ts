@@ -961,7 +961,7 @@ test("requires a deliberate live evidence reload after a stale proposal", async 
   const form = await enterProposal(page);
   await form.getByRole("button", { name: "Propose exception" }).click();
   const section = governance(page);
-  await expect(section.getByRole("alert").filter({ hasText: "The evidence revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The evidence revision changed" })).toBeVisible();
   await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
   expect(readRevisions.every((value) => value === digest)).toBe(true);
   await section.getByRole("button", { name: "Reload latest revision" }).click();

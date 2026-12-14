@@ -1584,7 +1584,7 @@ export default function PolicyAcknowledgements({
           <Banner
             status="warning"
             role="status"
-            title="Periodic acknowledgement renewal is due."
+            title="Periodic acknowledgement renewal is due"
             description={
               overview.renewalDueOn
                 ? `The configured renewal date (${formatDate(overview.renewalDueOn)}) has arrived. Start a renewal round to request fresh acknowledgements without altering earlier records.`

@@ -421,7 +421,7 @@ export default function ControlFrameworkReferences({
           description="Citations that do not count toward readiness."
         >
           {needsReload && (
-            <Banner status="warning" role="alert" title="The control revision changed."
+            <Banner status="warning" role="alert" title="The control revision changed"
               description={vm.error || "Reload the current revision, then enter the reference again."}
               endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary"
                 isLoading={vm.busy} isDisabled={listBusy} onClick={() => void vm.reload()} />} />

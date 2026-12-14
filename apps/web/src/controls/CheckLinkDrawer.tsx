@@ -164,7 +164,7 @@ export function CheckLinkDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="The check changed before it could be linked."
+          title="The check changed before it could be linked"
           endContent={onChooseAgain ? (
             <Button label="Choose check again" variant="secondary" onClick={onChooseAgain} />
           ) : undefined}
@@ -174,7 +174,7 @@ export function CheckLinkDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="Reload the current control revision before choosing a check again."
+          title="Reload the current control revision before choosing a check again"
           endContent={onReloadControl ? (
             <Button
               label="Reload control revision"
