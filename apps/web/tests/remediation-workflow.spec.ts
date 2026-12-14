@@ -769,6 +769,66 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
 
+const complianceManagerCapabilities = [
+  { capability: "program_management", reach: "workspace" },
+  { capability: "contribution", reach: "workspace" },
+  { capability: "approval", reach: "workspace" },
+  { capability: "test_settings", reach: "workspace" },
+  { capability: "privacy", reach: "workspace" },
+] as const satisfies NonNullable<WorkspaceAccess["capabilities"]>;
+
+for (const { member, capabilities, opensConnection } of [
+  { member: "compliance-manager", capabilities: complianceManagerCapabilities, opensConnection: false },
+  {
+    member: "administrator-manager",
+    capabilities: [...complianceManagerCapabilities, { capability: "workspace_administration", reach: "workspace" }],
+    opensConnection: true,
+  },
+] as const) {
+  test(`the proof panel links the GitHub connection only to a member who may open it (${member})`, async ({ page }) => {
+    const access: WorkspaceAccess = { ...scope, memberId: member, role: "operator", capabilities: [...capabilities] };
+    const openTask: RemediationTask = {
+      id: "105",
+      failureRunId: "44",
+      failureCheckId: failedCheckId,
+      observedAt: failedAt,
+      openedAt: "2026-11-25T02:15:00Z",
+      assignedAt: "2026-11-25T02:15:00Z",
+      ownerMemberId: "operator-1",
+      owner: named("operator-1"),
+      proof: null,
+      history: [],
+      historyTruncated: false,
+    };
+
+    await page.route("**/api/overview", (route) => route.fulfill({ json: toOverview([failedCheck], access) }));
+    await routeChecks(page, (route) => route.fulfill({ json: { checks: [failedCheck], access } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
+      json: { ...access, configured: true, requiresScopeRefresh: false, schedule: null, runs: [failedRun], nextBefore: null },
+    }));
+    await page.route("**/api/remediations/github", (route) => route.fulfill({
+      json: { ...access, tasks: [openTask], nextBefore: null } satisfies RemediationPage,
+    }));
+
+    await page.goto(`/?view=evidence&check=${failedCheckId}`);
+    const proof = page
+      .getByRole("region", { name: "Remediation", exact: true })
+      .getByRole("region", { name: "Verification proof", exact: true });
+    await expect(proof).toBeVisible();
+    await expect(proof.getByRole("button", { name: "Check for new runs" })).toBeEnabled();
+
+    const connection = proof.getByRole("link", { name: "Open GitHub connection" });
+    if (opensConnection) {
+      await expect(connection).toHaveAttribute("href", "/github");
+    } else {
+      await expect(connection).toHaveCount(0);
+      await expect(proof).toContainText(/workspace administrator/i);
+    }
+  });
+}
+
 test("fetches fresh scheduled runs on Check for new runs without component remount", async ({ page }) => {
   let exposeLaterPassingRun = false;
   const task: RemediationTask = {
