@@ -2861,3 +2861,27 @@ test("Add review action and Set review cadences open without a complaint and say
   await expect(cadence.getByLabel("Effectiveness check target (days)")).toBeFocused();
   expect(cadencePuts).toHaveLength(0);
 });
+
+test("Set review cadences opens as wide as Plan internal audit", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, reviews: [], total: 0, nextBefore: null } }));
+  const width = (dialog: ReturnType<Page["getByRole"]>) => dialog.evaluate((node) => Math.round(node.getBoundingClientRect().width));
+
+  await page.goto("/internal-audits");
+  await page.getByRole("button", { name: "Plan internal audit" }).first().click();
+  const plan = page.getByRole("dialog", { name: "Plan internal audit" });
+  await expect(plan).toBeVisible();
+  const siblingWidth = await width(plan);
+  await plan.getByRole("button", { name: "Cancel" }).click();
+  await expect(plan).toHaveCount(0);
+
+  await page.getByRole("button", { name: "More internal audit actions" }).click();
+  await page.getByRole("menuitem", { name: "Set review cadences" }).click();
+  const cadence = page.getByRole("dialog", { name: "Set review cadences" });
+  await expect(cadence).toBeVisible();
+  await expect.poll(() => width(cadence)).toBe(siblingWidth);
+});
