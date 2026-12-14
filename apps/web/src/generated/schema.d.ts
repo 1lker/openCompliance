@@ -49452,7 +49452,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description A run is already in progress (google_cloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -50756,7 +50756,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
+                /** @description github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -50815,7 +50815,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
+                /** @description github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -50874,7 +50874,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
+                /** @description github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -50946,7 +50946,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
+                /** @description github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;
@@ -51027,7 +51027,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
+                /** @description github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr */
                 provider: string;
             };
             cookie?: never;

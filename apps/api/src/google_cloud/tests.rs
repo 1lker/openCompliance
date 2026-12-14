@@ -24,6 +24,8 @@ use crate::{
     },
 };
 
+mod inventory;
+
 const PROJECT: &str = "northwind-prod-421";
 const PROJECT_NUMBER: &str = "415104041262";
 const ZONE: &str = "australia-southeast1-a";

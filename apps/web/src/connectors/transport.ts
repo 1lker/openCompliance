@@ -20,7 +20,7 @@ export const INVENTORY_PATH = "/api/connectors/inventory";
  * one of these it does not list is not enabled here. Every other connector is read from its own screen's data.
  */
 export const INVENTORY_PROVIDERS = [
-  "github", "google_workspace", "azure", "aws", "entra", "okta", "rippling", "jumpcloud",
+  "github", "google_workspace", "azure", "aws", "google_cloud", "entra", "okta", "rippling", "jumpcloud",
   "supabase", "vercel", "cloudflare", "netlify",
   "heroku", "render", "digitalocean", "mongodb_atlas",
   "intune", "jamf_pro", "kandji",
