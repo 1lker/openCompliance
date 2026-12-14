@@ -96,21 +96,23 @@ export default function ControlScopeAssignments({
   function save(entries: ScopeEntry[]) {
     if (needsReload || !formOpen || !records.page || entries.length === 0) return;
     void act(async (signal) => {
-      let created = 0;
-      const assigned: ScopeAssignment[] = [];
+      const created: ScopeAssignment[] = [];
+      const existing: ScopeAssignment[] = [];
       try {
         for (const entry of entries) {
           const result = await assignScopeEntry(access, id, revision, entry, withRequestTimeout(signal));
           if (signal.aborted) return;
-          assigned.push(result.link);
-          if (result.status === 201) created += 1;
+          (result.status === 201 ? created : existing).push(result.link);
         }
       } finally {
-        if (!signal.aborted) records.add(assigned);
+        if (!signal.aborted) {
+          records.add(created);
+          records.replace(existing);
+        }
       }
       setFormOpen(false);
       if (entries.length === 1) {
-        toast.done(created === 0 ? "Scope entry already assigned." : "Scope entry assigned.");
+        toast.done(created.length === 0 ? "Scope entry already assigned." : "Scope entry assigned.");
       } else {
         toast.done(`Assigned ${entries.length} scope entries.`);
       }

@@ -83,7 +83,9 @@ export function useControlFrameworkReferences(
     void act(async (signal) => {
       const result = await attachFrameworkReference(access, id, revision, citation, withRequestTimeout(signal));
       if (signal.aborted) return;
-      list.add(
+      // A 200 moves no rows: the page on screen keeps its place, and a reference it does not hold is not read for.
+      const show = result.status === 201 ? list.add : list.replace;
+      show(
         (shown) => shown.references.some((reference) => reference.id === result.reference.id),
         (shown) => ({ ...shown, references: mergeReferences(shown.references, [result.reference]) }),
       );
