@@ -394,7 +394,7 @@ export function ProwlerFindingsRegion({
 
   const countText = findingsQuery.state.kind === "ready"
     ? [
-      `Showing ${findings.length} ${findings.length === 1 ? "finding" : "findings"}`,
+      `${findings.length} ${findings.length === 1 ? "finding" : "findings"}`,
       findingsQuery.pageNumber > 1 ? `page ${findingsQuery.pageNumber}` : undefined,
       filtered ? "filtered" : undefined,
     ]
