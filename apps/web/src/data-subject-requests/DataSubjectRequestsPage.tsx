@@ -53,6 +53,7 @@ import {
   DSR_VERIFICATION_STATUSES,
   dsrDisplayTitle,
   dsrFullTitle,
+  isDsrClosed,
   isIdentityVerifiedForAcceptance,
   outcomeLabel,
   queueStateLabel,
@@ -370,7 +371,7 @@ export function DataSubjectRequestsPage({
               row.owner ? personFact(row.owner) : NO_OWNER_LABEL,
               isIdentityVerifiedForAcceptance(row.identityVerificationStatus)
                 ? null
-                : <DsrVerificationFact key="verification" status={row.identityVerificationStatus} />,
+                : <DsrVerificationFact key="verification" status={row.identityVerificationStatus} closed={isDsrClosed(row)} />,
               <InlineFact key="received">Received <DateText value={row.receivedOn} /></InlineFact>,
             ]}
           />

@@ -169,10 +169,12 @@ const VERIFICATION_FACTS: Partial<Record<DsrVerificationStatus, string>> = {
 
 /**
  * Identity verification as a row fact in primary ink, only while it still blocks acceptance; a verified request or
- * one that needs no verification shows nothing. The peek and the record keep `DsrVerificationText`.
+ * one that needs no verification shows nothing. On a closed request, identity that was never verified reads
+ * `Not verified`, as on the peek and the record, which keep `DsrVerificationText`.
  */
-export function DsrVerificationFact({ status }: { status: DsrVerificationStatus }) {
-  const label = VERIFICATION_FACTS[status];
+export function DsrVerificationFact({ status, closed = false }: { status: DsrVerificationStatus; closed?: boolean }) {
+  const neverVerified = closed && (status === "pending" || status === "requested");
+  const label = neverVerified ? "Not verified" : VERIFICATION_FACTS[status];
   return label ? <Text type="supporting" color="primary">{label}</Text> : null;
 }
 

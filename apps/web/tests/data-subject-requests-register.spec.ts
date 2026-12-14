@@ -303,12 +303,16 @@ const unableToVerifyRow = makeSummary({
 });
 
 test("a request row names identity verification only while it blocks acceptance", { tag: "@narrow" }, async ({ page }) => {
+  // A closed request never had its identity checked, so its row says so, as the record and the peek do.
+  const closed = { outcome: "fulfilled", queueState: "closed_on_time", closedAt: "2026-11-20T16:00:00Z" } as const;
   const states = [
     { status: "requested", words: "Verification requested" },
     { status: "pending", words: "Verification pending" },
     { status: "unable_to_verify", words: "Unable to verify" },
     { status: "verified", words: null },
     { status: "not_needed", words: null },
+    { status: "requested", words: "Not verified", closed },
+    { status: "pending", words: "Not verified", closed },
   ] as const;
   const rows = states.map((state, index) =>
     makeSummary({
@@ -316,6 +320,7 @@ test("a request row names identity verification only while it blocks acceptance"
       requesterRef: `DSR-2026-02${index}`,
       identityVerificationStatus: state.status,
       queueState: "on_track",
+      ...("closed" in state ? state.closed : {}),
     }),
   );
   await mockSession(page, privacyOperator);
@@ -333,6 +338,8 @@ test("a request row names identity verification only while it blocks acceptance"
     await expect(row).toBeVisible();
     if (state.words) {
       await expect(row).toContainText(state.words);
+      // A closed request is not waiting for a check.
+      if ("closed" in state) await expect(row).not.toContainText(/Verification (?:pending|requested)/);
     } else {
       await expect(row).not.toContainText(/Verif/);
     }
