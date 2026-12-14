@@ -5,7 +5,7 @@
 pub(crate) use open_compliance_connectors::{collection_catch_up, hr_roster};
 #[cfg(test)]
 pub(crate) use open_compliance_controls::check_review_store;
-pub(crate) use open_compliance_controls::{connector_record, restore_drills};
+pub(crate) use open_compliance_controls::{connector_record, people_register, restore_drills};
 #[cfg(test)]
 pub(crate) use open_compliance_core::capabilities;
 pub(crate) use open_compliance_core::{

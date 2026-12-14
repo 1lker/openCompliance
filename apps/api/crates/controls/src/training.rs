@@ -1,0 +1,1445 @@
+//! Trainings (IAN-108): security awareness and any other training the team asks people to take.
+//!
+//! A program manager writes a training with a link or a video to material the team hosts itself,
+//! how many days a newly assigned person has to complete it and, for a recurring training, after
+//! how many months a completion lapses. They assign it to everyone in the people directory, to
+//! groups of it or to single people. Each person's dated completion is recorded either by the
+//! person themselves, from their own work list, or by a program manager, for example from a
+//! certificate, with an optional reference. A wrong completion is withdrawn, never changed.
+//!
+//! Where each person stands (complete, due, overdue, excluded) is derived in one place, the
+//! `training_person_status` view, which the People register and My work read too. Nothing here
+//! hosts training content.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    control_register::policies::audience::ensure_workspace_members_present_in_tx,
+    errors,
+    limits::{TEXT_MAX, TITLE_MAX},
+    people::{self, NamesPeople, PersonRef, person_sql},
+    valid_id, validation,
+};
+
+/// The most trainings a workspace keeps active at once, and so the most the list returns.
+pub const MAX_ACTIVE_TRAININGS: i64 = 200;
+/// The most people one training's detail lists.
+pub const MAX_TRAINING_PEOPLE: i64 = 2000;
+/// The most groups and people one assignment names directly.
+const MAX_TARGETS: usize = 500;
+const URL_MAX: usize = 2048;
+const REFERENCE_MAX: usize = 160;
+
+/// Where a training's material is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum TrainingMaterialKind {
+    /// A page, a document or a course the team hosts.
+    Link,
+    /// A video the team hosts.
+    Video,
+}
+
+/// Where one person stands on one training today (UTC).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum TrainingState {
+    /// Completed, and the completion has not lapsed.
+    Complete,
+    /// Not completed (or lapsed), and the due date has not passed.
+    Due,
+    /// The due date has passed.
+    Overdue,
+    /// Taken out of every count by an active directory exclusion.
+    Excluded,
+}
+
+/// A group of the people directory a training is assigned to.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingGroupTarget {
+    pub id: String,
+    pub name: String,
+}
+
+/// A person of the people directory a training is assigned to by name.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingPersonTarget {
+    pub id: String,
+    pub display_name: String,
+}
+
+/// Who a training is assigned to.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingAudience {
+    /// Every active person of the directory except outside reviewers and testers.
+    pub everyone: bool,
+    pub groups: Vec<TrainingGroupTarget>,
+    pub people: Vec<TrainingPersonTarget>,
+}
+
+/// How many assigned people stand where.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, ToSchema, PartialEq, Eq, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingCounts {
+    /// Active people the training is assigned to, excluded ones included.
+    pub assigned: i64,
+    pub complete: i64,
+    pub due: i64,
+    pub overdue: i64,
+    pub excluded: i64,
+}
+
+/// One training with who it is assigned to and where they stand.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Training {
+    pub id: String,
+    pub title: String,
+    #[schema(required = true)]
+    pub description: Option<String>,
+    pub material_kind: TrainingMaterialKind,
+    pub material_url: String,
+    /// Days a newly assigned person has to complete it.
+    pub due_days: i32,
+    /// Months after a completion when it lapses and is due again; null when completed once.
+    #[schema(required = true)]
+    pub renewal_months: Option<i32>,
+    pub created_by: PersonRef,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub audience: TrainingAudience,
+    pub counts: TrainingCounts,
+}
+
+impl NamesPeople for Training {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.created_by]
+    }
+}
+
+/// The trainings of the workspace, newest first.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingList {
+    pub access: Member,
+    pub trainings: Vec<Training>,
+}
+
+/// A recorded completion.
+#[derive(Clone, Debug, Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingCompletion {
+    pub id: String,
+    pub completed_on: NaiveDate,
+    #[schema(required = true)]
+    pub reference: Option<String>,
+    /// Recorded by the person themselves.
+    pub self_attested: bool,
+    #[sqlx(json)]
+    pub recorded_by: PersonRef,
+    pub recorded_at: DateTime<Utc>,
+}
+
+/// One assigned person of a training.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingPersonStatus {
+    /// The directory person's ID.
+    pub person_id: String,
+    pub display_name: String,
+    #[schema(required = true)]
+    pub email: Option<String>,
+    pub state: TrainingState,
+    pub assigned_on: NaiveDate,
+    /// When it is due: the renewal date while a completion stands.
+    #[schema(required = true)]
+    pub due_on: Option<NaiveDate>,
+    /// Their latest standing completion.
+    #[schema(required = true)]
+    pub completion: Option<TrainingCompletion>,
+}
+
+impl NamesPeople for TrainingPersonStatus {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.completion
+            .iter_mut()
+            .map(|completion| &mut completion.recorded_by)
+            .collect()
+    }
+}
+
+/// One training with every assigned person, most urgent first.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingDetail {
+    pub access: Member,
+    pub training: Training,
+    pub people: Vec<TrainingPersonStatus>,
+}
+
+/// A training assigned to the signed-in member.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyTraining {
+    pub id: String,
+    pub title: String,
+    #[schema(required = true)]
+    pub description: Option<String>,
+    pub material_kind: TrainingMaterialKind,
+    pub material_url: String,
+    #[schema(required = true)]
+    pub renewal_months: Option<i32>,
+    pub state: TrainingState,
+    #[schema(required = true)]
+    pub due_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    pub completed_on: Option<NaiveDate>,
+}
+
+/// The trainings assigned to the signed-in member: open ones first, by due date.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MyTrainingList {
+    pub access: Member,
+    pub trainings: Vec<MyTraining>,
+}
+
+/// Who to assign a training to.
+#[derive(Clone, Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrainingAudienceInput {
+    #[serde(default)]
+    pub everyone: bool,
+    #[serde(default)]
+    pub group_ids: Vec<String>,
+    #[serde(default)]
+    pub person_ids: Vec<String>,
+}
+
+/// A new training.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateTraining {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub request_id: String,
+    pub title: String,
+    #[serde(default)]
+    #[schema(required = false)]
+    pub description: Option<String>,
+    pub material_kind: TrainingMaterialKind,
+    /// An `https://` (or `http://`) address of the material.
+    pub material_url: String,
+    /// 1 to 365.
+    pub due_days: i32,
+    /// 1 to 60; leave out for a training completed once.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub renewal_months: Option<i32>,
+    pub audience: TrainingAudienceInput,
+}
+
+/// A training's new fields and audience, replacing the old ones.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateTraining {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub title: String,
+    #[serde(default)]
+    #[schema(required = false)]
+    pub description: Option<String>,
+    pub material_kind: TrainingMaterialKind,
+    pub material_url: String,
+    pub due_days: i32,
+    #[serde(default)]
+    #[schema(required = false)]
+    pub renewal_months: Option<i32>,
+    pub audience: TrainingAudienceInput,
+}
+
+/// Binds a request to the signed-in member.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrainingActor {
+    pub workspace_id: String,
+    pub member_id: String,
+}
+
+/// A completion a program manager records for an assigned person.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordTrainingCompletion {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// The directory person who completed it.
+    pub person_id: String,
+    /// The day it was completed (UTC), not in the future.
+    pub completed_on: NaiveDate,
+    /// A certificate number or another reference, up to 160 characters.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub reference: Option<String>,
+}
+
+/// The signed-in member's own completion.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompleteMyTraining {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// The day it was completed (UTC), not in the future; today when left out.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub completed_on: Option<NaiveDate>,
+}
+
+/// The completion recorded, and where the person now stands.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingCompletionRecorded {
+    pub access: Member,
+    pub person: TrainingPersonStatus,
+}
+
+fn bound_to_session(workspace_id: &str, member_id: &str, member: &Member) -> Result<(), AppError> {
+    if workspace_id != member.workspace_id {
+        return Err(errors::not_found());
+    }
+    if member_id != member.member_id {
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    Ok(())
+}
+
+fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<String>, AppError> {
+    match value.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(text) => validation::single_line_text(text, maximum)
+            .map(Some)
+            .ok_or_else(errors::invalid),
+    }
+}
+
+/// An absolute `http` or `https` address with a host and no credentials, as written.
+fn material_url(value: &str) -> Result<String, AppError> {
+    let value = value.trim();
+    if value.is_empty() || value.len() > URL_MAX || value.chars().any(char::is_whitespace) {
+        return Err(errors::invalid_code(ErrorCode::TrainingMaterialUrlInvalid));
+    }
+    let parsed = url::Url::parse(value)
+        .map_err(|_| errors::invalid_code(ErrorCode::TrainingMaterialUrlInvalid))?;
+    let scheme_ok = matches!(parsed.scheme(), "https" | "http");
+    let lower = value.to_ascii_lowercase();
+    let after_scheme = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"));
+    if !scheme_ok
+        || after_scheme.is_none_or(|rest| rest.is_empty() || rest.starts_with('/'))
+        || parsed.host_str().is_none_or(str::is_empty)
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(errors::invalid_code(ErrorCode::TrainingMaterialUrlInvalid));
+    }
+    Ok(value.to_owned())
+}
+
+struct ValidTraining {
+    title: String,
+    description: Option<String>,
+    material_kind: TrainingMaterialKind,
+    material_url: String,
+    due_days: i32,
+    renewal_months: Option<i32>,
+    everyone: bool,
+    group_ids: BTreeSet<i64>,
+    person_ids: BTreeSet<i64>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_training(
+    title: &str,
+    description: Option<&str>,
+    material_kind: TrainingMaterialKind,
+    url: &str,
+    due_days: i32,
+    renewal_months: Option<i32>,
+    audience: &TrainingAudienceInput,
+) -> Result<ValidTraining, AppError> {
+    let title = validation::single_line_text(title, TITLE_MAX).ok_or_else(errors::invalid)?;
+    let description = match description.map(str::trim) {
+        None | Some("") => None,
+        Some(text) => Some(validation::multiline_text(
+            text,
+            TEXT_MAX,
+            ErrorCode::InvalidRequest,
+        )?),
+    };
+    if !(1..=365).contains(&due_days)
+        || renewal_months.is_some_and(|months| !(1..=60).contains(&months))
+    {
+        return Err(errors::invalid());
+    }
+    if audience.group_ids.len() > MAX_TARGETS || audience.person_ids.len() > MAX_TARGETS {
+        return Err(errors::invalid());
+    }
+    let group_ids = audience
+        .group_ids
+        .iter()
+        .map(|id| validation::positive_id(id))
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    let person_ids = audience
+        .person_ids
+        .iter()
+        .map(|id| validation::positive_id(id))
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    if !audience.everyone && group_ids.is_empty() && person_ids.is_empty() {
+        return Err(errors::invalid_code(ErrorCode::TrainingAudienceEmpty));
+    }
+    Ok(ValidTraining {
+        title,
+        description,
+        material_kind,
+        material_url: material_url(url)?,
+        due_days,
+        renewal_months,
+        everyone: audience.everyone,
+        group_ids,
+        person_ids,
+    })
+}
+
+#[derive(FromRow)]
+struct TrainingRow {
+    id: i64,
+    title: String,
+    description: Option<String>,
+    material_kind: TrainingMaterialKind,
+    material_url: String,
+    due_days: i32,
+    renewal_months: Option<i32>,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    assigned: i64,
+    complete: i64,
+    due: i64,
+    overdue: i64,
+    excluded: i64,
+}
+
+const TRAINING_SELECT: &str = concat!(
+    "SELECT training.id, training.title, training.description, training.material_kind,
+            training.material_url, training.due_days, training.renewal_months, ",
+    person_sql!("training.workspace_id", "training.created_by_member_id"),
+    " AS created_by,
+            training.created_at, training.updated_at,
+            counts.assigned, counts.complete, counts.due, counts.overdue, counts.excluded
+     FROM trainings training
+     CROSS JOIN LATERAL (
+         SELECT count(*) AS assigned,
+                count(*) FILTER (WHERE status.state = 'complete') AS complete,
+                count(*) FILTER (WHERE status.state = 'due') AS due,
+                count(*) FILTER (WHERE status.state = 'overdue') AS overdue,
+                count(*) FILTER (WHERE status.state = 'excluded') AS excluded
+         FROM training_person_status status
+         WHERE (status.workspace_id, status.training_id) = (training.workspace_id, training.id)
+     ) counts
+     WHERE training.workspace_id = $1 AND training.archived_at IS NULL"
+);
+
+#[derive(FromRow)]
+struct TargetRow {
+    training_id: i64,
+    target_kind: String,
+    target_id: Option<i64>,
+    name: Option<String>,
+}
+
+async fn audiences(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    trainings: &[i64],
+) -> Result<BTreeMap<i64, TrainingAudience>, AppError> {
+    let rows = sqlx::query_as::<_, TargetRow>(
+        "SELECT target.training_id,
+                target.target_kind,
+                COALESCE(target.group_id, target.person_id) AS target_id,
+                COALESCE(grp.name, person.display_name) AS name
+         FROM training_audience target
+         LEFT JOIN policy_audience_groups grp
+           ON (grp.workspace_id, grp.id) = (target.workspace_id, target.group_id)
+         LEFT JOIN policy_directory_people person
+           ON (person.workspace_id, person.id) = (target.workspace_id, target.person_id)
+         WHERE target.workspace_id = $1
+           AND target.training_id = ANY($2)
+           AND target.removed_at IS NULL
+         ORDER BY target.training_id, lower(COALESCE(grp.name, person.display_name, '')), target.id",
+    )
+    .bind(workspace_id)
+    .bind(trainings)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut by_training: BTreeMap<i64, TrainingAudience> = BTreeMap::new();
+    for row in rows {
+        let audience = by_training.entry(row.training_id).or_default();
+        match (row.target_kind.as_str(), row.target_id, row.name) {
+            ("everyone", _, _) => audience.everyone = true,
+            ("group", Some(id), Some(name)) => audience.groups.push(TrainingGroupTarget {
+                id: id.to_string(),
+                name,
+            }),
+            ("person", Some(id), Some(display_name)) => {
+                audience.people.push(TrainingPersonTarget {
+                    id: id.to_string(),
+                    display_name,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(by_training)
+}
+
+async fn read_trainings(
+    connection: &mut PgConnection,
+    member: &Member,
+    only: Option<i64>,
+) -> Result<Vec<Training>, AppError> {
+    let rows = sqlx::query_as::<_, TrainingRow>(&format!(
+        "{TRAINING_SELECT}
+           AND ($2::bigint IS NULL OR training.id = $2)
+         ORDER BY training.id DESC
+         LIMIT $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(only)
+    .bind(MAX_ACTIVE_TRAININGS)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let ids = rows.iter().map(|row| row.id).collect::<Vec<_>>();
+    let mut audiences = audiences(connection, &member.workspace_id, &ids).await?;
+    let mut trainings = rows
+        .into_iter()
+        .map(|row| Training {
+            id: row.id.to_string(),
+            title: row.title,
+            description: row.description,
+            material_kind: row.material_kind,
+            material_url: row.material_url,
+            due_days: row.due_days,
+            renewal_months: row.renewal_months,
+            created_by: row.created_by,
+            created_at: row.created_at,
+            updated_at: row.updated_at,
+            audience: audiences.remove(&row.id).unwrap_or_default(),
+            counts: TrainingCounts {
+                assigned: row.assigned,
+                complete: row.complete,
+                due: row.due,
+                overdue: row.overdue,
+                excluded: row.excluded,
+            },
+        })
+        .collect::<Vec<_>>();
+    people::as_seen_by(member.role, &mut trainings);
+    Ok(trainings)
+}
+
+async fn read_training(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<Training, AppError> {
+    read_trainings(connection, member, Some(id))
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(errors::not_found)
+}
+
+#[derive(FromRow)]
+struct StatusRow {
+    person_id: i64,
+    display_name: String,
+    email: Option<String>,
+    state: TrainingState,
+    assigned_on: NaiveDate,
+    due_on: Option<NaiveDate>,
+    completion_id: Option<i64>,
+    completed_on: Option<NaiveDate>,
+    reference: Option<String>,
+    self_attested: Option<bool>,
+    #[sqlx(json(nullable))]
+    recorded_by: Option<PersonRef>,
+    recorded_at: Option<DateTime<Utc>>,
+}
+
+impl From<StatusRow> for TrainingPersonStatus {
+    fn from(row: StatusRow) -> Self {
+        let completion = match (
+            row.completion_id,
+            row.completed_on,
+            row.self_attested,
+            row.recorded_by,
+            row.recorded_at,
+        ) {
+            (Some(id), Some(completed_on), Some(self_attested), Some(recorded_by), Some(at)) => {
+                Some(TrainingCompletion {
+                    id: id.to_string(),
+                    completed_on,
+                    reference: row.reference,
+                    self_attested,
+                    recorded_by,
+                    recorded_at: at,
+                })
+            }
+            _ => None,
+        };
+        Self {
+            person_id: row.person_id.to_string(),
+            display_name: row.display_name,
+            email: row.email,
+            state: row.state,
+            assigned_on: row.assigned_on,
+            due_on: row.due_on,
+            completion,
+        }
+    }
+}
+
+const STATUS_SELECT: &str = concat!(
+    "SELECT status.person_id, person.display_name, person.email, status.state,
+            status.assigned_on, status.due_on,
+            completion.id AS completion_id, completion.completed_on, completion.reference,
+            completion.self_attested, ",
+    person_sql!(
+        "completion.workspace_id",
+        "completion.recorded_by_member_id"
+    ),
+    " AS recorded_by, completion.recorded_at
+     FROM training_person_status status
+     JOIN policy_directory_people person
+       ON (person.workspace_id, person.id) = (status.workspace_id, status.person_id)
+     LEFT JOIN LATERAL (
+         SELECT done.id, done.workspace_id, done.completed_on, done.reference, done.self_attested,
+                done.recorded_by_member_id, done.recorded_at
+         FROM training_completions done
+         WHERE (done.workspace_id, done.training_id, done.person_id)
+               = (status.workspace_id, status.training_id, status.person_id)
+           AND done.withdrawn_at IS NULL
+         ORDER BY done.completed_on DESC, done.id DESC
+         LIMIT 1
+     ) completion ON true
+     WHERE status.workspace_id = $1 AND status.training_id = $2"
+);
+
+/// Overdue first, then due by date, then excluded, then complete; then by name.
+const STATUS_ORDER: &str = " ORDER BY CASE status.state WHEN 'overdue' THEN 0 WHEN 'due' THEN 1
+                                   WHEN 'excluded' THEN 2 ELSE 3 END,
+                              status.due_on NULLS LAST, lower(person.display_name), status.person_id";
+
+async fn read_people(
+    connection: &mut PgConnection,
+    member: &Member,
+    training: i64,
+) -> Result<Vec<TrainingPersonStatus>, AppError> {
+    let mut people =
+        sqlx::query_as::<_, StatusRow>(&format!("{STATUS_SELECT}{STATUS_ORDER} LIMIT $3"))
+            .bind(&member.workspace_id)
+            .bind(training)
+            .bind(MAX_TRAINING_PEOPLE)
+            .fetch_all(connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(TrainingPersonStatus::from)
+            .collect::<Vec<_>>();
+    people::as_seen_by(member.role, &mut people);
+    Ok(people)
+}
+
+async fn read_person(
+    connection: &mut PgConnection,
+    member: &Member,
+    training: i64,
+    person: i64,
+) -> Result<Option<TrainingPersonStatus>, AppError> {
+    let mut row =
+        sqlx::query_as::<_, StatusRow>(&format!("{STATUS_SELECT} AND status.person_id = $3"))
+            .bind(&member.workspace_id)
+            .bind(training)
+            .bind(person)
+            .fetch_optional(connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .map(TrainingPersonStatus::from);
+    people::as_seen_by(member.role, row.iter_mut());
+    Ok(row)
+}
+
+/// Holds the training row until the transaction ends. Not found when it is missing, archived or
+/// in another workspace.
+async fn lock_training(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(), AppError> {
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM trainings
+         WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .map(|_| ())
+    .ok_or_else(errors::not_found)
+}
+
+/// Refuses groups or people that are not this workspace's (active groups, any person).
+async fn check_targets(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    valid: &ValidTraining,
+) -> Result<(), AppError> {
+    let groups = valid.group_ids.iter().copied().collect::<Vec<_>>();
+    let people = valid.person_ids.iter().copied().collect::<Vec<_>>();
+    let (found_groups, found_people) = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT (SELECT count(*) FROM policy_audience_groups
+                 WHERE workspace_id = $1 AND id = ANY($2) AND archived_at IS NULL),
+                (SELECT count(*) FROM policy_directory_people
+                 WHERE workspace_id = $1 AND id = ANY($3))",
+    )
+    .bind(workspace_id)
+    .bind(&groups)
+    .bind(&people)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if found_groups != groups.len() as i64 || found_people != people.len() as i64 {
+        return Err(errors::invalid_code(ErrorCode::TrainingAudienceUnknown));
+    }
+    Ok(())
+}
+
+/// Makes the training's active targets exactly the ones in `valid`, keeping unchanged ones (and
+/// so their assignment dates) and closing removed ones.
+async fn replace_audience(
+    connection: &mut PgConnection,
+    member: &Member,
+    training: i64,
+    valid: &ValidTraining,
+) -> Result<(), AppError> {
+    let groups = valid.group_ids.iter().copied().collect::<Vec<_>>();
+    let people = valid.person_ids.iter().copied().collect::<Vec<_>>();
+    sqlx::query(
+        "UPDATE training_audience
+         SET removed_at = statement_timestamp(), removed_by_member_id = $3
+         WHERE workspace_id = $1 AND training_id = $2 AND removed_at IS NULL
+           AND NOT (
+               (target_kind = 'everyone' AND $4)
+               OR (target_kind = 'group' AND group_id = ANY($5))
+               OR (target_kind = 'person' AND person_id = ANY($6))
+           )",
+    )
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(&member.member_id)
+    .bind(valid.everyone)
+    .bind(&groups)
+    .bind(&people)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query(
+        "INSERT INTO training_audience
+             (workspace_id, training_id, target_kind, group_id, person_id, added_by_member_id)
+         SELECT $1, $2, 'everyone', NULL::bigint, NULL::bigint, $3 WHERE $4
+         UNION ALL
+         SELECT $1, $2, 'group', group_id, NULL::bigint, $3 FROM unnest($5::bigint[]) AS group_id
+         UNION ALL
+         SELECT $1, $2, 'person', NULL::bigint, person_id, $3 FROM unnest($6::bigint[]) AS person_id
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(&member.member_id)
+    .bind(valid.everyone)
+    .bind(&groups)
+    .bind(&people)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+fn not_after_today(date: NaiveDate) -> Result<NaiveDate, AppError> {
+    let today = Utc::now().date_naive();
+    if date > today || date < NaiveDate::from_ymd_opt(2000, 1, 1).unwrap_or(date) {
+        return Err(errors::invalid_code(
+            ErrorCode::TrainingCompletionDateInvalid,
+        ));
+    }
+    Ok(date)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn insert_completion(
+    connection: &mut PgConnection,
+    member: &Member,
+    training: i64,
+    person: i64,
+    completed_on: NaiveDate,
+    reference: Option<&str>,
+    self_attested: bool,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO training_completions
+             (workspace_id, training_id, person_id, completed_on, reference, self_attested,
+              recorded_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (workspace_id, training_id, person_id, completed_on)
+             WHERE withdrawn_at IS NULL
+         DO NOTHING",
+    )
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(person)
+    .bind(completed_on)
+    .bind(reference)
+    .bind(self_attested)
+    .bind(&member.member_id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/program/trainings",
+    operation_id = "listTrainings",
+    responses(
+        (status = 200, description = "Active trainings, newest first, with who they are assigned to and where those people stand", body = TrainingList),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 500, description = "Trainings could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<TrainingList>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let trainings = read_trainings(&mut tx, &member, None).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(TrainingList {
+        access: member,
+        trainings,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/program/trainings/{id}",
+    operation_id = "readTraining",
+    params(("id" = String, Path, description = "Training ID")),
+    responses(
+        (status = 200, description = "The training with every assigned person, most urgent first", body = TrainingDetail),
+        (status = 400, description = "Invalid training ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 404, description = "Training unavailable in this scope", body = ApiError),
+        (status = 500, description = "Training could not be read", body = ApiError)
+    )
+)]
+pub async fn detail(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<TrainingDetail>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let training = read_training(&mut tx, &member, id).await?;
+    let people = read_people(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(TrainingDetail {
+        access: member,
+        training,
+        people,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/program/trainings",
+    operation_id = "createTraining",
+    request_body = CreateTraining,
+    responses(
+        (status = 200, description = "The training this requestId already created", body = TrainingDetail),
+        (status = 201, description = "Training created and assigned", body = TrainingDetail),
+        (status = 400, description = "Invalid training: a title, a material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 409, description = "An active training has this title, or requestId was used for another training", body = ApiError),
+        (status = 500, description = "Training could not be saved", body = ApiError)
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateTraining>, JsonRejection>,
+) -> Result<(StatusCode, Json<TrainingDetail>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    if !valid_id(&input.request_id) {
+        return Err(errors::invalid());
+    }
+    let valid = validate_training(
+        &input.title,
+        input.description.as_deref(),
+        input.material_kind,
+        &input.material_url,
+        input.due_days,
+        input.renewal_months,
+        &input.audience,
+    )?;
+
+    let earlier = sqlx::query_as::<_, (i64, String, String)>(
+        "SELECT id, title, material_url FROM trainings
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some((id, title, url)) = earlier {
+        if (title, url) != (valid.title.clone(), valid.material_url.clone()) {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        let training = read_training(&mut tx, &member, id).await?;
+        let people = read_people(&mut tx, &member, id).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(TrainingDetail {
+                access: member,
+                training,
+                people,
+            }),
+        ));
+    }
+
+    check_targets(&mut tx, &member.workspace_id, &valid).await?;
+    ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO trainings
+             (workspace_id, request_id, created_by_member_id, title, description, material_kind,
+              material_url, due_days, renewal_months, updated_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $3)
+         RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&input.request_id)
+    .bind(&member.member_id)
+    .bind(&valid.title)
+    .bind(&valid.description)
+    .bind(valid.material_kind)
+    .bind(&valid.material_url)
+    .bind(valid.due_days)
+    .bind(valid.renewal_months)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(title_conflict)?;
+    replace_audience(&mut tx, &member, id, &valid).await?;
+    let training = read_training(&mut tx, &member, id).await?;
+    let people = read_people(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(TrainingDetail {
+            access: member,
+            training,
+            people,
+        }),
+    ))
+}
+
+/// The unique active title answers `training_title_taken`; anything else maps as usual.
+fn title_conflict(error: sqlx::Error) -> AppError {
+    let unique = error
+        .as_database_error()
+        .and_then(|database| database.constraint())
+        .is_some_and(|constraint| constraint == "trainings_active_title");
+    if unique {
+        errors::conflict(ErrorCode::TrainingTitleTaken)
+    } else {
+        errors::database_input(error)
+    }
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/program/trainings/{id}",
+    operation_id = "updateTraining",
+    params(("id" = String, Path, description = "Training ID")),
+    request_body = UpdateTraining,
+    responses(
+        (status = 200, description = "Training saved; its audience is now exactly the one sent, and targets kept keep their assignment dates", body = TrainingDetail),
+        (status = 400, description = "Invalid training (see createTraining)", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Training unavailable in this scope", body = ApiError),
+        (status = 409, description = "Another active training has this title", body = ApiError),
+        (status = 500, description = "Training could not be saved", body = ApiError)
+    )
+)]
+pub async fn update(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<UpdateTraining>, JsonRejection>,
+) -> Result<Json<TrainingDetail>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let valid = validate_training(
+        &input.title,
+        input.description.as_deref(),
+        input.material_kind,
+        &input.material_url,
+        input.due_days,
+        input.renewal_months,
+        &input.audience,
+    )?;
+    lock_training(&mut tx, &member, id).await?;
+    check_targets(&mut tx, &member.workspace_id, &valid).await?;
+    sqlx::query(
+        "UPDATE trainings
+         SET title = $3, description = $4, material_kind = $5, material_url = $6,
+             due_days = $7, renewal_months = $8,
+             updated_at = statement_timestamp(), updated_by_member_id = $9
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&valid.title)
+    .bind(&valid.description)
+    .bind(valid.material_kind)
+    .bind(&valid.material_url)
+    .bind(valid.due_days)
+    .bind(valid.renewal_months)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(title_conflict)?;
+    replace_audience(&mut tx, &member, id, &valid).await?;
+    let training = read_training(&mut tx, &member, id).await?;
+    let people = read_people(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(TrainingDetail {
+        access: member,
+        training,
+        people,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/program/trainings/{id}/archive",
+    operation_id = "archiveTraining",
+    params(("id" = String, Path, description = "Training ID")),
+    request_body = TrainingActor,
+    responses(
+        (status = 204, description = "Training archived: nobody is asked to complete it any more; its completions are kept"),
+        (status = 400, description = "Invalid training ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Training unavailable in this scope", body = ApiError),
+        (status = 500, description = "Training could not be archived", body = ApiError)
+    )
+)]
+pub async fn archive(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<TrainingActor>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    lock_training(&mut tx, &member, id).await?;
+    sqlx::query(
+        "UPDATE trainings
+         SET archived_at = statement_timestamp(), archived_by_member_id = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/program/trainings/{id}/completions",
+    operation_id = "recordTrainingCompletion",
+    params(("id" = String, Path, description = "Training ID")),
+    request_body = RecordTrainingCompletion,
+    responses(
+        (status = 201, description = "Completion recorded (a second record of the same day changes nothing)", body = TrainingCompletionRecorded),
+        (status = 400, description = "Invalid completion, or a date in the future or before 2000 (training_completion_date_invalid)", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Training unavailable in this scope, or the person is not assigned to it", body = ApiError),
+        (status = 500, description = "Completion could not be recorded", body = ApiError)
+    )
+)]
+pub async fn record_completion(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RecordTrainingCompletion>, JsonRejection>,
+) -> Result<(StatusCode, Json<TrainingCompletionRecorded>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let person = validation::positive_id(&input.person_id)?;
+    let completed_on = not_after_today(input.completed_on)?;
+    let reference = optional_text(input.reference.as_deref(), REFERENCE_MAX)?;
+    lock_training(&mut tx, &member, id).await?;
+    if read_person(&mut tx, &member, id, person).await?.is_none() {
+        return Err(errors::not_found());
+    }
+    insert_completion(
+        &mut tx,
+        &member,
+        id,
+        person,
+        completed_on,
+        reference.as_deref(),
+        false,
+    )
+    .await?;
+    let person = read_person(&mut tx, &member, id, person)
+        .await?
+        .ok_or_else(errors::not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(TrainingCompletionRecorded {
+            access: member,
+            person,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/program/trainings/{id}/completions/{completion_id}/withdraw",
+    operation_id = "withdrawTrainingCompletion",
+    params(
+        ("id" = String, Path, description = "Training ID"),
+        ("completion_id" = String, Path, description = "Completion ID")
+    ),
+    request_body = TrainingActor,
+    responses(
+        (status = 204, description = "Completion withdrawn; it is kept with who withdrew it and when"),
+        (status = 400, description = "Invalid ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Training or standing completion unavailable in this scope", body = ApiError),
+        (status = 500, description = "Completion could not be withdrawn", body = ApiError)
+    )
+)]
+pub async fn withdraw_completion(
+    State(state): State<AppState>,
+    Path((id, completion)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<TrainingActor>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let completion = validation::positive_id(&completion)?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    lock_training(&mut tx, &member, id).await?;
+    let withdrawn = sqlx::query(
+        "UPDATE training_completions
+         SET withdrawn_at = statement_timestamp(), withdrawn_by_member_id = $4
+         WHERE workspace_id = $1 AND training_id = $2 AND id = $3 AND withdrawn_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(completion)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if withdrawn.rows_affected() == 0 {
+        return Err(errors::not_found());
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The directory person of the signed-in member, added first when the member has none yet.
+async fn own_person(
+    connection: &mut PgConnection,
+    member: &Member,
+) -> Result<Option<i64>, AppError> {
+    ensure_workspace_members_present_in_tx(&mut *connection, &member.workspace_id).await?;
+    sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM policy_directory_people
+         WHERE workspace_id = $1 AND member_id = $2 AND active",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+#[derive(FromRow)]
+struct MyTrainingRow {
+    id: i64,
+    title: String,
+    description: Option<String>,
+    material_kind: TrainingMaterialKind,
+    material_url: String,
+    renewal_months: Option<i32>,
+    state: TrainingState,
+    due_on: Option<NaiveDate>,
+    completed_on: Option<NaiveDate>,
+}
+
+const MY_TRAINING_SELECT: &str = "SELECT training.id, training.title, training.description,
+            training.material_kind, training.material_url, training.renewal_months,
+            status.state, status.due_on, status.completed_on
+     FROM training_person_status status
+     JOIN trainings training
+       ON (training.workspace_id, training.id) = (status.workspace_id, status.training_id)
+     WHERE status.workspace_id = $1 AND status.person_id = $2";
+
+impl From<MyTrainingRow> for MyTraining {
+    fn from(row: MyTrainingRow) -> Self {
+        Self {
+            id: row.id.to_string(),
+            title: row.title,
+            description: row.description,
+            material_kind: row.material_kind,
+            material_url: row.material_url,
+            renewal_months: row.renewal_months,
+            state: row.state,
+            due_on: row.due_on,
+            completed_on: row.completed_on,
+        }
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/trainings/mine",
+    operation_id = "listMyTrainings",
+    responses(
+        (status = 200, description = "Trainings assigned to the signed-in member: overdue, then due by date, then complete", body = MyTrainingList),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Workspace member required", body = ApiError),
+        (status = 500, description = "Trainings could not be read", body = ApiError)
+    )
+)]
+pub async fn list_mine(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<MyTrainingList>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let trainings = match own_person(&mut tx, &member).await? {
+        None => Vec::new(),
+        Some(person) => sqlx::query_as::<_, MyTrainingRow>(&format!(
+            "{MY_TRAINING_SELECT}
+             ORDER BY CASE status.state WHEN 'overdue' THEN 0 WHEN 'due' THEN 1
+                                        WHEN 'excluded' THEN 3 ELSE 2 END,
+                      status.due_on NULLS LAST, lower(training.title), training.id
+             LIMIT $3"
+        ))
+        .bind(&member.workspace_id)
+        .bind(person)
+        .bind(MAX_ACTIVE_TRAININGS)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .into_iter()
+        .map(MyTraining::from)
+        .collect(),
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(MyTrainingList {
+        access: member,
+        trainings,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/trainings/{id}/complete",
+    operation_id = "completeMyTraining",
+    params(("id" = String, Path, description = "Training ID")),
+    request_body = CompleteMyTraining,
+    responses(
+        (status = 200, description = "The signed-in member's completion is recorded (a second record of the same day changes nothing)", body = MyTraining),
+        (status = 400, description = "Invalid request, or a date in the future or before 2000 (training_completion_date_invalid)", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Workspace member or matching session required", body = ApiError),
+        (status = 404, description = "No such training is assigned to the signed-in member", body = ApiError),
+        (status = 500, description = "Completion could not be recorded", body = ApiError)
+    )
+)]
+pub async fn complete_mine(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<CompleteMyTraining>, JsonRejection>,
+) -> Result<Json<MyTraining>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let completed_on = not_after_today(
+        input
+            .completed_on
+            .unwrap_or_else(|| Utc::now().date_naive()),
+    )?;
+    let person = own_person(&mut tx, &member)
+        .await?
+        .ok_or_else(errors::not_found)?;
+    lock_training(&mut tx, &member, id).await?;
+    let assigned = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM training_person_status
+                        WHERE workspace_id = $1 AND training_id = $2 AND person_id = $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(person)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !assigned {
+        return Err(errors::not_found());
+    }
+    insert_completion(&mut tx, &member, id, person, completed_on, None, true).await?;
+    let training = sqlx::query_as::<_, MyTrainingRow>(&format!(
+        "{MY_TRAINING_SELECT} AND status.training_id = $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(person)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .map(MyTraining::from)
+    .ok_or_else(errors::not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(training))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn material_addresses_are_absolute_web_addresses_without_credentials() {
+        assert!(material_url("https://example.com/training").is_ok());
+        assert!(material_url(" http://intranet.example/videos/1 ").is_ok());
+        for refused in [
+            "",
+            "example.com/training",
+            "ftp://example.com/file",
+            "javascript:alert(1)",
+            "https://user:secret@example.com/",
+            "https://exa mple.com/",
+            "https:///path",
+        ] {
+            assert!(material_url(refused).is_err(), "{refused}");
+        }
+        assert!(material_url(&format!("https://example.com/{}", "a".repeat(URL_MAX))).is_err());
+    }
+
+    #[test]
+    fn a_training_needs_someone_to_assign_it_to() {
+        let audience = TrainingAudienceInput::default();
+        let refused = validate_training(
+            "Security awareness",
+            None,
+            TrainingMaterialKind::Video,
+            "https://example.com/video",
+            30,
+            Some(12),
+            &audience,
+        );
+        assert!(refused.is_err());
+        let everyone = TrainingAudienceInput {
+            everyone: true,
+            ..TrainingAudienceInput::default()
+        };
+        let valid = validate_training(
+            "Security awareness",
+            Some("  "),
+            TrainingMaterialKind::Video,
+            "https://example.com/video",
+            30,
+            Some(12),
+            &everyone,
+        )
+        .unwrap();
+        assert!(valid.description.is_none());
+        for (due_days, renewal) in [(0, None), (366, None), (30, Some(0)), (30, Some(61))] {
+            assert!(
+                validate_training(
+                    "Security awareness",
+                    None,
+                    TrainingMaterialKind::Link,
+                    "https://example.com/",
+                    due_days,
+                    renewal,
+                    &everyone,
+                )
+                .is_err()
+            );
+        }
+    }
+}

@@ -1140,7 +1140,8 @@ async fn an_empty_queue_names_only_the_kinds_of_work_its_member_can_be_asked_for
             "remediation_task",
             "policy_acknowledgement",
             "risk_owner_acceptance",
-            "corrective_action"
+            "corrective_action",
+            "training"
         ])
     );
     let (status, body) = call(&app, MY_WORK, Some(&ines), None).await;
@@ -1148,7 +1149,7 @@ async fn an_empty_queue_names_only_the_kinds_of_work_its_member_can_be_asked_for
     // The auditor is asked about their policy acknowledgements and engagements only, never to decide an exception.
     assert_eq!(
         body["asked"],
-        json!(["policy_acknowledgement", "engagement"])
+        json!(["policy_acknowledgement", "engagement", "training"])
     );
 }
 
