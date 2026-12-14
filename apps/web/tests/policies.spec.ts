@@ -4,6 +4,7 @@ import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { expectSelectedTabPanel } from "./support/tabs";
+import { clippedButtons, clippedStatuses, doubleTextSize, horizontalOverflow, splitWords } from "./support/textZoom";
 import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
@@ -734,4 +735,20 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
   await page.goto("/policies/888");
   await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies");
+});
+
+test("with text at 200%, a policy record keeps its header actions, facts and status whole inside the screen", { tag: "@narrow" }, async ({ page }) => {
+  await fixture(page, { history: [draft, inForce] });
+  await page.goto("/policies/49");
+  const heading = page.getByRole("heading", { name: draft.title, level: 1 });
+  await expect(heading).toBeVisible();
+  await doubleTextSize(page);
+
+  const header = page.locator("header", { has: heading });
+  const facts = page.getByRole("region", { name: "Policy facts", exact: true });
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expect(header.getByRole("button", { name: "More policy actions", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => clippedButtons(header)).toEqual([]);
+  await expect.poll(() => clippedStatuses(facts)).toEqual([]);
+  await expect.poll(() => splitWords(facts)).toEqual([]);
 });

@@ -1,0 +1,57 @@
+import type { Locator, Page } from "@playwright/test";
+
+/** Doubles the root text size, as a browser's 200% text setting does (WCAG 1.4.4). */
+export async function doubleTextSize(page: Page) {
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+}
+
+/** How far the page's main region, or the document, reaches past the side of the screen. */
+export function horizontalOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const main = document.querySelector<HTMLElement>("main, [role='main']");
+    const documentOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    return Math.max(documentOverflow, main ? main.scrollWidth - main.clientWidth : 0);
+  });
+}
+
+/** The statuses in `scope` whose badge cuts off its label. */
+export function clippedStatuses(scope: Locator): Promise<string[]> {
+  return scope.locator(".oc-status-badge").evaluateAll((badges) => badges
+    .filter((badge) => [badge, ...badge.querySelectorAll("*")].some((box) => box.scrollWidth > box.clientWidth + 1))
+    .map((badge) => badge.textContent ?? ""));
+}
+
+/** The buttons in `scope` whose label is cut off. */
+export function clippedButtons(scope: Locator): Promise<string[]> {
+  return scope.getByRole("button").evaluateAll((buttons) => buttons
+    .filter((button) => [...button.querySelectorAll("*")].some((box) => box.scrollWidth > box.clientWidth + 1))
+    .map((button) => button.textContent ?? ""));
+}
+
+/** The words (runs of letters or digits) in `scope` that break across two lines. */
+export function splitWords(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) => {
+    const range = document.createRange();
+    const split: string[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const word of (node.textContent ?? "").matchAll(/[\p{L}\p{N}]{2,}/gu)) {
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const tops = new Set([...range.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top)));
+        if (tops.size > 1) split.push(word[0]);
+      }
+    }
+    return split;
+  });
+}
+
+/** The text in `scope` that is cut off: a box that hides part of its text. */
+export function clippedText(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) => [...root.querySelectorAll<HTMLElement>("*")]
+    .filter((box) => {
+      const { overflowX } = getComputedStyle(box);
+      return (overflowX === "hidden" || overflowX === "clip") && box.clientWidth > 1 && box.scrollWidth > box.clientWidth + 1;
+    })
+    .map((box) => box.textContent ?? ""));
+}
