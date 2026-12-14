@@ -584,3 +584,56 @@ for (const connectorName of ["Azure DevOps", "Bitbucket Cloud", "AWS"] as const)
     await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
   });
 }
+
+/** The steps an operator follows to turn a connector on, which the page shows outside its not-set-up group. */
+function turnOnSteps(page: Page) {
+  return page.getByRole("region", { name: "How to turn it on" });
+}
+
+test("an operator sees how to turn an unconnected connector on, with this server's redirect address and its Compose overlay", async ({ page }) => {
+  await mockOperatorBase(page);
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = turnOnSteps(page);
+  await expect(steps).toBeVisible();
+  const list = steps.getByRole("list", { name: "Steps to turn on Slack" });
+  await expect(list.getByRole("listitem").first()).toContainText(/single sign-on/i);
+  const origin = new URL(page.url()).origin;
+  await expect(steps).toContainText(`${origin}/api/connectors/slack/callback`);
+  await expect(steps).toContainText("docker compose -f compose.yaml -f deploy/compose/slack.yaml up -d");
+  await expect(list.getByRole("listitem").last()).toContainText("Connected · Not checked yet");
+});
+
+test("the steps leave out single sign-on once the server uses it, and a connector without sign-in approval has no redirect address", async ({ page }) => {
+  await mockOperatorBase(page);
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  await page.goto(aws.path);
+
+  const steps = turnOnSteps(page);
+  await expect(steps).toContainText("deploy/compose/aws.yaml");
+  await expect(steps).not.toContainText(/single sign-on/i);
+  await expect(steps).not.toContainText("/callback");
+});
+
+test("the example workspace says it cannot connect a real account and offers no server steps", async ({ page }) => {
+  const exampleOperator = { workspaceId: "example", memberId: "example-operator", role: "operator" } satisfies WorkspaceAccess;
+  await mockOperatorBase(page);
+  await page.route("**/api/session", (route) => route.fulfill({ json: exampleOperator }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({
+    json: { workspaceId: "example", members: [{ memberId: "example-operator", displayName: "Priya Shah", role: "operator" }] },
+  }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({
+    json: { access: exampleOperator, entries: [], unknown: [] },
+  }));
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: { ...aws.payload, access: exampleOperator } }));
+  await page.goto(aws.path);
+
+  const group = page.getByRole("group", { name: "AWS", exact: true });
+  await expect(group).toContainText(/example workspace cannot connect a real account/i);
+  await expect(turnOnSteps(page)).toHaveCount(0);
+});
