@@ -54,7 +54,7 @@ import {
   SelectionToolbarSlot,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { NO_OWNER_LABEL } from "../ui/Person";
+import { NO_OWNER_LABEL, PersonFact } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -108,7 +108,7 @@ function requestCount(count: number) {
 function requestMetaItems(request: RegisterRequest) {
   return [
     request.controlTitle,
-    request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL,
+    <PersonFact key="owner" person={request.assigneeActive ? request.assignee : null} />,
     shortRequirements(request.requirements),
   ];
 }
