@@ -569,15 +569,9 @@ pub async fn callback(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        "signed_in",
-        None,
-    )
-    .await
-    .map_err(errors::database_unavailable)?;
+    access::signed_in(&mut tx, &member.workspace_id, &member.member_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let target = landing(&member, return_to.as_deref());

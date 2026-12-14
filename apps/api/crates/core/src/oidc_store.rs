@@ -111,6 +111,18 @@ pub async fn activate_policy(
         .fetch_all(&mut *tx)
         .await?;
         invalidated_workspaces.extend(deleted_codes);
+
+        let deleted_invitations: Vec<String> = sqlx::query_scalar(
+            "WITH deleted AS (
+                 DELETE FROM identity_invitations
+                 RETURNING workspace_id, expires_at
+             )
+             SELECT DISTINCT workspace_id FROM deleted
+             WHERE expires_at > statement_timestamp()",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        invalidated_workspaces.extend(deleted_invitations);
     }
     if previous.as_deref() != fingerprint {
         let previous_generation = generation;
@@ -185,7 +197,8 @@ pub async fn require_current_policy(
     .map(|current| current.is_some())
 }
 
-/// Remove the sessions and access codes that have already expired, where a login begins.
+/// Remove the sessions, access codes and invitations that have already expired, where a login
+/// begins.
 /// Rows another writer holds are left for the next login, and a session that a pending
 /// login is about to replace stays until that login ends it.
 pub(crate) async fn purge_expired_credentials(
@@ -204,6 +217,13 @@ pub(crate) async fn purge_expired_credentials(
     sqlx::query(
         "DELETE FROM access_codes WHERE digest IN (
              SELECT digest FROM access_codes
+             WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
+    )
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM identity_invitations WHERE digest IN (
+             SELECT digest FROM identity_invitations
              WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
     )
     .execute(connection)

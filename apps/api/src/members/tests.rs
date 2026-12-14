@@ -1675,9 +1675,40 @@ async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_
     )
     .await
     .unwrap();
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM identity_invitations WHERE workspace_id = $1 AND member_id = 'noor'",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(pending, 0, "a linked member keeps no invitation");
     assert!(matches!(
         store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner").await,
         Err(super::types::MemberError::IdentityTaken)
+    ));
+
+    // The first sign-in is kept on the membership, so a later code is a short sign-in code
+    // even after evidence retention removes the access events.
+    assert!(matches!(
+        store::CodeLifetime::for_member(&mut tx, &workspace, "noor")
+            .await
+            .unwrap(),
+        store::CodeLifetime::Invitation
+    ));
+    crate::access::signed_in(&mut tx, &workspace, "noor")
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1 AND member_id = 'noor'")
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(matches!(
+        store::CodeLifetime::for_member(&mut tx, &workspace, "noor")
+            .await
+            .unwrap(),
+        store::CodeLifetime::SignIn
     ));
     tx.commit().await.unwrap();
 }

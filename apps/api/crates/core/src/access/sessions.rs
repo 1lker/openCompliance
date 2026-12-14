@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use super::{
     Role, SESSION_MAX_AGE_SECONDS, digest_token,
     ended::{self, AccessEndedRefusal},
-    event, random_token, unauthorized,
+    random_token, signed_in, unauthorized,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, errors, oidc_store,
@@ -254,7 +254,7 @@ pub async fn sign_in(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    event(&mut transaction, &member.0, &member.1, "signed_in", None)
+    signed_in(&mut transaction, &member.0, &member.1)
         .await
         .map_err(errors::database_unavailable)?;
     // After the previous session has ended with its own record, and under the membership

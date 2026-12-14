@@ -50,15 +50,14 @@ impl CodeLifetime {
         member: &str,
     ) -> Result<Self, sqlx::Error> {
         let signed_in: bool = sqlx::query_scalar(
-            "SELECT EXISTS (
-                 SELECT 1 FROM access_events
-                 WHERE workspace_id = $1 AND member_id = $2 AND kind = 'signed_in'
-             )",
+            "SELECT first_signed_in_at IS NOT NULL FROM workspace_members
+             WHERE workspace_id = $1 AND member_id = $2",
         )
         .bind(workspace)
         .bind(member)
-        .fetch_one(connection)
-        .await?;
+        .fetch_optional(connection)
+        .await?
+        .unwrap_or(false);
         Ok(if signed_in {
             Self::SignIn
         } else {
@@ -375,16 +374,10 @@ pub async fn accept_identity_invitation(
         return Ok(None);
     };
     match link_identity(connection, workspace, member, issuer, subject, None, None).await {
-        Ok(()) => {}
-        Err(MemberError::IdentityTaken) => return Ok(None),
-        Err(error) => return Err(error),
+        Ok(()) => Ok(Some(member.clone())),
+        Err(MemberError::IdentityTaken) => Ok(None),
+        Err(error) => Err(error),
     }
-    sqlx::query("DELETE FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2")
-        .bind(workspace)
-        .bind(member)
-        .execute(&mut *connection)
-        .await?;
-    Ok(Some(member.clone()))
 }
 
 /// Links an external identity to an existing member.
@@ -415,7 +408,19 @@ pub async fn link_identity(
     }
     oidc_store::link(connection, workspace, member, issuer, subject)
         .await
-        .map_err(MemberError::InputDatabase)?;
+        .map_err(|error| match &error {
+            // Another sign-in linked this identity a moment ago.
+            sqlx::Error::Database(database) if database.is_unique_violation() => {
+                MemberError::IdentityTaken
+            }
+            _ => MemberError::InputDatabase(error),
+        })?;
+    // A linked member needs no invitation, however the link was made.
+    sqlx::query("DELETE FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await?;
     record(
         connection,
         Event {
