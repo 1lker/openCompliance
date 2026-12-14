@@ -566,6 +566,8 @@ struct BulkResult {
     remaining: Option<i64>,
     #[serde(default)]
     next_after: Option<RegisterRequestKey>,
+    #[serde(default)]
+    fingerprint: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -582,6 +584,10 @@ pub struct BulkOutcome {
     /// otherwise.
     #[schema(required = true)]
     next_after: Option<RegisterRequestKey>,
+    /// With `matching` while `remaining` is above zero: a digest of the requests still to act on,
+    /// which the next call sends as `fingerprint`. Null otherwise.
+    #[schema(required = true)]
+    fingerprint: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -621,8 +627,8 @@ pub struct BulkDueDate {
 
 /// The requests of the register that match its filters and wait for a submission, on any page: the
 /// filters as the list takes them, and how many the person confirmed. One call acts on at most a
-/// page of them, the first by control and request ID after `after`, and its answer's `remaining`
-/// and `nextAfter` name the next call.
+/// page of them, the first by control and request ID after `after`, and its answer's `remaining`,
+/// `nextAfter` and `fingerprint` name the next call.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MatchingRequests {
@@ -641,7 +647,20 @@ pub struct MatchingRequests {
     /// The previous answer's `nextAfter`; left out on the first call.
     #[serde(default)]
     after: Option<RegisterRequestKey>,
+    /// The previous answer's `fingerprint`, sent with `after` and left out on the first call. The
+    /// server also refuses with `evidence_requests_changed` when other requests remain after
+    /// `after` than that answer left, or when one at or before `after` that the action would
+    /// still change now matches the filters.
+    #[serde(default)]
+    fingerprint: Option<String>,
 }
+
+/// The length of a fingerprint: a SHA-256 digest in lowercase hex.
+const FINGERPRINT_LEN: usize = 64;
+
+/// Where a run over the filters stands: the last request a call reached, as `(control, request)`
+/// IDs, and the fingerprint of the requests that call left after it.
+type RunCursor = ((i64, i64), String);
 
 impl MatchingRequests {
     fn filters(&self) -> Result<Filters, AppError> {
@@ -661,11 +680,24 @@ impl MatchingRequests {
         })
     }
 
-    fn after(&self) -> Result<Option<(i64, i64)>, AppError> {
-        self.after
-            .as_ref()
-            .map(|key| Ok((positive_id(&key.control_id)?, positive_id(&key.id)?)))
-            .transpose()
+    /// `after` as `(control, request)` IDs with the fingerprint sent with it; refused when only one
+    /// of the two is sent, or either is malformed.
+    fn after(&self) -> Result<Option<RunCursor>, AppError> {
+        match (&self.after, &self.fingerprint) {
+            (None, None) => Ok(None),
+            (Some(key), Some(fingerprint))
+                if fingerprint.len() == FINGERPRINT_LEN
+                    && fingerprint
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) =>
+            {
+                Ok(Some((
+                    (positive_id(&key.control_id)?, positive_id(&key.id)?),
+                    fingerprint.clone(),
+                )))
+            }
+            _ => Err(invalid()),
+        }
     }
 
     /// What the batch digest binds besides the change itself.
@@ -679,15 +711,35 @@ impl MatchingRequests {
             &self.control,
             self.count,
             &self.after,
+            &self.fingerprint,
         )
     }
 }
 
 /// The requests a bulk action names: a list of up to a page, or the matching requests after a key,
-/// with the number of them the caller expects.
+/// with the number of them the caller expects and, after a key, the fingerprint of the requests
+/// the previous call left.
 enum Selection {
     Keys(Vec<(i64, i64)>),
-    Matching(Filters, i64, Option<(i64, i64)>),
+    Matching {
+        filters: Filters,
+        count: i64,
+        after: Option<RunCursor>,
+    },
+}
+
+/// The value a bulk action gives every request it changes.
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Assignee(&'a str),
+    DueOn(NaiveDate),
+}
+
+/// What a call over the filters leaves for the next one: how many matching requests come after
+/// its own, and the fingerprint of those requests.
+struct Rest {
+    remaining: i64,
+    fingerprint: String,
 }
 
 impl Selection {
@@ -698,59 +750,122 @@ impl Selection {
         match matching {
             None => Ok(Self::Keys(batch_keys(requests)?)),
             Some(_) if !requests.is_empty() => Err(invalid()),
-            Some(matching) => Ok(Self::Matching(
-                matching.filters()?,
-                matching.count,
-                matching.after()?,
-            )),
+            Some(matching) => Ok(Self::Matching {
+                filters: matching.filters()?,
+                count: matching.count,
+                after: matching.after()?,
+            }),
         }
     }
 
     /// The requests this call acts on, as `(control, request)` IDs, with their controls locked, and
-    /// for a filter how many matching requests come after them. A list is taken as sent. A filter
-    /// is read again inside the action's transaction and gives its first page after `after`, by
-    /// control and request ID: an order no bulk action changes, so a request this action reached
-    /// is never counted or taken again. It is refused when the requests after `after` no longer
-    /// number the expected count, and again when a second read, once the controls are locked, finds
-    /// other requests than the first.
+    /// for a filter what it leaves for the next call. A list is taken as sent. A filter is read
+    /// again inside the action's transaction and gives its first page after `after`, by control
+    /// and request ID: an order no bulk action changes, so a request this action reached is never
+    /// counted or taken again. It is refused when the requests after `after` no longer number the
+    /// expected count, or are not the ones the previous call left, or when a request at or before
+    /// `after` that does not hold `target` now matches, which the run would pass over; and again
+    /// when a second read, once the controls are locked, finds other requests than the first.
     async fn lock(
         self,
         connection: &mut PgConnection,
         member: &Member,
-    ) -> Result<(Vec<(i64, i64)>, Option<i64>), AppError> {
+        target: Target<'_>,
+    ) -> Result<(Vec<(i64, i64)>, Option<Rest>), AppError> {
         let (filters, count, after) = match self {
             Self::Keys(keys) => {
                 lock_controls(connection, member, &keys).await?;
                 return Ok((keys, None));
             }
-            Self::Matching(filters, count, after) => (filters, count, after),
+            Self::Matching {
+                filters,
+                count,
+                after,
+            } => (filters, count, after),
         };
-        let counted = matching_page(connection, member, &filters, after).await?;
-        if counted.1 != count {
+        let (cursor, fingerprint) = after.unzip();
+        let read = matching_read(connection, member, &filters, cursor, target).await?;
+        if read.count != count
+            || read.passed_over != 0
+            || fingerprint.is_some_and(|fingerprint| fingerprint != read.fingerprint)
+        {
             return Err(conflict(ErrorCode::EvidenceRequestsChanged));
         }
-        lock_controls(connection, member, &counted.0).await?;
-        if matching_page(connection, member, &filters, after).await? != counted {
+        let keys: Vec<(i64, i64)> = read
+            .page_controls
+            .iter()
+            .copied()
+            .zip(read.page_ids.iter().copied())
+            .collect();
+        lock_controls(connection, member, &keys).await?;
+        if matching_read(connection, member, &filters, cursor, target).await? != read {
             return Err(conflict(ErrorCode::EvidenceRequestsChanged));
         }
-        let remaining = count - counted.0.len() as i64;
-        Ok((counted.0, Some(remaining)))
+        let remaining = count - keys.len() as i64;
+        Ok((
+            keys,
+            Some(Rest {
+                remaining,
+                fingerprint: read.rest,
+            }),
+        ))
     }
 }
 
-/// The first page of the requests `filters` match that wait for a submission, after `after` by
-/// control and request ID, as `(control, request)` IDs, and how many such requests there are.
-async fn matching_page(
+/// What a call over the filters reads of the requests they match that wait for a submission: the
+/// first page after `after` by control and request ID, how many come after `after`, a digest of
+/// their IDs and one of the IDs after the page, and how many at or before `after` do not hold the
+/// value the action gives.
+#[derive(FromRow, PartialEq)]
+struct MatchingRead {
+    page_controls: Vec<i64>,
+    page_ids: Vec<i64>,
+    count: i64,
+    fingerprint: String,
+    rest: String,
+    passed_over: i64,
+}
+
+/// A SHA-256 digest, in lowercase hex, of the `(control, request)` IDs of the `ahead` rows the
+/// clause that follows it selects, in their order.
+const AHEAD_DIGEST: &str = "SELECT encode(sha256(convert_to(COALESCE(
+        string_agg(ahead.control_id::text || '.' || ahead.id::text,',' ORDER BY ahead.position),''),
+    'UTF8')),'hex') FROM ahead";
+
+/// Reads the requests `filters` match that wait for a submission, around `after`, for a bulk
+/// action that gives `target`.
+async fn matching_read(
     connection: &mut PgConnection,
     member: &Member,
     filters: &Filters,
     after: Option<(i64, i64)>,
-) -> Result<(Vec<(i64, i64)>, i64), AppError> {
-    let rows: Vec<(i64, i64, i64)> = sqlx::query_as(&format!(
-        "{ctes} SELECT matching.control_id,matching.id,count(*) OVER () FROM matching
-         WHERE matching.awaiting_submission
-           AND ($8::bigint IS NULL OR (matching.control_id,matching.id)>($8,$9))
-         ORDER BY matching.control_id,matching.id LIMIT $10",
+    target: Target<'_>,
+) -> Result<MatchingRead, AppError> {
+    let (assignee, due_on) = match target {
+        Target::Assignee(assignee) => (Some(assignee), None),
+        Target::DueOn(due_on) => (None, Some(due_on)),
+    };
+    sqlx::query_as(&format!(
+        "{ctes}, awaiting AS MATERIALIZED (
+            SELECT matching.control_id,matching.id,
+                   $8::bigint IS NOT NULL AND (matching.control_id,matching.id)<=($8,$9) AS behind,
+                   CASE WHEN $11::text IS NOT NULL THEN matching.assignee_member_id<>$11
+                        ELSE matching.due_on<>$12::date END AS differs
+            FROM matching WHERE matching.awaiting_submission
+         ), ahead AS MATERIALIZED (
+            SELECT awaiting.control_id,awaiting.id,
+                   row_number() OVER (ORDER BY awaiting.control_id,awaiting.id) AS position
+            FROM awaiting WHERE NOT awaiting.behind
+         )
+         SELECT
+            COALESCE((SELECT array_agg(ahead.control_id ORDER BY ahead.position) FROM ahead
+                      WHERE ahead.position<=$10),'{{}}') AS page_controls,
+            COALESCE((SELECT array_agg(ahead.id ORDER BY ahead.position) FROM ahead
+                      WHERE ahead.position<=$10),'{{}}') AS page_ids,
+            (SELECT count(*) FROM ahead) AS count,
+            ({AHEAD_DIGEST}) AS fingerprint,
+            ({AHEAD_DIGEST} WHERE ahead.position>$10) AS rest,
+            (SELECT count(*) FROM awaiting WHERE awaiting.behind AND awaiting.differs) AS passed_over",
         ctes = register_ctes(),
     ))
     .bind(&member.workspace_id)
@@ -763,16 +878,11 @@ async fn matching_page(
     .bind(after.map(|(control_id, _)| control_id))
     .bind(after.map(|(_, id)| id))
     .bind(PAGE_SIZE as i64)
-    .fetch_all(connection)
+    .bind(assignee)
+    .bind(due_on)
+    .fetch_one(connection)
     .await
-    .map_err(errors::database_unavailable)?;
-    let total = rows.first().map_or(0, |&(_, _, total)| total);
-    Ok((
-        rows.into_iter()
-            .map(|(control_id, id, _)| (control_id, id))
-            .collect(),
-        total,
-    ))
+    .map_err(errors::database_unavailable)
 }
 
 #[derive(Clone, Copy)]
@@ -894,17 +1004,20 @@ fn outcome(member: Member, result: BulkResult) -> Json<BulkOutcome> {
         skipped: result.skipped,
         remaining: result.remaining,
         next_after: result.next_after,
+        fingerprint: result.fingerprint,
     })
 }
 
 /// What a filter leaves for the next call: how many matching requests come after this call's, and
-/// while any do, the last request this call reached.
-fn rest(result: &mut BulkResult, keys: &[(i64, i64)], remaining: Option<i64>) {
-    result.remaining = remaining;
-    result.next_after = remaining
-        .filter(|&remaining| remaining > 0)
+/// while any do, the last request this call reached and the fingerprint of those that come after.
+fn rest(result: &mut BulkResult, keys: &[(i64, i64)], rest: Option<Rest>) {
+    result.remaining = rest.as_ref().map(|rest| rest.remaining);
+    let next = rest.filter(|rest| rest.remaining > 0);
+    result.next_after = next
+        .as_ref()
         .and_then(|_| keys.last())
         .map(|&(control_id, id)| key(control_id, id));
+    result.fingerprint = next.map(|rest| rest.fingerprint);
 }
 
 fn key(control_id: i64, id: i64) -> RegisterRequestKey {
@@ -932,7 +1045,7 @@ fn skipped(control_id: i64, id: i64, reason: SkipReason) -> SkippedRequest {
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin or actor binding refused", body=ApiError),
         (status=404, description="A control, request or the assignee is unavailable in this scope", body=ApiError),
-        (status=409, description="Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)", body=ApiError),
+        (status=409, description="Request ID reused, or the requests the filters match changed since the register counted them or the previous call left them, so nothing was changed (evidence_requests_changed)", body=ApiError),
         (status=422, description="The assignee's role may not be asked for evidence (evidence_request_assignee_role_not_allowed)", body=ApiError),
         (status=500, description="The reassignment could not be recorded", body=ApiError)
     )
@@ -960,12 +1073,12 @@ pub async fn reassign(
             (Selection::Keys(keys), _) => {
                 serde_json::to_vec(&(keys, &input.assignee_member_id, &input.reason))
             }
-            (Selection::Matching(..), Some(matching)) => serde_json::to_vec(&(
+            (Selection::Matching { .. }, Some(matching)) => serde_json::to_vec(&(
                 matching.digest_input(),
                 &input.assignee_member_id,
                 &input.reason,
             )),
-            (Selection::Matching(..), None) => return Err(invalid()),
+            (Selection::Matching { .. }, None) => return Err(invalid()),
         }
         .map_err(|_| invalid())?,
     );
@@ -975,7 +1088,13 @@ pub async fn reassign(
         return Ok((StatusCode::OK, outcome(member, result)));
     }
     assignee_eligibility(&mut tx, &member.workspace_id, &input.assignee_member_id).await??;
-    let (keys, remaining) = selection.lock(&mut tx, &member).await?;
+    let (keys, remaining) = selection
+        .lock(
+            &mut tx,
+            &member,
+            Target::Assignee(&input.assignee_member_id),
+        )
+        .await?;
     let mut result = BulkResult::default();
     for (index, &(control_id, request_id)) in keys.iter().enumerate() {
         let request = by_id(&mut tx, &member, control_id, request_id).await?;
@@ -1046,7 +1165,7 @@ pub async fn reassign(
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin or actor binding refused", body=ApiError),
         (status=404, description="A control or request is unavailable in this scope", body=ApiError),
-        (status=409, description="Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)", body=ApiError),
+        (status=409, description="Request ID reused, or the requests the filters match changed since the register counted them or the previous call left them, so nothing was changed (evidence_requests_changed)", body=ApiError),
         (status=500, description="The new due dates could not be recorded", body=ApiError)
     )
 )]
@@ -1071,10 +1190,10 @@ pub async fn change_due_date(
     let digest = Sha256::digest(
         match (&selection, &input.matching) {
             (Selection::Keys(keys), _) => serde_json::to_vec(&(keys, input.due_on, &input.reason)),
-            (Selection::Matching(..), Some(matching)) => {
+            (Selection::Matching { .. }, Some(matching)) => {
                 serde_json::to_vec(&(matching.digest_input(), input.due_on, &input.reason))
             }
-            (Selection::Matching(..), None) => return Err(invalid()),
+            (Selection::Matching { .. }, None) => return Err(invalid()),
         }
         .map_err(|_| invalid())?,
     );
@@ -1091,7 +1210,9 @@ pub async fn change_due_date(
     if !upcoming {
         return Err(invalid_code(ErrorCode::InvalidDueDate));
     }
-    let (keys, remaining) = selection.lock(&mut tx, &member).await?;
+    let (keys, remaining) = selection
+        .lock(&mut tx, &member, Target::DueOn(input.due_on))
+        .await?;
     let mut result = BulkResult::default();
     for &(control_id, request_id) in &keys {
         let request = by_id(&mut tx, &member, control_id, request_id).await?;

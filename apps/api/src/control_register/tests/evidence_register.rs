@@ -1722,8 +1722,8 @@ fn taken(answer: &Value) -> Vec<(String, String)> {
 }
 
 /// Runs a bulk action over the filters to its end as the register does, one call at a time, each
-/// under its own request ID: every later call sends the previous answer's `remaining` as its count
-/// and `nextAfter` as `after`. Each call must take a page of requests, or all that remain, so the
+/// under its own request ID: every later call sends the previous answer's `remaining` as its count,
+/// `nextAfter` as `after` and its `fingerprint`. Each call must take a page of requests, or all that remain, so the
 /// count the next call sends is smaller than the last one's and the run ends: after at most
 /// `count` calls, and after one call per page when nothing changes under it. Returns every answer.
 async fn run_matching(
@@ -1750,9 +1750,15 @@ async fn run_matching(
         assert_eq!(remaining, count - took, "{answer}");
         if remaining == 0 {
             assert!(answer["nextAfter"].is_null(), "{answer}");
+            assert!(answer["fingerprint"].is_null(), "{answer}");
             answers.push(answer);
             return answers;
         }
+        assert_eq!(
+            answer["fingerprint"].as_str().unwrap().len(),
+            64,
+            "{answer}"
+        );
         let last = taken(&answer)
             .into_iter()
             .max_by_key(|(control, id)| {
@@ -1762,6 +1768,7 @@ async fn run_matching(
         assert_eq!(answer["nextAfter"], key_json(&last), "{answer}");
         body["matching"]["count"] = json!(remaining);
         body["matching"]["after"] = answer["nextAfter"].clone();
+        body["matching"]["fingerprint"] = answer["fingerprint"].clone();
         answers.push(answer);
     }
 }
@@ -1916,12 +1923,19 @@ async fn a_bulk_action_over_the_filters_changes_every_matching_request_a_page_at
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    for field in ["updated", "skipped", "remaining", "nextAfter"] {
+    for field in [
+        "updated",
+        "skipped",
+        "remaining",
+        "nextAfter",
+        "fingerprint",
+    ] {
         assert_eq!(again[field], first[field], "{field}");
     }
     // A later call that expects another number than the requests after `after` changes nothing.
     let mut wrong = batch("wrong-count", 7);
     wrong["matching"]["after"] = first["nextAfter"].clone();
+    wrong["matching"]["fingerprint"] = first["fingerprint"].clone();
     let (status, body) = call(&app, REASSIGN, Some(&operator), Some(wrong)).await;
     assert_eq!(
         (status, body),
@@ -1932,11 +1946,13 @@ async fn a_bulk_action_over_the_filters_changes_every_matching_request_a_page_at
     );
     let mut rest = batch("all-matching-1", 6);
     rest["matching"]["after"] = first["nextAfter"].clone();
+    rest["matching"]["fingerprint"] = first["fingerprint"].clone();
     let (status, second) = call(&app, REASSIGN, Some(&operator), Some(rest)).await;
     assert_eq!(status, StatusCode::CREATED, "{second}");
     assert_eq!(taken(&second).len(), 6);
     assert_eq!(second["remaining"], 0);
     assert!(second["nextAfter"].is_null());
+    assert!(second["fingerprint"].is_null());
     let mut every = taken(&first);
     every.extend(taken(&second));
     every.sort();
@@ -1990,6 +2006,7 @@ async fn a_bulk_action_over_the_filters_changes_every_matching_request_a_page_at
     stale["requestId"] = json!("all-due-1");
     stale["matching"]["count"] = dated["remaining"].clone();
     stale["matching"]["after"] = dated["nextAfter"].clone();
+    stale["matching"]["fingerprint"] = dated["fingerprint"].clone();
     let (status, body) = call(&app, DUE_DATE, Some(&operator), Some(stale)).await;
     assert_eq!(
         (status, body),
@@ -2140,4 +2157,245 @@ async fn a_bulk_action_over_the_filters_ends_whether_its_changes_keep_move_or_dr
     assert_eq!(every_once(&dropped), 70);
     assert_eq!(awaiting(fixture.register("?owner=priya").await), 0);
     assert_eq!(awaiting(fixture.register("?owner=operator").await), 70);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_bulk_action_over_the_filters_refuses_when_its_remaining_requests_change_but_not_their_count()
+ {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let _priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+    let _alex = sign_in(&pool, &app, &workspace, "alex", Role::Operator).await;
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today: NaiveDate::MIN,
+    };
+    // Each control holds first one request of Alex's, so it comes before every other by request
+    // ID, then 36 of the operator's, on two pages of a run under the owner filter.
+    let insert = |control: i64, assignee: &'static str, prefix: String, count: i32| {
+        let (pool, workspace) = (pool.clone(), workspace.clone());
+        async move {
+            sqlx::query(
+                "INSERT INTO control_evidence_requests (workspace_id,control_id,control_revision,assignee_member_id,prompt,due_on,requested_by_member_id,request_id)
+                 SELECT $1,$2,1,$3,'Changing request ' || n,DATE '2030-01-01' + (n % 3),'operator',$4 || n
+                 FROM generate_series(1,$5) n",
+            )
+            .bind(&workspace)
+            .bind(control)
+            .bind(assignee)
+            .bind(prefix)
+            .bind(count)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    let control = |request_id: &'static str| {
+        let fixture = &fixture;
+        let insert = &insert;
+        async move {
+            let control: i64 = fixture
+                .control(request_id, "Change approvals")
+                .await
+                .parse()
+                .unwrap();
+            insert(control, "alex", format!("{request_id}-early-"), 1).await;
+            insert(control, "operator", format!("{request_id}-"), 36).await;
+            control
+        }
+    };
+    let reassign = |request_id: &str, control: i64| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":request_id,
+            "matching":{"control":control.to_string(),"owner":"operator","count":36},
+            "assigneeMemberId":"priya","reason":"Priya runs change approvals this quarter."})
+    };
+    let next = |mut body: Value, request_id: &str, answer: &Value| {
+        body["requestId"] = json!(request_id);
+        body["matching"]["count"] = answer["remaining"].clone();
+        body["matching"]["after"] = answer["nextAfter"].clone();
+        body["matching"]["fingerprint"] = answer["fingerprint"].clone();
+        body
+    };
+    let held_by = |control: i64, member: &'static str| {
+        let (pool, workspace) = (pool.clone(), workspace.clone());
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM control_evidence_requests
+                 WHERE workspace_id=$1 AND control_id=$2 AND assignee_member_id=$3",
+            )
+            .bind(&workspace)
+            .bind(control)
+            .bind(member)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let changed = (
+        StatusCode::CONFLICT,
+        json!({"error":"evidence_requests_changed"}),
+    );
+
+    // One request after the first call's leaves the filter and a new one joins it there: the next
+    // call counts the same number, but not the requests the first call left, and changes nothing.
+    let swapped = control("swapped-control").await;
+    let (status, first) = call(
+        &app,
+        REASSIGN,
+        Some(&operator),
+        Some(reassign("swapped-0", swapped)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["updated"].as_array().unwrap().len(), PAGE_SIZE);
+    assert_eq!(first["remaining"], 6);
+    let fingerprint = first["fingerprint"].as_str().unwrap();
+    assert_eq!(fingerprint.len(), 64);
+    // The fingerprint goes with `after`: either one alone, or a malformed one, is refused.
+    let mut alone = next(reassign("", swapped), "fingerprint-alone", &first);
+    alone["matching"]
+        .as_object_mut()
+        .unwrap()
+        .remove("after")
+        .unwrap();
+    let mut missing = next(reassign("", swapped), "fingerprint-missing", &first);
+    missing["matching"]
+        .as_object_mut()
+        .unwrap()
+        .remove("fingerprint")
+        .unwrap();
+    let mut malformed = next(reassign("", swapped), "fingerprint-malformed", &first);
+    malformed["matching"]["fingerprint"] = json!(fingerprint.to_uppercase());
+    for refused in [alone, missing, malformed] {
+        let (status, body) = call(&app, REASSIGN, Some(&operator), Some(refused)).await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        );
+    }
+    let last = first["nextAfter"]["id"]
+        .as_str()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    sqlx::query(
+        "UPDATE control_evidence_requests SET assignee_member_id='alex'
+         WHERE workspace_id=$1 AND control_id=$2
+           AND id=(SELECT max(id) FROM control_evidence_requests WHERE workspace_id=$1 AND control_id=$2)",
+    )
+    .bind(&workspace)
+    .bind(swapped)
+    .execute(&pool)
+    .await
+    .unwrap();
+    insert(swapped, "operator", "swapped-late-".to_owned(), 1).await;
+    let recounted = fixture
+        .register(&format!("?control={swapped}&owner=operator"))
+        .await;
+    assert_eq!(recounted["awaitingMatching"], 6, "the count stays the same");
+    let before = held_by(swapped, "priya").await;
+    let (status, body) = call(
+        &app,
+        REASSIGN,
+        Some(&operator),
+        Some(next(reassign("", swapped), "swapped-1", &first)),
+    )
+    .await;
+    assert_eq!((status, body), changed);
+    assert_eq!(held_by(swapped, "priya").await, before);
+    let late: i64 = sqlx::query_scalar(
+        "SELECT id FROM control_evidence_requests WHERE workspace_id=$1 AND request_id='swapped-late-1'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(late > last, "the new request comes after the first call's");
+
+    // A request before the first call's last one that the run passed over joins the filter: the
+    // requests after it are the same, but the run would never reach this one, so the next call
+    // changes nothing.
+    let behind = control("behind-control").await;
+    let (status, first) = call(
+        &app,
+        REASSIGN,
+        Some(&operator),
+        Some(reassign("behind-0", behind)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["remaining"], 6);
+    sqlx::query(
+        "UPDATE control_evidence_requests SET assignee_member_id='operator'
+         WHERE workspace_id=$1 AND request_id='behind-control-early-1'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = held_by(behind, "priya").await;
+    let (status, body) = call(
+        &app,
+        REASSIGN,
+        Some(&operator),
+        Some(next(reassign("", behind), "behind-1", &first)),
+    )
+    .await;
+    assert_eq!((status, body), changed);
+    assert_eq!(held_by(behind, "priya").await, before);
+    // Read again, the register counts the seven that match now, and a run over them from the start
+    // moves every one, the one passed over included.
+    let recounted = fixture
+        .register(&format!("?control={behind}&owner=operator"))
+        .await;
+    assert_eq!(recounted["awaitingMatching"], 7);
+    let mut restart = reassign("", behind);
+    restart["matching"]["count"] = json!(7);
+    let answers = run_matching(&app, &operator, REASSIGN, restart, "behind-again").await;
+    assert_eq!(answers.len(), 1);
+    assert_eq!(held_by(behind, "operator").await, 0);
+    assert_eq!(held_by(behind, "priya").await, 37);
+
+    // A new due date: a request the first call already gave it, then given another date, matches
+    // the filters again without the date the run gives, and the next call changes nothing.
+    let dated = control("dated-control").await;
+    let target = NaiveDate::from_ymd_opt(2031, 1, 1).unwrap();
+    let due = json!({"workspaceId":workspace,"memberId":"operator","requestId":"dated-0",
+        "matching":{"control":dated.to_string(),"count":37},"dueOn":target,"reason":"The audit moved."});
+    let (status, first) = call(&app, DUE_DATE, Some(&operator), Some(due.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["remaining"], 7);
+    sqlx::query(
+        "UPDATE control_evidence_requests SET due_on=$2 WHERE workspace_id=$1 AND request_id='dated-control-early-1'",
+    )
+    .bind(&workspace)
+    .bind(target.checked_add_days(Days::new(1)).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let moved = |pool: PgPool, workspace: String| async move {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM control_evidence_requests WHERE workspace_id=$1 AND due_on=$2",
+        )
+        .bind(&workspace)
+        .bind(target)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(moved(pool.clone(), workspace.clone()).await, 29);
+    let (status, body) = call(
+        &app,
+        DUE_DATE,
+        Some(&operator),
+        Some(next(due, "dated-1", &first)),
+    )
+    .await;
+    assert_eq!((status, body), changed);
+    assert_eq!(moved(pool.clone(), workspace.clone()).await, 29);
 }
