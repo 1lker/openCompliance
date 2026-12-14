@@ -30,9 +30,6 @@ const SCREENING_IMPORTS_PATH = `${PEOPLE_JOINS_PATH}/screening-imports`;
 const TRAINING_IMPORTS_PATH = `${PEOPLE_JOINS_PATH}/training-imports`;
 const RUNS_PATH = `${PEOPLE_JOINS_PATH}/runs`;
 
-/** The size the server accepts for one file (`BODY_LIMIT_3M`); a larger one is refused with `import_too_large`. */
-export const PEOPLE_JOINS_IMPORT_MAX_BYTES = 3 * 1024 * 1024;
-
 /** The CSV exports a training file can come from; the structured HR fields have no file. */
 export type TrainingCsvSource = Exclude<components["schemas"]["PeopleJoinsTrainingSourceKind"], "hris_fields">;
 

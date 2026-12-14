@@ -1,9 +1,11 @@
-import { PEOPLE_JOINS_IMPORT_MAX_BYTES, type PeopleJoinsImportReason, type PeopleJoinsImportRefusal } from "./transport";
+import { BODY_LIMIT_3M } from "../shared/limits";
+import type { PeopleJoinsImportReason, PeopleJoinsImportRefusal } from "./transport";
 
 /** The two kinds of file an operator imports; each has its own region, drawer and endpoint. */
 export type ImportKind = "screening" | "training";
 
-export const IMPORT_MAX_LABEL = `${PEOPLE_JOINS_IMPORT_MAX_BYTES / (1024 * 1024)} MiB`;
+/** The size the server accepts for one file (`BODY_LIMIT_3M`); a larger one is refused with `import_too_large`. */
+export const IMPORT_MAX_LABEL = `${Math.round(BODY_LIMIT_3M / (1024 * 1024))} MiB`;
 
 /** The checks one run records, in the order the server answers them, with the catalog test each is. */
 export const PEOPLE_JOINS_TESTS = [
