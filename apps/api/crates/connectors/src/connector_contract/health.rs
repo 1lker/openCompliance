@@ -209,14 +209,21 @@ async fn emit_attention_if_transitioned(
 /// latest `connector_health_events` row and inserting a new state transition, serializing
 /// concurrent health writers so one transition emits at most one `connector_attention` event.
 ///
-/// Lock order (strictly acyclic across routes and background jobs):
-/// 1. `oidc_session_policy` (`FOR SHARE`, via `access::guard` / `access::require_same_member` /
-///    `oidc_store::require_current_policy`).
-/// 2. `connector-disconnect` advisory lock (`connector_inventory::lock_provider`).
-/// 3. `connector_inventory` row lock (`FOR SHARE` / `FOR UPDATE` / `UPDATE`).
-/// 4. Provider schedule, claim, or run row lock (`FOR UPDATE`).
-/// 5. `connector-health` advisory lock (this lock) — callers must acquire locks 1–4 before
-///    calling [`record`] or [`record_change`] in the same transaction.
+/// Lock order: this lock comes last. A caller takes every other lock its transaction needs
+/// (the `oidc_session_policy` row, the `connector-disconnect` advisory lock, the
+/// `connector_inventory` row, the provider's schedule, claim or run row) before it calls
+/// [`record`] or [`record_change`] in the same transaction.
+///
+/// The code keeps no single order among those other locks. In particular the
+/// `connector_inventory` row and the provider's schedule, claim or run lock are taken in
+/// either order. Most claims and run writes hold the inventory row first, but these paths take
+/// the provider's lock first:
+/// - `github_schedule::run_once`: its last transaction locks the job's claim
+///   (`schedules::lock_claim`), then `github_inventory::finish_job` updates the inventory row.
+/// - Azure's and Entra's `schedule::claim_due` and `schedule::claim_requested`: they take the
+///   workspace's run advisory lock, then read the inventory row `FOR SHARE` (`changed_at`).
+///
+/// A new lock must not assume an order between the inventory row and a schedule lock.
 async fn lock_health(
     connection: &mut PgConnection,
     workspace: &str,
