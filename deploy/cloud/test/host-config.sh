@@ -21,7 +21,8 @@ make_tree() {
     ln -s "$repo/deploy" "$tree/deploy"
 }
 
-render() {
+# A server's deploy.env, settings.env, generated secrets and certificates, as install.sh finds them.
+make_case() {
     local name=$1 settings=$2 extra=${3:-}
     local tree="$work/$name"
     make_tree "$tree/src"
@@ -31,9 +32,26 @@ render() {
     printf 's%.0s' {1..64} >"$tree/data/secrets/encryption-secret"
     for dir in app trust; do touch "$tree/data/tls/$dir/fullchain.pem" "$tree/data/tls/$dir/privkey.pem"; done
     [ -z "$extra" ] || printf '%s\n' "$extra" >"$tree/etc/settings.env"
+}
+
+# Writes the .env file install.sh would write for that case.
+write_env() {
+    local tree="$work/$1"
     OC_CONFIG="$tree/etc/deploy.env" OC_SETTINGS="$tree/etc/settings.env" OC_SRC="$tree/src" OC_DATA="$tree/data" \
         bash -c '. "$1/deploy/cloud/host/install.sh" && load_config && write_compose_env' _ "$repo"
-    (cd "$tree/src" && docker compose config --format json) >"$tree/config.json"
+}
+
+render() {
+    make_case "$@"
+    write_env "$1"
+    (cd "$work/$1/src" && docker compose config --format json) >"$work/$1/config.json"
+}
+
+# install.sh refuses the case, and its message contains the expected words.
+write_refused() {
+    local name=$1 expected=$2 output
+    output=$(write_env "$name" 2>&1) && return 1
+    [[ "$output" == *"$expected"* ]]
 }
 
 base="OC_CLOUD='gcp'
@@ -69,6 +87,20 @@ OPEN_COMPLIANCE_AUTH_MODE=oidc"
 check "settings.env adds and overrides settings" \
     test "$(jq -r '.services.app.environment | .OPEN_COMPLIANCE_SMTP_HOST + " " + .OPEN_COMPLIANCE_AUTH_MODE' "$work/settings/config.json")" = "smtp.example.com oidc"
 
+render connectors "$base" "OC_CONNECTORS=github slack
+OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/var/lib/opencompliance/secrets/github-app.pem
+OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE=/var/lib/opencompliance/secrets/slack-client-secret"
+check "OC_CONNECTORS in settings.env mounts each named connector's secret file" \
+    test "$(jq -r '.services.app.environment | .OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE + " " + .OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE' "$work/connectors/config.json")" = "/run/secrets/github_app_private_key /run/secrets/slack_client_secret"
+check "a connector overlay keeps the installed server's own files" \
+    test "$(jq -r '.services.app.environment.OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE + " " + (.services.proxy.ports[0].published | tostring)' "$work/connectors/config.json")" = "/run/secrets/encryption_secret 443"
+render missing "$base"
+printf '%s\n' "OC_CONNECTORS=slack" >"$work/missing/etc/settings.env"
+check "a connector without its secret file's setting is refused, naming the setting" \
+    write_refused missing OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE
+lacks() { ! grep -q "$1" "$2"; }
+check "a refused connector leaves the running server's .env as it was" lacks slack.yaml "$work/missing/src/.env"
+
 if [ -f "$repo/compose.trust-center.yaml" ]; then
     render trust "$base
 OC_TRUST_DOMAIN='trust.example.com'"
@@ -86,6 +118,8 @@ OC_DEMO='true'
 OC_TRUST_DOMAIN='trust.example.com'"
 check "the demo serves fictional records" \
     test "$(jq -r '.services.app.environment | .DEMO_DATA + " " + .PUBLIC_DEMO' "$work/demo/config.json")" = "true true"
+check "the demo may answer on its HTTPS address" \
+    test "$(jq -r '.services.app.environment.PUBLIC_DEMO_HOSTED' "$work/demo/config.json")" = true
 check "the demo keeps the deployment's project name" test "$(jq -r '.name' "$work/demo/config.json")" = opencompliance
 check "the demo publishes no Trust Center site" \
     test "$(jq -r '.services.app.environment.OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN // ""' "$work/demo/config.json")" = ""
@@ -106,6 +140,17 @@ OC_TRUST_DOMAIN='a.example.com'
 OC_ADMIN_EMAIL='admin@example.com'"
 check "an unknown cloud is refused" refused "OC_CLOUD='azure'
 OC_ADMIN_EMAIL='admin@example.com'"
+check "a connector overlay outside deploy/compose is refused" refused "OC_DOMAIN='compliance.example.com'
+OC_ADMIN_EMAIL='admin@example.com'
+OC_CONNECTORS='../../compose.demo'"
+check "a non-connector overlay is refused as a connector" refused "OC_DOMAIN='compliance.example.com'
+OC_ADMIN_EMAIL='admin@example.com'
+OC_CONNECTORS='external-postgres'"
+make_case unknown "$base" "OC_CONNECTORS=no-such-connector"
+check "a connector this version has no overlay for is refused" \
+    write_refused unknown "has no deploy/compose/no-such-connector.yaml"
+make_case pattern "$base" "OC_CONNECTORS=*"
+check "a file pattern in OC_CONNECTORS is not expanded" write_refused pattern "without .yaml: *"
 
 for script in install.sh opencompliance certificate-deployed.sh; do
     check "host/$script is executable" test -x "$repo/deploy/cloud/host/$script"

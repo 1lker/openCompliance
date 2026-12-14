@@ -8,7 +8,6 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Facts, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import { isMissingOrIncompleteRoster } from "./OnePasswordNotice";
 import {
   ONEPASSWORD_RULE_ID,
@@ -245,18 +244,8 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
   );
 }
 
-const UNMATCHED_STANDING_SPEC: Readonly<Record<OnepasswordUnmatchedStanding, { form: Exclude<StatusForm, "badge">; label: string }>> = {
-  approved: { form: "done", label: "Approved" },
-  unapproved_active: { form: "failure", label: "Unapproved active" },
-  approval_not_set: { form: "attention", label: "Approval not set" },
-  suspended: { form: "plain", label: "Suspended" },
-  vault_state_unknown: { form: "attention", label: "Vault state unknown" },
-  recorded_only: { form: "plain", label: "Recorded only" },
-};
-
 function unmatchedStandingCell(standing: OnepasswordUnmatchedStanding | undefined) {
-  const spec = UNMATCHED_STANDING_SPEC[standing ?? "recorded_only"];
-  return <StatusMark form={spec.form} label={spec.label} />;
+  return <LifecycleText kind="onepassword_unmatched_standing" state={standing ?? "recorded_only"} />;
 }
 
 function approvedFactText(approved: readonly string[] | null): string {

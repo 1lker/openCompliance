@@ -15,7 +15,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { MemberAction } from "./MemberTable";
-import { newLinkLabel, signInLinkSummary } from "./signInLinkText";
+import { memberState, newLinkLabel, signInLinkSummary } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export const MEMBER_PEEK_PREFIX = "member:";
@@ -34,7 +34,7 @@ function signInSummary(member: MemberRow, method: SignInMethod): string {
   if (member.role === null) return "Not available";
   if (member.exampleRoster) return "Example roster";
   if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Identity provider, invitation sent" : "Identity provider, not linked";
   }
   return signInLinkSummary(member);
 }
@@ -187,7 +187,7 @@ function MemberPeekBody({
       <PeekBlock title="Details">
         <Facts placement="peek">
           <MetadataListItem label="Status">
-            <LifecycleText kind="member" state={member.role ? "active" : "ended"} />
+            <LifecycleText kind="member" state={memberState(member)} />
           </MetadataListItem>
           <MetadataListItem label="Role">
             <Text>{member.role ? memberRoles[member.role] : "None"}</Text>

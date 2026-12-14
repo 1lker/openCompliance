@@ -2,6 +2,7 @@
 //! parameter normalization, checked arithmetic, all 11 Essential Eight Azure tests, the 6 critical
 //! IAN-219 Azure rules, and Entra ID group resolution for backup vault RBAC (IAN-445).
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{
@@ -10375,7 +10376,7 @@ async fn ian_441_offline_replay_judges_and_tampering_refusal_for_all_8_rules() {
         let mut doc = bundle.record.clone();
         doc.sort_all_objects();
         let digest = Sha256::digest(serde_json::to_vec(&doc).unwrap());
-        bundle.check_id = format!("{}-{digest:x}", rule.check_prefix);
+        bundle.check_id = format!("{}-{}", rule.check_prefix, hex_lower(digest));
     };
 
     // 1. Passing bundles for all 8 @2 rules replay deterministically and reject tampering.
@@ -10688,7 +10689,7 @@ fn readdress_bundle(bundle: &mut portable::Bundle, rule: RuleIdentity) {
     let mut doc = bundle.record.clone();
     doc.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&doc).unwrap());
-    bundle.check_id = format!("{}-{digest:x}", rule.check_prefix);
+    bundle.check_id = format!("{}-{}", rule.check_prefix, hex_lower(digest));
 }
 
 #[tokio::test]

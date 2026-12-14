@@ -711,7 +711,7 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
 
   await field.fill("Discard this stale draft");
   await save.click();
-  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("The risk revision changed.");
+  await expect(form.locator("[role='alert']:not([data-astryx-modal-live-region])")).toContainText("The risk revision changed");
   await expect(save).toBeDisabled();
   expect(cursors).toHaveLength(0);
 

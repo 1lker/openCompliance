@@ -353,7 +353,7 @@ export default function PolicyHistory({
           <Banner
             status="error"
             role="alert"
-            title="Start date must be on or before the end date."
+            title="Start date must be on or before the end date"
           />
         ) : incompleteQuery ? (
           <EmptyState

@@ -1457,10 +1457,9 @@ async fn unset_test_setting_records_setting_not_set_names_setting_and_preserves_
     earlier_doc.sort_all_objects();
     let earlier_digest = {
         use sha2::{Digest, Sha256};
-        format!(
-            "{:x}",
-            Sha256::digest(serde_json::to_vec(&earlier_doc).unwrap())
-        )
+        open_compliance_core::canonical_json::hex_lower(Sha256::digest(
+            serde_json::to_vec(&earlier_doc).unwrap(),
+        ))
     };
     let earlier_check_id = format!("{}-{earlier_digest}", LEAVERS_SUSPENDED.check_prefix);
     sqlx::query(

@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::io::Cursor;
 
 use axum::http::HeaderMap;
@@ -1551,7 +1552,7 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
             .unwrap_or_else(|| panic!("{expected_path} missing from manifest.files"));
         let actual_bytes = read_entry(expected_path);
         assert_eq!(entry["size"].as_u64().unwrap(), actual_bytes.len() as u64);
-        let actual_sha = format!("{:x}", Sha256::digest(&actual_bytes));
+        let actual_sha = hex_lower(Sha256::digest(&actual_bytes));
         assert_eq!(entry["sha256"], actual_sha);
     }
 

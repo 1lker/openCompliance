@@ -140,7 +140,7 @@ export default function RiskForm({
       onClose={cancel}
     >
       {conflict && (
-        <Banner status="warning" role="alert" title="The risk revision changed."
+        <Banner status="warning" role="alert" title="The risk revision changed"
           description={error || "Load the latest revision before reassessing this risk."}
           endContent={<Button type="button" label="Load latest revision" variant="secondary" isLoading={busy} onClick={reload} />} />
       )}

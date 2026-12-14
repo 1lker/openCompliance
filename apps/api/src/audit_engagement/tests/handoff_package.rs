@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{io::Cursor, sync::Arc};
 
 use axum::http::Method;
@@ -209,7 +210,7 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
     let (status, first, header) = f.export(&f.auditor, "auditor").await;
     assert_eq!(status, StatusCode::OK);
     let first_manifest = manifest(&first);
-    let first_digest = format!("sha256:{:x}", Sha256::digest(&files(&first)[0].1));
+    let first_digest = format!("sha256:{}", hex_lower(Sha256::digest(&files(&first)[0].1)));
     assert_eq!(header.as_deref(), Some(first_digest.as_str()));
     assert_eq!(first_manifest.exported_by.member_id, "auditor");
     assert_eq!(
@@ -908,7 +909,7 @@ async fn the_package_carries_active_reports_without_membership_state() {
 }
 
 fn sha256_prefixed(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
 }
 
 async fn send_raw(

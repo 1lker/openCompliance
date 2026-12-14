@@ -4,6 +4,7 @@
 //! No volatile server generation timestamp is written into hashed or exported roster bytes,
 //! so identical roster state produces byte-identical CSV, JSON, and `rosterDigest`.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -354,7 +355,7 @@ pub fn compute_roster_digest(
     let mut hasher = Sha256::new();
     hasher.update(b"oc-policy-roster-v1\0");
     hasher.update(bytes);
-    Ok(format!("sha256:{:x}", hasher.finalize()))
+    Ok(format!("sha256:{}", hex_lower(hasher.finalize())))
 }
 
 /// Neutralizes spreadsheet formula injection on untrusted free-text CSV cells by prefixing a

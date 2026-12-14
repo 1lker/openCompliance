@@ -6,6 +6,7 @@
 use open_compliance_connectors::test_settings::{
     Kind, Setting, Settings, State, Value as SettingValue,
 };
+use open_compliance_core::canonical_json::hex_lower;
 use open_compliance_google_workspace::portable::{MAX_BYTES, digest as portable_digest};
 use sha2::{Digest, Sha256};
 
@@ -61,7 +62,11 @@ fn edited(result: &CheckResult, edit: impl FnOnce(&mut Value)) -> portable::Bund
     edit(&mut bundle.record);
     bundle.record.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&bundle.record).unwrap());
-    bundle.check_id = format!("{}-{digest:x}", rules::ORGANIZATION_OWNERS.check_prefix);
+    bundle.check_id = format!(
+        "{}-{}",
+        rules::ORGANIZATION_OWNERS.check_prefix,
+        hex_lower(digest)
+    );
     bundle
 }
 

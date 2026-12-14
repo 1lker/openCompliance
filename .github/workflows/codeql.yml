@@ -12,13 +12,22 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push cancels a pull request's older run. On main a started scan finishes, so frequent
+  # merges can't keep main from ever getting results.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     # Code scanning needs GitHub Advanced Security on a private repository; free once public.
-    if: ${{ !github.event.repository.private }}
+    # Pull requests from maintainers and bots (merged with the ruleset bypass) are scanned once
+    # they reach main; outside contributors' pull requests are scanned before merge, which the
+    # ruleset's code scanning rule requires.
+    if: >-
+      !github.event.repository.private &&
+      (github.event_name != 'pull_request' ||
+      (github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

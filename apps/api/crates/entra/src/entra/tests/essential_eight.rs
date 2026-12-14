@@ -2,6 +2,7 @@
 //! classification, checked arithmetic, normalization, and offline replay. No test calls Microsoft.
 
 use chrono::{Duration, TimeZone, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
@@ -62,7 +63,7 @@ fn readdress(mut bundle: portable::Bundle, check_prefix: &str) -> portable::Bund
     use sha2::{Digest, Sha256};
     bundle.record.sort_all_objects();
     let digest = Sha256::digest(serde_json::to_vec(&bundle.record).unwrap());
-    bundle.check_id = format!("{check_prefix}-{digest:x}");
+    bundle.check_id = format!("{check_prefix}-{}", hex_lower(digest));
     bundle
 }
 

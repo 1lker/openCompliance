@@ -8,6 +8,7 @@
 //! and tamper rejection, bounded export trimming, and synthetic GitHub / router integration.
 
 use open_compliance_connectors::test_settings::{Settings, Value as SettingValue};
+use open_compliance_core::canonical_json::hex_lower;
 
 use super::*;
 use crate::{
@@ -1316,8 +1317,9 @@ fn offline_replay_enforces_checked_arithmetic_and_rejects_tampered_inputs_or_set
         canonical.sort_all_objects();
         let address = Sha256::digest(serde_json::to_vec(&canonical).unwrap());
         bundle.check_id = format!(
-            "{}-{address:x}",
-            rules::DEFAULT_CODE_SECURITY_CONFIGURATION.check_prefix
+            "{}-{}",
+            rules::DEFAULT_CODE_SECURITY_CONFIGURATION.check_prefix,
+            hex_lower(address)
         );
     };
     let mut forged = portable::export(WORKSPACE, &failing_result).unwrap();

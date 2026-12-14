@@ -9,6 +9,7 @@ export type Coverage =
   | "covered"
   | "partial"
   | "not_covered"
+  | "assessed"
   | "not_assessed"
   | "no_control"
   | "current"
@@ -28,6 +29,7 @@ export const COVERAGE_FORMS: Record<Coverage, CoverageForm> = {
   current: { label: "Current", form: "done" },
   partial: { label: "Partly covered", form: "attention" },
   not_covered: { label: "Not covered", form: "attention" },
+  assessed: { label: "Assessed", form: "done" },
   not_assessed: { label: "Not assessed", form: "attention" },
   no_control: { label: "No control", form: "attention" },
   behind: { label: "Behind", form: "attention" },

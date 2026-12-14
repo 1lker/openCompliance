@@ -2,6 +2,7 @@
 //! Microsoft 365 checks on the Microsoft Entra ID connector (`IAN-565`). No test calls Microsoft.
 
 use chrono::{Duration, TimeZone, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use open_compliance_core::limits::ID_MAX;
 use open_compliance_google_workspace::portable::digest as content_digest;
 use serde_json::{Value, json};
@@ -63,7 +64,7 @@ fn replay_m365_in_workspace(
 fn readdress(mut bundle: portable::Bundle, check_prefix: &str) -> portable::Bundle {
     bundle.record.sort_all_objects();
     let hash = Sha256::digest(serde_json::to_vec(&bundle.record).unwrap());
-    bundle.check_id = format!("{check_prefix}-{hash:x}");
+    bundle.check_id = format!("{check_prefix}-{}", hex_lower(hash));
     bundle
 }
 

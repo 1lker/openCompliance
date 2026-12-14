@@ -1,5 +1,6 @@
 use axum::http::Method;
 use chrono::Days;
+use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -34,7 +35,7 @@ fn recompute_snapshot_digest(snapshot: &RiskAssessmentSnapshot) -> String {
         risks: &snapshot.risks,
     };
     let bytes = serde_json::to_vec(&payload).unwrap();
-    format!("{:x}", Sha256::digest(&bytes))
+    hex_lower(Sha256::digest(&bytes))
 }
 
 async fn req_raw(

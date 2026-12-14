@@ -601,7 +601,7 @@ export default function FocusedControl({
     <Banner
       status="warning"
       role="alert"
-      title="The control revision changed."
+      title="The control revision changed"
       description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
     />
   ) : null;

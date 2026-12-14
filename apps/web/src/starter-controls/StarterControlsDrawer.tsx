@@ -47,7 +47,7 @@ const intervalText: Record<OfferedEntry["reviewInterval"], string> = {
   yearly: "Yearly review",
 };
 
-const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Review" };
+const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Created" };
 const FIRST_STEP: StarterStep = "frameworks";
 
 /** "1 control" or "3 controls". */

@@ -5,6 +5,7 @@
 //! (`--database-url-file`, plus `--evidence-dir`) against disposable PostgreSQL databases on the
 //! test server without requiring Docker.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -107,7 +108,7 @@ fn recovery_script() -> PathBuf {
 
 fn sha256_file(path: &Path) -> String {
     let bytes = fs::read(path).unwrap();
-    format!("{:x}", Sha256::digest(bytes))
+    hex_lower(Sha256::digest(bytes))
 }
 
 fn write_private_file(path: &Path, content: &str) {
