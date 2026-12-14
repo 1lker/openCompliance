@@ -91,6 +91,8 @@ const probeLabels: Record<ProbeId, string> = {
   snyk_workspace: "Snyk connector workspace",
   sophos_central_connection: "Sophos Central connection",
   sophos_central_workspace: "Sophos Central connector workspace",
+  snowflake_connection: "Snowflake connection",
+  snowflake_workspace: "Snowflake connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Evidence storage",
   clock_skew: "Database clock",
@@ -114,6 +116,7 @@ const connectorIds: readonly ProbeId[] = [
   "jira_connection", "jira_workspace", "linear_connection", "linear_workspace",
   "snyk_connection", "snyk_workspace",
   "sophos_central_connection", "sophos_central_workspace",
+  "snowflake_connection", "snowflake_workspace",
   "prowler_workspace",
 ];
 
@@ -187,6 +190,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   snyk_workspace: "snyk",
   sophos_central_connection: "sophos_central",
   sophos_central_workspace: "sophos_central",
+  snowflake_connection: "snowflake",
+  snowflake_workspace: "snowflake",
   prowler_workspace: "prowler",
 };
 

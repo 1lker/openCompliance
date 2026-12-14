@@ -68,6 +68,7 @@ pub(crate) struct Report {
     linear: OptionalConfiguration,
     snyk: OptionalConfiguration,
     sophos_central: OptionalConfiguration,
+    snowflake: OptionalConfiguration,
 }
 
 impl Report {
@@ -116,6 +117,7 @@ impl Report {
             && self.linear.valid()
             && self.snyk.valid()
             && self.sophos_central.valid()
+            && self.snowflake.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -262,6 +264,7 @@ pub(crate) async fn inspect() -> Report {
         linear,
         snyk,
         sophos_central,
+        snowflake,
     } = inspect_async_connectors().await;
     let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
         Ok(runtime) if runtime.seed_example => (
@@ -396,5 +399,6 @@ pub(crate) async fn inspect() -> Report {
         linear,
         snyk,
         sophos_central,
+        snowflake,
     }
 }

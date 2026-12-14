@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 159] {
+fn writers() -> [Writer; 161] {
     [
         Writer {
             name: "record a remediation fix",
@@ -679,6 +679,20 @@ fn writers() -> [Writer; 159] {
             path: "/api/connectors/sophos-central/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("sophos_central_schedule_configured"),
+        },
+        Writer {
+            name: "run the Snowflake check",
+            method: Method::POST,
+            path: "/api/connectors/snowflake/runs",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("snowflake_collected"),
+        },
+        Writer {
+            name: "configure the Snowflake schedule",
+            method: Method::POST,
+            path: "/api/connectors/snowflake/schedule",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
+            event: Some("snowflake_schedule_configured"),
         },
         Writer {
             name: "record a control review",
