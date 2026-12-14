@@ -35,6 +35,7 @@ define_openapi! {
         my_work::bulk::bulk_assign_owner,
         my_work::bulk::bulk_move_due_date,
         member_handover::owned_work,
+        member_handover::handover_owners,
         member_handover::hand_over,
         connector_inventory_routes::list,
         connector_inventory_routes::validate,

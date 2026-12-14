@@ -5,9 +5,13 @@
 //! queue's owner batch changes it (a control or risk revision that changes only the owner, an
 //! evidence request reassignment, a remediation task assignment) and keeps a handover record (from,
 //! to, by, when, reason) in `member_handover_items`. An item the new owner may not own, or that is
-//! no longer open work of the member, is skipped with its reason. A handover is kept with its answer
-//! under `(workspace_id, member_id, request_id)` in `member_handovers`, so an exact retry replays the
-//! answer and records nothing twice.
+//! no longer open work of the member, or whose new owner was deactivated meanwhile, is skipped with
+//! its reason. A handover may name the membership change it leads to (deactivation or a role
+//! change): the change runs in the same transaction, so a refused change moves no work, and it is
+//! made only once every chosen item was handed over. A handover is kept with its answer under
+//! `(workspace_id, member_id, request_id)` in `member_handovers`, so an exact retry replays the answer
+//! and records nothing twice. The members who may take over a kind of work are listed for the same
+//! members, one page per search.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -24,7 +28,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, types::Json as DbJson};
+use sqlx::{Acquire, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
@@ -41,11 +45,13 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, not_found},
     github_inventory,
     limits::TEXT_MAX,
+    members::{example_roster, store, types::MemberError, types::MemberRow, types::valid_presets},
     my_work::{
         WorkKind,
         bulk::{self, ANY_OPERATOR, ParsedItem},
     },
     needs_attention::open_remediations,
+    people::profile_display_name_sql,
     remediation_tasks::REMEDIATION_OWNERS,
     route_guard::Admits,
     valid_id,
@@ -229,6 +235,24 @@ pub struct HandoverAssignment {
     pub owner_member_id: String,
 }
 
+/// The membership change a handover leads to, made in the handover's transaction once every
+/// chosen item was handed over. It is refused for the same reasons as the change's own route, and
+/// a refused change moves no work.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum MemberChangeAfterHandover {
+    /// Deactivates the member.
+    Deactivate,
+    /// Changes the member's role, or an internal member's presets; no presets keep an internal
+    /// member's presets.
+    ChangeRole {
+        role: Role,
+        #[serde(default)]
+        #[schema(required = false)]
+        presets: Vec<Preset>,
+    },
+}
+
 /// Hands a member's owned work to new owners in one transaction.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -239,6 +263,10 @@ pub struct MemberHandover {
     /// Recorded on every item handed over (1 to 2000 characters).
     pub reason: String,
     pub assignments: Vec<HandoverAssignment>,
+    /// The deactivation or role change to make once every chosen item was handed over.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub member_change: Option<MemberChangeAfterHandover>,
 }
 
 /// Why one item was not handed over.
@@ -249,6 +277,8 @@ pub enum HandoverSkipReason {
     OwnerNotAllowed,
     /// The item is no longer open work the member owns.
     NotOwned,
+    /// The new owner was deactivated after they were chosen.
+    OwnerDeactivated,
 }
 
 /// One item handed over to its new owner.
@@ -283,6 +313,10 @@ pub struct MemberHandoverOutcome {
     pub access: Member,
     pub handed_over: Vec<HandedOverItem>,
     pub skipped: Vec<SkippedHandoverItem>,
+    /// The member after the membership change the handover named; null when it named none, or
+    /// when an item was skipped and the change was not made.
+    #[schema(required = true)]
+    pub member: Option<MemberRow>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -290,6 +324,40 @@ pub struct MemberHandoverOutcome {
 struct StoredHandover {
     handed_over: Vec<HandedOverItem>,
     skipped: Vec<SkippedHandoverItem>,
+    #[serde(default)]
+    member_changed: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HandoverOwnersQuery {
+    kind: OwnedKind,
+    prefix: Option<String>,
+    after: Option<String>,
+}
+
+/// A member who may take over a kind of work, by display name (empty when the member has not set
+/// one), with their role and the contact email that tells two members of the same name apart.
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoverOwner {
+    member_id: String,
+    display_name: String,
+    role: Role,
+    #[schema(required = true)]
+    contact_email: Option<String>,
+}
+
+/// One page of the members who may take over a kind of work.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoverOwnerPage {
+    access: Member,
+    member_ids: Vec<String>,
+    /// The same members in the same order, with their display names, roles and contact emails.
+    members: Vec<HandoverOwner>,
+    #[schema(required = true)]
+    next_after: Option<String>,
 }
 
 /// A validated handover request: one owner per kind for its group, and owners of single items.
@@ -337,7 +405,12 @@ impl Plan {
         Ok(plan)
     }
 
-    fn digest(&self, from: &str, reason: &str) -> Result<[u8; 32], AppError> {
+    fn digest(
+        &self,
+        from: &str,
+        reason: &str,
+        change: Option<&MemberChangeAfterHandover>,
+    ) -> Result<[u8; 32], AppError> {
         let groups: Vec<(&str, &str)> = self
             .groups
             .iter()
@@ -349,7 +422,7 @@ impl Plan {
             .map(|((kind, id), (parent, owner))| (kind.as_str(), *id, *parent, owner.as_str()))
             .collect();
         Ok(Sha256::digest(
-            serde_json::to_vec(&(from, reason, groups, items)).map_err(|_| invalid())?,
+            serde_json::to_vec(&(from, reason, groups, items, change)).map_err(|_| invalid())?,
         )
         .into())
     }
@@ -640,6 +713,81 @@ pub async fn owned_work(
     }))
 }
 
+#[utoipa::path(
+    get, path = "/api/members/{memberId}/handover-owners", operation_id = "listHandoverOwners",
+    params(
+        ("memberId" = String, Path, description = "Active or deactivated member whose work is handed over"),
+        ("kind" = OwnedKind, Query, description = "The kind of work the members may own"),
+        ("prefix" = Option<String>, Query, description = "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters"),
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page of the same kind and prefix")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 active members who may own this kind of work, with their display names, role and contact email, in ascending member ID order; the member whose work is handed over is listed when they may own it", body = HandoverOwnerPage),
+        (status = 400, description = "Invalid kind, prefix or cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only members who manage members may read who can take over work", body = ApiError),
+        (status = 404, description = "Member unavailable in this workspace", body = ApiError),
+        (status = 500, description = "Members could not be read", body = ApiError)
+    )
+)]
+pub async fn handover_owners(
+    State(state): State<AppState>,
+    Path(member_id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<HandoverOwnersQuery>, QueryRejection>,
+) -> Result<Json<HandoverOwnerPage>, AppError> {
+    let (mut tx, actor) = access::guard(&state, &headers).await?;
+    if !valid_id(&member_id) {
+        return Err(not_found());
+    }
+    let Query(query) = query.map_err(|_| invalid())?;
+    let prefix = query.prefix.as_deref().unwrap_or_default();
+    if prefix.chars().count() > 64
+        || prefix.chars().any(char::is_control)
+        || query.after.as_deref().is_some_and(|id| !valid_id(id))
+    {
+        return Err(invalid());
+    }
+    membership(&mut tx, &actor.workspace_id, &member_id).await?;
+    let display_name_sql = profile_display_name_sql!("profile");
+    let mut members = sqlx::query_as::<_, HandoverOwner>(&format!(
+        "SELECT member.member_id, COALESCE({display_name_sql}, '') AS display_name, member.role,
+                profile.contact_email
+         FROM workspace_members member
+         LEFT JOIN workspace_member_profiles profile
+           ON (profile.workspace_id, profile.member_id) = (member.workspace_id, member.member_id)
+         WHERE member.workspace_id = $1 AND {owners}
+           AND ($2::text IS NULL OR member.member_id > $2)
+           AND (starts_with(member.member_id, $3)
+                OR starts_with(lower(COALESCE({display_name_sql}, '')), lower($3)))
+         ORDER BY member.member_id LIMIT $4",
+        owners = query.kind.owners().member_sql("member"),
+    ))
+    .bind(&actor.workspace_id)
+    .bind(query.after)
+    .bind(prefix)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let next_after = if members.len() > PAGE_SIZE {
+        members.truncate(PAGE_SIZE);
+        members.last().map(|member| member.member_id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(HandoverOwnerPage {
+        access: actor,
+        member_ids: members
+            .iter()
+            .map(|member| member.member_id.clone())
+            .collect(),
+        members,
+        next_after,
+    }))
+}
+
 /// The answer an earlier handover recorded under `request_id`, if any. It holds a lock on the
 /// request until the transaction ends, so a concurrent retry waits for the first attempt. A request
 /// ID reused for a different handover is refused.
@@ -676,16 +824,17 @@ async fn replay(
     }
 }
 
-/// The new owners, each an active member of the workspace held against deactivation until the
-/// transaction ends. An owner the workspace does not have answers `404`.
+/// The new owners: an active member of the workspace, held against deactivation until the
+/// transaction ends, or `None` for a member the workspace deactivated. An owner the workspace never
+/// had answers `404`.
 async fn new_owners(
     connection: &mut PgConnection,
     workspace: &str,
     owners: BTreeSet<&str>,
-) -> Result<BTreeMap<String, Member>, AppError> {
+) -> Result<BTreeMap<String, Option<Member>>, AppError> {
     let mut found = BTreeMap::new();
     for owner in owners {
-        let (role, presets) = sqlx::query_as::<_, (Role, Vec<Preset>)>(
+        let active = sqlx::query_as::<_, (Role, Vec<Preset>)>(
             "SELECT role, presets FROM workspace_members
              WHERE workspace_id = $1 AND member_id = $2
              FOR SHARE",
@@ -694,14 +843,55 @@ async fn new_owners(
         .bind(owner)
         .fetch_optional(&mut *connection)
         .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
-        found.insert(
-            owner.to_owned(),
-            Member::new(workspace, owner, role, &presets),
-        );
+        .map_err(errors::database_unavailable)?;
+        let holder = match active {
+            Some((role, presets)) => Some(Member::new(workspace, owner, role, &presets)),
+            None => {
+                let deactivated = sqlx::query_scalar::<_, bool>(
+                    "SELECT EXISTS (SELECT 1 FROM workspace_member_profiles
+                                    WHERE workspace_id = $1 AND member_id = $2
+                                      AND deactivated_at IS NOT NULL)",
+                )
+                .bind(workspace)
+                .bind(owner)
+                .fetch_one(&mut *connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+                if !deactivated {
+                    return Err(not_found());
+                }
+                None
+            }
+        };
+        found.insert(owner.to_owned(), holder);
     }
     Ok(found)
+}
+
+/// Makes the membership change a handover named, with the change's own preconditions.
+async fn change_membership(
+    connection: &mut PgConnection,
+    actor: &Member,
+    member: &str,
+    change: &MemberChangeAfterHandover,
+) -> Result<(), AppError> {
+    match change {
+        MemberChangeAfterHandover::Deactivate => {
+            store::deactivate(connection, &actor.workspace_id, member, &actor.member_id).await
+        }
+        MemberChangeAfterHandover::ChangeRole { role, presets } => {
+            store::change_role(
+                connection,
+                &actor.workspace_id,
+                member,
+                *role,
+                presets,
+                &actor.member_id,
+            )
+            .await
+        }
+    }
+    .map_err(Into::into)
 }
 
 /// Refuses with `404` an evidence request that control `parent` of the workspace does not hold.
@@ -815,12 +1005,12 @@ async fn change_owner(
     request_body = MemberHandover,
     responses(
         (status = 200, description = "Original answer for an exact retry", body = MemberHandoverOutcome),
-        (status = 201, description = "Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, or that is no longer open work of the member, is listed as skipped", body = MemberHandoverOutcome),
-        (status = 400, description = "Invalid reason, request ID, owner or assignment list, or the member named as their own new owner", body = ApiError),
+        (status = 201, description = "Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, that is no longer open work of the member, or whose new owner was deactivated, is listed as skipped. The membership change the request named was made when nothing was skipped", body = MemberHandoverOutcome),
+        (status = 400, description = "Invalid reason, request ID, owner, assignment list or membership change, or the member named as their own new owner", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "The member, an item or a new owner is unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Request ID reused or a record reached the revision limit", body = ApiError),
+        (status = 409, description = "Request ID reused, a record reached the revision limit, or the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member); nothing was handed over", body = ApiError),
         (status = 500, description = "The handover could not be recorded", body = ApiError)
     )
 )]
@@ -830,7 +1020,7 @@ pub async fn hand_over(
     headers: HeaderMap,
     payload: Result<Json<MemberHandover>, JsonRejection>,
 ) -> Result<(StatusCode, Json<MemberHandoverOutcome>), AppError> {
-    let (mut tx, actor) = access::guard(&state, &headers).await?;
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     if !valid_id(&member_id) {
         return Err(not_found());
     }
@@ -846,10 +1036,25 @@ pub async fn hand_over(
     }
     let reason = text(&input.reason, TEXT_MAX)?;
     let plan = Plan::parse(&input.assignments, &member_id)?;
-    let digest = plan.digest(&member_id, &reason)?;
+    let change = match input.member_change {
+        Some(MemberChangeAfterHandover::ChangeRole { role, presets }) => {
+            Some(MemberChangeAfterHandover::ChangeRole {
+                role,
+                presets: valid_presets(role, presets)?,
+            })
+        }
+        other => other,
+    };
+    if change.is_some()
+        && example_roster::is_roster_member(&state.access, &actor.workspace_id, &member_id)
+    {
+        return Err(MemberError::ExampleRosterMember.into());
+    }
+    let digest = plan.digest(&member_id, &reason, change.as_ref())?;
     if let Some(result) = replay(&mut tx, &actor, &input.request_id, &digest).await? {
+        let member = changed_member(&mut tx, &actor, &member_id, &result).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok((StatusCode::OK, outcome(actor, result)));
+        return Ok((StatusCode::OK, outcome(actor, result, member)));
     }
     let workspace = actor.workspace_id.clone();
     membership(&mut tx, &workspace, &member_id).await?;
@@ -906,10 +1111,16 @@ pub async fn hand_over(
             result.skipped.push(skip(HandoverSkipReason::NotOwned));
             continue;
         }
-        if !owners
-            .get(&owner)
-            .is_some_and(|holder| kind.owners().admits(holder))
-        {
+        let Some(holder) = owners.get(&owner) else {
+            return Err(not_found());
+        };
+        let Some(holder) = holder else {
+            result
+                .skipped
+                .push(skip(HandoverSkipReason::OwnerDeactivated));
+            continue;
+        };
+        if !kind.owners().admits(holder) {
             result
                 .skipped
                 .push(skip(HandoverSkipReason::OwnerNotAllowed));
@@ -949,6 +1160,27 @@ pub async fn hand_over(
         .await?;
         result.handed_over.push(item);
     }
+    if let Some(change) = &change {
+        // The change runs after the items moved, so a refusal rolls them back with it. With an item
+        // skipped the change waits for the next handover, but a refusal still moves nothing.
+        let mut savepoint = (&mut tx)
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        change_membership(&mut savepoint, &actor, &member_id, change).await?;
+        if result.skipped.is_empty() {
+            savepoint
+                .commit()
+                .await
+                .map_err(errors::database_unavailable)?;
+            result.member_changed = true;
+        } else {
+            savepoint
+                .rollback()
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+    }
     sqlx::query(
         "UPDATE member_handovers SET result = $4
          WHERE (workspace_id, member_id, request_id) = ($1, $2, $3)",
@@ -960,15 +1192,36 @@ pub async fn hand_over(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    let member = changed_member(&mut tx, &actor, &member_id, &result).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((StatusCode::CREATED, outcome(actor, result)))
+    Ok((StatusCode::CREATED, outcome(actor, result, member)))
 }
 
-fn outcome(access: Member, result: StoredHandover) -> Json<MemberHandoverOutcome> {
+/// The member as the membership change left them, when the handover made one.
+async fn changed_member(
+    connection: &mut PgConnection,
+    actor: &Member,
+    member: &str,
+    result: &StoredHandover,
+) -> Result<Option<MemberRow>, AppError> {
+    if !result.member_changed {
+        return Ok(None);
+    }
+    Ok(Some(
+        store::row(connection, &actor.workspace_id, member).await?,
+    ))
+}
+
+fn outcome(
+    access: Member,
+    result: StoredHandover,
+    member: Option<MemberRow>,
+) -> Json<MemberHandoverOutcome> {
     Json(MemberHandoverOutcome {
         access,
         handed_over: result.handed_over,
         skipped: result.skipped,
+        member,
     })
 }
 
@@ -1031,12 +1284,12 @@ mod tests {
         let left = Plan::parse(&first, "leaver").unwrap();
         let right = Plan::parse(&second, "leaver").unwrap();
         assert_eq!(
-            left.digest("leaver", "Leaving").unwrap(),
-            right.digest("leaver", "Leaving").unwrap()
+            left.digest("leaver", "Leaving", None).unwrap(),
+            right.digest("leaver", "Leaving", None).unwrap()
         );
         assert_ne!(
-            left.digest("leaver", "Leaving").unwrap(),
-            left.digest("leaver", "Moving teams").unwrap()
+            left.digest("leaver", "Leaving", None).unwrap(),
+            left.digest("leaver", "Moving teams", None).unwrap()
         );
     }
 

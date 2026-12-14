@@ -109,6 +109,10 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(Members(ADMINISTER), member_handover::owned_work),
         )
         .route(
+            "/members/{member_id}/handover-owners",
+            route_guard::get(Members(ADMINISTER), member_handover::handover_owners),
+        )
+        .route(
             "/members/{member_id}/handover",
             route_guard::post(Members(ADMINISTER), member_handover::hand_over)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),

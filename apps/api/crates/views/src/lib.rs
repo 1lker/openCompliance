@@ -2,7 +2,8 @@
 //! activity, a member's owned work and its handover, connector coverage, the connector inventory
 //! routes, needs attention, the setup checklist, the test catalogue routes and view, and the status
 //! an API token reads. It uses `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`,
-//! `aws`, `controls`, `remediation` and `audit`; only the router uses it.
+//! `aws`, `identity` (a handover's membership change), `controls`, `remediation` and `audit`; only
+//! the router uses it.
 
 pub mod api_status;
 pub mod check_routes;
@@ -54,6 +55,7 @@ use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_heroku::heroku_connector;
 use open_compliance_hr::{bamboohr, deel, rippling};
+use open_compliance_identity::members;
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
 use open_compliance_jira::jira;
