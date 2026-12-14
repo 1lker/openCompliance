@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import { setupGuideHref } from "../src/connector-coverage/display";
 import { providerDisplay } from "../src/connectors/providerDisplay";
 import type { ConnectorProvider } from "../src/connectors/transport";
 import { viewPaths } from "../src/routes/paths";
@@ -507,11 +506,12 @@ for (const connector of notSetUpConnectors) {
   });
 }
 
-/** The provider whose page a not-set-up entry opens, found by the name the page shows. */
-function providerNamed(name: string): ConnectorProvider {
+/** The setup guide section of the provider a not-set-up entry opens, found by the name the page shows. */
+function guideSectionFor(name: string): string {
   const entry = Object.entries(providerDisplay).find(([, display]) => display.label === name);
   if (!entry) throw new Error(`No provider is named ${name}`);
-  return entry[0] as ConnectorProvider;
+  const anchor = providerDisplay[entry[0] as ConnectorProvider].setup.guideAnchor;
+  return `https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#${anchor}`;
 }
 
 test("every unconnected connection page sends an operator to its own setup guide section, never to Workspace settings", async ({ page }) => {
@@ -522,7 +522,7 @@ test("every unconnected connection page sends an operator to its own setup guide
     const group = page.getByRole("group", { name: connector.name, exact: true });
     await expect(group, connector.name).toBeVisible();
     await expect(group.getByRole("link", { name: "Open setup guide" }), connector.name)
-      .toHaveAttribute("href", setupGuideHref(providerNamed(connector.name)));
+      .toHaveAttribute("href", guideSectionFor(connector.name));
     await expect(group.getByRole("link", { name: "Open Workspace settings" }), connector.name).toHaveCount(0);
     await page.unroute(connector.apiPath);
   }
