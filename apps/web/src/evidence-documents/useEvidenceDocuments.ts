@@ -1,6 +1,7 @@
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isProgramRecordId } from "../program-scope/transport";
 import { ApiError } from "../shared/apiError";
@@ -30,6 +31,12 @@ export type DetailState =
 type DetailEntry = { id: string | null; state: DetailState };
 /** A page of the register as the paged query holds it: its documents as `items`, with the facts every page carries. */
 type DocumentRecords = Omit<DocumentPage, "documents"> & { items: EvidenceDocument[] };
+
+/**
+ * Documents refused to this member. The refusal stays on the Documents tab, with Checks and Requests in reach, so it is
+ * not an `ApiError` 403, which the query client sends through the session's refusal of the whole view.
+ */
+class DocumentsRefused extends ControlScopeError {}
 
 function sanitizeSearch(value: string): string {
   return value.replace(/\0/g, "").slice(0, TITLE_MAX);
@@ -181,15 +188,20 @@ export function useEvidenceDocuments({ access, search, onNavigateSearch, onAcces
   const records = usePagedRecordsQuery<EvidenceDocument>(
     listKey,
     async (before, signal): Promise<DocumentRecords> => {
-      const { documents, ...facts } = await listDocuments(filters, before, signal);
-      return { ...facts, items: documents };
+      try {
+        const { documents, ...facts } = await listDocuments(filters, before, signal);
+        return { ...facts, items: documents };
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 403) throw new DocumentsRefused();
+        throw failure;
+      }
     },
     (failure) => {
       if (failure instanceof ApiError && failure.status === 401) {
         reportAccess.current(failure);
         return;
       }
-      setRefusal(failure instanceof ApiError && failure.status === 403 ? "denied" : "error");
+      setRefusal(failure instanceof DocumentsRefused ? "denied" : "error");
     },
     { numbered: true, page: parsed.page, onPageChange: toPage },
   );
