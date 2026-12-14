@@ -253,6 +253,48 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* With large text the "..." and the primary can be wider than the row; on their own line they narrow to it, and the
+ * primary's label wraps (below) instead of the pair running off the screen. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/*
+ * A header, region or action-row button narrower than its label (large text on a narrow screen) wraps the label onto
+ * another line, between words, instead of cutting it with an ellipsis (WCAG 1.4.4, 1.4.10). At the default text size
+ * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`).
+ */
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+  white-space: normal;
+  text-align: center;
+  block-size: auto;
+  padding-block: 0;
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="sm"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-sm), 1lh);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="md"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-md), 1lh);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="lg"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-lg), 1lh);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+    min-block-size: max(var(--spacing-11), 1lh);
+  }
+}
+
+.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
+  display: none;
+}
+
 .oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
   display: none;
 }
