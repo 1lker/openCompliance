@@ -371,15 +371,17 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       setError("");
       setSelectedKeys(new Set());
       setAllMatching(false);
+      // Every matching request names no rows of its own: the page in view names those it holds.
+      const named = requests.length > 0 ? requests : rows;
       setSkipped(outcome.skipped.map((key) => ({
         ...key,
-        prompt: requests.find((row) => row.controlId === key.controlId && row.id === key.id)?.prompt,
+        prompt: named.find((row) => row.controlId === key.controlId && row.id === key.id)?.prompt,
       })));
       if (outcome.updated.length > 0) {
         toast.done(`${requestCount(outcome.updated.length)} ${"assigneeMemberId" in input ? "reassigned" : "given a new due date"}`);
       }
       void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
-      for (const target of requests) {
+      for (const target of requests.length > 0 ? requests : outcome.updated) {
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }
     },
