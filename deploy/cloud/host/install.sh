@@ -50,8 +50,10 @@ load_config() {
     OC_CONNECTORS=${OC_CONNECTORS:-}
     # settings.env is on the data disk and outlives a replaced server, so the connectors go there.
     if [ -z "$OC_CONNECTORS" ] && [ -r "$SETTINGS" ]; then
-        OC_CONNECTORS=$(sed -n 's/^OC_CONNECTORS=//p' "$SETTINGS" | tail -n 1 | tr -d "\"'")
+        OC_CONNECTORS=$(sed -n 's/^OC_CONNECTORS=//p' "$SETTINGS" | tail -n 1 | tr -d "\"'\r")
     fi
+    # An array, so a name is never expanded as a file pattern.
+    read -r -a CONNECTOR_OVERLAYS <<<"$OC_CONNECTORS"
 
     valid_hostname "$OC_DOMAIN" || [ -z "$OC_DOMAIN" ] || fail "OC_DOMAIN is not a host name: $OC_DOMAIN"
     valid_hostname "$OC_TRUST_DOMAIN" || [ -z "$OC_TRUST_DOMAIN" ] || fail "OC_TRUST_DOMAIN is not a host name: $OC_TRUST_DOMAIN"
@@ -63,7 +65,7 @@ load_config() {
     case "$OC_DEMO" in true|false) ;; *) fail "OC_DEMO must be true or false" ;; esac
     case "$OC_CLOUD" in gcp|aws|oracle|generic) ;; *) fail "OC_CLOUD must be gcp, aws, oracle or generic" ;; esac
     local overlay
-    for overlay in $OC_CONNECTORS; do
+    for overlay in ${CONNECTOR_OVERLAYS[@]+"${CONNECTOR_OVERLAYS[@]}"}; do
         [[ "$overlay" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "OC_CONNECTORS names an overlay in deploy/compose without .yaml: $overlay"
         case "$overlay" in
             external-postgres|approval-example) fail "OC_CONNECTORS takes connector overlays only, not $overlay" ;;
@@ -321,7 +323,7 @@ compose_files() {
     fi
     # The connectors' own overlays, each mounting one connector's secret file (OC_CONNECTORS).
     local overlay
-    for overlay in $OC_CONNECTORS; do files="$files:deploy/compose/$overlay.yaml"; done
+    for overlay in ${CONNECTOR_OVERLAYS[@]+"${CONNECTOR_OVERLAYS[@]}"}; do files="$files:deploy/compose/$overlay.yaml"; done
     printf '%s:deploy/cloud/host/compose.host.yaml\n' "$files"
 }
 
@@ -329,7 +331,7 @@ compose_files() {
 # so an operator can add SMTP, OIDC or connector settings there and keep them across updates.
 write_compose_env() {
     local env_file="$SRC/.env" tmp overlay
-    for overlay in $OC_CONNECTORS; do
+    for overlay in ${CONNECTOR_OVERLAYS[@]+"${CONNECTOR_OVERLAYS[@]}"}; do
         [ -f "$SRC/deploy/compose/$overlay.yaml" ] || fail "OC_CONNECTORS names $overlay, but this version has no deploy/compose/$overlay.yaml"
     done
     tmp=$(mktemp "$SRC/.env.XXXXXX")
@@ -358,6 +360,12 @@ write_compose_env() {
         fi
     } >"$tmp"
     chmod 0600 "$tmp"
+    # A connector overlay refuses to merge until its secret file's setting is in settings.env. Check
+    # the new file before it replaces the one the running stack, the backups and the CLI read.
+    if ! (cd "$SRC" && docker compose --env-file "$tmp" config --quiet); then
+        rm -f "$tmp"
+        fail "the Compose settings do not merge (see above); $env_file is unchanged. Fix $SETTINGS and run this again"
+    fi
     mv "$tmp" "$env_file"
 }
 
@@ -469,9 +477,6 @@ main() {
     ensure_placeholder_certificate app "$OC_DOMAIN"
     if trust_site; then ensure_placeholder_certificate trust "$OC_TRUST_DOMAIN"; fi
     write_compose_env
-    # A connector overlay refuses to merge until its secret file's setting is in settings.env; say so
-    # before touching the running stack.
-    compose config --quiet || fail "the Compose files do not merge; a connector in OC_CONNECTORS needs its settings in $SETTINGS"
     install_units
     start_stack
     /usr/local/bin/opencompliance certs || log "Let's Encrypt is not ready yet; the server retries every 15 minutes"

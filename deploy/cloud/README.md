@@ -139,16 +139,21 @@ settings, such as SMTP for email invitations or single sign-on, to
 [Self-hosting](../../docs/self-hosting.md)) and run `sudo opencompliance update` to apply them. The file is on the data
 disk, so it is kept across updates and a replaced server.
 
-To turn on a connector whose secret is a file (most of them, see [Connector setup](../../docs/connector-setup.md)):
+To turn on a connector whose secret is a file (most of them, see [Connector setup](../../docs/connector-setup.md)),
+first set up shared sign-in in `settings.env` (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings): the server
+keeps every connector off while it signs people in with invitation links. Then:
 
 1. Copy each secret file to the data disk, readable only by the app (UID 10001):
    `sudo install -o 10001 -g 10001 -m 0400 github-app.pem /var/lib/opencompliance/secrets/github-app.pem`
 2. Add the connector's settings to `settings.env`, with each `_FILE` setting set to that host path.
 3. Name the connector's overlay in `settings.env` too, as its file name in `deploy/compose` without `.yaml`,
    separated by spaces: `OC_CONNECTORS=github google-workspace slack`.
-4. Run `sudo opencompliance update`. It stops before restarting anything when an overlay's setting is missing.
+4. Run `sudo opencompliance update`. When an overlay's setting is missing it stops, names the setting and
+   leaves the running server as it was.
 
-The encryption secret that some connectors also need is already part of every installed server.
+The encryption secret that some connectors also need is already part of every installed server: do not set
+`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` in `settings.env`. Keep copies of `settings.env` and the connector
+secret files with the encryption secret: a restore needs them.
 
 Containers cannot reach the cloud's metadata service, where the server's own credentials are. A
 Google Cloud connector that should use the server's identity
@@ -210,7 +215,8 @@ boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
 4. generates the database password and encryption secret (once);
 5. writes `.env` for Compose with `compose.yaml`, `compose.image.yaml`, `compose.evidence-store.yaml`,
    `compose.encryption-secret.yaml`, `compose.https.yaml`, `compose.trust-center.yaml` when a Trust
-   Center domain is set, and [`host/compose.host.yaml`](host/compose.host.yaml);
+   Center domain is set, the connector overlays named in `OC_CONNECTORS`, and
+   [`host/compose.host.yaml`](host/compose.host.yaml), and checks that they merge before it replaces the old `.env`;
 6. starts the stack, gets the Let's Encrypt certificates and writes the setup link to the console;
 7. installs the systemd timers for certificates, backups and, if on, updates.
 
