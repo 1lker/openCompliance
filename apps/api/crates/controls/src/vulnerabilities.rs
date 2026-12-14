@@ -546,13 +546,18 @@ pub async fn update(
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
 
-    access::require_workspace_role(
-        &mut tx,
-        &member.workspace_id,
-        &input.owner_member_id,
-        Role::Operator,
-    )
-    .await?;
+    // Only a new owner has to be an active operator. A vulnerability whose owner has left keeps that
+    // owner through a status or details edit, as it does through the bulk status change, so someone
+    // else can move the work along; naming another owner is the reassignment.
+    if locked.owner_member_id != input.owner_member_id {
+        access::require_workspace_role(
+            &mut tx,
+            &member.workspace_id,
+            &input.owner_member_id,
+            Role::Operator,
+        )
+        .await?;
+    }
     if let Some(scope_id) = affected_scope_id {
         require_active_scope_entry(&mut tx, &member.workspace_id, scope_id).await?;
     }

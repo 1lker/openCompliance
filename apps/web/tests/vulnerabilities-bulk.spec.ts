@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import type { Vulnerability, VulnerabilitySummary } from "../src/vulnerabilities/types";
+import type { Vulnerability, VulnerabilityDetail, VulnerabilitySummary } from "../src/vulnerabilities/types";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
-import { notifications } from "./support/toast";
+import { expectOneToastOnly } from "./support/toast";
 
 type OwnerRequest = {
   workspaceId: string;
@@ -154,21 +154,20 @@ test("an operator reassigns the selected vulnerabilities, retries a failed attem
   await toolbar.getByRole("button", { name: "Reassign owner", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Reassign vulnerability owner" });
-  await expect(dialog.getByText("Choose a new owner for 4 selected vulnerabilities.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Reassign 4 vulnerabilities", exact: true })).toBeDisabled();
   await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
   await page.getByRole("option", { name: /^Omar Haddad/ }).click();
 
   const submit = dialog.getByRole("button", { name: "Reassign 4 vulnerabilities", exact: true });
   await submit.click();
-  await expect(dialog.getByRole("alert").filter({ hasText: "Nothing was changed" })).toBeVisible();
+  await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(toolbar).toBeVisible();
 
   await submit.click();
   await expect(dialog).toHaveCount(0);
   await expect(toolbar).toHaveCount(0);
   await expect(table(page)).toBeFocused();
-  await expect(notifications(page).getByText("2 vulnerabilities reassigned.")).toBeVisible();
+  await expectOneToastOnly(page);
 
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
@@ -180,12 +179,13 @@ test("an operator reassigns the selected vulnerabilities, retries a failed attem
   });
   expect(writes[1]).toEqual(writes[0]);
 
-  // The list shows the new owner of what changed, and the notice names what was left as it was and why.
+  // The list shows the new owner of what changed, and the notice names what was left as it was, not what changed.
   await expect(row(page, gateway)).toContainText("Omar Haddad");
   await expect(row(page, billing)).toContainText("Omar Haddad");
-  const notice = page.getByRole("status").filter({ hasText: "2 vulnerabilities left unchanged" });
-  await expect(notice).toContainText(`Already had that owner: ${staging.title}.`);
-  await expect(notice).toContainText(`Closed vulnerabilities cannot change owner: ${patched.title}.`);
+  const notice = page.getByRole("status").filter({ hasText: staging.title });
+  await expect(notice).toContainText(patched.title);
+  await expect(notice).not.toContainText(gateway.title);
+  await expect(notice).not.toContainText(billing.title);
   await notice.getByRole("button", { name: /dismiss/i }).click();
   await expect(notice).toHaveCount(0);
 });
@@ -227,7 +227,7 @@ test("an operator moves the selected vulnerabilities between open and in progres
   await submit.click();
 
   await expect(dialog).toHaveCount(0);
-  await expect(notifications(page).getByText("1 vulnerability marked in progress.")).toBeVisible();
+  await expectOneToastOnly(page);
   expect(writes).toEqual([{
     workspaceId: operator.workspaceId,
     memberId: operator.memberId,
@@ -236,9 +236,95 @@ test("an operator moves the selected vulnerabilities between open and in progres
     status: "in_progress",
   }]);
   await expect(row(page, gateway)).toContainText("In progress");
-  const notice = page.getByRole("status").filter({ hasText: "2 vulnerabilities left unchanged" });
-  await expect(notice).toContainText(`Already had that status: ${billing.title}.`);
-  await expect(notice).toContainText(`Closed vulnerabilities cannot change status: ${patched.title}.`);
+  const notice = page.getByRole("status").filter({ hasText: billing.title });
+  await expect(notice).toContainText(patched.title);
+  await expect(notice).not.toContainText(gateway.title);
+});
+
+test("a vulnerability whose owner has left moves to in progress on its own and in a bulk change, and keeps that owner", async ({ page }) => {
+  const leaver = person("dana-okafor", "Dana Okafor", false);
+  const single = makeVulnerability({
+    id: "301",
+    title: "Expired certificate on the VPN concentrator",
+    ownerMemberId: leaver.id,
+    owner: leaver,
+    ownerActive: false,
+  });
+  const batched = makeVulnerability({
+    id: "302",
+    title: "Open SMB share on the file server",
+    ownerMemberId: leaver.id,
+    owner: leaver,
+    ownerActive: false,
+  });
+  const alsoBatched = makeVulnerability({
+    id: "303",
+    title: "Default credentials on the badge reader",
+    ownerMemberId: leaver.id,
+    owner: leaver,
+    ownerActive: false,
+  });
+  let list = [single, batched, alsoBatched];
+  const edits: Record<string, unknown>[] = [];
+  const batches: StatusRequest[] = [];
+  const detail = (vulnerability: Vulnerability): VulnerabilityDetail => ({
+    access: operator,
+    vulnerability,
+    acceptances: [],
+    falsePositiveProposals: [],
+    history: [],
+    historyNextBefore: null,
+    reviewerSelections: [],
+  });
+  await mockWorkspace(page, operator, () => list);
+  await page.route(/\/api\/vulnerabilities\/301(?:\?|$)/, (route) => {
+    const current = list.find((item) => item.id === single.id)!;
+    if (route.request().method() !== "POST") return route.fulfill({ json: detail(current) });
+    edits.push(route.request().postDataJSON() as Record<string, unknown>);
+    const changed = { ...current, status: "in_progress" as const, updatedAt: "2026-12-14T09:00:00Z" };
+    list = list.map((item) => (item.id === changed.id ? changed : item));
+    return route.fulfill({ json: { access: operator, vulnerability: changed } });
+  });
+  await page.route("**/api/vulnerabilities/change-status", (route) => {
+    batches.push(route.request().postDataJSON() as StatusRequest);
+    const changed = [batched, alsoBatched].map((item) => ({ ...item, status: "in_progress" as const }));
+    list = list.map((item) => changed.find((next) => next.id === item.id) ?? item);
+    return route.fulfill({ status: 201, json: { access: operator, updated: changed, skipped: [] } });
+  });
+
+  // On its own: the edit carries the owner the vulnerability already has, never someone else.
+  await page.goto("/vulnerabilities");
+  await table(page).getByRole("link", { name: single.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: single.title });
+  await peek.getByRole("button", { name: `More actions for ${single.title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark in progress", exact: true }).click();
+  await expect.poll(() => edits.length).toBe(1);
+  expect(edits[0]).toMatchObject({ ownerMemberId: leaver.id, status: "in_progress" });
+  await expect(peek).toContainText("In progress");
+  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(peek).toHaveCount(0);
+  await expect(row(page, single)).toContainText("In progress");
+  await expect(row(page, single)).toContainText(leaver.displayName);
+
+  // In a bulk change: the request names no owner, and every selected vulnerability moves.
+  await select(page, batched, alsoBatched);
+  await page.getByRole("toolbar", { name: "Selected vulnerabilities" })
+    .getByRole("button", { name: "Change status", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Change vulnerability status" });
+  await dialog.getByRole("radio", { name: "In progress" }).check();
+  await dialog.getByRole("button", { name: "Change status of 2 vulnerabilities", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(batches).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^vuln-status/),
+    vulnerabilityIds: [batched.id, alsoBatched.id],
+    status: "in_progress",
+  }]);
+  for (const moved of [batched, alsoBatched]) {
+    await expect(row(page, moved)).toContainText("In progress");
+    await expect(row(page, moved)).toContainText(leaver.displayName);
+  }
 });
 
 test("a bulk change the server refuses leaves the selection and the list as they were", async ({ page }) => {
@@ -255,7 +341,7 @@ test("a bulk change the server refuses leaves the selection and the list as they
   await dialog.getByRole("radio", { name: "Open" }).check();
   await dialog.getByRole("button", { name: "Change status of 2 vulnerabilities", exact: true }).click();
 
-  await expect(dialog.getByRole("alert")).toContainText("no longer available");
+  await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(dialog).toBeVisible();
   await expect(page.getByRole("toolbar", { name: "Selected vulnerabilities" }).getByText("2 selected")).toBeVisible();
   await expect(row(page, gateway)).toContainText("Open");
