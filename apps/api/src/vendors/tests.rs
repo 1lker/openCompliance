@@ -21,6 +21,7 @@ use crate::{
     my_work,
 };
 
+mod comments;
 mod reviewer_reads;
 mod sort;
 

@@ -18,6 +18,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useOpenThreadCounts } from "../comments/queries";
+import { openThreadsFact } from "../comments/transport";
 import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
 import {
   awaitsSubmission,
@@ -109,20 +111,23 @@ function requestCount(count: number) {
 }
 
 /** The row's muted line: control, owner, and the requirement codes short (the peek lists them in full). */
-function requestMetaItems(request: RegisterRequest) {
+function requestMetaItems(request: RegisterRequest, openThreads: number | undefined) {
   return [
     request.controlTitle,
     <PersonFact key="owner" person={request.assigneeActive ? request.assignee : null} open={request.state !== "collected"} />,
     shortRequirements(request.requirements),
+    openThreadsFact(openThreads),
   ];
 }
 
 /** The same facts in full, shown on hover over the truncated line. */
-function requestMetaTitle(request: RegisterRequest) {
+function requestMetaTitle(request: RegisterRequest, openThreads: number | undefined) {
+  const threads = openThreadsFact(openThreads);
   return [
     request.controlTitle,
     request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL,
     ...groupRequirements(request.requirements),
+    ...(threads ? [threads] : []),
   ].join(", ");
 }
 
@@ -316,6 +321,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const openThreads = useOpenThreadCounts(access, "evidence_request").data;
 
   const register = useQuery({
     queryKey: evidenceRegisterKeys.page(access, query),
@@ -642,8 +648,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               </Link>
             )}
             status={<EvidenceRequestStateText state={request.state} />}
-            meta={<InlineFacts items={requestMetaItems(request)} />}
-            metaTitle={requestMetaTitle(request)}
+            meta={<InlineFacts items={requestMetaItems(request, openThreads?.get(request.id))} />}
+            metaTitle={requestMetaTitle(request, openThreads?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
               ? <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={items} />

@@ -1,6 +1,7 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
 import { changeRecordHref } from "../change-records/route";
+import { recordCommentsHref } from "../comments/links";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
 import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
@@ -539,19 +540,22 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
 
 /** The comments of the record a mention names in its `parentId`. */
 function mentionHref(parentId: string | null): string {
-  const [kind, first, second] = (parentId ?? "").split(":");
-  if (!first) return views["my-work"].href;
+  const id = parentId ?? "";
+  const kind = id.slice(0, Math.max(0, id.indexOf(":")));
+  const rest = id.slice(kind.length + 1);
+  if (!rest) return views["my-work"].href;
   switch (kind) {
     case "control":
-      return controlRecordHref(first, { tab: "comments" });
     case "policy":
-      return policyRecordHref(first, { tab: "comments" });
     case "risk":
-      return riskRecordHref(first, "comments");
     case "vendor":
-      return vendorHref(first, null, "comments");
-    case "evidence_request":
-      return second ? evidenceRequestHref(first, second) : views["my-work"].href;
+    // A test is named by its rule ID: everything after the kind.
+    case "test":
+      return recordCommentsHref(kind, rest, null);
+    case "evidence_request": {
+      const [controlId, requestId] = rest.split(":");
+      return controlId && requestId ? recordCommentsHref(kind, requestId, controlId) : views["my-work"].href;
+    }
     default:
       return views["my-work"].href;
   }
