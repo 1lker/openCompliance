@@ -63799,6 +63799,15 @@
             }
           },
           {
+            "name": "excludeKind",
+            "in": "query",
+            "description": "Comma-separated event kinds to leave out (e.g. `signed_in`), for a list that should not show routine events.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "description": "Inclusive UTC start date (`YYYY-MM-DD`).",

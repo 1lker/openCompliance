@@ -274,6 +274,36 @@ test("replaces Recent checks with five Recent activity sentences starting with a
   await expect(activity).not.toContainText("marco-alvarez");
 });
 
+test("Recent activity asks for the list without sign-ins and shows none, while the Activity log asks for every kind", async ({ page }) => {
+  await routeHomeBase(page, operator);
+  const asked: Array<string | null> = [];
+  const withSignIns = [
+    baseEvent("61", "signed_in", "2026-12-03T09:28:00Z", daniel, daniel.id),
+    baseEvent("62", "signed_in", "2026-12-03T09:27:00Z", marco, marco.id),
+    ...sixEvents,
+  ];
+  await page.route("**/api/workspace/activity*", (route) => {
+    const leftOut = new URL(route.request().url()).searchParams.get("excludeKind");
+    asked.push(leftOut);
+    const kinds = new Set((leftOut ?? "").split(",").filter(Boolean));
+    return route.fulfill({
+      json: { access: operator, events: withSignIns.filter((event) => !kinds.has(event.kind)), nextBefore: null },
+    });
+  });
+
+  await page.goto("/");
+
+  const rows = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(0)).toContainText(/^Priya Shah /);
+  await expect(rows.filter({ hasText: /signed in/ })).toHaveCount(0);
+  expect(asked).toEqual(["signed_in"]);
+
+  await page.goto("/settings/activity");
+  await expect.poll(() => asked.length).toBeGreaterThan(1);
+  expect(asked.at(-1)).toBeNull();
+});
+
 test("groups Recent activity under the day each event was recorded, newest day first, with each event's own time", async ({ page }) => {
   await routeHomeBase(page, operator);
   const DAY = 24 * 60 * 60 * 1000;

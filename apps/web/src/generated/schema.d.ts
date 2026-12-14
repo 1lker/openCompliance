@@ -83983,6 +83983,8 @@ export interface operations {
                 recordId?: string;
                 /** @description Comma-separated event kinds (e.g. `control_revised,sign_in_throttled`). */
                 kind?: string;
+                /** @description Comma-separated event kinds to leave out (e.g. `signed_in`), for a list that should not show routine events. */
+                excludeKind?: string;
                 /** @description Inclusive UTC start date (`YYYY-MM-DD`). */
                 from?: string;
                 /** @description Inclusive UTC end date (`YYYY-MM-DD`). */
