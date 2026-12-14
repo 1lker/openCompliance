@@ -28,6 +28,7 @@ import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "
 import { GOOGLE_SCOPES } from "./transport";
 import type { GoogleWorkspaceStatus } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const GWS_MARK = { kind: "connector", id: "google_workspace" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs collect with the stored refresh token, without a browser.";
@@ -171,8 +172,8 @@ export default function GoogleWorkspaceConnector({
         headingId={headingId}
         actions={null}
       >
-        <NotSetUp
-          capability="Google Workspace"
+        <ConnectorNotSetUp
+          provider="google_workspace"
           labelledBy={headingId}
           consequence="Google Workspace collections and scheduled collection are not available in the example workspace. Collections run only in private workspaces that use shared sign-in with multi-factor authentication."
           access={access}
@@ -240,8 +241,8 @@ export default function GoogleWorkspaceConnector({
           />
         ) : undefined}
       >
-        <NotSetUp
-          capability="Google Workspace"
+        <ConnectorNotSetUp
+          provider="google_workspace"
           labelledBy={headingId}
           consequence={consequence}
           access={access}

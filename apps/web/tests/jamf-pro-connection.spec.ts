@@ -544,6 +544,7 @@ test("an unconfigured Jamf Pro connection offers no run, schedule or disconnect 
   await page.goto("/jamf-pro");
   const group = page.getByRole("group", { name: "Jamf Pro", exact: true });
   await expectNotSetUp(group, { isOperator: true });
+  await page.getByRole("button", { name: "Permissions it needs" }).click();
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Enable schedule" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Jamf Pro connection actions" })).toHaveCount(0);

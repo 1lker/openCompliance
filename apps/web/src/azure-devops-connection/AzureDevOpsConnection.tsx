@@ -18,7 +18,6 @@ import {
   PageHeaderMenu,
   Region,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -62,6 +61,7 @@ import type {
   AzureDevopsRetrospectiveApprovalRequest,
 } from "./transport";
 import { useAzureDevOpsConnection } from "./useAzureDevOpsConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 type LoadState =
   | { kind: "unauthorized" }
@@ -343,8 +343,8 @@ export default function AzureDevOpsConnection({ access }: {
   if (!view.configured) {
     return (
       <Page type="connection" mark={AZURE_DEVOPS_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Azure DevOps"
+        <ConnectorNotSetUp
+          provider="azure_devops"
           labelledBy={headingId}
           access={access}
           consequence="Azure DevOps checks cannot run until the server administrator configures a credential file or managed identity for this workspace."

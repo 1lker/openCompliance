@@ -1496,9 +1496,9 @@ test("Overview keeps lifecycle states authoritative, counts missing document red
   const missingRedactionItem = overview
     .getByRole("list", { name: "Status and blockers" })
     .getByRole("listitem")
-    .filter({ hasText: "1 document missing redacted derivative" });
+    .filter({ hasText: "1 document missing a redacted copy" });
   await expect(missingRedactionItem.locator('[data-status-tone="warning"] .oc-status-badge')).toHaveCount(1);
-  await overview.getByRole("link", { name: "1 document missing redacted derivative", exact: true }).click();
+  await overview.getByRole("link", { name: "1 document missing a redacted copy", exact: true }).click();
   await expect(page).toHaveURL(/section=evidence/);
 
   // 6. Governance-only waiting items link to Policies & scope rather than Selected evidence.

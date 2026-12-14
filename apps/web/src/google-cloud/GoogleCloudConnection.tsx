@@ -26,7 +26,6 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -40,6 +39,7 @@ import type {
   GoogleCloudVerification,
 } from "./transport";
 import { useGoogleCloudConnection } from "./useGoogleCloudConnection";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const GCP_MARK = { kind: "connector", id: "google_cloud" } as const;
 
@@ -379,8 +379,8 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={GCP_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Google Cloud"
+        <ConnectorNotSetUp
+          provider="google_cloud"
           labelledBy={headingId}
           consequence={CONSEQUENCE}
           access={access}

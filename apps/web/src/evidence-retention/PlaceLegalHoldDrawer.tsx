@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -11,7 +12,8 @@ import { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { RETENTION_RECORD_ID_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack } from "../ui/layout";
+import { Identifier } from "../ui/Identifier";
+import { Actions, ContentStack, Facts } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { focusFirstInvalid } from "./formFocus";
 import { usePlaceLegalHoldMutation } from "./queries";
@@ -200,7 +202,7 @@ export function PlaceLegalHoldDrawer({
       isSubmitDisabled={targetWaiting}
       disabledReason={targetWaiting
         ? "Loading document versions."
-        : submitted && usesTargetPicker && recordIdError
+        : submitted && (usesTargetPicker || hasPresetRecord) && recordIdError
           ? recordIdError
           : undefined}
       isDirty={isDirty}
@@ -264,17 +266,11 @@ export function PlaceLegalHoldDrawer({
           />
         ) : hasPresetRecord ? (
           <ContentStack>
-            <TextInput
-              label="Record ID"
-              value={recordId}
-              onChange={(value) => {
-                setRecordId(value);
-                if (error) setError("");
-              }}
-              onBlur={() => setTouched((current) => ({ ...current, recordId: true }))}
-              status={(submitted || touched.recordId) && recordIdError ? { type: "error", message: recordIdError } : undefined}
-              isDisabled={mutation.isPending}
-            />
+            <Facts placement="stack">
+              <MetadataListItem label="Record">
+                <Identifier value={recordId} label="record" />
+              </MetadataListItem>
+            </Facts>
             <Actions>
               <Button
                 label="Choose another record"
