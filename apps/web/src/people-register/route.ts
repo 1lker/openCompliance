@@ -1,4 +1,5 @@
 import { workspaceHref } from "../routes/paths";
+import { TITLE_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
@@ -46,7 +47,7 @@ export function parsePeopleRoute(search: string): PeopleRoute {
     tab: tab === "trainings" || tab === "leavers" ? tab : "people",
     period: isLeaverPeriod(period) ? period : "all",
     leaverState: isLeaverState(leaverState) ? leaverState : "all",
-    q: (params.get("q") ?? "").slice(0, 120),
+    q: (params.get("q") ?? "").slice(0, TITLE_MAX),
     status: status === "left" || status === "all" ? status : "active",
     overdue: params.get("overdue") === "true",
     group: group && ID.test(group) ? group : null,
