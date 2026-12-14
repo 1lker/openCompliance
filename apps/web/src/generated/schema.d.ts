@@ -6229,6 +6229,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/{memberId}/handover-owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHandoverOwners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/{memberId}/owned-work": {
         parameters: {
             query?: never;
@@ -19327,10 +19343,28 @@ export interface components {
             parentId?: string | null;
         };
         /**
+         * @description A member who may take over a kind of work, by display name (empty when the member has not set
+         *     one), with their role and the contact email that tells two members of the same name apart.
+         */
+        HandoverOwner: {
+            contactEmail: string | null;
+            displayName: string;
+            memberId: string;
+            role: components["schemas"]["Role"];
+        };
+        /** @description One page of the members who may take over a kind of work. */
+        HandoverOwnerPage: {
+            access: components["schemas"]["Member"];
+            memberIds: string[];
+            /** @description The same members in the same order, with their display names, roles and contact emails. */
+            members: components["schemas"]["HandoverOwner"][];
+            nextAfter: string | null;
+        };
+        /**
          * @description Why one item was not handed over.
          * @enum {string}
          */
-        HandoverSkipReason: "owner_not_allowed" | "not_owned";
+        HandoverSkipReason: "owner_not_allowed" | "not_owned" | "owner_deactivated";
         /** @enum {string} */
         Health: "ok";
         HealthResponse: {
@@ -22453,6 +22487,20 @@ export interface components {
             accessCode: null | components["schemas"]["OneTimeCode"];
             member: components["schemas"]["MemberRow"];
         };
+        /**
+         * @description The membership change a handover leads to, made in the handover's transaction once every
+         *     chosen item was handed over. It is refused for the same reasons as the change's own route, and
+         *     a refused change moves no work.
+         */
+        MemberChangeAfterHandover: {
+            /** @enum {string} */
+            action: "deactivate";
+        } | {
+            /** @enum {string} */
+            action: "change_role";
+            presets?: components["schemas"]["Preset"][];
+            role: components["schemas"]["Role"];
+        };
         MemberDirectory: {
             access: components["schemas"]["Member"];
             members: components["schemas"]["MemberRow"][];
@@ -22462,6 +22510,7 @@ export interface components {
         /** @description Hands a member's owned work to new owners in one transaction. */
         MemberHandover: {
             assignments: components["schemas"]["HandoverAssignment"][];
+            memberChange?: null | components["schemas"]["MemberChangeAfterHandover"];
             memberId: string;
             /** @description Recorded on every item handed over (1 to 2000 characters). */
             reason: string;
@@ -22472,6 +22521,7 @@ export interface components {
         MemberHandoverOutcome: {
             access: components["schemas"]["Member"];
             handedOver: components["schemas"]["HandedOverItem"][];
+            member: null | components["schemas"]["MemberRow"];
             skipped: components["schemas"]["SkippedHandoverItem"][];
         };
         MemberPage: {
@@ -65530,7 +65580,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberHandoverOutcome"];
                 };
             };
-            /** @description Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, or that is no longer open work of the member, is listed as skipped */
+            /** @description Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, that is no longer open work of the member, or whose new owner was deactivated, is listed as skipped. The membership change the request named was made when nothing was skipped */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -65539,7 +65589,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberHandoverOutcome"];
                 };
             };
-            /** @description Invalid reason, request ID, owner or assignment list, or the member named as their own new owner */
+            /** @description Invalid reason, request ID, owner, assignment list or membership change, or the member named as their own new owner */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -65575,7 +65625,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused or a record reached the revision limit */
+            /** @description Request ID reused, a record reached the revision limit, or the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member); nothing was handed over */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -65585,6 +65635,81 @@ export interface operations {
                 };
             };
             /** @description The handover could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listHandoverOwners: {
+        parameters: {
+            query: {
+                /** @description The kind of work the members may own */
+                kind: components["schemas"]["OwnedKind"];
+                /** @description Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters */
+                prefix?: string;
+                /** @description Copy nextAfter from the preceding page of the same kind and prefix */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Active or deactivated member whose work is handed over */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 active members who may own this kind of work, with their display names, role and contact email, in ascending member ID order; the member whose work is handed over is listed when they may own it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverOwnerPage"];
+                };
+            };
+            /** @description Invalid kind, prefix or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only members who manage members may read who can take over work; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Member unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Members could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

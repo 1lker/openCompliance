@@ -39743,7 +39743,7 @@
             }
           },
           "201": {
-            "description": "Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, or that is no longer open work of the member, is listed as skipped",
+            "description": "Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, that is no longer open work of the member, or whose new owner was deactivated, is listed as skipped. The membership change the request named was made when nothing was skipped",
             "content": {
               "application/json": {
                 "schema": {
@@ -39753,7 +39753,7 @@
             }
           },
           "400": {
-            "description": "Invalid reason, request ID, owner or assignment list, or the member named as their own new owner",
+            "description": "Invalid reason, request ID, owner, assignment list or membership change, or the member named as their own new owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -39793,7 +39793,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused or a record reached the revision limit",
+            "description": "Request ID reused, a record reached the revision limit, or the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member); nothing was handed over",
             "content": {
               "application/json": {
                 "schema": {
@@ -39804,6 +39804,115 @@
           },
           "500": {
             "description": "The handover could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/members/{memberId}/handover-owners": {
+      "get": {
+        "tags": [
+          "member_handover"
+        ],
+        "operationId": "listHandoverOwners",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Active or deactivated member whose work is handed over",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "The kind of work the members may own",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OwnedKind"
+            }
+          },
+          {
+            "name": "prefix",
+            "in": "query",
+            "description": "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page of the same kind and prefix",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active members who may own this kind of work, with their display names, role and contact email, in ascending member ID order; the member whose work is handed over is listed when they may own it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverOwnerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, prefix or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who manage members may read who can take over work; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Members could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -99737,12 +99846,74 @@
         },
         "additionalProperties": false
       },
+      "HandoverOwner": {
+        "type": "object",
+        "description": "A member who may take over a kind of work, by display name (empty when the member has not set\none), with their role and the contact email that tells two members of the same name apart.",
+        "required": [
+          "memberId",
+          "displayName",
+          "role",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "HandoverOwnerPage": {
+        "type": "object",
+        "description": "One page of the members who may take over a kind of work.",
+        "required": [
+          "access",
+          "memberIds",
+          "members",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoverOwner"
+            },
+            "description": "The same members in the same order, with their display names, roles and contact emails."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "HandoverSkipReason": {
         "type": "string",
         "description": "Why one item was not handed over.",
         "enum": [
           "owner_not_allowed",
-          "not_owned"
+          "not_owned",
+          "owner_deactivated"
         ]
       },
       "Health": {
@@ -111343,6 +111514,51 @@
           }
         }
       },
+      "MemberChangeAfterHandover": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Deactivates the member.",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "deactivate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes the member's role, or an internal member's presets; no presets keep an internal\nmember's presets.",
+            "required": [
+              "role",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "change_role"
+                ]
+              },
+              "presets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Preset"
+                }
+              },
+              "role": {
+                "$ref": "#/components/schemas/Role"
+              }
+            }
+          }
+        ],
+        "description": "The membership change a handover leads to, made in the handover's transaction once every\nchosen item was handed over. It is refused for the same reasons as the change's own route, and\na refused change moves no work."
+      },
       "MemberDirectory": {
         "type": "object",
         "required": [
@@ -111389,6 +111605,17 @@
               "$ref": "#/components/schemas/HandoverAssignment"
             }
           },
+          "memberChange": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberChangeAfterHandover",
+                "description": "The deactivation or role change to make once every chosen item was handed over."
+              }
+            ]
+          },
           "memberId": {
             "type": "string"
           },
@@ -111411,7 +111638,8 @@
         "required": [
           "access",
           "handedOver",
-          "skipped"
+          "skipped",
+          "member"
         ],
         "properties": {
           "access": {
@@ -111422,6 +111650,17 @@
             "items": {
               "$ref": "#/components/schemas/HandedOverItem"
             }
+          },
+          "member": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberRow",
+                "description": "The member after the membership change the handover named; null when it named none, or\nwhen an item was skipped and the change was not made."
+              }
+            ]
           },
           "skipped": {
             "type": "array",
