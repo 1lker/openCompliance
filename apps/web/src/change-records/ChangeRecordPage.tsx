@@ -71,6 +71,7 @@ import { ChangeImplementationDrawer } from "./ChangeImplementationDrawer";
 import { ChangeRecordFormDrawer } from "./ChangeRecordFormDrawer";
 import { ChangeOutcomeText, ChangeStateText, EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
+  CHANGE_CATEGORY_LABELS,
   CHANGE_CATEGORY_SHORT_LABELS,
   CHANGE_CHECKLIST_STEPS,
   CHANGE_HISTORY_ACTION_LABELS,
@@ -729,7 +730,7 @@ export default function ChangeRecordPage({
       {tab === "overview" && (
         <TabPanel id="change-tab-overview" aria-label="Overview">
           {/* Read the way an approver reads a change: what changes, its risk, how it was tested, how to undo it, then
-              who approved it. The category is in the description line under the title, the source in the facts. */}
+              who approved it. The source is in the facts strip. */}
           <Region
             title="Change details"
             actions={canEdit ? (
@@ -744,30 +745,31 @@ export default function ChangeRecordPage({
                   <Text color="secondary">Not recorded</Text>
                 )}
               </ProseMeasure>
-              {(record.systemName || (record.plannedAt && record.actualAt) || record.linkedTicketRef || record.importedAt) && (
-                <Facts placement="page">
-                  {record.systemName && (
-                    <MetadataListItem label="Target system">
-                      <Text>{record.systemName}</Text>
-                    </MetadataListItem>
-                  )}
-                  {record.plannedAt && record.actualAt && (
-                    <MetadataListItem label="Planned time">
-                      <Text><DateText value={record.plannedAt} withTime /></Text>
-                    </MetadataListItem>
-                  )}
-                  {record.linkedTicketRef && (
-                    <MetadataListItem label="Linked ticket">
-                      <MachineText>{record.linkedTicketRef}</MachineText>
-                    </MetadataListItem>
-                  )}
-                  {record.importedAt && (
-                    <MetadataListItem label="Imported">
-                      <Text><DateText value={record.importedAt} withTime /></Text>
-                    </MetadataListItem>
-                  )}
-                </Facts>
-              )}
+              <Facts placement="page">
+                <MetadataListItem label="Category">
+                  <Text>{CHANGE_CATEGORY_LABELS[record.category]}</Text>
+                </MetadataListItem>
+                {record.systemName && (
+                  <MetadataListItem label="Target system">
+                    <Text>{record.systemName}</Text>
+                  </MetadataListItem>
+                )}
+                {record.plannedAt && record.actualAt && (
+                  <MetadataListItem label="Planned time">
+                    <Text><DateText value={record.plannedAt} withTime /></Text>
+                  </MetadataListItem>
+                )}
+                {record.linkedTicketRef && (
+                  <MetadataListItem label="Linked ticket">
+                    <MachineText>{record.linkedTicketRef}</MachineText>
+                  </MetadataListItem>
+                )}
+                {record.importedAt && (
+                  <MetadataListItem label="Imported">
+                    <Text><DateText value={record.importedAt} withTime /></Text>
+                  </MetadataListItem>
+                )}
+              </Facts>
               <TechnicalDetails
                 facts={[{ label: "External reference", value: record.externalRef ? <MachineText>{record.externalRef}</MachineText> : null }]}
               />

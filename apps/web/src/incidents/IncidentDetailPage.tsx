@@ -846,7 +846,6 @@ function DetailsTab({
         </Region>
       )}
 
-
       <Region title="Reporter and dates">
         <Facts placement="page" items={closingMetadataItems} />
       </Region>

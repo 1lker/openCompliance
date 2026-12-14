@@ -991,7 +991,7 @@ test("a control linked to a screenless connector shows standard connection guida
   await expect(peopleRegion).toContainText("People joins");
   await expect(peopleRegion).toContainText("Not connected");
   await expect(peopleRegion).toContainText("Connect an HR system and import records to run this test.");
-  await expect(peopleRegion.getByRole("link", { name: "Connect People joins", exact: true })).toHaveAttribute("href", "/people-joins");
+  await expect(peopleRegion.getByRole("link", { name: "Open People joins", exact: true })).toHaveAttribute("href", "/people-joins");
   await expect(peopleRegion.getByRole("link", { name: "Open setup guide" })).toHaveCount(0);
 
   // 4. Snowflake with no linked checks shows standard connection guidance + Snowflake setup guide link.
