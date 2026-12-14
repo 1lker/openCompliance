@@ -591,13 +591,10 @@ export function FollowUpThreadPanel({
                   memberId={thread.followUp.authorMemberId}
                   person={thread.followUp.author}
                   displayName={thread.followUp.authorDisplayName}
-                  secondary={
-                    <>
-                      {roleLabel(thread.followUp.authorRole)}
-                      {" · "}
-                      <CheckTimestamp value={thread.followUp.recordedAt} />
-                    </>
-                  }
+                  secondary={[
+                    roleLabel(thread.followUp.authorRole),
+                    <CheckTimestamp key="recorded" value={thread.followUp.recordedAt} />,
+                  ]}
                 />
                 {thread.followUp.message && <WrittenText as="p">{thread.followUp.message}</WrittenText>}
               </TightStack>
@@ -636,13 +633,10 @@ export function FollowUpThreadPanel({
                           memberId={entry.authorMemberId}
                           person={entry.author}
                           displayName={entry.authorDisplayName}
-                          secondary={
-                            <>
-                              {roleLabel(entry.authorRole)}
-                              {" · "}
-                              <CheckTimestamp value={entry.recordedAt} />
-                            </>
-                          }
+                          secondary={[
+                            roleLabel(entry.authorRole),
+                            <CheckTimestamp key="recorded" value={entry.recordedAt} />,
+                          ]}
                         />
                         {entry.message && <WrittenText>{entry.message}</WrittenText>}
                         <FeedbackAttachments engagementId={engagement.id} entry={entry} />

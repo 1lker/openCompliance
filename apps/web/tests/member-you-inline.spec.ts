@@ -980,7 +980,7 @@ test(
       invitedTeamRow.locator(".oc-person"),
       invitedTeamRow,
       "Priya Shah",
-      ["Lead · Invited, not signed in yet"],
+      ["Lead", "Invited, not signed in yet"],
     );
     const removedTeamRow = teamRegion.getByRole("listitem").filter({ hasText: "Mina Kaya" });
     await expectPersonAndSecondaryUnclipped(
@@ -1000,9 +1000,8 @@ test(
     const feedbackAuthor = feedbackRow.getByText("Priya Shah");
     await expect(feedbackAuthor).toBeVisible();
     const feedbackMetaLayout = await feedbackRow.evaluate((row) => {
-      const secondarySpan = [...row.querySelectorAll("span")].find(
-        (el) => el.textContent?.trim().startsWith("Reviewer ·") && el.querySelector("time") !== null,
-      );
+      // The role, the time and the item are separate facts, so the line holds no "·" of its own.
+      const secondarySpan = [...row.querySelectorAll(".oc-fact")].find((el) => el.textContent?.trim() === "Reviewer");
       const lineBox = secondarySpan?.parentElement ?? null;
       const metaContainer = lineBox?.closest<HTMLElement>("[title]") ?? null;
       const secondaryBefore = secondarySpan ? getComputedStyle(secondarySpan, "::before").content : "";
