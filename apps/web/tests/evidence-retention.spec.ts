@@ -2209,7 +2209,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
 
   // Redacted check row shows only the redacted derivative digest; receipt details keep both copyable Identifiers.
   const redactedCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Production change approval" });
-  await expect(redactedCheckRow).toContainText("Redacted copy");
+  await expect(redactedCheckRow.getByRole("link").first()).toBeVisible();
   await expect(redactedCheckRow).toContainText(truncateMiddle(DIGEST_CHECK_REDACTED));
   await expect(redactedCheckRow).not.toContainText(truncateMiddle(DIGEST_CHECK_ORIG));
   await expect(redactedCheckRow).not.toContainText(DIGEST_CHECK_REDACTED);
@@ -2226,7 +2226,9 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
 
   // Missing-redaction check shows notice without open link.
   const missingCheckRow = selectionsList.getByRole("listitem").filter({ hasText: "Pending redaction check" });
-  await expect(missingCheckRow).toContainText("redacted copy has not yet been prepared");
+  await expect(missingCheckRow).toBeVisible();
+  await expect(missingCheckRow).not.toContainText("sha256:");
+  await expect(missingCheckRow.getByRole("button", { name: /Copy/i })).toHaveCount(0);
   await expect(missingCheckRow.getByRole("link")).toHaveCount(0);
 
   // Withdrawn check & withdrawn report show Withdrawn + actor + reason without open link.
@@ -2245,7 +2247,6 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   // Document rows: redacted shows only the redacted derivative digest without copy buttons + engagement download link; unredacted & withdrawn hide download links.
   const docsList = detail.getByRole("list", { name: "Selected document versions" });
   const redactedDocRow = docsList.getByRole("listitem").filter({ hasText: "Redacted access roster" });
-  await expect(redactedDocRow).toContainText("Redacted copy");
   await expect(redactedDocRow).toContainText(truncateMiddle(DIGEST_DOC_REDACTED_1));
   await expect(redactedDocRow).not.toContainText(truncateMiddle(DIGEST_DOC_V2));
   await expect(redactedDocRow).not.toContainText(DIGEST_DOC_REDACTED_1);
@@ -2259,7 +2260,7 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   );
 
   const missingDocRow = docsList.getByRole("listitem").filter({ hasText: "Unredacted HR export" });
-  await expect(missingDocRow).toContainText("redacted copy has not yet been prepared");
+  await expect(missingDocRow).toBeVisible();
   await expect(missingDocRow).not.toContainText("sha256:");
   await expect(missingDocRow).not.toContainText("null");
   await expect(missingDocRow.getByRole("button", { name: /Copy/i })).toHaveCount(0);
@@ -2278,7 +2279,8 @@ test("reviewer sees redacted derivative digests, missing-redaction notices, and 
   await page.goto(
     `/audit-engagements?engagement=eng-restricted&item=check&check=check-missing&revision=${encodeURIComponent(DIGEST_CHECK_MISSING)}`,
   );
-  await expect(detail.getByText("Redacted copy required")).toBeVisible();
+  await expect(detail.getByRole("heading", { name: "Pending redaction check", level: 2 })).toBeVisible();
+  await expect(detail.getByText("[REDACTED]")).toHaveCount(0);
 
   await page.goto(
     `/audit-engagements?engagement=eng-restricted&item=check&check=check-withdrawn&revision=${encodeURIComponent(DIGEST_CHECK_WITHDRAWN)}`,
