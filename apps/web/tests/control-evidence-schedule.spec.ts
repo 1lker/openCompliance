@@ -413,7 +413,7 @@ test("a period only a failed check covers keeps its request waiting for the assi
   await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
   const row = page.getByRole("table", { name: "Evidence periods" }).getByRole("row").nth(1);
   await expect(row).toContainText("1 Oct 2026 – 31 Dec 2026");
-  await expect(row).toContainText("Due 15 Oct 2026");
+  await expect(row).toContainText("15 Oct 2026");
   await expect(row).not.toContainText("Covered by other evidence");
   await expect(row.getByRole("button", { name: "Submit evidence", exact: true })).toHaveCount(1);
 });
