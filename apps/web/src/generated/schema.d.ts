@@ -12188,6 +12188,11 @@ export interface components {
         };
         BulkOutcome: {
             access: components["schemas"]["Member"];
+            /**
+             * @description With `matching` while `remaining` is above zero: a digest of the requests still to act on,
+             *     which the next call sends as `fingerprint`. Null otherwise.
+             */
+            fingerprint: string | null;
             nextAfter: null | components["schemas"]["RegisterRequestKey"];
             /**
              * Format: int64
@@ -22731,8 +22736,8 @@ export interface components {
         /**
          * @description The requests of the register that match its filters and wait for a submission, on any page: the
          *     filters as the list takes them, and how many the person confirmed. One call acts on at most a
-         *     page of them, the first by control and request ID after `after`, and its answer's `remaining`
-         *     and `nextAfter` name the next call.
+         *     page of them, the first by control and request ID after `after`, and its answer's `remaining`,
+         *     `nextAfter` and `fingerprint` name the next call.
          */
         MatchingRequests: {
             after?: null | components["schemas"]["RegisterRequestKey"];
@@ -22746,6 +22751,13 @@ export interface components {
              *     another number, so the action never changes more requests than the person was told.
              */
             count: number;
+            /**
+             * @description The previous answer's `fingerprint`, sent with `after` and left out on the first call. The
+             *     server also refuses with `evidence_requests_changed` when other requests remain after
+             *     `after` than that answer left, or when one at or before `after` that the action would
+             *     still change now matches the filters.
+             */
+            fingerprint?: string | null;
             framework?: string | null;
             owner?: string | null;
             q?: string | null;
@@ -86729,7 +86741,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed) */
+            /** @description Request ID reused, or the requests the filters match changed since the register counted them or the previous call left them, so nothing was changed (evidence_requests_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -86816,7 +86828,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed) */
+            /** @description Request ID reused, or the requests the filters match changed since the register counted them or the previous call left them, so nothing was changed (evidence_requests_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;

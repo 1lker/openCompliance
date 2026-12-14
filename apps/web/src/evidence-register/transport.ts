@@ -39,14 +39,19 @@ export type EvidenceRegister = {
   frameworks: RegisterOption[];
 };
 export type RequestKey = Schemas["RegisterRequestKey"];
-export type BulkOutcome = Pick<Schemas["BulkOutcome"], "updated" | "skipped" | "remaining" | "nextAfter">;
+export type BulkOutcome = Pick<Schemas["BulkOutcome"], "updated" | "skipped" | "remaining" | "nextAfter" | "fingerprint">;
+/** Where a run over the filters stands: the last request a call reached, and the fingerprint of the requests after it. */
+export type RunCursor = { after: RequestKey; fingerprint: string };
 /**
  * The requests a bulk action names: up to a page of them, or the requests the filters match that wait for a submission.
- * A call over the filters takes a page of those after `after`, of which the caller expects `count`.
+ * A call over the filters takes a page of those after `cursor`, of which the caller expects `count`.
  */
 export type BulkTarget =
   | { requests: readonly RequestKey[] }
-  | { matching: RegisterFilters; count: number; after: RequestKey | null };
+  | { matching: RegisterFilters; count: number; cursor: RunCursor | null };
+
+/** A fingerprint as the API writes one: a SHA-256 digest in lowercase hex. */
+const FINGERPRINT = /^[0-9a-f]{64}$/;
 
 /** The key a selection holds for one request: its control and its own ID. */
 export function requestKey(request: Pick<RegisterRequest, "controlId" | "id">): string {
@@ -174,21 +179,26 @@ function decodeOutcome(payload: Record<string, unknown>, target: BulkTarget): Bu
     }),
     remaining: null,
     nextAfter: null,
+    fingerprint: null,
   };
   if ("requests" in target) return outcome;
   // A call over the filters takes a page of the requests it counted, or all of them when fewer remain, so every later
-  // call expects fewer and a run always ends; while some remain, it names the last request it reached.
+  // call expects fewer and a run always ends; while some remain, it names the last request it reached and the fingerprint
+  // of the requests after it.
   const left = target.count - outcome.updated.length - outcome.skipped.length;
   if (left !== target.count - Math.min(target.count, REGISTER_PAGE_SIZE) || payload.remaining !== left) {
     throw new ControlScopeError();
   }
   if (left === 0) {
-    if (payload.nextAfter !== null) throw new ControlScopeError();
+    if (payload.nextAfter !== null || payload.fingerprint !== null) throw new ControlScopeError();
     return { ...outcome, remaining: 0 };
   }
   const { controlId, id } = record(payload.nextAfter);
-  if (!isProgramRecordId(controlId) || !isProgramRecordId(id)) throw new ControlScopeError();
-  return { ...outcome, remaining: left, nextAfter: { controlId, id } };
+  const { fingerprint } = payload;
+  if (!isProgramRecordId(controlId) || !isProgramRecordId(id) || typeof fingerprint !== "string" || !FINGERPRINT.test(fingerprint)) {
+    throw new ControlScopeError();
+  }
+  return { ...outcome, remaining: left, nextAfter: { controlId, id }, fingerprint };
 }
 
 async function bulk(path: string, access: WorkspaceAccess, named: BulkTarget | readonly RequestKey[],
@@ -196,7 +206,7 @@ async function bulk(path: string, access: WorkspaceAccess, named: BulkTarget | r
   const target: BulkTarget = isKeyList(named) ? { requests: named } : named;
   const selection = "requests" in target
     ? { requests: target.requests }
-    : { matching: { ...registerFilterFields(target.matching), count: target.count, ...(target.after ? { after: target.after } : {}) } };
+    : { matching: { ...registerFilterFields(target.matching), count: target.count, ...(target.cursor ?? {}) } };
   const { payload, status } = await requestControlResponse(path, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -65833,7 +65833,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)",
+            "description": "Request ID reused, or the requests the filters match changed since the register counted them or the previous call left them, so nothing was changed (evidence_requests_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -65934,7 +65934,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)",
+            "description": "Request ID reused, or the requests the filters match changed since the register counted them or the previous call left them, so nothing was changed (evidence_requests_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -74629,11 +74629,19 @@
           "updated",
           "skipped",
           "remaining",
-          "nextAfter"
+          "nextAfter",
+          "fingerprint"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `matching` while `remaining` is above zero: a digest of the requests still to act on,\nwhich the next call sends as `fingerprint`. Null otherwise."
           },
           "nextAfter": {
             "oneOf": [
@@ -112752,7 +112760,7 @@
       },
       "MatchingRequests": {
         "type": "object",
-        "description": "The requests of the register that match its filters and wait for a submission, on any page: the\nfilters as the list takes them, and how many the person confirmed. One call acts on at most a\npage of them, the first by control and request ID after `after`, and its answer's `remaining`\nand `nextAfter` name the next call.",
+        "description": "The requests of the register that match its filters and wait for a submission, on any page: the\nfilters as the list takes them, and how many the person confirmed. One call acts on at most a\npage of them, the first by control and request ID after `after`, and its answer's `remaining`,\n`nextAfter` and `fingerprint` name the next call.",
         "required": [
           "count"
         ],
@@ -112779,6 +112787,13 @@
             "format": "int64",
             "description": "The matching requests after `after` still to act on: on the first call the register's\n`awaitingMatching` under these filters, as the person confirmed it, and on each later call\nthe previous answer's `remaining`. The server reads the filters again in the action's\ntransaction and refuses with `evidence_requests_changed`, changing nothing, when it counts\nanother number, so the action never changes more requests than the person was told.",
             "minimum": 1
+          },
+          "fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The previous answer's `fingerprint`, sent with `after` and left out on the first call. The\nserver also refuses with `evidence_requests_changed` when other requests remain after\n`after` than that answer left, or when one at or before `after` that the action would\nstill change now matches the filters."
           },
           "framework": {
             "type": [
