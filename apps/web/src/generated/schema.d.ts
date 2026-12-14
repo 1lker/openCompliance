@@ -6213,6 +6213,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/members/{memberId}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["handOverMemberWork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/members/{memberId}/owned-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMemberOwnedWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/{memberId}/role": {
         parameters: {
             query?: never;
@@ -19055,6 +19087,13 @@ export interface components {
             capability: components["schemas"]["Capability"];
             reach: components["schemas"]["Reach"];
         };
+        /** @description One item handed over to its new owner. */
+        HandedOverItem: {
+            id: string;
+            kind: components["schemas"]["OwnedKind"];
+            ownerMemberId: string;
+            parentId?: string | null;
+        };
         Handoff: {
             applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
             /** @description The audit team as the exporter sees it: current reviewers, and for operators removed ones too. */
@@ -19276,6 +19315,22 @@ export interface components {
             targetKind: string;
         };
         HandoffReport: components["schemas"]["Report"] | components["schemas"]["WithdrawnHandoffReport"];
+        /**
+         * @description Hands items of a member to a new owner: every open item of `kind` the member owns, or, with
+         *     `id`, that one item (`parentId` names an evidence request's control). An item assignment wins
+         *     over its kind's group assignment.
+         */
+        HandoverAssignment: {
+            id?: string | null;
+            kind: components["schemas"]["OwnedKind"];
+            ownerMemberId: string;
+            parentId?: string | null;
+        };
+        /**
+         * @description Why one item was not handed over.
+         * @enum {string}
+         */
+        HandoverSkipReason: "owner_not_allowed" | "not_owned";
         /** @enum {string} */
         Health: "ok";
         HealthResponse: {
@@ -22404,6 +22459,21 @@ export interface components {
             nextAfter: string | null;
             signInMethod: components["schemas"]["SignInMethod"];
         };
+        /** @description Hands a member's owned work to new owners in one transaction. */
+        MemberHandover: {
+            assignments: components["schemas"]["HandoverAssignment"][];
+            memberId: string;
+            /** @description Recorded on every item handed over (1 to 2000 characters). */
+            reason: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        /** @description What a handover moved and what it left. */
+        MemberHandoverOutcome: {
+            access: components["schemas"]["Member"];
+            handedOver: components["schemas"]["HandedOverItem"][];
+            skipped: components["schemas"]["SkippedHandoverItem"][];
+        };
         MemberPage: {
             access: components["schemas"]["Member"];
             memberIds: string[];
@@ -24485,6 +24555,38 @@ export interface components {
             tenantCount: number;
             /** Format: int64 */
             total: number;
+        };
+        /**
+         * @description A kind of work a member owns.
+         * @enum {string}
+         */
+        OwnedKind: "control" | "risk" | "evidence_request" | "remediation_task";
+        /** @description The work a member owns, one group per kind. */
+        OwnedWork: {
+            access: components["schemas"]["Member"];
+            groups: components["schemas"]["OwnedWorkGroup"][];
+            memberId: string;
+        };
+        /**
+         * @description The items of one kind a member owns: how many, whether the member may own this kind (with
+         *     their current membership, or with the role and presets the request names), and one page.
+         */
+        OwnedWorkGroup: {
+            items: components["schemas"]["OwnedWorkItem"][];
+            kind: components["schemas"]["OwnedKind"];
+            memberMayOwn: boolean;
+            nextAfter: string | null;
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description One item a member owns. */
+        OwnedWorkItem: {
+            /** @description What an evidence request asks for, or the vendor of a remediation task. */
+            detail: string | null;
+            id: string;
+            /** @description The control an evidence request belongs to. */
+            parentId?: string | null;
+            title: string;
         };
         PackList: {
             access: components["schemas"]["Member"];
@@ -30251,6 +30353,14 @@ export interface components {
         SkippedControlOwner: {
             id: string;
             reason: components["schemas"]["ControlOwnerSkipReason"];
+        };
+        /** @description One item left with its owner, and why. */
+        SkippedHandoverItem: {
+            id: string;
+            kind: components["schemas"]["OwnedKind"];
+            ownerMemberId: string;
+            parentId?: string | null;
+            reason: components["schemas"]["HandoverSkipReason"];
         };
         SkippedPolicyOwner: {
             id: string;
@@ -65385,6 +65495,173 @@ export interface operations {
                 };
             };
             /** @description Member could not be deactivated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    handOverMemberWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Active or deactivated member whose work is handed over */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberHandover"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberHandoverOutcome"];
+                };
+            };
+            /** @description Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, or that is no longer open work of the member, is listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberHandoverOutcome"];
+                };
+            };
+            /** @description Invalid reason, request ID, owner or assignment list, or the member named as their own new owner */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member, an item or a new owner is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused or a record reached the revision limit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The handover could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMemberOwnedWork: {
+        parameters: {
+            query?: {
+                /** @description Only this kind of work; required with after */
+                kind?: components["schemas"]["OwnedKind"];
+                /** @description Copy nextAfter from the preceding page of the same kind */
+                after?: string;
+                /** @description Say whether the member may own each kind with this role instead of their current membership */
+                role?: components["schemas"]["Role"];
+                /** @description With role=operator: comma-separated presets the member would hold; absent keeps an operator's presets */
+                presets?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Active or deactivated member of the workspace */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission and open remediation tasks the member owns, whether the member may own that kind, and up to 30 of them in ID order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnedWork"];
+                };
+            };
+            /** @description Invalid kind, cursor, role or presets */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only members who manage members may read owned work; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Member unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owned work could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
