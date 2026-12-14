@@ -21,14 +21,15 @@ import { formatMemberPeekParam, MemberPeek, parseMemberPeekParam } from "./Membe
 import MemberTable, { type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import {
-  memberRoles, presetLabels, type MemberPreset, type MemberRole, type MemberRow, type OneTimeCode, type OwnedWork,
-  type OwnedWorkGroup, type RoleChange,
+  memberRoles, presetLabels, type MemberChangeAfterHandover, type MemberPreset, type MemberRole, type MemberRow,
+  type OneTimeCode, type OwnedWork, type OwnedWorkGroup, type RoleChange,
 } from "./transport";
 import { useHandover } from "./useHandover";
 import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type MutationFailure } from "./useMembers";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
+const NO_OWNERS: ReadonlySet<string> = new Set();
 
 function sanitizeMemberSearchInput(value: string): string {
   return value.replace(/\0/g, "").slice(0, EMAIL_MAX);
@@ -60,6 +61,8 @@ type Task =
     purpose: HandoverPurpose;
     groups: OwnedWorkGroup[];
     change?: RoleChange;
+    /** New owners found deactivated when the handover was saved. */
+    deactivatedOwners?: ReadonlySet<string>;
     error?: string;
     fromPeek?: boolean;
   }
@@ -311,33 +314,47 @@ export default function MembersView({
     return false;
   }
 
+  /**
+   * Hands the chosen work over and makes the deactivation or role change in the same request, so a refused change
+   * moves nothing. With nothing chosen, the change goes ahead on its own.
+   */
   async function handOver(active: Extract<Task, { kind: "handover" }>, input: HandoverInput) {
-    let handedOver = 0;
-    if (input.assignments.length > 0) {
-      const result = await handover.handOver(active.member.memberId, input);
-      if (isFailure(result)) {
-        if (result.message) setTask({ ...active, error: result.message });
-        return;
-      }
-      if (result.skipped.length > 0) {
-        const fresh = await workToHandOver(active.member, active.change ?? null);
-        const groups = Array.isArray(fresh) ? fresh : active.groups;
-        setTask({
-          ...active,
-          groups,
-          error: `${result.skipped.length === 1 ? "1 item was" : `${result.skipped.length} items were`} not handed over: the new owner may not own it, or it changed. Choose again.`,
-        });
-        return;
-      }
-      handedOver = result.handedOver;
+    const change = active.change;
+    if (active.purpose === "role" && (!change || !active.member.role)) return;
+    if (input.assignments.length === 0) {
+      if (active.purpose === "deactivate") await deactivate(active.member, active.fromPeek);
+      else if (change && active.member.role) await saveChange({ ...active.member, role: active.member.role }, change, active.fromPeek);
+      return;
     }
+    const memberChange: MemberChangeAfterHandover = change
+      ? { action: "change_role", role: change.role, ...(change.presets.length > 0 ? { presets: [...change.presets] } : {}) }
+      : { action: "deactivate" };
+    const result = await handover.handOver(active.member.memberId, { ...input, memberChange });
+    if (isFailure(result)) {
+      if (result.message) setTask({ ...active, error: result.message });
+      return;
+    }
+    if (result.member === null) {
+      const fresh = await workToHandOver(active.member, change ?? null);
+      const departed = new Set(result.skipped.filter((item) => item.reason === "owner_deactivated").map((item) => item.ownerMemberId));
+      const notMoved = result.skipped.length === 1 ? "1 item was" : `${result.skipped.length} items were`;
+      setTask({
+        ...active,
+        groups: Array.isArray(fresh) ? fresh : active.groups,
+        deactivatedOwners: departed,
+        error: departed.size > 0
+          ? `${notMoved} not handed over: a new owner was deactivated. Choose another owner.`
+          : `${notMoved} not handed over: the new owner may not own it, or it changed. Choose again.`,
+      });
+      return;
+    }
+    vm.applyChange(result.member);
+    const handedOver = result.handedOver.length;
     const handed = handedOver === 1 ? " 1 item was handed over." : handedOver > 1 ? ` ${handedOver} items were handed over.` : "";
     if (active.purpose === "deactivate") {
-      await deactivate(active.member, active.fromPeek, handed);
-    } else if (active.change && active.member.role) {
-      const member = { ...active.member, role: active.member.role };
-      if (active.change.presets.length > 0) await savePresets(member, active.change.presets, active.fromPeek, handed);
-      else await saveRole(member, active.change.role, active.fromPeek, handed);
+      deactivated(active.member, active.fromPeek, handed);
+    } else if (change) {
+      changed(active.member, change, active.fromPeek, handed);
     }
   }
 
@@ -366,44 +383,45 @@ export default function MembersView({
   }
 
   async function changeRole(member: MemberRow & { role: MemberRole }, role: MemberRole, fromPeek = false) {
-    if (checking || !(await readyForRoleChange(member, { role, presets: [] }, fromPeek))) return;
-    await saveRole(member, role, fromPeek);
-  }
-
-  async function saveRole(member: MemberRow & { role: MemberRole }, role: MemberRole, fromPeek = false, handed = "") {
-    const result = await vm.changeRole(member.memberId, role);
-    if (isFailure(result)) {
-      if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
-      return;
-    }
-    toast.done(`${memberInSentence(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.${handed}`);
-    closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
-    if (member.memberId === access.memberId) onAccessChange();
+    const change = { role, presets: [] };
+    if (checking || !(await readyForRoleChange(member, change, fromPeek))) return;
+    await saveChange(member, change, fromPeek);
   }
 
   async function changePresets(member: MemberRow, presets: MemberPreset[], fromPeek = false) {
-    if (checking || !(await readyForRoleChange(member, { role: "operator", presets }, fromPeek))) return;
-    await savePresets(member, presets, fromPeek);
+    const change: RoleChange = { role: "operator", presets };
+    if (checking || !(await readyForRoleChange(member, change, fromPeek))) return;
+    await saveChange(member, change, fromPeek);
   }
 
-  async function savePresets(member: MemberRow, presets: readonly MemberPreset[], fromPeek = false, handed = "") {
-    const result = await vm.changeRole(member.memberId, "operator", presets);
+  async function saveChange(member: MemberRow, change: RoleChange, fromPeek = false) {
+    const result = await vm.changeRole(member.memberId, change.role, change.presets);
     if (isFailure(result)) {
       if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
       return;
     }
-    toast.done(`${memberInSentence(member)} now holds ${presetLabels(presets)}.${handed}`);
+    changed(member, change, fromPeek);
+  }
+
+  function changed(member: MemberRow, change: RoleChange, fromPeek: boolean, handed = "") {
+    toast.done(change.presets.length > 0
+      ? `${memberInSentence(member)} now holds ${presetLabels(change.presets)}.${handed}`
+      : `${memberInSentence(member)} is now ${change.role === "operator" ? "an" : "a"} ${memberRoles[change.role].toLowerCase()}.${handed}`);
     closeTask(fromPeek ? { kind: "peek" } : { kind: "menu", memberId: member.memberId });
     if (member.memberId === access.memberId) onAccessChange();
   }
 
-  async function deactivate(member: MemberRow, fromPeek = false, handed = "") {
+  async function deactivate(member: MemberRow, fromPeek = false) {
     const result = await vm.deactivate(member.memberId);
     if (isFailure(result)) {
       if (memberChanged(result, () => closeTask({ kind: "heading" }))) return;
       if (result.message) setTask({ kind: "deactivate", member, error: result.message, fromPeek });
       return;
     }
+    deactivated(member, fromPeek);
+  }
+
+  function deactivated(member: MemberRow, fromPeek: boolean, handed = "") {
     toast.done(`${memberInSentence(member)} was deactivated.${handed}`);
     closeTask(fromPeek ? { kind: "peek" } : nextMenuTarget(members ?? [], member.memberId));
   }
@@ -572,6 +590,7 @@ export default function MembersView({
             member={active.member}
             purpose={active.purpose}
             groups={active.groups}
+            deactivatedOwners={active.deactivatedOwners ?? NO_OWNERS}
             busy={handover.busy || vm.busy || checking}
             error={active.error ?? (active.purpose === "role" ? roleError : "")}
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}

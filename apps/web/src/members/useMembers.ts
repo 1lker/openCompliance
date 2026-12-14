@@ -20,7 +20,8 @@ export type MutationFailure = { code?: string; message: string };
 /** The server no longer finds the member the action named: another operator changed or removed it. */
 export const MEMBER_CHANGED = "member_changed";
 
-const refusals: Record<string, string> = {
+/** Why the server refused a member change, by error code. */
+export const memberRefusals: Readonly<Record<string, string>> = {
   member_exists: "This member ID is already in use in this workspace.",
   last_operator: "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
   role_unchanged: "This member already has that role.",
@@ -204,7 +205,7 @@ export function useMembers(
       if (rejectScope(error)) return { message: "" };
       return {
         code,
-        message: (code && (refusalOverrides?.[code] ?? refusals[code])) || "Could not save the change. Try again.",
+        message: (code && (refusalOverrides?.[code] ?? memberRefusals[code])) || "Could not save the change. Try again.",
       };
     } finally {
       busyRef.current = false;
@@ -239,6 +240,8 @@ export function useMembers(
       ),
     deactivate: (memberId: string) => mutate("update", JSON.stringify(["deactivate", memberId]),
       (signal, requestId) => deactivateMember(access, memberId, requestId, signal)),
+    /** Shows a member a handover changed in its own transaction, as a change made here shows it. */
+    applyChange: (member: MemberRow) => applyMutation(member, "update"),
   };
 }
 
