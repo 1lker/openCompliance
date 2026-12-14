@@ -172,6 +172,13 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const route of ["POST /api/connectors/snyk/schedule", "POST /api/connectors/snyk/runs"]) {
     expect(contractRequirement(route), route).toBe(viewRequirements.snyk?.requires);
   }
+  for (const route of [
+    "POST /api/people-joins/screening-imports",
+    "POST /api/people-joins/training-imports",
+    "POST /api/people-joins/runs",
+  ]) {
+    expect(contractRequirement(route), route).toBe(viewRequirements["people-joins"]?.requires);
+  }
   for (const action of ["evidence-requests/{evidence_request_id}/reassign", "framework-references", "scope-links"]) {
     expect(contractRequirement(`POST /api/controls/{id}/${action}`), action).toBe(MANAGE_CONTROL_REQUIRES);
   }
@@ -284,6 +291,7 @@ test("a member's served capabilities decide which views they see", () => {
   expect(lacksViewCapability(controlOwner, "jira")).toBe(true);
   expect(lacksViewCapability(controlOwner, "linear")).toBe(true);
   expect(lacksViewCapability(controlOwner, "snyk")).toBe(true);
+  expect(lacksViewCapability(controlOwner, "people-joins")).toBe(true);
   expect(lacksViewCapability(controlOwner, "engagements")).toBe(true);
   expect(meets(controlOwner, CREATE_CONTROL_REQUIRES)).toBe(false);
   expect(meets(controlOwner, MANAGE_CONTROL_REQUIRES)).toBe(false);
@@ -1380,16 +1388,16 @@ test("an Approver opens each approval queue item from My work and approves polic
   for (const absent of ["New draft revision", "Assign policy", "More policy actions"]) {
     await expect(page.getByRole("button", { name: absent, exact: true }), absent).toHaveCount(0);
   }
-  await page.getByRole("button", { name: "Controls", exact: true }).click();
+  await page.getByRole("tab", { name: "Controls", exact: true }).click();
   await expect(page.getByText("Review privileged access", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Review privileged access" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Link controls" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
   await expect(page.getByText("No distribution rounds yet", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send reminders" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start renewal round" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More acknowledgement actions" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Revision", exact: true }).click();
+  await page.getByRole("tab", { name: "Revision", exact: true }).click();
   await page.getByRole("button", { name: "Review revision", exact: true }).click();
   const reviewDrawer = page.getByRole("dialog", { name: "Review revision" });
   await reviewDrawer.getByRole("radio", { name: /^Approve/ }).check();

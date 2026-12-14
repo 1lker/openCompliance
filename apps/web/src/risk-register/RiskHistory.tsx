@@ -148,10 +148,12 @@ function FullRevisionFacts({ risk }: { risk: Risk }) {
  * field-level Was/Now diffs against the preceding revision, structured acceptance facts
  * (including "No independent approver" when self-approved), and collapsed full revision snapshot.
  */
-function RevisionEntry({ risk, previous }: { risk: Risk; previous?: Risk }) {
-  const actor = risk.revision > 1
-    ? `Reassessed by ${personInSentence(risk.revisedBy ?? risk.revisedByMemberId)}`
-    : `Recorded by ${personInSentence(risk.createdBy ?? risk.createdByMemberId)}`;
+function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previous?: Risk; handoverReason?: string }) {
+  const actor = handoverReason !== undefined
+    ? `Handed over by ${personInSentence(risk.revisedBy ?? risk.revisedByMemberId)}`
+    : risk.revision > 1
+      ? `Reassessed by ${personInSentence(risk.revisedBy ?? risk.revisedByMemberId)}`
+      : `Recorded by ${personInSentence(risk.createdBy ?? risk.createdByMemberId)}`;
   const timestamp = risk.revision > 1 ? risk.revisedAt : risk.createdAt;
   const changes = previous ? diffRisk(previous, risk) : [];
   const governanceDecision = risk.acceptance && risk.acceptance.riskRevision === risk.revision && risk.acceptance.decision
@@ -201,6 +203,8 @@ function RevisionEntry({ risk, previous }: { risk: Risk; previous?: Risk }) {
           ))}
         </Facts>
       )}
+
+      {handoverReason !== undefined && <WrittenText as="p">{handoverReason}</WrittenText>}
 
       {risk.revision > 1 && previous && changes.length === 0 && (
         <Text as="p" color="secondary">No risk fields changed.</Text>
@@ -320,7 +324,11 @@ export default function RiskHistory({ current, access, onAccessError }: {
       ? "loading"
       : query.isError ? "error" : data ? "ready" : "loading";
 
-  const { revisions, revisionByNumber, timeline } = useMemo(() => {
+  const { revisions, revisionByNumber, handoverReasons, timeline } = useMemo(() => {
+    const handoverReasons = new Map<number, string>();
+    for (const page of data?.pages ?? []) {
+      for (const handover of page.handovers) handoverReasons.set(handover.revision, handover.reason);
+    }
     const seenRevs = new Map<number, Risk>();
     for (const page of data?.pages ?? []) {
       for (const rev of page.revisions) {
@@ -366,7 +374,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
       return right.key.localeCompare(left.key);
     });
 
-    return { revisions: orderedRevisions, revisionByNumber: seenRevs, timeline: combined };
+    return { revisions: orderedRevisions, revisionByNumber: seenRevs, handoverReasons, timeline: combined };
   }, [cursor, data]);
 
   return (
@@ -379,6 +387,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
                 key={entry.key}
                 risk={entry.risk}
                 previous={revisionByNumber.get(entry.risk.revision - 1)}
+                handoverReason={handoverReasons.get(entry.risk.revision)}
               />
             ) : (
               <LifecycleEntry key={entry.key} event={entry.event} />

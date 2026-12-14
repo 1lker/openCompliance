@@ -205,7 +205,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "afterDueOn", "afterControlId", "followUp", "result", "q", "provider", "repository", "peek"),
+      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
@@ -310,7 +310,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const apiTokensRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["api-tokens"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("create", "rule"),
     ...screenOptions("api-tokens", () => import("./screens/ApiTokensScreen")),
   });
   const activityRoute = createRoute({
@@ -587,6 +587,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("snyk", () => import("./screens/SnykScreen")),
   });
+  const peopleJoinsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["people-joins"],
+    validateSearch: searchParams(),
+    ...screenOptions("people-joins", () => import("./screens/PeopleJoinsScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -855,6 +861,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       jiraRoute,
       linearRoute,
       snykRoute,
+      peopleJoinsRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,

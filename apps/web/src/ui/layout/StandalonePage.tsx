@@ -3,6 +3,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { WorkspaceBrandMark } from "./BrandMark";
 import { InsidePageContext } from "./PageContext";
 import "../ui.css";
 
@@ -47,7 +48,10 @@ export function SignInFrame({
         header={(
           <LayoutHeader role="banner" hasDivider padding={6}>
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-              <Text weight="semibold">Open Compliance</Text>
+              <HStack gap={2} vAlign="center">
+                <WorkspaceBrandMark />
+                <Text weight="semibold">Open Compliance</Text>
+              </HStack>
               {appearanceMenu}
             </HStack>
           </LayoutHeader>

@@ -21,6 +21,16 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/custom-rules/{ruleId}/versions",
+            route_guard::post(Members(MANAGE_PROGRAM), custom_rules::revise)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/custom-rules/{ruleId}/retire",
+            route_guard::post(Members(MANAGE_PROGRAM), custom_rules::retire)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
             "/v1/custom-rules/{ruleId}/results",
             route_guard::post(Token(Scope::PushResults), custom_rules::push)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
@@ -55,6 +65,22 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(axum::middleware::from_fn(
                     control_register::starter_controls::import::limit_body,
                 )),
+        )
+        .route(
+            "/vulnerabilities/reassign-owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::bulk::reassign_owner,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/change-status",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::bulk::change_status,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
         )
         .route(
             "/vulnerabilities/{id}",

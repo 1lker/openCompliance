@@ -864,6 +864,326 @@ async fn the_rule_list_pages_by_identifier() {
     assert_eq!(invalid.status, StatusCode::BAD_REQUEST);
 }
 
+/// An edit of rule `id` made from `version`, under the request ID given.
+fn revision_body(request_id: &str, version: i64) -> Value {
+    json!({
+        "requestId": request_id,
+        "version": version,
+        "title": "Restore drill",
+        "description": "Restores last night's backup into an empty database.",
+        "passesWhen": "Every table restored and its row count matched.",
+        "failsWhen": "A table failed to restore or its row count differed.",
+        "cadenceHours": 48,
+    })
+}
+
+async fn revise(app: &Router, cookie: &str, id: &str, body: Value) -> Answer {
+    send(
+        app,
+        Method::POST,
+        &format!("{RULES}/{id}/versions"),
+        Credentials::Session(cookie),
+        Some(body),
+    )
+    .await
+}
+
+async fn retire(app: &Router, cookie: &str, id: &str, request_id: &str) -> Answer {
+    send(
+        app,
+        Method::POST,
+        &format!("{RULES}/{id}/retire"),
+        Credentials::Session(cookie),
+        Some(json!({ "requestId": request_id })),
+    )
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_edit_is_a_new_version_and_a_past_check_keeps_the_wording_it_was_reported_under() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    let defined = define(&app, &cookie, RULE_A, 24).await;
+    assert_eq!(defined.status, StatusCode::OK, "{}", defined.text);
+    assert_eq!(defined.body["rule"]["version"], 1);
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    let before = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "before-edit",
+        &result("orders-db", "passed", complete(), 2),
+    )
+    .await;
+    assert_eq!(before.status, StatusCode::CREATED, "{}", before.text);
+    let before = before.body["resultId"].as_str().unwrap().to_owned();
+
+    let edited = revise(&app, &cookie, RULE_A, revision_body("edit-1", 1)).await;
+    assert_eq!(edited.status, StatusCode::OK, "{}", edited.text);
+    let rule = &edited.body["rule"];
+    assert_eq!(rule["id"], RULE_A);
+    assert_eq!(rule["version"], 2);
+    assert_eq!(rule["title"], "Restore drill");
+    assert_eq!(rule["cadenceHours"], 48);
+    // The same request again returns the rule and records nothing more; another request under the
+    // same request ID, an edit of a version that is no longer current and an edit that changes
+    // nothing are refused.
+    let again = revise(&app, &cookie, RULE_A, revision_body("edit-1", 1)).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+    assert_eq!(again.body["rule"], edited.body["rule"]);
+    let mut other = revision_body("edit-1", 1);
+    other["title"] = json!("Another title");
+    let reused = revise(&app, &cookie, RULE_A, other).await;
+    assert_eq!(reused.status, StatusCode::CONFLICT, "{}", reused.text);
+    assert_eq!(reused.error(), "request_id_reused");
+    let mut stale = revision_body("edit-2", 1);
+    stale["title"] = json!("Another title");
+    let stale = revise(&app, &cookie, RULE_A, stale).await;
+    assert_eq!(stale.status, StatusCode::CONFLICT, "{}", stale.text);
+    assert_eq!(stale.error(), "revision_changed");
+    let unchanged = revise(&app, &cookie, RULE_A, revision_body("edit-3", 2)).await;
+    assert_eq!(unchanged.status, StatusCode::CONFLICT, "{}", unchanged.text);
+    assert_eq!(unchanged.error(), "custom_rule_unchanged");
+    let mut invalid = revision_body("edit-4", 2);
+    invalid["title"] = json!("  ");
+    let invalid = revise(&app, &cookie, RULE_A, invalid).await;
+    assert_eq!(invalid.status, StatusCode::BAD_REQUEST, "{}", invalid.text);
+
+    let after = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "after-edit",
+        &result("orders-db", "passed", complete(), 1),
+    )
+    .await;
+    assert_eq!(after.status, StatusCode::CREATED, "{}", after.text);
+    let after = after.body["resultId"].as_str().unwrap().to_owned();
+
+    // The check reported before the edit keeps the wording it was reported under; the new one has
+    // the new wording.
+    let old_check = get(&app, &cookie, &format!("/api/checks/{before}")).await;
+    assert_eq!(old_check.status, StatusCode::OK, "{}", old_check.text);
+    assert_eq!(old_check.body["check"]["title"], format!("Rule {RULE_A}"));
+    assert_eq!(
+        old_check.body["check"]["rule"],
+        "The restore finished and the restored data matched."
+    );
+    assert_eq!(
+        old_check.body["check"]["selfReported"]["ruleTitle"],
+        format!("Rule {RULE_A}")
+    );
+    let new_check = get(&app, &cookie, &format!("/api/checks/{after}")).await;
+    assert_eq!(new_check.status, StatusCode::OK, "{}", new_check.text);
+    assert_eq!(new_check.body["check"]["title"], "Restore drill");
+    assert_eq!(
+        new_check.body["check"]["rule"],
+        "Every table restored and its row count matched."
+    );
+    assert_eq!(
+        new_check.body["check"]["selfReported"]["ruleTitle"],
+        "Restore drill"
+    );
+    let summaries = get(&app, &cookie, "/api/check-summaries").await;
+    assert_eq!(summaries.status, StatusCode::OK, "{}", summaries.text);
+    assert_eq!(
+        find_by(&summaries.body["checks"], "id", &before)["selfReported"]["ruleTitle"],
+        format!("Rule {RULE_A}")
+    );
+    assert_eq!(
+        find_by(&summaries.body["checks"], "id", &after)["selfReported"]["ruleTitle"],
+        "Restore drill"
+    );
+
+    // The record shows the current definition.
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["entry"]["rule"]["title"], "Restore drill");
+    assert_eq!(record.body["entry"]["rule"]["version"], 2);
+    assert_eq!(record.body["results"].as_array().unwrap().len(), 2);
+    let revised = of_kind(&events(&app, &cookie).await, "custom_rule_revised")
+        .into_iter()
+        .map(|event| event["customRuleId"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(revised, vec![json!(RULE_A)]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_retired_rule_takes_no_result_and_is_listed_only_under_archived() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    for rule in [RULE_A, RULE_B] {
+        let answer = define(&app, &cookie, rule, 24).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    }
+    let (_, value) = token(
+        &app,
+        &cookie,
+        "Backup script",
+        &["push_results"],
+        &[RULE_A, RULE_B],
+    )
+    .await;
+    let first = result("orders-db", "failed", complete(), 1);
+    let pushed = push_value(&app, &value, RULE_A, "before-retire", &first).await;
+    assert_eq!(pushed.status, StatusCode::CREATED, "{}", pushed.text);
+    let check = pushed.body["resultId"].as_str().unwrap().to_owned();
+
+    let retired = retire(&app, &cookie, RULE_A, "retire-1").await;
+    assert_eq!(retired.status, StatusCode::OK, "{}", retired.text);
+    assert!(retired.body["rule"]["retirement"]["retiredAt"].is_string());
+    assert_eq!(
+        retired.body["rule"]["retirement"]["retiredBy"]["id"],
+        "operator"
+    );
+    let again = retire(&app, &cookie, RULE_A, "retire-1").await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+    assert_eq!(again.body["rule"], retired.body["rule"]);
+    let other = retire(&app, &cookie, RULE_A, "retire-2").await;
+    assert_eq!(other.status, StatusCode::CONFLICT, "{}", other.text);
+    assert_eq!(other.error(), "custom_rule_retired");
+
+    // No new result and no edit; the key it took before still returns its result.
+    let refused = push_value(
+        &app,
+        &value,
+        RULE_A,
+        "after-retire",
+        &result("orders-db", "passed", complete(), 0),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::CONFLICT, "{}", refused.text);
+    assert_eq!(refused.error(), "custom_rule_retired");
+    let replayed = push_value(&app, &value, RULE_A, "before-retire", &first).await;
+    assert_eq!(replayed.status, StatusCode::OK, "{}", replayed.text);
+    assert_eq!(replayed.body["resultId"], check.as_str());
+    let edit = revise(&app, &cookie, RULE_A, revision_body("edit-1", 1)).await;
+    assert_eq!(edit.status, StatusCode::CONFLICT, "{}", edit.text);
+    assert_eq!(edit.error(), "custom_rule_retired");
+    let other_rule = push_value(
+        &app,
+        &value,
+        RULE_B,
+        "other-rule",
+        &result("orders-db", "passed", complete(), 0),
+    )
+    .await;
+    assert_eq!(
+        other_rule.status,
+        StatusCode::CREATED,
+        "{}",
+        other_rule.text
+    );
+
+    // Out of the default lists and the token form's choices, listed under archived.
+    let ids = |rules: &Value, key: fn(&Value) -> &Value| {
+        rules
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|rule| key(rule).as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let listed = get(&app, &cookie, RULES).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    assert_eq!(ids(&listed.body["rules"], |rule| &rule["id"]), vec![RULE_B]);
+    let catalog = get(&app, &cookie, CUSTOM_CATALOG).await;
+    assert_eq!(catalog.status, StatusCode::OK, "{}", catalog.text);
+    assert_eq!(
+        ids(&catalog.body["rules"], |entry| &entry["rule"]["id"]),
+        vec![RULE_B]
+    );
+    assert_eq!(catalog.body["total"], 1);
+    let archived = get(&app, &cookie, &format!("{CUSTOM_CATALOG}?archived=true")).await;
+    assert_eq!(archived.status, StatusCode::OK, "{}", archived.text);
+    assert_eq!(
+        ids(&archived.body["rules"], |entry| &entry["rule"]["id"]),
+        vec![RULE_A]
+    );
+    assert_eq!(archived.body["total"], 1);
+    assert_eq!(archived.body["rules"][0]["state"], "retired");
+    let refused_token = create_token(
+        &app,
+        &cookie,
+        "Retired script",
+        &["push_results"],
+        &[RULE_A],
+    )
+    .await;
+    assert_eq!(
+        refused_token.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        refused_token.text
+    );
+    assert_eq!(refused_token.error(), "unknown_custom_rule");
+
+    // Its record says it is retired, and its past result stays.
+    let record = get(&app, &cookie, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["entry"]["state"], "retired");
+    assert!(record.body["entry"]["rule"]["retirement"].is_object());
+    let results = record.body["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["checkId"], check.as_str());
+    let past = get(&app, &cookie, &format!("/api/checks/{check}")).await;
+    assert_eq!(past.status, StatusCode::OK, "{}", past.text);
+    assert_eq!(past.body["check"]["status"], "failed");
+    let events = events(&app, &cookie).await;
+    let retirements = of_kind(&events, "custom_rule_retired");
+    assert_eq!(retirements.len(), 1);
+    assert_eq!(retirements[0]["customRuleId"], RULE_A);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn another_workspaces_rule_reads_exactly_like_no_rule_to_edit_or_retire() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let owner_workspace = access::random_token().unwrap();
+    let owner = operator(&pool, &app, &owner_workspace).await;
+    let defined = define(&app, &owner, RULE_A, 24).await;
+    assert_eq!(defined.status, StatusCode::OK, "{}", defined.text);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    // Its own rule this member edits and retires.
+    let own = define(&app, &cookie, RULE_B, 24).await;
+    assert_eq!(own.status, StatusCode::OK, "{}", own.text);
+    let edited = revise(&app, &cookie, RULE_B, revision_body("edit-own", 1)).await;
+    assert_eq!(edited.status, StatusCode::OK, "{}", edited.text);
+    let retired = retire(&app, &cookie, RULE_B, "retire-own").await;
+    assert_eq!(retired.status, StatusCode::OK, "{}", retired.text);
+
+    let foreign = revise(&app, &cookie, RULE_A, revision_body("edit-foreign", 1)).await;
+    let missing = revise(
+        &app,
+        &cookie,
+        "no.such-rule",
+        revision_body("edit-missing", 1),
+    )
+    .await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND, "{}", foreign.text);
+    assert_eq!(foreign.text, missing.text);
+    assert_eq!(foreign.status, missing.status);
+    let foreign = retire(&app, &cookie, RULE_A, "retire-foreign").await;
+    let missing = retire(&app, &cookie, "no.such-rule", "retire-missing").await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND, "{}", foreign.text);
+    assert_eq!(foreign.text, missing.text);
+    assert_eq!(foreign.status, missing.status);
+
+    // The other workspace's rule is untouched.
+    let record = get(&app, &owner, &format!("{RULES}/{RULE_A}")).await;
+    assert_eq!(record.status, StatusCode::OK, "{}", record.text);
+    assert_eq!(record.body["entry"]["rule"]["version"], 1);
+    assert_eq!(record.body["entry"]["state"], "not_reported");
+}
+
 /// A check the GitHub connector recorded for a change merged at `merged_at`.
 async fn connector_check(pool: &PgPool, workspace: &str, merged_at: &str) -> String {
     let mut tx = pool.begin().await.unwrap();
@@ -1375,25 +1695,258 @@ async fn a_pinned_check_whose_rule_is_not_reported_on_the_judged_day_does_not_pa
     );
 }
 
+/// A closed audit period is judged by the definition of the rule in force on its last day: an
+/// edit of the cadence made after it ended, shorter or longer, leaves its readiness as it was,
+/// while today's figure follows the current definition.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_edit_of_the_cadence_leaves_a_closed_audit_periods_readiness_as_it_was() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 48).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    // Every date comes from the database's UTC day, with twelve hours of margin around each
+    // cadence the test compares an age with, so it reads the same across midnight.
+    let day: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let at = |days_ago: u64, hour: u32| {
+        (day - chrono::Days::new(days_ago))
+            .and_hms_opt(hour, 0, 0)
+            .unwrap()
+            .and_utc()
+    };
+    let observed = at(3, 12);
+    let mut body = result("orders-db", "passed", complete(), 0);
+    body["observedAt"] = json!(timestamp(observed));
+    let answer = push_value(&app, &value, RULE_A, "restore", &body).await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+    let pushed = answer.body["resultId"].as_str().unwrap().to_owned();
+    let imported = send(
+        &app,
+        Method::POST,
+        "/api/framework-packs/imports",
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "cadence-pack",
+            "format": "csv", "content": "identifier,title,parent\nR1,Backups restore,\n",
+            "framework": "cadence-ops", "name": "Cadence operations", "edition": "2026",
+            "sourceNote": "Written by the operator", "licenceNote": "Internal use",
+        })),
+    )
+    .await;
+    assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.text);
+    let pack = "/api/framework-packs/custom/cadence-ops/2026";
+    let control = pin_to_control(&pool, &workspace, &pushed).await;
+    let mapped = send(
+        &app,
+        Method::POST,
+        &format!("{pack}/mappings"),
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "map-backups",
+            "requirementIdentifier": "R1", "controlId": control,
+        })),
+    )
+    .await;
+    assert_eq!(mapped.status, StatusCode::CREATED, "{}", mapped.text);
+    // Everything, the rule and its first version included, was recorded when the result was
+    // observed.
+    for statement in [
+        "UPDATE custom_rules SET created_at = $2 WHERE workspace_id = $1",
+        "UPDATE custom_rule_versions SET recorded_at = $2 WHERE workspace_id = $1",
+        "UPDATE custom_rule_results SET received_at = $2 WHERE workspace_id = $1",
+        "UPDATE program_controls SET created_at = $2 WHERE workspace_id = $1",
+        "UPDATE framework_requirement_mappings SET mapped_at = $2 WHERE workspace_id = $1",
+        "UPDATE control_evidence_links SET linked_at = $2 WHERE workspace_id = $1",
+    ] {
+        sqlx::query(statement)
+            .bind(&workspace)
+            .bind(observed)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let mut periods = Vec::new();
+    for (request, until) in [("cadence-audit", 1), ("cadence-audit-later", 0)] {
+        let period = sqlx::query_scalar::<_, String>(
+            "INSERT INTO audit_engagements
+                (workspace_id, title, period_from, period_until, created_by_member_id, request_id,
+                 request_digest, framework_pack_id)
+             SELECT $1, 'Backups audit', $3::date - 30, $3, 'operator', $2, sha256($2::bytea), p.id
+             FROM framework_packs p
+             WHERE p.workspace_id = $1 AND p.framework = 'cadence-ops'
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(request)
+        .bind(day - chrono::Days::new(until))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        periods.push(period);
+    }
+    // The figure, the checks and the unmet requirements of the readiness as of a period, or today.
+    let judged = |period: Option<String>| {
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let query = period.map_or_else(String::new, |period| format!("?period={period}"));
+            let answer = get(&app, &cookie, &format!("{pack}/readiness{query}")).await;
+            assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+            let readiness = &answer.body["readiness"];
+            json!([
+                readiness["figure"],
+                readiness["checks"],
+                readiness["requirements"]
+            ])
+        }
+    };
+    let met = |seen: &Value| (seen[1]["met"].clone(), seen[1]["total"].clone());
+    // The earlier period's last day was two days ago: the result was then 36 hours old, inside
+    // the rule's 48, so the check passed. The later one's was yesterday: 60 hours, so the rule
+    // was not reported and the check did not pass.
+    let earlier = judged(Some(periods[0].clone())).await;
+    let later = judged(Some(periods[1].clone())).await;
+    assert_eq!(met(&earlier), (json!(1), json!(1)), "{earlier}");
+    assert_eq!(met(&later), (json!(0), json!(1)), "{later}");
+    let gap = find_by(&later[1]["missing"], "checkId", &pushed);
+    assert_eq!(gap["notReported"], json!(true));
+    // Today the result is about 72 hours old.
+    assert_eq!(met(&judged(None).await), (json!(0), json!(1)));
+
+    // A shorter cadence would hold the earlier period back, and a longer one would let the later
+    // one pass: neither changes what either period showed.
+    for (version, cadence, today) in [(1, 24, 0), (2, 2160, 1)] {
+        let mut edit = revision_body(&format!("cadence-{cadence}"), version);
+        edit["cadenceHours"] = json!(cadence);
+        let answer = revise(&app, &cookie, RULE_A, edit).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+        assert_eq!(answer.body["rule"]["cadenceHours"], json!(cadence));
+        assert_eq!(
+            judged(Some(periods[0].clone())).await,
+            earlier,
+            "{cadence} hours"
+        );
+        assert_eq!(
+            judged(Some(periods[1].clone())).await,
+            later,
+            "{cadence} hours"
+        );
+        // Today's figure follows the current definition.
+        assert_eq!(
+            met(&judged(None).await),
+            (json!(today), json!(1)),
+            "{cadence} hours"
+        );
+    }
+
+    // Had both edits been made yesterday morning, the later period, which ended at yesterday's
+    // end, is judged by the 2160 hours then in force; the earlier one still by the first 48.
+    sqlx::query(
+        "UPDATE custom_rule_versions SET recorded_at = $2::timestamptz + (version - 2) * interval '1 hour'
+         WHERE workspace_id = $1 AND version > 1",
+    )
+    .bind(&workspace)
+    .bind(at(1, 5))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(judged(Some(periods[0].clone())).await, earlier);
+    let later = judged(Some(periods[1].clone())).await;
+    assert_eq!(met(&later), (json!(1), json!(1)), "{later}");
+}
+
+/// A push that reads the rule while its retirement is being saved waits for it, and is refused
+/// once the retirement commits: no result lands after a rule is retired.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_push_that_meets_a_retirement_being_saved_waits_and_is_refused() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = operator(&pool, &app, &workspace).await;
+    assert_eq!(
+        define(&app, &cookie, RULE_A, 24).await.status,
+        StatusCode::OK
+    );
+    let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
+    // The operator's retirement, as the retire route saves it, not committed yet.
+    let mut retirement = pool.begin().await.unwrap();
+    let pid = backend(&mut retirement).await;
+    for statement in [
+        "SELECT 1 FROM custom_rules WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+        "UPDATE custom_rules
+         SET retired_at = statement_timestamp(), retired_by_member_id = 'operator',
+             retirement_request_id = 'retire-race'
+         WHERE workspace_id = $1 AND id = $2",
+    ] {
+        sqlx::query(statement)
+            .bind(&workspace)
+            .bind(RULE_A)
+            .execute(&mut *retirement)
+            .await
+            .unwrap();
+    }
+    let request = tokio::spawn({
+        let (app, value) = (app.clone(), value.clone());
+        async move {
+            push_value(
+                &app,
+                &value,
+                RULE_A,
+                "during-retire",
+                &result("orders-db", "passed", complete(), 0),
+            )
+            .await
+        }
+    });
+    assert!(
+        waiting_for(&pool, pid, &request).await.is_some(),
+        "the push did not wait for the retirement"
+    );
+    retirement.commit().await.unwrap();
+    let answer = request.await.unwrap();
+    assert_eq!(answer.status, StatusCode::CONFLICT, "{}", answer.text);
+    assert_eq!(answer.error(), "custom_rule_retired");
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1 AND rule_id = $2",
+    )
+    .bind(&workspace)
+    .bind(RULE_A)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, 0);
+}
+
 /// The custom-rule checks My Work asks the operator about.
 /// The given checks My work lists, each with whether it is labelled self-reported.
 async fn waiting_checks(app: &Router, cookie: &str, checks: &[&str]) -> Vec<(String, Value)> {
     let work = get(app, cookie, "/api/my-work").await;
     assert_eq!(work.status, StatusCode::OK, "{}", work.text);
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            work.body["groups"][group]["items"]
-                .as_array()
-                .unwrap()
-                .clone()
-        })
-        .filter_map(|item| {
-            let check = item["checkId"].as_str()?.to_owned();
-            Some((check, item["selfReported"].clone()))
-        })
-        .filter(|(check, _)| checks.contains(&check.as_str()))
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        work.body["groups"][group]["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    })
+    .filter_map(|item| {
+        let check = item["checkId"].as_str()?.to_owned();
+        Some((check, item["selfReported"].clone()))
+    })
+    .filter(|(check, _)| checks.contains(&check.as_str()))
+    .collect()
 }
 
 #[tokio::test]

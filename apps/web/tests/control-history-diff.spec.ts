@@ -183,6 +183,27 @@ test("a revision changing owner and applicability lists exactly those two fields
   await expect(full).toContainText("Every quarter");
 });
 
+test("a revision a member handover wrote says so and shows the reason beside the owner change", async ({ page }) => {
+  const handedOver: ControlRevision = {
+    ...rev2,
+    changes: [{ field: "owner", before: priya, after: daniel }],
+    handover: { reason: "Priya Shah is leaving the company; Daniel Okafor takes over her controls." },
+  };
+  await mockControlRecord(page, [handedOver, rev1]);
+
+  await page.goto("/controls/12?tab=history");
+  const entries = page
+    .getByRole("region", { name: "Revision history", exact: true })
+    .getByRole("list", { name: "Control revisions", exact: true })
+    .getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+
+  await expect(entries.nth(0)).toContainText("Handed over");
+  await expect(entries.nth(0).getByLabel("Changed fields").locator("dt")).toHaveText(["Owner"]);
+  await expect(entries.nth(0)).toContainText("Priya Shah is leaving the company; Daniel Okafor takes over her controls.");
+  await expect(entries.nth(1)).not.toContainText("Handed over");
+});
+
 test("lists newer evidence schedule and automated rule diffs without server changes and preserves diffs at page boundaries", async ({ page }) => {
   const rev3NoServerChanges: ControlRevision = {
     ...rev2,

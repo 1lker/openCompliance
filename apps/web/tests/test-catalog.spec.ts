@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { PeopleJoinsStatus } from "../src/people-joins/transport";
+import { expectSelectedTabPanel } from "./support/tabs";
 
 type Catalog = components["schemas"]["TestCatalog"];
 type Entry = components["schemas"]["TestCatalogEntry"];
@@ -210,7 +211,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
     .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
   const receipt = page.getByRole("link", { name: "Pull request #181" });
   await expect(receipt).toHaveAttribute("href", "/evidence?check=github-approval-31c0");
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   await expect(page).toHaveURL(/tab=mappings/);
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByRole("link", { name: "Independent change approval" }))
@@ -247,7 +248,7 @@ test("a test no control names yet points the operator to the starter control mea
   await expect(githubRow.getByText(/1 Dec 2026/)).toBeVisible();
 
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
   await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
@@ -263,7 +264,7 @@ test("a control owner reads a test without links to the screens their presets do
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await expect(page.getByText("Connect Google Workspace to run this test", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
   await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
@@ -316,7 +317,7 @@ test("an adopted starter control is not offered again, and one revised away from
     await page.unrouteAll({ behavior: "wait" });
     await mockCatalog(page, operator, [github, google], adoption);
     await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
-    await page.getByRole("button", { name: /^Mappings\b/ }).click();
+    await page.getByRole("tab", { name: /^Mappings\b/ }).click();
     return page.getByRole("region", { name: "Controls", exact: true });
   };
 
@@ -401,7 +402,7 @@ test("a reviewer reads only the tests behind their selections and no controls", 
   await page.goto("/?view=tests&rule=github.change-approval");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   await expect(page.getByRole("region", { name: "Controls", exact: true })).toHaveCount(0);
   await expect(page.getByText("A.8.32", { exact: true })).toBeVisible();
 });
@@ -798,12 +799,12 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
   await expect(recordRegion).toContainText("Checks independent review on every merged pull request.");
   await expect(recordRegion).not.toContainText("Dismissed reviews and missing permissions");
 
-  await expect(page.getByRole("button", { name: /^Runs 3$/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Settings 1$/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Mappings 5$/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Versions 1$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Runs 3$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Settings 1$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Mappings 5$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Versions 1$/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/tab=details/);
   await expect(page.getByText(/Dismissed reviews and missing permissions/)).toBeVisible();
 
@@ -811,7 +812,7 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
   await expect(page).toHaveURL(/tab=details/);
   await expect(page.getByText(/Dismissed reviews and missing permissions/)).toBeVisible();
 
-  await page.getByRole("button", { name: /^Versions 1$/ }).click();
+  await page.getByRole("tab", { name: /^Versions 1$/ }).click();
   await expect(page).toHaveURL(/tab=versions/);
   await page.reload();
   await expect(page.getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
@@ -823,6 +824,37 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
   await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toHaveCount(0);
 });
+
+test(
+  "a test record's sections are tabs that each name the panel they show, and on a phone every section stays a tab",
+  { tag: "@narrow" },
+  async ({ page }) => {
+    const setting: Detail["settings"][number] = {
+      key: "resolution_days",
+      label: "Days to resolve",
+      description: "How many days an issue may stay open.",
+      kind: "days",
+      control: "days",
+      nameHint: "",
+      current: { state: "unset" },
+      default: null,
+      setBy: null,
+      setAt: null,
+    };
+    await mockCatalog(page, operator, [github, google], "not_adopted", { [github.ruleId]: [setting] });
+    await page.goto("/tests?rule=github.change-approval");
+    await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+
+    const tablist = page.getByRole("tablist", { name: "Test sections", exact: true });
+    await expect(tablist.getByRole("tab")).toHaveCount(5);
+    await expectSelectedTabPanel(page, "Test sections", /^Runs\b/);
+
+    await tablist.getByRole("tab", { name: /^Versions\b/ }).click();
+    await expect(page).toHaveURL(/tab=versions/);
+    await expectSelectedTabPanel(page, "Test sections", /^Versions\b/);
+    await expect(page.getByRole("tabpanel").getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
+  },
+);
 
 test("a test version leaves out a condition it has no text for, and draws no conditions list when it has none", async ({ page }) => {
   const noChecks: Entry = {
@@ -894,7 +926,7 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
   });
 
   await page.goto("/tests?rule=github.change-approval");
-  await expect(page.getByRole("button", { name: /^Runs 2\+$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Runs 2\+$/ })).toBeVisible();
 
   const runsSection = page.getByRole("region", { name: "Runs" });
   const runPages = runsSection.getByRole("navigation", { name: "Run pages" });
@@ -914,14 +946,14 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
   await expect(runsSection.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: /^Runs\b/ }).click();
+  await page.getByRole("tab", { name: /^Runs\b/ }).click();
   await expect(runsSection.getByRole("alert")).toBeVisible();
 
   // Retrying forward paging clears the error and loads page 2 runs.
@@ -943,9 +975,9 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
   await expect(backwardAlert).toContainText(/newer runs/i);
   await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Runs\b/ }).click();
+  await page.getByRole("tab", { name: /^Runs\b/ }).click();
   await expect(runsSection.getByRole("alert")).toBeVisible();
 
   // Retrying backward paging returns to page 1 cleanly.
@@ -1037,7 +1069,7 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
   await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   const setupDetail = main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd");
   await expect(setupDetail).toHaveCount(1);
   await expect(setupDetail).toHaveText(setupNote);
@@ -1053,7 +1085,7 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await expect(main.getByText(setupNote, { exact: true })).toBeVisible();
   await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
   await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd")).toHaveText(setupNote);
 
   // 3. Reviewer and non-admin operator: test opens cleanly with fallback guidance and makes ZERO /api/people-joins requests.
@@ -1085,7 +1117,7 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
     await expect(main.locator('a[href="/connectors"]'), label).toHaveCount(0);
     await expect(main.getByText(setupNote, { exact: true }), label).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
     await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }), label).toHaveCount(0);
     expect(forbiddenReads, label).toBe(0);
   }
@@ -1128,6 +1160,29 @@ test("a screenless connector other than people joins shows its own disconnected 
     state: "disabled",
     scopes: [],
   };
+  const snowflakeDisabled: Entry = {
+    ruleId: "snowflake.users-mfa-or-sso",
+    title: "Every active Snowflake user has MFA or single sign-on",
+    provider: "snowflake",
+    version: "snowflake.users-mfa-or-sso@1",
+    permissions: ["SNOWFLAKE.SECURITY_VIEWER", "SNOWFLAKE.GOVERNANCE_VIEWER", "SNOWFLAKE.OBJECT_VIEWER"],
+    resourceScope: "Active human users in one Snowflake account.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC6.1", title: "Logical access security software, infrastructure, and architectures" },
+    ],
+    howToFix: "Enforce MFA or SSO authentication policies for active Snowflake users.",
+    versions: [{
+      version: "snowflake.users-mfa-or-sso@1",
+      checks: "Lists active human users in Snowflake ACCOUNT_USAGE and verifies MFA or SSO authentication.",
+      passesWhen: "Every active human Snowflake user has MFA enrolled or authenticates via SSO.",
+      failsWhen: "An active human Snowflake user authenticates with password only and lacks MFA.",
+      insufficientWhen: "ACCOUNT_USAGE views are unreadable or Snowflake is unavailable.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
   const peopleJoinsDisabled: Entry = {
     ruleId: "people-joins-background-check-before-start",
     title: "Pre-employment screening before start",
@@ -1153,7 +1208,7 @@ test("a screenless connector other than people joins shows its own disconnected 
   };
 
   let peopleJoinsReads = 0;
-  await mockCatalog(page, operator, [sophosDisabled, peopleJoinsDisabled]);
+  await mockCatalog(page, operator, [sophosDisabled, snowflakeDisabled, peopleJoinsDisabled]);
   await page.route(/\/api\/people-joins$/, (route) => {
     peopleJoinsReads += 1;
     return route.fulfill({ status: 500, json: { error: "unexpected_call" } });
@@ -1166,6 +1221,12 @@ test("a screenless connector other than people joins shows its own disconnected 
   });
   await expect(sophosRow).toContainText("Sophos Central is not connected");
   await expect(sophosRow).not.toContainText("Needs HR roster and imports");
+
+  const snowflakeRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: snowflakeDisabled.title }),
+  });
+  await expect(snowflakeRow).toContainText("Snowflake is not connected");
+  await expect(snowflakeRow).not.toContainText("Needs HR roster and imports");
 
   const peopleJoinsRow = testsTable.getByRole("row").filter({
     has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
@@ -1182,6 +1243,18 @@ test("a screenless connector other than people joins shows its own disconnected 
   await peek.getByRole("link", { name: "Open full record" }).click();
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Connect Sophos Central to run this test", level: 2 })).toBeVisible();
+  await expect(main).not.toContainText("Needs HR roster and imports");
+
+  await page.goto("/tests");
+  await testsTable.getByRole("link", { name: snowflakeDisabled.title }).click();
+  const snowflakePeek = page.getByRole("dialog", { name: snowflakeDisabled.title });
+  await expect(snowflakePeek).toBeVisible();
+  await expect(snowflakePeek).toContainText("Not connected");
+  await expect(snowflakePeek).toContainText("Runs appear here once Snowflake is connected and collects its first result.");
+  await expect(snowflakePeek).not.toContainText("Needs HR roster and imports");
+
+  await snowflakePeek.getByRole("link", { name: "Open full record" }).click();
+  await expect(main.getByRole("heading", { name: "Connect Snowflake to run this test", level: 2 })).toBeVisible();
   await expect(main).not.toContainText("Needs HR roster and imports");
   expect(peopleJoinsReads).toBe(0);
 });

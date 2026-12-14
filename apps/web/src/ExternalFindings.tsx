@@ -12,6 +12,7 @@ import { useExternalFindings } from "./external-findings/useExternalFindings";
 import { hrefForViewSearch } from "./routes/paths";
 import { Page, PageFailure } from "./ui/layout";
 import { PageHostProvider } from "./ui/layout/PageHostContext";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { auditsListTabs } from "./audits/AuditsShell";
 import type { NavigateSearchOptions } from "./workspace-session/useWorkspaceNavigation";
 
@@ -103,7 +104,11 @@ export default function ExternalFindings({
         loadingOlderReports={vm.loadingOlderReports}
         loadOlderReportsError={vm.loadOlderReportsError}
         staleBanner={staleBanner}
-        overlays={vm.isTester && vm.reportForm.isOpen ? <RecordReportDrawer {...reportDrawerProps} /> : undefined}
+        overlays={(
+          <OverlayPresence value={vm.isTester && vm.reportForm.isOpen}>
+            <RecordReportDrawer {...reportDrawerProps} />
+          </OverlayPresence>
+        )}
         reportFormProps={reportDrawerProps}
         onTabChange={vm.setTab}
         onRetryDetail={vm.retryDetail}
@@ -193,26 +198,28 @@ export default function ExternalFindings({
 
   const overlays = (
     <>
-      {vm.route.peekId !== null && (
-        <FindingPeek
-          isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen}
-          focusKey={vm.route.peekId}
-          summary={peekSummary}
-          detailState={vm.detailState}
-          isTester={vm.isTester}
-          isRetest={vm.reportForm.isRetest}
-          viewer={access}
-          fullRecordHref={peekRecordHref}
-          onClose={vm.closePeek}
-          onPrevious={previousFindingId ? () => vm.stepPeek(previousFindingId) : undefined}
-          onNext={nextFindingId ? () => vm.stepPeek(nextFindingId) : undefined}
-          hasNavigation={peekIndex >= 0 && findings.length > 1}
-          onRetry={vm.retryDetail}
-          onOpenReportDrawer={() => vm.reportForm.setOpen(true)}
-        />
-      )}
+      <OverlayPresence value={vm.route.peekId}>
+        {(peekId) => (
+          <FindingPeek
+            isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen}
+            focusKey={peekId}
+            summary={peekSummary}
+            detailState={vm.detailState}
+            isTester={vm.isTester}
+            isRetest={vm.reportForm.isRetest}
+            viewer={access}
+            fullRecordHref={peekRecordHref}
+            onClose={vm.closePeek}
+            onPrevious={previousFindingId ? () => vm.stepPeek(previousFindingId) : undefined}
+            onNext={nextFindingId ? () => vm.stepPeek(nextFindingId) : undefined}
+            hasNavigation={peekIndex >= 0 && findings.length > 1}
+            onRetry={vm.retryDetail}
+            onOpenReportDrawer={() => vm.reportForm.setOpen(true)}
+          />
+        )}
+      </OverlayPresence>
 
-      {vm.isOperator && vm.createForm.isOpen && (
+      <OverlayPresence value={vm.isOperator && vm.createForm.isOpen}>
         <CreateFindingForm
           isOpen
           access={access}
@@ -237,9 +244,11 @@ export default function ExternalFindings({
             window.requestAnimationFrame(() => vm.newFindingButtonRef.current?.focus());
           }}
         />
-      )}
+      </OverlayPresence>
 
-      {vm.isTester && vm.reportForm.isOpen && <RecordReportDrawer {...reportDrawerProps} />}
+      <OverlayPresence value={vm.isTester && vm.reportForm.isOpen}>
+        <RecordReportDrawer {...reportDrawerProps} />
+      </OverlayPresence>
     </>
   );
 

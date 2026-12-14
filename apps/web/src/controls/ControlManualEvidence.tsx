@@ -12,12 +12,12 @@ import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
-  Actions,
   Facts,
   InlineFacts,
   ListRow,
   MachineText,
   PageFailure,
+  RecordPages,
   Region,
   Rows,
   TightStack,
@@ -187,7 +187,7 @@ export default function ControlManualEvidence({
         <PageFailure
           kind="load"
           title="Could not load manual evidence."
-          onRetry={() => void vm.load()}
+          onRetry={vm.list.retry}
         />
       )}
       {vm.page?.evidence.length ? (
@@ -239,12 +239,11 @@ export default function ControlManualEvidence({
           description="Reference a file kept outside Open Compliance."
         />
       )}
-      {vm.page?.nextBefore && (
-        <Actions>
-          <Button label="Load older manual evidence" variant="secondary" isDisabled={vm.listBusy}
-            onClick={() => void vm.load(vm.page?.nextBefore)} />
-        </Actions>
-      )}
+      <RecordPages label="Manual evidence pages" page={vm.list.page} hasMore={vm.list.hasMore}
+        isDisabled={vm.listBusy} onChange={vm.list.goTo}
+        failure={vm.list.failedPage !== null && vm.list.failedPage > 1
+          ? { title: "Could not load more manual evidence.", onRetry: vm.list.retry, isRetrying: vm.listBusy }
+          : undefined} />
     </Region>
   );
 }

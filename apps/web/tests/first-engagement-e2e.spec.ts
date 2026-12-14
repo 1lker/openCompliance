@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { components } from "../src/generated/schema";
-import { chooseEvidenceTypes } from "./support/engagementPicker";
+import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
 import { peekFooterLink } from "./support/peekFooter";
 import { chosenPerson } from "./support/personPicker";
@@ -464,7 +464,7 @@ test(
       await expect(policyDrawer).toBeHidden();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
 
-      await page.getByRole("button", { name: "Controls", exact: true }).click();
+      await page.getByRole("tab", { name: "Controls", exact: true }).click();
       await page.getByRole("button", { name: "Link controls", exact: true }).click();
       const linkControlsDrawer = page.getByRole("dialog", { name: "Link controls", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
@@ -560,7 +560,7 @@ test(
         await page.getByRole("dialog", { name: policyTitle }).getByRole("link", { name: "Open full record", exact: true }).click();
       }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+      await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
       // Below 640 px the header keeps only its primary action ("New draft revision") on the page; Assign is an item of "...".
       const assignInMenu = (page.viewportSize()?.width ?? 1440) < 640;
       if (assignInMenu) await page.getByRole("button", { name: "More policy actions", exact: true }).click();
@@ -677,6 +677,7 @@ test(
       await fillDate(engagementDrawer, "Audit period end", periodEndUtc);
       await fillDate(engagementDrawer, "Access starts", todayUtc);
       await fillDate(engagementDrawer, "Access ends", nextYearUtc);
+      await continueToEvidence(engagementDrawer);
       await chooseEvidenceTypes(page, ["Applicability statement"], engagementDrawer);
       await engagementDrawer.getByRole("checkbox", { name: statementTitle, exact: true }).check();
       await engagementDrawer.getByRole("button", { name: "Create engagement", exact: true }).click();

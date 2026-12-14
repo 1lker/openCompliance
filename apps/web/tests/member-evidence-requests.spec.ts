@@ -57,7 +57,7 @@ function queue(groups: Partial<MyWork["groups"]>): MyWork {
   const empty: WorkGroup = { total: 0, items: [], nextCursor: null };
   return {
     access: participant, asOf: "2026-12-04T09:00:00Z", dueSoonDays: 7, asked: ["evidence_request", "policy_acknowledgement"],
-    groups: { overdue: empty, dueSoon: empty, upcoming: empty, waiting: empty, noDate: empty, ...groups },
+    groups: { overdue: empty, dueToday: empty, dueSoon: empty, upcoming: empty, waiting: empty, noDate: empty, ...groups },
   };
 }
 

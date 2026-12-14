@@ -85,6 +85,7 @@ open-compliance-jira.workspace = true
 open-compliance-linear.workspace = true
 open-compliance-snyk.workspace = true
 open-compliance-sophos-central.workspace = true
+open-compliance-snowflake.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
@@ -129,3 +130,4 @@ open-compliance-jira = { workspace = true, features = ["test-support"] }
 open-compliance-linear = { workspace = true, features = ["test-support"] }
 open-compliance-snyk = { workspace = true, features = ["test-support"] }
 open-compliance-sophos-central = { workspace = true, features = ["test-support"] }
+open-compliance-snowflake = { workspace = true, features = ["test-support"] }

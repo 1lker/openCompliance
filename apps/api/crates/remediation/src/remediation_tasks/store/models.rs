@@ -242,6 +242,19 @@ pub(crate) struct RemediationHistoryEntry {
     /// On a returned fix or a closure by decision: the reason or note recorded with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     note: Option<String>,
+    /// On an assignment a member handover wrote: who held the task before and the reason given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    handover: Option<RemediationHandover>,
+}
+
+/// A member handover as a task's history shows it.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RemediationHandover {
+    /// The reason the administrator gave when handing the task over.
+    reason: String,
+    /// The member who owned the task before the handover.
+    from: RemediationPerson,
 }
 
 /// A member by name; `active` is false once they left the workspace.

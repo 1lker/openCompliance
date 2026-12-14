@@ -475,6 +475,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/sophos-central"),
         (Method::POST, "/api/connectors/sophos-central/runs"),
         (Method::POST, "/api/connectors/sophos-central/schedule"),
+        (Method::GET, "/api/connectors/snowflake"),
+        (Method::POST, "/api/connectors/snowflake/runs"),
+        (Method::POST, "/api/connectors/snowflake/schedule"),
         (Method::GET, "/api/people-joins"),
         (Method::POST, "/api/people-joins/screening-imports"),
         (Method::POST, "/api/people-joins/training-imports"),
@@ -974,6 +977,7 @@ const JIRA: &str = "/api/connectors/jira";
 const LINEAR: &str = "/api/connectors/linear";
 const SNYK: &str = "/api/connectors/snyk";
 const SOPHOS_CENTRAL: &str = "/api/connectors/sophos-central";
+const SNOWFLAKE: &str = "/api/connectors/snowflake";
 const PEOPLE_JOINS: &str = "/api/people-joins";
 const REVIEWS: &str = "/api/controls/1/reviews";
 const POLICIES: &str = "/api/program/policies";
@@ -1003,7 +1007,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 169] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 172] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1254,6 +1258,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 169] = [
         Pinned::Refused,
     ),
     (Preset::Contributor, "GET", SOPHOS_CENTRAL, Pinned::Refused),
+    // And Snowflake.
+    (Preset::Administrator, "GET", SNOWFLAKE, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", SNOWFLAKE, Pinned::Refused),
+    (Preset::Contributor, "GET", SNOWFLAKE, Pinned::Refused),
     // And People joins.
     (Preset::Administrator, "GET", PEOPLE_JOINS, Pinned::Admitted),
     (
@@ -1967,10 +1975,12 @@ async fn owners_and_assignees_are_members_whose_presets_can_do_the_work() {
     let missing_owner = || async {
         let (status, work) = call(&app, Method::GET, "/api/my-work", &manager, None).await;
         assert_eq!(status, StatusCode::OK, "{work}");
-        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-            .into_iter()
-            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-            .any(|item| item["kind"] == "control_owner" && item["id"] == owned.as_str())
+        [
+            "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+        ]
+        .into_iter()
+        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+        .any(|item| item["kind"] == "control_owner" && item["id"] == owned.as_str())
     };
     assert_eq!(owner_active().await, json!(true));
     assert!(!missing_owner().await);

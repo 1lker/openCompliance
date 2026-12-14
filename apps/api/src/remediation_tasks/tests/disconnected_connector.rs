@@ -204,7 +204,9 @@ impl DisconnectedFixture {
 }
 
 fn find_my_work_item<'a>(work: &'a Value, kind: &str, id: &str) -> Option<&'a Value> {
-    for group in ["overdue", "dueSoon", "upcoming", "waiting", "noDate"] {
+    for group in [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ] {
         if let Some(items) = work["groups"][group]["items"].as_array()
             && let Some(item) = items
                 .iter()

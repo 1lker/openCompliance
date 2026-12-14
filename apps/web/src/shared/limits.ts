@@ -88,6 +88,8 @@ export const CUSTOM_RULE_ID_MAX = 128;
 export const DOMAIN_MAX = 253;
 /** Standard cursor-paged register page size (`evidence_documents.rs`, `workspace_activity.rs`, `control_register/prowler.rs`: 30). */
 export const REGISTER_PAGE_SIZE = 30;
+/** Most records one bulk action takes: an owner batch or a bulk evidence request accepts 1 to the register page size of ids (`apps/api/crates/controls/src/control_register/revisions.rs` `batch_ids`, `evidence_requests/register.rs`). */
+export const BULK_SELECTION_MAX = REGISTER_PAGE_SIZE;
 /** Longest retention or DSR erasure target record identifier (`apps/api/crates/audit/src/evidence_retention/types.rs` `MAX_RECORD_ID_LEN = 256`). */
 export const RETENTION_RECORD_ID_MAX = 256;
 /** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */

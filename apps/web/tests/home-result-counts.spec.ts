@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, CheckSource, Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup } from "../src/my-work/transport";
 import { MOCK_PAGE_SIZE, routeChecks } from "./support/checkRoutes";
+import { clippedButtons, clippedStatuses, doubleTextSize, horizontalOverflow } from "./support/textZoom";
 
 const operator: WorkspaceAccess = { workspaceId: "approval-example", memberId: "example-operator", role: "operator" };
 
@@ -12,7 +13,7 @@ const emptyMyWork: MyWork = {
   asOf: "2026-12-03T09:30:00Z",
   dueSoonDays: 7,
   asked: ["control_review", "evidence_request", "failed_check", "insufficient_evidence"],
-  groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+  groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
 };
 
 function makeSource(
@@ -499,4 +500,31 @@ test("paging keeps the active result filter and an unknown result parameter read
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   expect(requests.at(-1)?.searchParams.get("result")).toBeNull();
   expect(requests.at(-1)?.searchParams.get("provider")).toBeNull();
+});
+
+test("with text at 200%, Home and an open check keep every status and button label whole inside the screen", { tag: "@narrow" }, async ({ page }) => {
+  const check = makeCheck({
+    id: "chk-insuff-zoom",
+    title: "Emergency hotfix review",
+    status: "insufficient_evidence",
+    checkedAt: "2026-12-03T09:05:00Z",
+    repository: "example/approval-demo",
+    source: makeSource("github", "github.change-approval", "example/approval-demo"),
+  });
+  await routeHomeAndEvidence(page, [check]);
+
+  await page.goto("/");
+  const main = page.getByRole("main");
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results")).toBeVisible();
+  await doubleTextSize(page);
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expect.poll(() => clippedStatuses(main)).toEqual([]);
+
+  await page.goto(`/evidence?check=${check.id}`);
+  const detail = page.getByRole("article", { name: check.title, exact: true });
+  await expect(detail).toBeVisible();
+  await doubleTextSize(page);
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  await expect.poll(() => clippedStatuses(detail)).toEqual([]);
+  await expect.poll(() => clippedButtons(detail)).toEqual([]);
 });

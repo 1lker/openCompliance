@@ -287,11 +287,17 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "sophos-central-setup" },
   },
+  snowflake: {
+    label: "Snowflake",
+    resources: "Account and users",
+    category: "cloud",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "snowflake-setup" },
+  },
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",
     category: "people",
-    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "people-joins-setup" },
+    setup: connectorSetup("people-joins", "Open People joins", "people-joins-setup"),
     disabledTestReason: "Needs HR roster and imports",
     connectControlPrompt: "Connect an HR system and import records to run this test.",
   },

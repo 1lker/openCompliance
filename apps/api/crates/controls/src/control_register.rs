@@ -325,9 +325,9 @@ pub fn date_overdue(date: &str) -> String {
 
 /// SQL: the time state of dated work, for a `date` that is not null: `overdue` before today in
 /// UTC, `due_soon` within the due-soon window (`window`, a nullable whole number of days; without
-/// a window nothing is due soon), otherwise `upcoming`. My work groups its dated work and the
-/// controls register filters reviews by this one rule.
-pub fn date_state(date: &str, window: &str) -> String {
+/// a window nothing is due soon), otherwise `upcoming`. A control reports the state of its next
+/// review by this rule; `work_date_state` sets the day's work apart.
+fn date_state(date: &str, window: &str) -> String {
     format!(
         "CASE WHEN {overdue} THEN 'overdue'
               WHEN {window} IS NOT NULL AND {date} <= {TODAY_UTC} + {window} THEN 'due_soon'
@@ -336,7 +336,16 @@ pub fn date_state(date: &str, window: &str) -> String {
     )
 }
 
-/// The time state of a control's next review, as the controls register filters and reports it.
+/// SQL: the time state of dated work as My work groups it and the controls register filters it:
+/// `date_state`, except that a `date` that is today in UTC is `due_today` whatever the window.
+pub fn work_date_state(date: &str, window: &str) -> String {
+    format!(
+        "CASE WHEN {date} = {TODAY_UTC} THEN 'due_today' ELSE {} END",
+        date_state(date, window)
+    )
+}
+
+/// The time state of a control's next review, as the controls register reports it.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
@@ -346,10 +355,21 @@ pub enum ReviewState {
     Upcoming,
 }
 
-impl ReviewState {
+/// The time state the register filters a control's next review by, as My work groups reviews: a review due today is `due_today` whatever the due-soon window, so `due_soon` and `upcoming` leave it out.
+#[derive(Clone, Copy, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum ReviewFilter {
+    Overdue,
+    DueToday,
+    DueSoon,
+    Upcoming,
+}
+
+impl ReviewFilter {
     const fn as_str(self) -> &'static str {
         match self {
             Self::Overdue => "overdue",
+            Self::DueToday => "due_today",
             Self::DueSoon => "due_soon",
             Self::Upcoming => "upcoming",
         }
@@ -444,6 +464,7 @@ pub mod evidence_links;
 pub mod evidence_requests;
 pub mod evidence_schedule;
 pub mod framework_references;
+pub mod handover;
 pub mod health;
 pub mod isms_objectives;
 pub mod iso27001_soa;
@@ -743,7 +764,7 @@ pub struct ControlListQuery {
     freshness: Option<evidence_schedule::FreshnessState>,
     framework: Option<String>,
     owner: Option<String>,
-    review: Option<ReviewState>,
+    review: Option<ReviewFilter>,
     sort: Option<ControlSort>,
     page: Option<String>,
     include_retired: Option<bool>,
@@ -777,7 +798,7 @@ pub struct ControlPage {
         ("freshness" = inline(Option<evidence_schedule::FreshnessState>), Query, description = "Only controls whose evidence on the current revision is in this state, the one each control reports as freshness"),
         ("framework" = Option<String>, Query, description = "Only controls mapped to a requirement in this active framework pack ID"),
         ("owner" = Option<String>, Query, description = "Only controls whose current definition names this owner"),
-        ("review" = inline(Option<ReviewState>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses"),
+        ("review" = inline(Option<ReviewFilter>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses"),
         ("sort" = inline(Option<ControlSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc"),
         ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
         ("includeRetired" = Option<bool>, Query, description = "Include retired controls; omitted or false returns active controls only")
@@ -826,7 +847,7 @@ pub async fn list(
     let cadence_filter = query
         .evidence_cadence
         .map(evidence_schedule::CadenceFilter::as_str);
-    let review_filter = query.review.map(ReviewState::as_str);
+    let review_filter = query.review.map(ReviewFilter::as_str);
     let applicability_filter = query.applicability.map(Applicability::as_str);
     let freshness_filter = query
         .freshness
@@ -879,7 +900,7 @@ pub async fn list(
              ))"
         )
     };
-    let review_state = date_state("current_review.due_on", "$7::int");
+    let review_state = work_date_state("current_review.due_on", "$7::int");
     let evidence_state = evidence_state_sql("$11");
     let framework_filter = framework_filter_sql("$12");
     let control_fields = control_fields("$7::int");
@@ -939,7 +960,7 @@ pub async fn list(
     let next_before = (has_more && sort == ControlSort::Newest)
         .then(|| controls.last().map(|control| control.id.clone()))
         .flatten();
-    let count_review_state = date_state("current_review.due_on", "$5::int");
+    let count_review_state = work_date_state("current_review.due_on", "$5::int");
     let count_evidence_state = evidence_state_sql("$8");
     let count_framework_filter = framework_filter_sql("$9");
     let total_count: i64 = sqlx::query_scalar(&format!(

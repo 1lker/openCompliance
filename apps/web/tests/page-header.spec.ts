@@ -4,7 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
 import {
-  connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, routeOpenedCheck,
+  connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, peopleJoins, routeOpenedCheck,
 } from "./support/headerViews";
 
 /** DESIGN.md 4.8: the side rail shows from 1024 px. */
@@ -148,6 +148,15 @@ const operatorViews: ViewCase[] = [
     name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",
     actions: ["Run again", "Email domains actions"],
     mock: (page) => page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.listed })),
+  },
+  {
+    name: "People joins, before its first run", path: viewPaths["people-joins"], title: "People joins",
+    primary: "Run now", actions: ["People joins actions", "Run now"],
+  },
+  {
+    name: "People joins, after a run", path: viewPaths["people-joins"], title: "People joins",
+    actions: ["Run again", "People joins actions"],
+    mock: (page) => page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: peopleJoins.ran })),
   },
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
@@ -454,6 +463,36 @@ test("the Frameworks header places Import custom pack and Add starter controls l
   await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
+});
+
+test("at the default text size a header's primary sits on a line one title line tall, level with the title beside it", { tag: "@narrow" }, async ({ page }) => {
+  const width = page.viewportSize()?.width ?? 1440;
+  await mockOperatorWorkspace(page);
+  // Audits: "New engagement" fits beside the title. Frameworks below 640 px: the "..." and the primary take the line under it.
+  for (const view of [
+    { path: viewPaths.engagements, title: "Audits", primary: "New engagement", besideTitle: true },
+    { path: viewPaths.frameworks, title: "Frameworks", primary: "Add starter controls", besideTitle: width >= 640 },
+  ]) {
+    await page.goto(view.path);
+    const header = pageHeader(page);
+    const title = header.getByRole("heading", { level: 1, name: view.title, exact: true });
+    const primary = header.getByRole("button", { name: view.primary, exact: true });
+    await expect(primary).toBeVisible();
+    await waitForPageSettled(page);
+    const [headerBox, titleBox, primaryBox] = await Promise.all([header.boundingBox(), title.boundingBox(), primary.boundingBox()]);
+    expect(headerBox && titleBox && primaryBox, `${view.title} header boxes`).toBeTruthy();
+    const titleCentre = titleBox!.y + titleBox!.height / 2;
+    const primaryCentre = primaryBox!.y + primaryBox!.height / 2;
+    // The header ends half a title line under the primary's centre: its line is no taller than the title's, so the
+    // content under the header does not move down.
+    expect(Math.abs(headerBox!.y + headerBox!.height - primaryCentre - titleBox!.height / 2), `${view.title} primary's line is one title line tall`)
+      .toBeLessThanOrEqual(1);
+    if (view.besideTitle) {
+      expect(Math.abs(primaryCentre - titleCentre), `${view.title} primary level with the title`).toBeLessThanOrEqual(1);
+    } else {
+      expect(primaryBox!.y, `${view.title} primary under the title`).toBeGreaterThan(titleBox!.y + titleBox!.height);
+    }
+  }
 });
 
 test("each navigation label is the title of the page it opens", async ({ page }) => {

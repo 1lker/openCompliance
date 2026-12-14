@@ -11,6 +11,7 @@ import {
   GOOGLE_DIRECTORY_RULE_VERSION,
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
+import { truncateMiddle } from "../src/ui/truncate";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
 import {
@@ -762,7 +763,9 @@ test.describe("Google Workspace Directory operator screen", () => {
 
     const observationsTable = page.getByRole("table", { name: "Selected accounts", exact: true });
     await expect(observationsTable).toBeVisible();
-    await expect(observationsTable.getByRole("button", { name: "Copy Google user ID", exact: true })).toHaveCount(2);
+    // A list row shows a user's ID as monospace text, never a copy chip.
+    await expect(observationsTable.getByText(truncateMiddle("114509812345678901234"), { exact: true }).first()).toBeVisible();
+    await expect(observationsTable.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
     await expect(observationsTable.getByText("Not enforced", { exact: true })).toBeVisible();
     await expect(observationsTable.getByText("114509812345678901234")).toHaveCount(0);
     expect(await page.locator("body").innerText()).not.toMatch(/\d{4}-\d{2}-\d{2}|sha256:[0-9a-f]{64}/);

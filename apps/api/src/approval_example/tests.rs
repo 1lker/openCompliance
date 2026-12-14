@@ -713,6 +713,36 @@ async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed()
     assert_eq!((profiles, deactivated, added), (1, 1, 1));
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_workspace_has_a_synthetic_name_that_a_restart_keeps_changed() {
+    let (pool, _turn) = example_pool().await;
+    let name = || async {
+        sqlx::query_scalar::<_, Option<String>>("SELECT display_name FROM workspaces WHERE id = $1")
+            .bind(WORKSPACE)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(name().await.as_deref(), Some(roster::WORKSPACE_NAME));
+
+    sqlx::query("UPDATE workspaces SET display_name = 'Renamed by an administrator' WHERE id = $1")
+        .bind(WORKSPACE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    super::seed(&pool, None).await.unwrap();
+    assert_eq!(name().await.as_deref(), Some("Renamed by an administrator"));
+
+    sqlx::query("UPDATE workspaces SET display_name = NULL WHERE id = $1")
+        .bind(WORKSPACE)
+        .execute(&pool)
+        .await
+        .unwrap();
+    super::seed(&pool, None).await.unwrap();
+    assert_eq!(name().await.as_deref(), Some(roster::WORKSPACE_NAME));
+}
+
 /// Every table the example content writes, so a repeated seed can be compared with the first.
 const SEEDED_TABLES: [&str; 39] = [
     "framework_packs",
@@ -892,7 +922,7 @@ async fn the_example_starts_with_overdue_work_by_the_example_clock() {
         .unwrap();
     assert!(due(review) < first_day);
 
-    let request = ["overdue", "dueSoon", "upcoming"]
+    let request = ["overdue", "dueToday", "dueSoon", "upcoming"]
         .iter()
         .flat_map(|group| items(&work["groups"][*group], "items"))
         .find(|item| item["kind"] == "evidence_request")

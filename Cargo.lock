@@ -2975,6 +2975,7 @@ dependencies = [
  "open-compliance-remediation",
  "open-compliance-render",
  "open-compliance-slack",
+ "open-compliance-snowflake",
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",
@@ -3241,6 +3242,7 @@ dependencies = [
  "open-compliance-pagerduty",
  "open-compliance-render",
  "open-compliance-slack",
+ "open-compliance-snowflake",
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",
@@ -3910,6 +3912,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-snowflake"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "jsonwebtoken",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-snyk"
 version = "0.1.0"
 dependencies = [
@@ -4016,6 +4042,7 @@ dependencies = [
  "open-compliance-google-cloud",
  "open-compliance-heroku",
  "open-compliance-hr",
+ "open-compliance-identity",
  "open-compliance-intune",
  "open-compliance-jamf-pro",
  "open-compliance-jira",
@@ -4031,6 +4058,7 @@ dependencies = [
  "open-compliance-pagerduty",
  "open-compliance-remediation",
  "open-compliance-render",
+ "open-compliance-snowflake",
  "open-compliance-snyk",
  "open-compliance-sophos-central",
  "open-compliance-supabase",

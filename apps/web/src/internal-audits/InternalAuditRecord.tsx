@@ -40,6 +40,7 @@ import {
   useEveryGovernanceRecord,
   useGovernanceRevisionHistory,
 } from "./queries";
+import { engagementBackLink } from "./EngagementBackLink";
 import { useFrameworkReferenceLabels } from "./frameworks";
 import { InternalAuditRevisionItem } from "./RevisionHistoryEntries";
 import { governanceHref, internalAuditHref, nonconformityHref, type AuditRecordTab } from "./route";
@@ -386,6 +387,7 @@ export default function InternalAuditRecord({
   return (
     <Page
       type="record"
+      arrivalBack={engagementBackLink(pinnedEngagementId)}
       breadcrumbs={crumbs}
       title={audit.title}
       status={<AuditStatusText status={audit.status} />}

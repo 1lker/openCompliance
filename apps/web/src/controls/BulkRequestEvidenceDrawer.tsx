@@ -6,7 +6,7 @@ import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
-import { TEXT_MAX } from "../shared/limits";
+import { BULK_SELECTION_MAX, TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
@@ -38,7 +38,7 @@ function bulkFailureMessage(failure: unknown): string {
     return "This request conflicts with a saved operation. Review the details before retrying.";
   }
   if (failure instanceof ApiError && failure.status === 400) {
-    return "Select up to 30 controls and complete every required field.";
+    return `Select up to ${BULK_SELECTION_MAX} controls and complete every required field.`;
   }
   return "Could not send the evidence requests. Nothing was created; try again.";
 }

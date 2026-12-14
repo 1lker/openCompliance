@@ -244,6 +244,13 @@ impl EvidenceSchedule {
         self.evidence_assignee_member_id.as_deref()
     }
 
+    /// Asks `to` for each period's evidence when `from` is the member asked.
+    pub(super) fn hand_over_assignee(&mut self, from: &str, to: &str) {
+        if self.evidence_assignee_member_id.as_deref() == Some(from) {
+            self.evidence_assignee_member_id = Some(to.to_owned());
+        }
+    }
+
     pub(super) fn automated_rule(&self) -> Option<&str> {
         self.automated_rule.as_deref()
     }

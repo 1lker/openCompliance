@@ -593,9 +593,16 @@ export function EngagementEvidencePicker({
   const heldProwlerKeySet = useMemo(() => new Set(held?.prowlerEvidenceKeys ?? []), [held?.prowlerEvidenceKeys]);
   const heldStatementId = held?.applicabilityStatementId ?? null;
 
-  const [tablePinnedCheckDigests, setTablePinnedCheckDigests] = useState<Record<string, string>>({});
+  // A picker that mounts with checks already chosen (the create form's evidence step after Back and Continue) keeps
+  // each chosen row on the revision it was chosen at.
+  const [tablePinnedCheckDigests, setTablePinnedCheckDigests] = useState<Record<string, string>>(() => Object.fromEntries(
+    canonicalSelections.flatMap((entry) => (entry.kind === "check" ? [[entry.checkId, entry.evidenceRevisionDigest]] : [])),
+  ));
   const scopeSession = sessionScopeKey(access).join("|");
+  const pinnedScopeSession = useRef(scopeSession);
   useEffect(() => {
+    if (pinnedScopeSession.current === scopeSession) return;
+    pinnedScopeSession.current = scopeSession;
     setTablePinnedCheckDigests({});
   }, [scopeSession]);
   useEffect(() => {

@@ -192,10 +192,12 @@ export function Why({ item, asOf, showOwner = false }: {
   // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
   if (!showOwner && item.primaryAction === "assign_owner") return <Person person={null} />;
   // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
-  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} secondary="Owner" />;
+  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} markers="Owner" />;
   switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
+    case "dueToday":
+      return <DueText date={item.dueOn} state="due_today" />;
     case "dueSoon":
       return <DueText date={item.dueOn} state="due_soon" />;
     case "upcoming":
@@ -260,6 +262,8 @@ function rowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: Re
         date: <InlineFacts items={[<>Due <DateText value={item.dueOn} /></>, lateness]} />,
       };
     }
+    case "dueToday":
+      return { date: <DueText date={item.dueOn} state="due_today" /> };
     case "dueSoon":
     case "upcoming":
       return { date: item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined };

@@ -71,6 +71,7 @@ mod jumpcloud_connector;
 mod kandji;
 mod knowbe4;
 mod linear;
+mod member_handover;
 pub mod members;
 mod microsoft_defender_endpoint;
 mod mongodb_atlas_connector;
@@ -93,6 +94,7 @@ mod rippling;
 mod setup_checklist;
 mod signin_throttle;
 mod slack_connector;
+mod snowflake;
 mod snyk;
 mod sophos_central;
 mod supabase;
@@ -102,6 +104,7 @@ mod vendors;
 mod vercel;
 mod vulnerabilities;
 mod workspace_activity;
+mod workspace_name;
 
 pub(crate) use crates::*;
 

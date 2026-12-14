@@ -293,7 +293,7 @@ export function PageHeader({
       {title}
     </Heading>
   );
-  const firstLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
+  const titleLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
   const markedTitle = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
 
   const nodes: ActionNode[] = [];
@@ -302,6 +302,11 @@ export function PageHeader({
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const arranged = arrangeActions(nodes, narrow, title, menuTrigger);
+  // A narrow title line's touch targets hang over the line as everywhere (`ui.css`); the box grows only with a taller
+  // control, a label that wraps onto more lines or large text, so it never spills over what follows.
+  const firstLine = arranged.titlePrimary
+    ? ({ minBlockSize: titleLine.blockSize, "--oc-header-title-line": titleLine.blockSize } as CSSProperties)
+    : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
   const hasActions = nodes.length > 0 || areaRefs !== undefined;
 

@@ -418,6 +418,38 @@ async fn vendor_with_personal_data_needs_dpa_reference_or_recorded_reason_to_be_
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_linked_data_processing_agreement_counts_as_having_one() {
+    let fx = fixture(None).await;
+    let mut body = fx.vendor_body("linked-dpa", "Mail delivery", "personal", "processor");
+    body["dpaUrl"] = json!("https://mail.example.com/legal/dpa");
+    let (status, created) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (status, approved) = fx.approve(&created["vendor"], json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    assert!(approved["vendor"]["dpaExemptionReason"].is_null());
+
+    // Without the link, the same vendor still needs a reference or a recorded reason.
+    let unlinked = fx
+        .create("unlinked-dpa", "Mail delivery", "personal", "processor")
+        .await;
+    let (status, body) = fx.approve(&unlinked, json!({})).await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("dpa_reference_required"))
+    );
+
+    // An approved vendor cannot drop the link without giving a reference or a reason.
+    let (status, body) = fx
+        .edit(&approved["vendor"], "drop-link", json!({"dpaUrl": null}))
+        .await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("dpa_reference_required"))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn tier_answers_set_the_tier_and_next_review_date_by_the_documented_rule() {
     let fx = fixture(None).await;
     let Ok(rule) = tiering::rule() else {
@@ -1043,7 +1075,7 @@ async fn vendor_owner_gets_overdue_reviews_and_expired_certificates_in_my_work_a
     assert!(overdue.contains(&expected("vendor_review")), "{work}");
     assert!(overdue.contains(&expected("vendor_certificate")), "{work}");
     // Only the owner's vendors, and never an ended one.
-    for group in ["overdue", "dueSoon", "upcoming"] {
+    for group in ["overdue", "dueToday", "dueSoon", "upcoming"] {
         for item in work["groups"][group]["items"].as_array().unwrap() {
             if item["kind"] == "vendor_review" || item["kind"] == "vendor_certificate" {
                 assert_eq!(item["id"], hosting["id"], "{group}: {item}");

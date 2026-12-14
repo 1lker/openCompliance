@@ -95,9 +95,7 @@ const EVIDENCE_REQUESTS_LIST_PARAMS: ReadonlySet<string> = new Set([
   "owner",
   "framework",
   "control",
-  "afterDueOn",
-  "afterControlId",
-  "afterId",
+  "page",
 ]);
 
 function allowedListParams(targetView: WorkspaceView, targetSearch: string): ReadonlySet<string> {

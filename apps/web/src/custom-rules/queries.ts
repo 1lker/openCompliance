@@ -7,13 +7,16 @@ import { isNotFoundError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
-import { readCustomCatalog, readCustomRule, type CustomCatalogPage, type CustomRuleDetail } from "./transport";
+import {
+  readCustomCatalog, readCustomRule, type CustomCatalogEntry, type CustomCatalogPage, type CustomRuleDefinition,
+  type CustomRuleDetail,
+} from "./transport";
 
 /** Query keys of the catalog's custom rules, all scoped to the signed-in session. */
 export const customCatalogKeys = {
   all: (access: WorkspaceAccess) => ["custom-catalog", ...sessionScopeKey(access)] as const,
-  page: (access: WorkspaceAccess, search: string, after: string | null) =>
-    [...customCatalogKeys.all(access), search, after] as const,
+  page: (access: WorkspaceAccess, archived: boolean, search: string, after: string | null) =>
+    [...customCatalogKeys.all(access), archived, search, after] as const,
 };
 
 /** Query keys of one custom rule's record, a page of its results at a time. */
@@ -68,17 +71,18 @@ function useKeptPage<T>(family: QueryKey, queryKey: QueryKey, read: (signal: Abo
   };
 }
 
-/** A page of the catalog's custom rules, with the search it answered. */
-type SearchedPage = CustomCatalogPage & { search: string };
+/** A page of the catalog's custom rules, with the search it answered and whether it lists the retired rules. */
+type SearchedPage = CustomCatalogPage & { search: string; archived: boolean };
 
 /**
- * The catalog's custom rules, one server page at a time. Page n reads after the cursor that ended page n - 1, so
- * the cursors of the pages before the open one are kept; a new search, and clearing one, starts again at page 1.
+ * The catalog's custom rules in use, or with `archived` the retired ones, one server page at a time. Page n reads
+ * after the cursor that ended page n - 1, so the cursors of the pages before the open one are kept; a new search,
+ * clearing one and switching between the rules in use and the archived ones start again at page 1.
  */
-export function useCustomCatalog(access: WorkspaceAccess, search: string) {
+export function useCustomCatalog(access: WorkspaceAccess, search: string, archived = false) {
   const needle = search.trim();
   const family = customCatalogKeys.all(access);
-  const scopeId = JSON.stringify(family);
+  const scopeId = JSON.stringify([...family, archived]);
   const [paging, setPaging] = useState<{ scope: string; search: string; cursors: string[]; searchedBefore: boolean }>({
     scope: scopeId,
     search: needle,
@@ -102,16 +106,19 @@ export function useCustomCatalog(access: WorkspaceAccess, search: string) {
   const after = cursors.at(-1) ?? null;
   // No rule's title or identifier is longer than a title may be, so a longer search matches nothing.
   const searchable = codePointLength(needle) <= TITLE_MAX;
-  const page = useKeptPage<SearchedPage>(family, customCatalogKeys.page(access, needle, after),
-    async (signal) => ({ ...(await readCustomCatalog(access, after, needle, signal)), search: needle }), searchable);
+  const page = useKeptPage<SearchedPage>(family, customCatalogKeys.page(access, archived, needle, after),
+    async (signal) => ({ ...(await readCustomCatalog(access, after, needle, archived, signal)), search: needle, archived }),
+    searchable);
   const nextAfter = searchable ? (page.current?.nextAfter ?? null) : null;
   // While a page loads the one before it is shown, and its cursor is not the next page's.
   const settled = !page.query.isPlaceholderData;
   // An earlier non-empty search's page never stands in for a different search or a cleared, uncached search.
   // The unfiltered catalog (`search === ""`) may stay shown while a search loads or fails, counted as all rules.
   const staleSearch = searchable && page.data !== undefined && page.data.search !== "" && page.data.search !== needle;
-  const data = !searchable || staleSearch ? undefined : page.data;
-  const unfiltered = data !== undefined && data.search === "";
+  // The rules in use never stand in for the archived ones, nor the other way round.
+  const otherList = page.data !== undefined && page.data.archived !== archived;
+  const data = !searchable || staleSearch || otherList ? undefined : page.data;
+  const unfiltered = data !== undefined && data.search === "" && !data.archived;
   const searched = needle !== "" && (!searchable || data?.search === needle);
   const isFetching = searchable && !page.unavailable && page.query.isFetching;
   const searchedBefore = activePaging.searchedBefore || activePaging.search !== "" || needle !== "";
@@ -179,11 +186,45 @@ export function useCustomRule(access: WorkspaceAccess, ruleId: string) {
   };
 }
 
-/** After a rule is defined: the catalog reads its pages again, and the token form's list of rules too. */
+/** After a rule is defined, edited or retired: the catalog reads its pages again, and the token form's list of rules too. */
 export function useCustomRulesChanged(access: WorkspaceAccess) {
   const queryClient = useQueryClient();
   return useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: customCatalogKeys.all(access) });
     void queryClient.invalidateQueries({ queryKey: ["custom-rules", ...sessionScopeKey(access)] });
   }, [access, queryClient]);
+}
+
+/**
+ * After a rule is edited or retired: the saved definition goes at once into every cached page of its record and into
+ * the catalog pages that list it. What the server derives from it reads again: the record (whether it is reported),
+ * the catalog (which rules match a search, and which are retired) and the token form's list of rules.
+ */
+export function useCustomRuleSaved(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
+  const changed = useCustomRulesChanged(access);
+  return useCallback((rule: CustomRuleDefinition) => {
+    const recordKey = customRuleKeys.rule(access, rule.id);
+    const state = (entry: CustomCatalogEntry) => (rule.retirement ? "retired" as const : entry.state);
+    queryClient.setQueriesData<CustomRuleDetail>({ queryKey: recordKey }, (detail) => detail && {
+      ...detail,
+      entry: { ...detail.entry, rule, state: state(detail.entry) },
+    });
+    queryClient.setQueriesData<CustomCatalogPage>({ queryKey: customCatalogKeys.all(access) }, (page) => page && {
+      ...page,
+      rules: page.rules.map((entry) => (entry.rule.id === rule.id ? { ...entry, rule, state: state(entry) } : entry)),
+    });
+    void queryClient.invalidateQueries({ queryKey: recordKey });
+    changed();
+  }, [access, changed, queryClient]);
+}
+
+/** After an edit or retirement is refused because the rule changed meanwhile: its record and the lists read again. */
+export function useCustomRuleStale(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
+  const changed = useCustomRulesChanged(access);
+  return useCallback((ruleId: string) => {
+    void queryClient.invalidateQueries({ queryKey: customRuleKeys.rule(access, ruleId) });
+    changed();
+  }, [access, changed, queryClient]);
 }

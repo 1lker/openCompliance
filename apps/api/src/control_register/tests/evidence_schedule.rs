@@ -1814,11 +1814,13 @@ async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_
     let open_requests = || async {
         let (status, work) = call(&fixture.app, "/api/my-work", Some(&owner), None).await;
         assert_eq!(status, StatusCode::OK, "{work}");
-        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-            .into_iter()
-            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-            .filter(|item| item["kind"] == "evidence_request")
-            .count()
+        [
+            "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+        ]
+        .into_iter()
+        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+        .filter(|item| item["kind"] == "evidence_request")
+        .count()
     };
     assert_eq!(open_requests().await, 1);
 
@@ -2616,12 +2618,14 @@ async fn pin_version(
 
 /// The evidence request ids in a member's My work.
 fn requests_in_work(work: &Value) -> Vec<String> {
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-        .filter(|item| item["kind"] == "evidence_request")
-        .map(|item| item["id"].as_str().unwrap().to_owned())
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+    .filter(|item| item["kind"] == "evidence_request")
+    .map(|item| item["id"].as_str().unwrap().to_owned())
+    .collect()
 }
 
 #[tokio::test]

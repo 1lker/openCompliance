@@ -13,7 +13,7 @@ export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label:
 ];
 
 /** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
-export type ScreenlessConnectorProvider = "people_joins" | "sophos_central";
+export type ScreenlessConnectorProvider = "sophos_central" | "snowflake";
 export type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
 
 export const PROVIDER_VIEW = {
@@ -53,6 +53,7 @@ export const PROVIDER_VIEW = {
   jira: "jira",
   linear: "linear",
   snyk: "snyk",
+  people_joins: "people-joins",
 } as const satisfies Record<ScreenConnectorProvider, WorkspaceView>;
 
 export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ScreenConnectorProvider];

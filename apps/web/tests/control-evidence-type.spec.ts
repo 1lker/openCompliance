@@ -786,11 +786,12 @@ test("withdraws the register when the list can no longer be read after a save be
   await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toHaveCount(0);
 });
 
-test("a control linked to a screenless connector shows standard connection guidance and its setup guide link while people joins keeps HR import guidance", async ({ page }) => {
+test("a control linked to a screenless connector shows standard connection guidance and its setup guide link while people joins keeps HR import guidance and opens its screen", async ({ page }) => {
   const SOPHOS_RULE = "sophos-central-sensor-coverage@1";
+  const SNOWFLAKE_RULE = "snowflake.users-mfa-or-sso@1";
   const PEOPLE_JOINS_RULE = "people-joins-background-check-before-start@1";
   const sophosGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#sophos-central-setup";
-  const peopleJoinsGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#people-joins-setup";
+  const snowflakeGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#snowflake-setup";
 
   const sophosEntry: Entry = {
     ruleId: "sophos-central-sensor-coverage",
@@ -808,6 +809,27 @@ test("a control linked to a screenless connector shows standard connection guida
       passesWhen: "All managed computers have healthy reporting sensors.",
       failsWhen: "A managed computer lacks a healthy reporting sensor.",
       insufficientWhen: "Listing or roster is unreadable.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const snowflakeEntry: Entry = {
+    ruleId: "snowflake.users-mfa-or-sso",
+    title: "Every active Snowflake user has MFA or single sign-on",
+    provider: "snowflake",
+    version: SNOWFLAKE_RULE,
+    permissions: ["SNOWFLAKE.SECURITY_VIEWER"],
+    resourceScope: "Active human users in one Snowflake account.",
+    cadence: { kind: "on_request" },
+    requirements: [],
+    howToFix: "Enforce MFA or SSO for active Snowflake users.",
+    versions: [{
+      version: SNOWFLAKE_RULE,
+      checks: "Lists active human Snowflake users and checks MFA or SSO.",
+      passesWhen: "Every active human Snowflake user has MFA or SSO.",
+      failsWhen: "An active human Snowflake user lacks MFA or SSO.",
+      insufficientWhen: "ACCOUNT_USAGE views are unreadable.",
     }],
     connectorHealth: "not_configured",
     state: "disabled",
@@ -874,12 +896,44 @@ test("a control linked to a screenless connector shows standard connection guida
     evidenceCadence: "continuous_automated",
     automatedRule: PEOPLE_JOINS_RULE,
   };
-  const controls = [sophosNoChecks, sophosWithChecks, peopleJoinsControl];
+  const snowflakeNoChecks: Control = {
+    ...base,
+    id: "11",
+    title: "Snowflake MFA enforcement",
+    evidenceCadence: "continuous_automated",
+    automatedRule: SNOWFLAKE_RULE,
+  };
+  const snowflakeWithChecks: Control = {
+    ...base,
+    id: "12",
+    title: "Snowflake MFA enforcement with history",
+    evidenceCadence: "continuous_automated",
+    automatedRule: SNOWFLAKE_RULE,
+    health: {
+      state: "source_disconnected",
+      evidenceDate: "2026-12-01",
+      latestCheckResult: "passed",
+      latestCheckAt: "2026-12-01T10:00:00Z",
+      latestFailedCheckAt: null,
+      failedChecks: 0,
+      insufficientChecks: 0,
+      notReportedChecks: 0,
+      passedChecks: 1,
+      missingRequiredItems: 0,
+      totalRequiredItems: 0,
+      sourceProvider: "snowflake",
+      sourceDisconnected: true,
+      sourceExplicitlyDisconnected: false,
+      openRemediationCount: 0,
+      openRemediationDueOn: null,
+    },
+  };
+  const controls = [sophosNoChecks, sophosWithChecks, peopleJoinsControl, snowflakeNoChecks, snowflakeWithChecks];
 
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/test-catalog", (route) =>
-    route.fulfill({ json: { access: operator, entries: [sophosEntry, peopleJoinsEntry], unknown: [] } }));
+    route.fulfill({ json: { access: operator, entries: [sophosEntry, snowflakeEntry, peopleJoinsEntry], unknown: [] } }));
   await page.route("**/api/controls/*/revisions*", (route) => {
     const id = new URL(route.request().url()).pathname.split("/")[3];
     const match = controls.find((control) => control.id === id);
@@ -922,11 +976,28 @@ test("a control linked to a screenless connector shows standard connection guida
   await expect(sophosHistoryRegion).not.toContainText("Connect an HR system and import records to run this test.");
   await expect(sophosHistoryRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", sophosGuideHref);
 
-  // 3. People joins retains its HR roster and imports prompt + People joins setup guide link.
+  // 3. People joins retains its HR roster and imports prompt, and opens its own screen like any connector that has one.
   await page.goto("/controls/10?tab=details");
   const peopleRegion = page.getByRole("region", { name: "Automated test", exact: true });
   await expect(peopleRegion).toContainText("People joins");
   await expect(peopleRegion).toContainText("Not connected");
   await expect(peopleRegion).toContainText("Connect an HR system and import records to run this test.");
-  await expect(peopleRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(peopleRegion.getByRole("link", { name: "Open People joins" })).toHaveAttribute("href", "/people-joins");
+  await expect(peopleRegion.getByRole("link", { name: "Open setup guide" })).toHaveCount(0);
+
+  // 4. Snowflake with no linked checks shows standard connection guidance + Snowflake setup guide link.
+  await page.goto("/controls/11?tab=details");
+  const snowflakeRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(snowflakeRegion).toContainText("Snowflake");
+  await expect(snowflakeRegion).toContainText("Not connected");
+  await expect(snowflakeRegion).toContainText("Connect this source to run automated checks.");
+  await expect(snowflakeRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(snowflakeRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", snowflakeGuideHref);
+
+  // 5. Snowflake with prior linked checks shows past-checks-readable guidance + Snowflake setup guide link.
+  await page.goto("/controls/12?tab=details");
+  const snowflakeHistoryRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(snowflakeHistoryRegion).toContainText("Past checks stay readable; new checks need a connection.");
+  await expect(snowflakeHistoryRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(snowflakeHistoryRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", snowflakeGuideHref);
 });

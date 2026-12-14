@@ -981,6 +981,7 @@ async fn knowbe4_workspace_probe_checks_existence_and_scope() {
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };
@@ -1397,6 +1398,7 @@ async fn pagerduty_workspace_probe_reports_existence_cross_workspace_and_no_db()
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
         sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
     };

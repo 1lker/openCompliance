@@ -28,7 +28,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
-        PAGE_SIZE, document_pins,
+        PAGE_SIZE, TITLE_MAX, document_pins,
         evidence_requests::{self, PreparedTokenSubmission},
         retirement::require_not_retired,
         revisions::{current_revision, require_control},
@@ -65,6 +65,13 @@ fn current_control_owner(control: &str) -> String {
 #[serde(deny_unknown_fields)]
 pub struct ChoiceQuery {
     after: Option<String>,
+    q: Option<String>,
+}
+
+/// A choice list's read: the cursor of the page and the text the choices must hold.
+struct ChoiceRead {
+    after: Option<i64>,
+    search: Option<String>,
 }
 
 /// The controls a new token's upload scope may name, a page at a time.
@@ -91,12 +98,23 @@ pub struct EvidenceRequestChoices {
     next_after: Option<String>,
 }
 
-/// The cursor of a choice list: the ID the preceding page ended with.
-fn choice_cursor(
-    query: Result<Query<ChoiceQuery>, QueryRejection>,
-) -> Result<Option<i64>, AppError> {
+/// The cursor of a choice list (the ID the preceding page ended with) and its search text, which is
+/// bounded as the registers bound theirs.
+fn choice_read(query: Result<Query<ChoiceQuery>, QueryRejection>) -> Result<ChoiceRead, AppError> {
     let Query(query) = query.map_err(|_| invalid())?;
-    query.after.as_deref().map(positive_id).transpose()
+    let after = query.after.as_deref().map(positive_id).transpose()?;
+    let search = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if search.is_some_and(|value| value.contains('\0') || value.chars().count() > TITLE_MAX) {
+        return Err(invalid());
+    }
+    Ok(ChoiceRead {
+        after,
+        search: search.map(str::to_owned),
+    })
 }
 
 /// One page of `PAGE_SIZE` choices and the cursor of the next, from a read of one more.
@@ -112,10 +130,13 @@ fn page<T>(mut choices: Vec<T>, id: impl Fn(&T) -> &str) -> (Vec<T>, Option<Stri
 
 #[utoipa::path(
     get, path = "/api/api-tokens/upload-targets/controls", operation_id = "listApiTokenControlChoices",
-    params(("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page")),
+    params(
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page"),
+        ("q" = Option<String>, Query, description = "Text the control's current title contains, ignoring case; at most 160 characters")
+    ),
     responses(
         (status = 200, description = "Up to 30 of the workspace's controls by ID, with their current titles, for a token's upload scope", body = ControlChoices),
-        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 400, description = "Invalid page cursor or search text", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
         (status = 500, description = "The controls could not be read", body = ApiError)
     )
@@ -126,11 +147,12 @@ pub async fn control_choices(
     query: Result<Query<ChoiceQuery>, QueryRejection>,
 ) -> Result<Json<ControlChoices>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
-    let after = choice_cursor(query)?;
+    let ChoiceRead { after, search } = choice_read(query)?;
     let controls = if let Some(own) = actor.contribution_scope() {
         sqlx::query_as::<_, TokenControl>(&format!(
             "SELECT control.id::text AS id, {title} AS title FROM program_controls control
              WHERE control.workspace_id = $1 AND ($2::bigint IS NULL OR control.id > $2)
+               AND ($5::text IS NULL OR strpos(lower({title}), lower($5)) > 0)
                AND {owner} = $4
              ORDER BY control.id LIMIT $3",
             title = current_control_title("control"),
@@ -140,6 +162,7 @@ pub async fn control_choices(
         .bind(after)
         .bind((PAGE_SIZE + 1) as i64)
         .bind(own)
+        .bind(search.as_deref())
         .fetch_all(&mut *tx)
         .await
         .map_err(database_unavailable)?
@@ -147,12 +170,14 @@ pub async fn control_choices(
         sqlx::query_as::<_, TokenControl>(&format!(
             "SELECT control.id::text AS id, {title} AS title FROM program_controls control
              WHERE control.workspace_id = $1 AND ($2::bigint IS NULL OR control.id > $2)
+               AND ($4::text IS NULL OR strpos(lower({title}), lower($4)) > 0)
              ORDER BY control.id LIMIT $3",
             title = current_control_title("control"),
         ))
         .bind(&actor.workspace_id)
         .bind(after)
         .bind((PAGE_SIZE + 1) as i64)
+        .bind(search.as_deref())
         .fetch_all(&mut *tx)
         .await
         .map_err(database_unavailable)?
@@ -168,10 +193,13 @@ pub async fn control_choices(
 
 #[utoipa::path(
     get, path = "/api/api-tokens/upload-targets/evidence-requests", operation_id = "listApiTokenEvidenceRequestChoices",
-    params(("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page")),
+    params(
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page"),
+        ("q" = Option<String>, Query, description = "Text the request's prompt or its control's current title contains, ignoring case; at most 160 characters")
+    ),
     responses(
         (status = 200, description = "Up to 30 of the workspace's evidence requests that wait for a submission, by ID, for a token's upload scope", body = EvidenceRequestChoices),
-        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 400, description = "Invalid page cursor or search text", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
         (status = 500, description = "The evidence requests could not be read", body = ApiError)
     )
@@ -182,7 +210,7 @@ pub async fn evidence_request_choices(
     query: Result<Query<ChoiceQuery>, QueryRejection>,
 ) -> Result<Json<EvidenceRequestChoices>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
-    let after = choice_cursor(query)?;
+    let ChoiceRead { after, search } = choice_read(query)?;
     let requests = sqlx::query_as::<_, TokenEvidenceRequest>(&format!(
         "SELECT request.id::text AS id, control.id::text AS control_id,
                 {title} AS control_title, request.prompt
@@ -192,6 +220,8 @@ pub async fn evidence_request_choices(
          WHERE request.workspace_id = $1 AND ($2::bigint IS NULL OR request.id > $2)
            AND request.assignee_member_id = $4
            AND {awaiting}
+           AND ($5::text IS NULL OR strpos(lower(request.prompt), lower($5)) > 0
+                OR strpos(lower({title}), lower($5)) > 0)
          ORDER BY request.id LIMIT $3",
         title = current_control_title("control"),
         awaiting = evidence_requests::REQUEST_AWAITING_SUBMISSION,
@@ -200,6 +230,7 @@ pub async fn evidence_request_choices(
     .bind(after)
     .bind((PAGE_SIZE + 1) as i64)
     .bind(&actor.member_id)
+    .bind(search.as_deref())
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;

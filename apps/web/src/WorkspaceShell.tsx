@@ -40,6 +40,7 @@ import {
 } from "./workspace-nav";
 import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted } from "./workspace-session/selectors";
+import { useSessionNames } from "./workspace-session/sessionNames";
 
 export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
 
@@ -138,10 +139,12 @@ function WorkspaceRailDock({
 }) {
   const roles = useExampleRoster(false);
   // Until the roster answers, the row keeps the shape this device last saw, so Settings above it does not move.
-  const { isExampleWorkspace, displayName } = identity.settled
+  const { isExampleWorkspace, displayName: rosterName } = identity.settled
     ? identity
     : rememberedAccount ?? identity;
+  const names = useSessionNames(access);
   const { appearance, setAppearance } = useAppearance();
+  const displayName = names.displayName ?? rosterName;
   const person = displayName ? { id: access.memberId, displayName } : null;
   const switchRole =
     isExampleWorkspace && roles.state.kind === "ready" && roles.state.roster.workspaceId === access.workspaceId
@@ -167,6 +170,7 @@ function WorkspaceRailDock({
         <AccountMenu
           person={person}
           role={roleLabel}
+          workspace={names.workspaceName}
           isExampleWorkspace={isExampleWorkspace}
           workspaceTag={isExampleWorkspace ? <ExampleWorkspaceTag /> : undefined}
           layout={compactRail ? "collapsed" : "rail"}

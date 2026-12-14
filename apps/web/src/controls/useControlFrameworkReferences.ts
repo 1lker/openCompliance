@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useNumberedPages } from "../data/useNumberedPages";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -11,6 +12,8 @@ import {
   type FrameworkReference,
 } from "./frameworkReferenceTransport";
 import type { Control } from "./transport";
+
+const nextBeforeOf = (page: { nextBefore: string | null }) => page.nextBefore;
 
 function mergeReferences(existing: FrameworkReference[], incoming: FrameworkReference[]) {
   const byId = new Map([...existing, ...incoming].map((reference) => [reference.id, reference]));
@@ -25,55 +28,41 @@ export function useControlFrameworkReferences(
   onStaleControl: () => void,
   onReloadControl: (signal: AbortSignal) => Promise<unknown>,
 ) {
-  const [page, setPage] = useState<Awaited<ReturnType<typeof listFrameworkReferences>>>();
-  const [listStatus, setListStatus] = useState<"loading" | "ready" | "error">("loading");
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const toast = useActionToast();
   const lifetime = useRef<AbortController | null>(null);
-  const reading = useRef(false);
   const acting = useRef(false);
+  const clearList = useRef<() => void>(() => undefined);
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (!onAccessError(failure)) return false;
     lifetime.current?.abort();
-    setPage(undefined);
+    clearList.current();
     setFormOpen(false);
     return true;
   }, [onAccessError]);
 
-  const load = useCallback(async (before: string | null = null) => {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || reading.current || acting.current) return;
-    reading.current = true;
-    setListStatus("loading");
-    try {
-      const next = await listFrameworkReferences(access, id, before, withRequestTimeout(signal));
-      if (signal.aborted) return;
-      setPage((previous) => before && previous
-        ? { ...next, references: mergeReferences(previous.references, next.references) }
-        : next);
-      setListStatus("ready");
-    } catch (failure) {
-      if (!signal.aborted && !handleAccessError(failure)) setListStatus("error");
-    } finally {
-      if (!signal.aborted) reading.current = false;
-    }
-  }, [access, id, handleAccessError]);
+  const read = useCallback(
+    (before: string | null, signal: AbortSignal) => listFrameworkReferences(access, id, before, signal),
+    [access, id],
+  );
+  const list = useNumberedPages(read, nextBeforeOf, handleAccessError);
+  clearList.current = list.clear;
+  const { data: page } = list;
+  const reading = list.busy;
 
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    reading.current = false;
     acting.current = false;
-    void load();
     return () => controller.abort();
-  }, [load]);
+  }, [access, id]);
 
   async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void) {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || acting.current || reading.current) return;
+    if (!signal || signal.aborted || acting.current || reading) return;
     acting.current = true;
     setBusy(true);
     setError("");
@@ -94,9 +83,10 @@ export function useControlFrameworkReferences(
     void act(async (signal) => {
       const result = await attachFrameworkReference(access, id, revision, citation, withRequestTimeout(signal));
       if (signal.aborted) return;
-      setPage((previous) => previous && {
-        ...previous, references: mergeReferences(previous.references, [result.reference]),
-      });
+      list.add(
+        (shown) => shown.references.some((reference) => reference.id === result.reference.id),
+        (shown) => ({ ...shown, references: mergeReferences(shown.references, [result.reference]) }),
+      );
       setFormOpen(false);
       toast.done(result.status === 201 ? "External reference saved." : "External reference already recorded.");
     }, (failure) => {
@@ -109,22 +99,23 @@ export function useControlFrameworkReferences(
     });
   }
 
+  function forget(reference: FrameworkReference) {
+    list.remove(
+      (shown) => ({ ...shown, references: shown.references.filter((item) => item.id !== reference.id) }),
+      (shown) => shown.references.length === 0,
+    );
+  }
+
   function remove(reference: FrameworkReference) {
     if (!page || needsReload) return;
     void act(async (signal) => {
       await removeFrameworkReference(access, id, reference.id, withRequestTimeout(signal));
       if (signal.aborted) return;
-      setPage((previous) => previous && {
-        ...previous,
-        references: previous.references.filter((item) => item.id !== reference.id),
-      });
+      forget(reference);
       toast.done(`Removed ${reference.referenceCode}.`);
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 404) {
-        setPage((previous) => previous && {
-          ...previous,
-          references: previous.references.filter((item) => item.id !== reference.id),
-        });
+        forget(reference);
         toast.done(`${reference.referenceCode} was already removed.`);
       } else {
         toast.failed(`Could not remove ${reference.referenceCode}.`, { retry: () => remove(reference) });
@@ -133,9 +124,11 @@ export function useControlFrameworkReferences(
   }
 
   return {
-    page, listStatus, formOpen, busy, error, load, save, remove,
+    page,
+    listStatus: reading ? "loading" as const : list.failedPage === 1 ? "error" as const : "ready" as const,
+    list, formOpen, busy, error, save, remove,
     openForm: () => {
-      if (needsReload || !page || reading.current || acting.current) return;
+      if (needsReload || !page || reading || acting.current) return;
       setError("");
       setFormOpen(true);
     },

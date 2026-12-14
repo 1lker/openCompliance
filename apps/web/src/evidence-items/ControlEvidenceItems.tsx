@@ -21,10 +21,10 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  Actions,
   InlineFacts,
   ListRow,
   PageFailure,
+  RecordPages,
   Region,
   Rows,
 } from "../ui/layout";
@@ -307,6 +307,7 @@ export default function ControlEvidenceItems({
     key,
     (after, signal) => listEvidenceItems(access, controlId, after, signal),
     (failure) => { if (!isAuthError(failure)) onAccessError(failure); },
+    { numbered: true },
   );
   const items = useMemo(
     () => [...(list.page?.items ?? [])].sort((left, right) => Number(BigInt(left.id) - BigInt(right.id))),
@@ -509,12 +510,11 @@ export default function ControlEvidenceItems({
           ))}
         </Rows>
       )}
-      {list.page?.nextBefore && (
-        <Actions>
-          <Button label="Load more items" variant="secondary" isDisabled={busy}
-            onClick={() => list.load(list.page?.nextBefore ?? null)} />
-        </Actions>
-      )}
+      <RecordPages label="Evidence item pages" page={list.pageNumber} hasMore={list.hasNext}
+        isDisabled={busy || list.busy} onChange={list.goTo}
+        failure={list.pageFailed
+          ? { title: "Could not load more evidence items.", onRetry: list.retryPage, isRetrying: list.busy }
+          : undefined} />
       <OverlayPresence value={task?.kind === "add" || task?.kind === "edit" ? task : null}>
         {(activeTask) => (
           <EvidenceItemFormDrawer

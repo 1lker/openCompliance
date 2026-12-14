@@ -4,7 +4,7 @@ import type { DueDateDefaults, Severity, VendorSource } from "../connector-remed
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { ApiError, readApiError } from "../shared/apiError";
-import { isRecord } from "../shared/decoders";
+import { isHandoverNote, isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 
 export { ApiError as RemediationApiError } from "../shared/apiError";
@@ -32,7 +32,11 @@ export type TaskHistoryEntry = {
   dueReason?: string;
   note: string | null;
   fixDocument: FixDocumentRef | null;
+  /** On an assignment a member handover wrote: who held the task before, and the reason given. */
+  handover?: TaskHandover;
 };
+
+export type TaskHandover = { reason: string; from: PersonRecord };
 
 /**
  * A remediation task with its source, assignment, due date, recorded fix, verification, optional
@@ -252,6 +256,14 @@ function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
   };
 }
 
+function decodeHandover(value: unknown): TaskHandover | undefined {
+  if (value === undefined || value === null) return undefined;
+  const handover = requireRecord(value);
+  const from = decodePerson(handover.from);
+  if (!isHandoverNote(handover) || from === null) throw new ApiError(500);
+  return { reason: handover.reason, from };
+}
+
 function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
   const entry = requireRecord(value);
   if (!isHistoryKind(entry.kind) || typeof entry.recordedAt !== "string") {
@@ -263,6 +275,7 @@ function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
   if (entry.note !== undefined && entry.note !== null && typeof entry.note !== "string") {
     throw new ApiError(500);
   }
+  const handover = decodeHandover(entry.handover);
   return {
     kind: entry.kind,
     actor: decodePerson(entry.actor),
@@ -274,6 +287,7 @@ function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
     ...(typeof entry.dueReason === "string" ? { dueReason: entry.dueReason } : {}),
     note: optionalText(entry.note),
     fixDocument: decodeFixDocument(entry.fixDocument),
+    ...(handover ? { handover } : {}),
   };
 }
 

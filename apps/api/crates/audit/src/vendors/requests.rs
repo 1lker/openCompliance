@@ -250,7 +250,7 @@ pub struct EditVendor {
     pub(super) fields: VendorFields,
     /// Why the vendor receives personal data without a data processing agreement, up to 2,000
     /// characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
-    /// data needs either this or a data processing agreement reference.
+    /// data needs either this, a data processing agreement reference, or a link to one.
     #[serde(default)]
     pub(super) dpa_exemption_reason: Option<String>,
 }
@@ -273,7 +273,7 @@ pub struct ApproveVendor {
     /// Conditions of the approval, up to 2,000 characters.
     #[serde(default)]
     pub(super) conditions: Option<String>,
-    /// Required when the vendor receives personal data and has no data processing agreement reference.
+    /// Required when the vendor receives personal data and has no data processing agreement reference or link.
     #[serde(default)]
     pub(super) dpa_exemption_reason: Option<String>,
 }

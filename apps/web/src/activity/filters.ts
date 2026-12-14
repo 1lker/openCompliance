@@ -305,7 +305,11 @@ export type ActivityFilters = {
   before: string | null;
 };
 
-export type ActivityQueryFilters = Omit<ActivityFilters, "peekId" | "before">;
+/**
+ * What the list reads. `leaveOutKinds` is for a list that should not show routine events (Home leaves out sign-ins);
+ * no URL carries it, so the Activity log, which is read from its URL, always lists every kind.
+ */
+export type ActivityQueryFilters = Omit<ActivityFilters, "peekId" | "before"> & { leaveOutKinds?: readonly string[] };
 
 export const DEFAULT_ACTIVITY_FILTERS: ActivityFilters = {
   q: "",
@@ -390,6 +394,9 @@ function writeQueryParams(params: URLSearchParams, filters: ActivityQueryFilters
     params.set("recordId", filters.recordId);
   }
   if (filters.kinds.length > 0) params.set("kind", [...filters.kinds].sort().join(","));
+  if (filters.leaveOutKinds !== undefined && filters.leaveOutKinds.length > 0) {
+    params.set("excludeKind", [...filters.leaveOutKinds].sort().join(","));
+  }
   if (filters.from && isActivityUtcDate(filters.from)) params.set("from", filters.from);
   if (filters.to && isActivityUtcDate(filters.to)) params.set("to", filters.to);
   if (filters.reads !== "exclude") params.set("reads", filters.reads);

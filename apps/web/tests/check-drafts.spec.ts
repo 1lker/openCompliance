@@ -100,7 +100,9 @@ test("drafts a cited follow-up request, edits and approves it while the check re
   await drawer.getByLabel("Request").fill(edited);
   await drawer.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(drawer).toBeHidden();
-  await expect(followUp.getByText("Approved", { exact: true })).toBeVisible();
+  // The draft's state comes first; the activity list below also names "Approved" as a fact of its own.
+  await expect(followUp.getByText("Approved", { exact: true }).first()).toBeVisible();
+  await expect(followUp.getByRole("list", { name: "Draft activity" }).getByText("Approved", { exact: true })).toBeVisible();
   await expect(followUp.getByRole("paragraph").filter({ hasText: edited })).toBeVisible();
   await expect(followUp.getByRole("list", { name: "Draft activity" }).getByText(drafted, { exact: true })).toBeVisible();
   await expect(followUp.getByRole("button", { name: "Review draft", exact: true })).toHaveCount(0);
@@ -127,7 +129,9 @@ test("blocks approval of unverified citations until dismissed, and shows earlier
   await drawer.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(drawer).toBeHidden();
   expect(decision).toBe("dismiss");
-  await expect(followUp.getByText("Dismissed", { exact: true })).toBeVisible();
+  // The draft's state comes first; the activity list below also names "Dismissed" as a fact of its own.
+  await expect(followUp.getByText("Dismissed", { exact: true }).first()).toBeVisible();
+  await expect(followUp.getByRole("list", { name: "Draft activity" }).getByText("Dismissed", { exact: true })).toBeVisible();
   await expect(followUp.getByRole("button", { name: "Draft a follow-up request", exact: true })).toBeVisible();
 
   // 2. Earlier versions of the active draft and earlier drafts stay visible.
@@ -150,7 +154,9 @@ test("blocks approval of unverified citations until dismissed, and shows earlier
   await expect(followUp.getByRole("list", { name: "Draft activity" }).first().getByText(drafted, { exact: true })).toBeVisible();
   const earlier = followUp.getByRole("list", { name: "Earlier drafts" });
   await expect(earlier.getByText(approvedEarlier, { exact: true })).toHaveCount(1);
-  await expect(earlier.getByText("Approved", { exact: true })).toBeVisible();
+  // The earlier draft's state, then its activity naming the approval as a fact of its own.
+  await expect(earlier.getByText("Approved", { exact: true })).toHaveCount(2);
+  await expect(earlier.getByText("Approved", { exact: true }).first()).toBeVisible();
 });
 
 test("handles unconfigured drafting, generation failure retry, and on-screen evidence revision binding", async ({ page }) => {

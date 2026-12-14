@@ -2739,3 +2739,149 @@ test("Audits inner sidebar lists all six sections and switches governance sectio
   await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
   await expect(auditsNav.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute("aria-current", "page");
 });
+
+test("a governance record opened from an engagement links back to it, and every trail names Internal audits", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await routeContinuity(page, operator);
+  const engagement = {
+    id: "eng-pin",
+    workspaceId: operator.workspaceId,
+    title: "2026 ISO 27001 certification audit",
+    ...releasedTeam,
+    createdByMemberId: operator.memberId,
+    periodFrom: "2026-07-01",
+    periodUntil: "2026-10-01",
+    periodState: "ended",
+    createdAt: "2026-10-04T12:00:00Z",
+    createdBy: priya,
+  };
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/eng-pin", (route) =>
+    route.fulfill({
+      json: { access: operator, engagement, selections: [], internalAudits: [], managementReviews: [], nonconformities: [] },
+    }));
+  const audit = sampleAuditDetail({ id: "11", title: "Pinned internal audit" });
+  const review = sampleReviewDetail([], { id: "21", title: "Pinned management review" });
+  const nonconformity = sampleNonconformityDetail({ id: "31", title: "Pinned corrective action" });
+  await page.route(/\/api\/internal-audits\/11(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, audit } }));
+  await page.route(/\/api\/management-reviews\/21(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, review } }));
+  await page.route(/\/api\/nonconformities\/31(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, nonconformity } }));
+
+  const backLink = page.getByRole("navigation", { name: "Back to previous location" })
+    .getByRole("link", { name: "Back to audit engagement" });
+  const records = [
+    { query: "audit=11", title: audit.title, trail: "Internal audit navigation" },
+    { query: "review=21", title: review.title, trail: "Management review navigation" },
+    { query: "nonconformity=31", title: nonconformity.title, trail: "Corrective action navigation" },
+  ];
+  for (const record of records) {
+    await page.goto(`/audits/internal?${record.query}&revision=1&engagementId=eng-pin`);
+    await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeVisible();
+    await expect(backLink).toHaveAttribute("href", /^\/audits\/engagements\?(?=.*engagement=eng-pin)(?=.*section=records)/);
+    await expect(page.getByRole("navigation", { name: record.trail }).getByRole("link", { name: "Internal audits" }))
+      .toHaveAttribute("href", "/audits/internal");
+
+    // A record opened on its own has no engagement to go back to.
+    await page.goto(`/audits/internal?${record.query}`);
+    await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeVisible();
+    await expect(backLink).toHaveCount(0);
+  }
+
+  await page.goto("/audits/internal?review=21&revision=1&engagementId=eng-pin");
+  await expect(page.getByRole("heading", { level: 1, name: review.title })).toBeVisible();
+  await backLink.click();
+  await expect(page).toHaveURL(/\/audits\/engagements\?(?=.*engagement=eng-pin)(?=.*section=records)/);
+  await expect(page.getByRole("heading", { level: 1, name: engagement.title })).toBeVisible();
+});
+
+test("Add review action and Set review cadences open without a complaint and say what is wrong once the person acts", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  const review = sampleReviewDetail([], { id: "21", status: "draft", actions: [] });
+  await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, reviews: [toReviewSummary(review)], total: 1, nextBefore: null } }));
+  const actionPosts: unknown[] = [];
+  const cadencePuts: unknown[] = [];
+  await page.route(/\/api\/management-reviews\/21(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, review } }));
+  await page.route(/\/api\/management-reviews\/21\/actions/, (route) => {
+    actionPosts.push(route.request().postDataJSON());
+    return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  });
+  await page.route("**/api/governance/cadence", (route) => {
+    if (route.request().method() === "PUT") cadencePuts.push(route.request().postDataJSON());
+    return route.fulfill({ json: unsetCadence(operator) });
+  });
+  const reasons = (drawer: ReturnType<Page["getByRole"]>) => drawer.getByRole("status").filter({ hasText: /\S/ });
+
+  await page.goto("/internal-audits?review=21&tab=decisions");
+  await page.getByRole("button", { name: "Add action", exact: true }).click();
+  const actionDrawer = page.getByRole("dialog", { name: "Add review action" });
+  const addAction = actionDrawer.getByRole("button", { name: "Add action", exact: true });
+  await expect(addAction).toBeEnabled();
+  await expect(actionDrawer.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(reasons(actionDrawer)).toHaveCount(0);
+
+  // The title is judged when the person leaves it, not while it is typed in.
+  const actionTitle = actionDrawer.getByLabel("Action title");
+  await actionTitle.fill("x");
+  await actionTitle.fill("");
+  await expect(actionTitle).not.toHaveAttribute("aria-invalid", "true");
+  await actionTitle.press("Tab");
+  await expect(actionTitle).toHaveAttribute("aria-invalid", "true");
+
+  await addAction.click();
+  await expect(actionDrawer.getByLabel("Action title")).toHaveAttribute("aria-invalid", "true");
+  expect(actionPosts).toHaveLength(0);
+  await actionDrawer.getByLabel("Action title").fill("Publish the access matrix");
+  await expect(actionDrawer.getByLabel("Action title")).not.toHaveAttribute("aria-invalid", "true");
+  await actionDrawer.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
+
+  await page.goto("/internal-audits");
+  await page.getByRole("button", { name: "More internal audit actions" }).click();
+  await page.getByRole("menuitem", { name: "Set review cadences" }).click();
+  const cadence = page.getByRole("dialog", { name: "Set review cadences" });
+  const months = cadence.getByLabel("Internal audit interval (months)");
+  await expect(cadence.getByRole("button", { name: "Save cadences", exact: true })).toBeEnabled();
+  await expect(cadence.locator('[aria-invalid="true"]')).toHaveCount(0);
+
+  // A value is judged when the person leaves the field or saves, not while it is being typed.
+  await months.fill("0");
+  await expect(months).not.toHaveAttribute("aria-invalid", "true");
+  await months.press("Tab");
+  await expect(months).toHaveAttribute("aria-invalid", "true");
+  await months.fill("6");
+  await expect(months).not.toHaveAttribute("aria-invalid", "true");
+  await cadence.getByLabel("Effectiveness check target (days)").fill("abc");
+  await cadence.getByRole("button", { name: "Save cadences", exact: true }).click();
+  await expect(cadence.getByLabel("Effectiveness check target (days)")).toBeFocused();
+  expect(cadencePuts).toHaveLength(0);
+});
+
+test("Set review cadences opens as wide as Plan internal audit", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await page.route("**/api/governance/cadence", (route) => route.fulfill({ json: unsetCadence(operator) }));
+  await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
+  await page.route(/\/api\/management-reviews(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, reviews: [], total: 0, nextBefore: null } }));
+  const width = (dialog: ReturnType<Page["getByRole"]>) => dialog.evaluate((node) => Math.round(node.getBoundingClientRect().width));
+
+  await page.goto("/internal-audits");
+  await page.getByRole("button", { name: "Plan internal audit" }).first().click();
+  const plan = page.getByRole("dialog", { name: "Plan internal audit" });
+  await expect(plan).toBeVisible();
+  const siblingWidth = await width(plan);
+  await plan.getByRole("button", { name: "Cancel" }).click();
+  await expect(plan).toHaveCount(0);
+
+  await page.getByRole("button", { name: "More internal audit actions" }).click();
+  await page.getByRole("menuitem", { name: "Set review cadences" }).click();
+  const cadence = page.getByRole("dialog", { name: "Set review cadences" });
+  await expect(cadence).toBeVisible();
+  await expect.poll(() => width(cadence)).toBe(siblingWidth);
+});

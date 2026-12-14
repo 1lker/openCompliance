@@ -45,7 +45,7 @@ import {
   dsrKeys,
   executeDsrErasure,
   hasPrivacyAccess,
-  listDataSubjectRequestEvents,
+  readDataSubjectRequestEventPage,
 } from "./api";
 import { DsrErasureTargetField } from "./DsrErasureTargetField";
 import { hasIdentifyingValues, isDsrClosed } from "./format";
@@ -374,24 +374,26 @@ export function DsrDetailRetentionSection({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const closed = isDsrClosed(request);
-  const [cursors, setCursors] = useState<Array<string | null>>([null]);
+  const [pageNumber, setPageNumber] = useState(1);
   const [erasureOpen, setErasureOpen] = useState(false);
 
-  const pageNumber = cursors.length;
-  const currentCursor = cursors[pageNumber - 1] ?? null;
-
+  // A later page is counted from the first page the record carries, so after any change to the request (which adds
+  // an event and moves every page boundary) the same page number shows the events that now fall on it.
   const eventsQuery = useQuery({
-    queryKey: dsrKeys.events(access, request.id, currentCursor),
-    queryFn: ({ signal }) => listDataSubjectRequestEvents(request.id, currentCursor, signal),
-    enabled: currentCursor !== null,
+    queryKey: dsrKeys.eventPage(access, request.id, pageNumber, request.eventsNextBefore, request.eventsTotal),
+    queryFn: ({ signal }) => readDataSubjectRequestEventPage(
+      queryClient, access, request.id, pageNumber, request.eventsNextBefore, signal),
+    enabled: pageNumber > 1,
     placeholderData: keepPreviousData,
   });
 
-  const events = currentCursor === null ? request.events : (eventsQuery.data?.events ?? request.events);
-  const totalEvents = currentCursor === null ? request.eventsTotal : (eventsQuery.data?.total ?? request.eventsTotal);
-  const nextBefore = currentCursor === null
-    ? request.eventsNextBefore
-    : (eventsQuery.data?.nextBefore ?? null);
+  const onFirstPage = pageNumber === 1;
+  // A later page shows only its own events: while it loads, the page it replaces; once it failed, none.
+  const laterPage = eventsQuery.data;
+  const events = onFirstPage ? request.events : (laterPage?.events ?? []);
+  const totalEvents = onFirstPage || !laterPage || eventsQuery.isPlaceholderData ? request.eventsTotal : laterPage.total;
+  const nextBefore = onFirstPage ? request.eventsNextBefore : (laterPage?.nextBefore ?? null);
+  const pageFailed = !onFirstPage && eventsQuery.isError && !laterPage;
 
   const meta = totalEvents === 1 ? "1 event" : `${totalEvents} events`;
   const retentionText = settings.retentionDays === null
@@ -412,10 +414,10 @@ export function DsrDetailRetentionSection({
     && (canExecuteErasure || erasureTombstones.length > 0 || erasureRetainedItems.length > 0);
 
   function handlePageChange(target: number) {
-    if (target < pageNumber && pageNumber > 1) {
-      setCursors((current) => current.slice(0, Math.max(1, target)));
+    if (target < pageNumber) {
+      setPageNumber(Math.max(1, target));
     } else if (target > pageNumber && nextBefore !== null) {
-      setCursors((current) => [...current, nextBefore]);
+      setPageNumber(target);
     }
   }
 
@@ -572,23 +574,25 @@ export function DsrDetailRetentionSection({
 
           <TightStack>
             <Heading level={3} weight="semibold">Audit timeline</Heading>
-            {currentCursor !== null && eventsQuery.isError && (
+            {pageFailed && (
               <PageFailure
-                kind="refresh"
+                kind="load"
                 title="Could not load older audit events"
                 description="Try loading this page of events again."
                 onRetry={() => void eventsQuery.refetch()}
               />
             )}
-            {events.length === 0 ? (
+            {events.length === 0 && !pageFailed ? (
               <Text color="secondary">No audit events recorded yet.</Text>
             ) : (
               <ContentStack>
-                <Rows kind="log" aria-label="Request audit trail">
-                  {events.map((event) => (
-                    <AuditEventRow key={event.id} event={event} />
-                  ))}
-                </Rows>
+                {events.length > 0 && (
+                  <Rows kind="log" aria-label="Request audit trail">
+                    {events.map((event) => (
+                      <AuditEventRow key={event.id} event={event} />
+                    ))}
+                  </Rows>
+                )}
                 {(pageNumber > 1 || nextBefore !== null) && (
                   <Pagination
                     variant="none"

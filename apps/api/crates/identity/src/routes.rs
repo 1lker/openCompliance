@@ -5,13 +5,18 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Public};
 use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes, OWN_CONTROLS};
 
-use crate::{api_tokens, assignment_members, members, oidc_routes};
+use crate::{api_tokens, assignment_members, members, oidc_routes, workspace_name};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/workspace/members",
             route_guard::get(Members(OWN_CONTROLS), assignment_members::list),
+        )
+        .route(
+            "/workspace/name",
+            route_guard::put(Members(ADMINISTER), workspace_name::rename)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/members",

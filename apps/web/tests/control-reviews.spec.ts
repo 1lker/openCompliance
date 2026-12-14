@@ -232,7 +232,7 @@ test("My work opens a control review's remediation item on its control", async (
   const work: MyWork = {
     access: operator, asOf: "2026-12-05T09:00:00Z", dueSoonDays: 7,
     asked: ["control_review", "evidence_request", "remediation_task", "expired_exception", "vendor_review", "vendor_certificate", "failed_check", "insufficient_evidence", "policy_approval", "control_owner", "risk_owner", "connector_attention"],
-    groups: { overdue: empty, dueSoon: empty, upcoming: { total: 1, items: [remediation], nextCursor: null }, waiting: empty, noDate: empty },
+    groups: { overdue: empty, dueToday: empty, dueSoon: empty, upcoming: { total: 1, items: [remediation], nextCursor: null }, waiting: empty, noDate: empty },
   };
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));

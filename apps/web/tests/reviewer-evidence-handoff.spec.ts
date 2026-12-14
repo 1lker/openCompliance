@@ -7,7 +7,7 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { apiDocument, documentVersion } from "./support/documents";
 import { chooseAuditType, routeAssuranceChoices } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, continueToEvidence } from "./support/engagementPicker";
 import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
@@ -337,6 +337,7 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
       asked: access.role === "operator" ? ["review_follow_up", "control_review"] : ["engagement"],
       groups: {
         overdue: emptyGroup,
+        dueToday: emptyGroup,
         dueSoon: emptyGroup,
         upcoming: emptyGroup,
         waiting: { total: reviewItems.length, items: reviewItems, nextCursor: null },
@@ -578,6 +579,7 @@ test(
       await createDrawer.getByLabel("Audit period end").fill("2026-06-30");
       await createDrawer.getByLabel("Access starts").fill("2026-06-15");
       await createDrawer.getByLabel("Access ends").fill("2026-09-30");
+      await continueToEvidence(createDrawer);
       await createDrawer.getByRole("checkbox", { name: sharedCheck.title, exact: true }).check();
       await createDrawer.getByRole("button", { name: "Create engagement", exact: true }).click();
       await expect(createDrawer).toHaveCount(0);

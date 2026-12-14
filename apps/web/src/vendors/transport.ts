@@ -1018,7 +1018,7 @@ export const reviewFieldReasons: readonly string[] = ["review_date_in_future", "
 
 /** Words for the server's refusal reasons that a person can act on. */
 export const reasonMessages: Record<string, string> = {
-  dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference, or record why there is none.",
+  dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference or link, or record why there is none.",
   revision_changed: "The vendor changed since you opened it. Reload it and try again.",
   vendor_ended: "This vendor has ended and can no longer change.",
   vendor_not_ended: "Only an ended vendor can be reopened.",

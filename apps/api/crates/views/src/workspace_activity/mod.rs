@@ -1041,6 +1041,7 @@ pub async fn list(
         record_type: query.record_type.as_deref(),
         record_id: query.record_id.as_deref(),
         kind: query.kind.as_deref(),
+        exclude_kind: query.exclude_kind.as_deref(),
         from: query.from.as_deref(),
         to: query.to.as_deref(),
         reads: query.reads,
@@ -1098,6 +1099,7 @@ pub async fn export(
         to: query.to.as_deref(),
         reads: query.reads,
         q: query.q.as_deref(),
+        ..Default::default()
     })?;
 
     let mut encoder = export::ActivityExportEncoder::new(

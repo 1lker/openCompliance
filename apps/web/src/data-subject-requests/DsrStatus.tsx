@@ -114,9 +114,23 @@ export function DsrDeadlineText({
   );
 }
 
-/** Identity verification state (DESIGN.md 2.1/2.2). */
-export function DsrVerificationText({ status, detail }: { status: DsrVerificationStatus; detail?: ReactNode }) {
-  const entry = formOf<MarkEntry, MarkEntry>(VERIFICATION_MARKS, status, { form: "plain", label: "Not available" });
+/**
+ * Identity verification state (DESIGN.md 2.1/2.2). On a closed request, identity that was never verified reads
+ * `Not verified` as Attention: `Pending` would say the check is still to come.
+ */
+export function DsrVerificationText({
+  status,
+  closed = false,
+  detail,
+}: {
+  status: DsrVerificationStatus;
+  closed?: boolean;
+  detail?: ReactNode;
+}) {
+  const neverVerified = closed && (status === "pending" || status === "requested");
+  const entry: MarkEntry = neverVerified
+    ? { form: "attention", label: "Not verified" }
+    : formOf<MarkEntry, MarkEntry>(VERIFICATION_MARKS, status, { form: "plain", label: "Not available" });
   return renderMark(entry, detail);
 }
 
@@ -155,10 +169,12 @@ const VERIFICATION_FACTS: Partial<Record<DsrVerificationStatus, string>> = {
 
 /**
  * Identity verification as a row fact in primary ink, only while it still blocks acceptance; a verified request or
- * one that needs no verification shows nothing. The peek and the record keep `DsrVerificationText`.
+ * one that needs no verification shows nothing. On a closed request, identity that was never verified reads
+ * `Not verified`, as on the peek and the record, which keep `DsrVerificationText`.
  */
-export function DsrVerificationFact({ status }: { status: DsrVerificationStatus }) {
-  const label = VERIFICATION_FACTS[status];
+export function DsrVerificationFact({ status, closed = false }: { status: DsrVerificationStatus; closed?: boolean }) {
+  const neverVerified = closed && (status === "pending" || status === "requested");
+  const label = neverVerified ? "Not verified" : VERIFICATION_FACTS[status];
   return label ? <Text type="supporting" color="primary">{label}</Text> : null;
 }
 

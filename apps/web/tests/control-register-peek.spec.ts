@@ -393,6 +393,28 @@ test("caps Search controls input and query parameter at TITLE_MAX characters", a
   await expect.poll(() => requests.at(-1)?.get("q")).toBe(expected);
 });
 
+test("Search controls reads the register once when typing settles, not once per keystroke", async ({ page }) => {
+  await mockSession(page);
+  const requests: URLSearchParams[] = [];
+  await mockRegister(page, requests);
+
+  await page.goto("/controls");
+  const search = page.getByRole("searchbox", { name: "Search controls" });
+  await expect(search).toBeVisible();
+
+  // Six keystrokes in one task, faster than any person types.
+  await search.evaluate((input: HTMLInputElement) => {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    for (const text of ["a", "ac", "acc", "acce", "acces", "access"]) {
+      setValue.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  await expect(search).toHaveValue("access");
+  await expect.poll(() => requests.at(-1)?.get("q")).toBe("access");
+  expect(requests.filter((request) => request.has("q")).map((request) => request.get("q"))).toEqual(["access"]);
+});
+
 test("a control peek stops growing with the window at the wide-panel cap", async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);

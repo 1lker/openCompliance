@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { overlayExitSeen, watchOverlayExit } from "./support/overlayExit";
 import { memberPage } from "./support/personPicker";
 
 type Review = components["schemas"]["AccessReview"];
@@ -218,4 +219,35 @@ test("a repeated account in a pasted list is refused before anything is sent", a
   await drawer.getByRole("button", { name: "Start review" }).click();
   await expect(drawer).toContainText("OctoCat is listed more than once.");
   expect(writes).toEqual([]);
+});
+
+test("the start drawer and an account's decision dialog close with the shared exit instead of vanishing", async ({ page }) => {
+  await routeReviews(page);
+  await page.goto("/audits/access-reviews");
+  await page.getByRole("button", { name: "Start review" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Start access review" });
+  await expect(drawer).toBeVisible();
+  await watchOverlayExit(drawer);
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(await overlayExitSeen(page)).toBe(true);
+
+  await page.getByRole("button", { name: "Start review" }).first().click();
+  await drawer.getByLabel("System", { exact: true }).fill("Production AWS");
+  await drawer.getByRole("radio", { name: "A list exported from the system" }).check();
+  await drawer.getByLabel("Accounts list").fill("ops-admin");
+  await drawer.getByLabel("Where the list came from").fill("IAM credential report, 4 Jan 2027");
+  await drawer.getByRole("combobox", { name: /^Reviewer\b/ }).click();
+  await page.getByRole("option", { name: /^Dana Okafor/ }).click();
+  await drawer.getByLabel("Due date (UTC)").fill("2027-01-31");
+  await drawer.getByRole("button", { name: "Start review" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Production AWS" })).toBeVisible();
+
+  await page.getByRole("table", { name: "Accounts" }).getByRole("link", { name: "ops-admin" }).click();
+  const decide = page.getByRole("dialog", { name: "Decide access" });
+  await expect(decide).toBeVisible();
+  await watchOverlayExit(decide);
+  await decide.getByRole("button", { name: "Cancel" }).click();
+  await expect(decide).toHaveCount(0);
+  expect(await overlayExitSeen(page)).toBe(true);
 });

@@ -65,7 +65,7 @@ import {
   SplitView,
   TightStack,
 } from "../ui/layout";
-import { NO_OWNER_LABEL, Person, personName, personStatus } from "../ui/Person";
+import { Person, PersonFact, personName, personStatus } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
@@ -233,7 +233,7 @@ function ControlEvidenceText({ control }: { control: MappedControl }) {
 /** Compact single-line meta items for a mapped control row: owner, applicability, then evidence state. */
 function mappedControlMetaItems(control: MappedControl): ReactNode[] {
   const items: ReactNode[] = [
-    control.owner ? personName(control.owner) : NO_OWNER_LABEL,
+    control.owner ? personName(control.owner) : <PersonFact key="owner" person={null} />,
     personStatus(control.owner),
     control.applicability === "excluded" && "Excluded",
   ];
@@ -909,26 +909,28 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         )}
       </OverlayPresence>
-      {linkingPolicyControlId && (
-        <LinkPolicyDrawer
-          access={access}
-          controlId={linkingPolicyControlId}
-          linkedPolicyIds={EMPTY_LINKED_POLICIES}
-          isOpen
-          onClose={() => setLinkingPolicyControlId(undefined)}
-          onLinked={(links) => {
-            setLinkingPolicyControlId(undefined);
-            toast.done(links.length === 1 ? "Policy linked." : `${links.length} policies linked.`);
-            void gaps.load();
-            readAgain();
-          }}
-          onScopeFailure={(failure) => {
-            setLinkingPolicyControlId(undefined);
-            gaps.rejectScope(failure);
-          }}
-        />
-      )}
-      {mapOpen && (
+      <OverlayPresence value={linkingPolicyControlId ?? null}>
+        {(controlId) => (
+          <LinkPolicyDrawer
+            access={access}
+            controlId={controlId}
+            linkedPolicyIds={EMPTY_LINKED_POLICIES}
+            isOpen
+            onClose={() => setLinkingPolicyControlId(undefined)}
+            onLinked={(links) => {
+              setLinkingPolicyControlId(undefined);
+              toast.done(links.length === 1 ? "Policy linked." : `${links.length} policies linked.`);
+              void gaps.load();
+              readAgain();
+            }}
+            onScopeFailure={(failure) => {
+              setLinkingPolicyControlId(undefined);
+              gaps.rejectScope(failure);
+            }}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={mapOpen}>
         <MapControlDrawer access={access} pack={pack} requirements={requirements} start={mapStart} isOpen
           onClose={() => setMapOpen(false)}
           onMapped={(identifier, title) => {
@@ -947,7 +949,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             readAgain();
           }}
           onScopeFailure={gaps.rejectScope} />
-      )}
+      </OverlayPresence>
     </>
   );
 

@@ -991,7 +991,7 @@ test("every connector in the contract has a row, and the rail links to none of t
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   const links = table.getByRole("row").getByRole("link");
-  // People joins and Sophos Central have no standalone connection screen yet, so they render plain text with no /connectors self-link.
+  // Sophos Central and Snowflake have no standalone connection screen yet, so they render plain text with no /connectors self-link.
   await expect(links).toHaveCount(contractProviders.length - 2);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
   expect(connectorPages.size).toBe(contractProviders.length - 2);
@@ -1014,6 +1014,7 @@ test("a link straight to each connector page still opens it", async ({ page }) =
     ["/google-cloud", "Google Cloud"],
     ["/slack", "Slack"],
     ["/email-domains", "Email domains"],
+    ["/people-joins", "People joins"],
     ["/azure", "Azure"],
     ["/aws", "AWS"],
     ["/okta", "Okta"],
@@ -1092,7 +1093,7 @@ test("every connector page a row links to needs the capability that Connectors n
   for (const provider of Object.keys(providerDisplay) as (keyof typeof providerDisplay)[]) {
     const { href } = providerDisplay[provider].setup;
     if (href === null) {
-      expect(["people_joins", "sophos_central"]).toContain(provider);
+      expect(["people_joins", "sophos_central", "snowflake"]).toContain(provider);
       continue;
     }
     const view = viewForPath(href);
@@ -1744,13 +1745,13 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
 });
 
-test("People joins reports local HR roster and import sources without a self-link or header mark on Connectors", async ({ page }) => {
+test("People joins reports local HR roster and import sources and links its name to its screen on Connectors", async ({ page }) => {
   await openInventory(page, [github], { peopleJoins: peopleJoinsReady });
   const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Connectors", level: 1 }) });
   await expect(header.locator("[data-mark]")).toHaveCount(0);
 
   const row = connectorRow(page, "People joins");
-  await expect(row.getByRole("link")).toHaveCount(0);
+  await expect(row.getByRole("link", { name: "People joins", exact: true })).toHaveAttribute("href", "/people-joins");
   await expect(row.locator(".oc-mark-name")).toHaveText("People joins");
   await expect(statusOf(page, "People joins")).toHaveAttribute("data-status-form", "done");
   await expect(row).toContainText("BambooHR and Deel roster · screening import · training records");

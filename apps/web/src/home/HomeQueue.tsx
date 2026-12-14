@@ -76,11 +76,12 @@ function firstPage(work: MyWork, omitSetup: boolean) {
  */
 function homeQueueSummary(work: MyWork, omitSetup: boolean): { total: number; exact: boolean } {
   if (!omitSetup) return { total: workRecordTotal(work.groups), exact: true };
-  const { overdue, waiting, dueSoon, upcoming, noDate } = work.groups;
+  const { overdue, waiting, dueToday, dueSoon, upcoming, noDate } = work.groups;
   const visibleNoDateItems = noDate.items.filter((item) => !isSetupWorkKind(item.kind));
   const visibleNoDate = visibleNoDateItems.reduce((sum, item) => sum + item.count, 0);
   const omittedNoDate = noDate.items.length - visibleNoDateItems.length;
-  const datedAndWaiting = groupRecords(overdue) + groupRecords(waiting) + groupRecords(dueSoon) + groupRecords(upcoming);
+  const datedAndWaiting = groupRecords(overdue) + groupRecords(waiting) + groupRecords(dueToday) + groupRecords(dueSoon)
+    + groupRecords(upcoming);
   if (omittedNoDate === 0 && noDate.nextCursor !== null) {
     return { total: datedAndWaiting + visibleNoDate, exact: false };
   }

@@ -4,7 +4,7 @@ import type { MemberPage } from "../src/assignment-members/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, continueToEvidence } from "./support/engagementPicker";
 import { chosenPerson, memberPage } from "./support/personPicker";
 
 const operatorAccess: WorkspaceAccess = {
@@ -264,6 +264,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await drawer.getByLabel("Audit period end").fill("2026-01-20");
   await drawer.getByLabel("Access starts").fill("2026-12-01");
   await drawer.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(drawer);
   await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
   await expect(drawer.getByText("Could not create the audit engagement. Try again.")).toBeVisible();

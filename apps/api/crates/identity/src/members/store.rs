@@ -585,7 +585,7 @@ pub(crate) async fn page(
     .await
 }
 
-pub(crate) async fn row(
+pub async fn row(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,

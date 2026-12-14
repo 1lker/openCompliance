@@ -231,6 +231,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Linear,
             Provider::Snyk,
             Provider::SophosCentral,
+            Provider::Snowflake,
             Provider::PeopleJoins,
         ]
     );

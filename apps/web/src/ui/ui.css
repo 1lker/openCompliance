@@ -253,6 +253,54 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* With large text the "..." and the primary can be wider than the row; on their own line they narrow to it, and the
+ * primary's label wraps (below) instead of the pair running off the screen. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/*
+ * The title line's controls are touch targets (`--spacing-11`), taller than the line. As in every header, they hang over
+ * it evenly, so the row stays one title line tall with the primary centred on the title. Only a control taller than the
+ * touch target (a label that wraps onto more lines) makes the box, and the row, grow with it.
+ */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions {
+  margin-block: min(var(--spacing-0), calc((var(--oc-header-title-line) - var(--spacing-11)) / 2));
+}
+
+/*
+ * A header, region or action-row button narrower than its label (large text on a narrow screen) wraps the label onto
+ * another line, between words, instead of cutting it with an ellipsis (WCAG 1.4.4, 1.4.10). At the default text size
+ * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`). Lines of a wrapped
+ * label keep a small inset from the button's edges, shorter than any one-line size leaves, so one line is unchanged.
+ */
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+  white-space: normal;
+  text-align: center;
+  block-size: auto;
+  padding-block: var(--spacing-0-5);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="sm"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-sm), 1lh);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="md"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-md), 1lh);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="lg"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-lg), 1lh);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+    min-block-size: max(var(--spacing-11), 1lh);
+  }
+}
+
 .oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
   display: none;
 }
@@ -751,6 +799,38 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   overflow-wrap: anywhere;
 }
 
+/*
+ * A status never truncates (DESIGN.md 2.1, 2.4). Beside other content a badge keeps its whole width and the content around
+ * it wraps. Only a badge wider than its whole box (large text on a narrow screen) breaks its label between words onto
+ * a second line, no shorter than the one-line badge. In a wide register a badge that does not fit stacks the register
+ * instead (`RegisterTable`), so there it stays on one line.
+ */
+.oc-status-text .oc-status-badge {
+  flex-shrink: 0;
+  white-space: normal;
+  block-size: auto;
+  min-block-size: max(var(--spacing-5), 1lh);
+}
+
+.oc-register-table[data-oc-whole-words="true"] .oc-status-badge {
+  white-space: nowrap;
+}
+
+/* With lines under the name, the initials stand in a slot one line of the name tall, so they stay level with its first line. */
+.oc-person-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  block-size: 1lh;
+}
+
+.oc-person-avatar[data-person-size="supporting"] {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
 /* The slot of a status mark is one line of the status text tall, so the mark sits beside the first line of a status that wraps. */
 .oc-status-mark {
   display: flex;
@@ -1218,6 +1298,19 @@ a:has(.oc-break-at-separators) {
   grid-template-columns: subgrid;
   column-gap: var(--spacing-4);
   align-items: baseline;
+}
+
+/*
+ * Pairs whose words do not fit beside their labels (large text on a narrow screen): each label over its value, the
+ * rhythm of Astryx's stacked labels. `Facts` sets it on the same elements, so no value remounts.
+ */
+.oc-facts[data-oc-facts-labels-top="true"] > dl {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-0-5);
+}
+
+.oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
+  margin-block-end: calc(var(--spacing-3) - var(--spacing-0-5));
 }
 
 /*
