@@ -219,8 +219,8 @@ async fn refused_sign_in(team: &Team, member: &str) -> Value {
         crate::members::store::CodeLifetime::SignIn,
     )
     .await
-        .unwrap()
-        .code;
+    .unwrap()
+    .code;
     tx.commit().await.unwrap();
     let response = send(&team.app, "/api/session", None, Some(json!({"code": code}))).await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);

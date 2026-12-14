@@ -1647,7 +1647,10 @@ async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_
     let mut tx = pool.begin().await.unwrap();
     let row = store::row(&mut tx, &workspace, "noor").await.unwrap();
     let row = serde_json::to_value(&row).unwrap();
-    assert!(row["codeExpiresAt"].is_string(), "the directory shows the pending invitation: {row}");
+    assert!(
+        row["codeExpiresAt"].is_string(),
+        "the directory shows the pending invitation: {row}"
+    );
     // A new invitation replaces the first.
     let second = store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner")
         .await
@@ -1661,9 +1664,17 @@ async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_
     .await
     .unwrap();
     assert_eq!(stored, 1);
-    store::link_identity(&mut tx, &workspace, "noor", "https://issuer.example.test", "s-noor", None, None)
-        .await
-        .unwrap();
+    store::link_identity(
+        &mut tx,
+        &workspace,
+        "noor",
+        "https://issuer.example.test",
+        "s-noor",
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     assert!(matches!(
         store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner").await,
         Err(super::types::MemberError::IdentityTaken)

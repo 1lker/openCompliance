@@ -79,7 +79,10 @@ pub enum SignInSetup<'a> {
     /// An identity sign-in workspace, and no subject given: the member gets an invitation whose
     /// first identity sign-in links their identity.
     IdentityInvitation,
-    Identity { issuer: &'a str, subject: &'a str },
+    Identity {
+        issuer: &'a str,
+        subject: &'a str,
+    },
 }
 
 #[derive(Clone, Copy, Serialize, ToSchema)]

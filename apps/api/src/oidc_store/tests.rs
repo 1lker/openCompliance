@@ -1176,10 +1176,14 @@ impl OidcTestEnv {
             .unwrap();
         }
         let mut tx = self.pool.begin().await.unwrap();
-        let issued =
-            crate::members::store::issue_identity_invitation(&mut tx, &self.workspace, member_id, "owner")
-                .await
-                .unwrap();
+        let issued = crate::members::store::issue_identity_invitation(
+            &mut tx,
+            &self.workspace,
+            member_id,
+            "owner",
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         issued.code
     }
@@ -1230,7 +1234,10 @@ fn starts_session(response: &Response) -> bool {
         .get_all(header::SET_COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
-        .any(|cookie| cookie.starts_with("oc_loopback_session=") && !cookie.starts_with("oc_loopback_session=;"))
+        .any(|cookie| {
+            cookie.starts_with("oc_loopback_session=")
+                && !cookie.starts_with("oc_loopback_session=;")
+        })
 }
 
 #[tokio::test]
@@ -1245,7 +1252,12 @@ async fn an_invitation_link_links_the_first_identity_that_signs_in_with_it_and_w
     let code = env.invite("ines", None).await;
 
     let response = env
-        .flow(invitation_form(&code), "sub-ines", None, &IdpPersonClaims::default())
+        .flow(
+            invitation_form(&code),
+            "sub-ines",
+            None,
+            &IdpPersonClaims::default(),
+        )
         .await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(location(&response), "/");
@@ -1255,7 +1267,12 @@ async fn an_invitation_link_links_the_first_identity_that_signs_in_with_it_and_w
 
     // The same identity signs in again by the workspace, without the link.
     let again = env
-        .flow(env.workspace_form(), "sub-ines", None, &IdpPersonClaims::default())
+        .flow(
+            env.workspace_form(),
+            "sub-ines",
+            None,
+            &IdpPersonClaims::default(),
+        )
         .await;
     assert!(starts_session(&again));
 
@@ -1287,16 +1304,25 @@ async fn an_invitation_link_does_not_move_an_identity_that_already_belongs_to_a_
 
     // The owner opens Ines's link by mistake: they sign in as themselves, and the invitation stays.
     let response = env
-        .flow(invitation_form(&code), "sub-owner", None, &IdpPersonClaims::default())
+        .flow(
+            invitation_form(&code),
+            "sub-owner",
+            None,
+            &IdpPersonClaims::default(),
+        )
         .await;
     assert!(starts_session(&response));
-    assert_eq!(env.linked_member("sub-owner").await.as_deref(), Some("owner"));
+    assert_eq!(
+        env.linked_member("sub-owner").await.as_deref(),
+        Some("owner")
+    );
     assert_eq!(env.invitations("ines").await, 1);
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
-async fn a_verified_email_claims_the_one_invitation_with_that_contact_email_and_nothing_else_does() {
+async fn a_verified_email_claims_the_one_invitation_with_that_contact_email_and_nothing_else_does()
+{
     let _serial = PURGE_POLICY_DB.lock().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
@@ -1360,7 +1386,12 @@ async fn a_verified_email_claims_the_one_invitation_with_that_contact_email_and_
 
     // An identity nobody invited lands on the sign-in screen with the reason, without a session.
     let stranger = env
-        .flow(env.workspace_form(), "sub-stranger", None, &IdpPersonClaims::default())
+        .flow(
+            env.workspace_form(),
+            "sub-stranger",
+            None,
+            &IdpPersonClaims::default(),
+        )
         .await;
     assert_eq!(location(&stranger), "/?signIn=not_a_member");
     assert!(!starts_session(&stranger));

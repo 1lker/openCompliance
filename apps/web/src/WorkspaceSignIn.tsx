@@ -109,6 +109,7 @@ export default function WorkspaceSignIn({
   const sessionEnded = notFound ? undefined : returnedSessionEnded(view, search);
   const requested = sessionEnded ? withoutReturnedReason(search, sessionEnded) : search;
   const unknownHref = notFound ? locationHref : undefined;
+  const notice = sessionEnded ? sessionEndedNotice(sessionEnded) : returnNotice;
   const signedIn = () => {
     if (sessionEnded) onNavigateSearch(requested, { replace: true });
     onSuccess();
@@ -118,9 +119,7 @@ export default function WorkspaceSignIn({
       <Heading level={1}>{heading}</Heading>
       {accessEnded
         ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
-        : sessionEnded
-          ? <Banner status="warning" role="alert" {...sessionEndedNotice(sessionEnded)} />
-          : returnNotice && <Banner status="warning" role="alert" {...returnNotice} />}
+        : notice && <Banner status="warning" role="alert" {...notice} />}
       <ExampleRoleChooser requested={requested} unknownHref={unknownHref} />
       <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
         invitationCode={invitationCode} />
