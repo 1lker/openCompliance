@@ -139,5 +139,5 @@ test("below 640 px the bar holds only the places the member's rail holds", { tag
   const sheet = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("link")).toHaveText(railItems(tester, "my-work").map((item) => item.label));
-  await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(1);
 });
