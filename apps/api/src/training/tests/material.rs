@@ -42,6 +42,7 @@ fn router_with_store(fixture: &Fixture, root: PathBuf) -> (Router, EvidenceStore
     (app, store)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn upload(
     app: &Router,
     fixture: &Fixture,
