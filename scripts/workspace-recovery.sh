@@ -934,7 +934,7 @@ run_pg_dump() {
                     --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" \
                     --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
                     --exclude-table-data=public.oidc_login_attempts \
-                --exclude-table-data=public.identity_invitations
+                    --exclude-table-data=public.identity_invitations
             '
             ;;
         host)
@@ -942,7 +942,7 @@ run_pg_dump() {
                 pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
                     --exclude-table-data=public.access_codes --exclude-table-data=public.sessions \
                     --exclude-table-data=public.oidc_login_attempts \
-                --exclude-table-data=public.identity_invitations
+                    --exclude-table-data=public.identity_invitations
             ;;
         docker_postgres)
             pg_docker_exec pg_dump --format=custom --no-password --dbname="service=oc_recovery" \
