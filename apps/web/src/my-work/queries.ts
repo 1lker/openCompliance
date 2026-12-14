@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryFilters } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -19,6 +19,21 @@ export const myWorkKeys = {
       : ([...myWorkKeys.all(access), "queue", scope, ...sorted] as const);
   },
 };
+
+/**
+ * The session's My work queues that can list work of one of `kinds`: every scope, unfiltered or with a kind filter that
+ * names one of them. Invalidate these when a change moves or renames such work, and no other queue.
+ */
+export function myWorkQueuesListing(access: WorkspaceAccess, kinds: readonly WorkKind[]): QueryFilters {
+  const queue = myWorkKeys.queue(access);
+  return {
+    queryKey: queue,
+    predicate: ({ queryKey }) => {
+      const filter = queryKey.slice(queue.length + 1);
+      return filter.length === 0 || filter.some((kind) => kinds.includes(kind as WorkKind));
+    },
+  };
+}
 
 export function myWorkQuery(
   access: WorkspaceAccess,
