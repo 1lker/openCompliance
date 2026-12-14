@@ -81,14 +81,14 @@ Store the provider's PostgreSQL connection URL on the Docker host as a single li
 
 ```sh
 export OPEN_COMPLIANCE_DATABASE_URL_FILE=/secure/open-compliance/postgres-url
-docker compose -p open-compliance-external -f compose.yaml -f compose.external-postgres.yaml up --build -d
-docker compose -p open-compliance-external -f compose.yaml -f compose.external-postgres.yaml \
+docker compose -p open-compliance-external -f compose.yaml -f deploy/compose/external-postgres.yaml up --build -d
+docker compose -p open-compliance-external -f compose.yaml -f deploy/compose/external-postgres.yaml \
   run --rm --no-deps app check-deployment
 ```
 
 A new external database reports `empty` until the app applies its first migrations. Run the deployment check before starting against an existing database.
 
-The overlay mounts the URL as a read-only Compose secret and leaves the bundled database inactive. Run it under a separate Compose project. The external host must be reachable from the app container. For direct binary or custom container deployments, configure exactly one of `DATABASE_URL` and `DATABASE_URL_FILE`. `scripts/workspace-recovery.sh` supports external PostgreSQL major versions 15, 16, 17, and 18 via `compose.external-postgres.yaml` or `--database-url-file`, alongside your provider's own backup tooling. [Recovery procedures](workspace-recovery.md)
+The overlay mounts the URL as a read-only Compose secret and leaves the bundled database inactive. Run it under a separate Compose project. The external host must be reachable from the app container. For direct binary or custom container deployments, configure exactly one of `DATABASE_URL` and `DATABASE_URL_FILE`. `scripts/workspace-recovery.sh` supports external PostgreSQL major versions 15, 16, 17, and 18 via `deploy/compose/external-postgres.yaml` or `--database-url-file`, alongside your provider's own backup tooling. [Recovery procedures](workspace-recovery.md)
 
 ## Run shared deployments over HTTPS
 
@@ -114,7 +114,7 @@ Set the authority to the ASCII hostname or canonical IPv4 address clients use. S
 To use [external PostgreSQL](#use-external-postgresql) with this ingress, apply its overlay before the HTTPS overlay. Set its URL file as documented above and use the same Compose options for maintenance commands.
 
 ```sh
-docker compose -p open-compliance-shared -f compose.yaml -f compose.external-postgres.yaml \
+docker compose -p open-compliance-shared -f compose.yaml -f deploy/compose/external-postgres.yaml \
   -f compose.https.yaml up --build -d
 ```
 
@@ -182,6 +182,6 @@ See the [self-hosted connector setup guide](connector-setup.md) for bring-your-o
 
 The GitHub connector collects the repositories an operator selects in the app, not a configured one. `OPEN_COMPLIANCE_GITHUB_REPOSITORY` is read only to upgrade a deployment that collected one repository: the first verification or scheduled job selects that repository by its ID, and collection no longer reads the variable after that. See [Select repositories](connector-setup.md#select-repositories).
 
-To get a first GitHub check and a first Google Workspace run from a fresh clone, follow [First result from a clean install](connector-setup.md#first-result-from-a-clean-install). `compose.github.yaml` mounts the GitHub App's private key, `compose.google-workspace.yaml` the Google OAuth client secret and `compose.encryption-secret.yaml` the server encryption secret, each read-only as a Compose secret.
+To get a first GitHub check and a first Google Workspace run from a fresh clone, follow [First result from a clean install](connector-setup.md#first-result-from-a-clean-install). `deploy/compose/github.yaml` mounts the GitHub App's private key, `deploy/compose/google-workspace.yaml` the Google OAuth client secret and `compose.encryption-secret.yaml` the server encryption secret, each read-only as a Compose secret.
 
 Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes greater than zero to bound every HTTP connector response body (and OIDC provider responses) with one deployment-wide limit. When unset, nothing changes (readers with a built-in limit keep it and uncapped readers stay uncapped). When set, it replaces built-in reader limits; invalid values stop startup, and an oversized response ends only that read as incomplete with a reason stating that the response was larger than the deployment allows. See [Connector response size limit](connector-setup.md#connector-response-size-limit).

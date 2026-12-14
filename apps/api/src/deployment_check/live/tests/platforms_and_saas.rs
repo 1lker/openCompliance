@@ -30,27 +30,27 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
     }
     for (overlay, setting, secret_path) in [
         (
-            "compose.heroku.yaml",
+            "deploy/compose/heroku.yaml",
             "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
             "/run/secrets/heroku_api_token",
         ),
         (
-            "compose.render.yaml",
+            "deploy/compose/render.yaml",
             "OPEN_COMPLIANCE_RENDER_TOKEN_FILE",
             "/run/secrets/render_api_token",
         ),
         (
-            "compose.render-org-audit.yaml",
+            "deploy/compose/render-org-audit.yaml",
             "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
             "/run/secrets/render_org_audit_token",
         ),
         (
-            "compose.digitalocean.yaml",
+            "deploy/compose/digitalocean.yaml",
             "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
             "/run/secrets/digitalocean_api_token",
         ),
         (
-            "compose.mongodb-atlas.yaml",
+            "deploy/compose/mongodb-atlas.yaml",
             "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
             "/run/secrets/mongodb_atlas_client_secret",
         ),
@@ -67,11 +67,11 @@ fn compose_forwards_platform_connectors_settings_with_secret_overlays() {
     }
     let guide = read("docs/connector-setup.md");
     for expected in [
-        "compose.heroku.yaml",
-        "compose.render.yaml",
-        "compose.render-org-audit.yaml",
-        "compose.digitalocean.yaml",
-        "compose.mongodb-atlas.yaml",
+        "deploy/compose/heroku.yaml",
+        "deploy/compose/render.yaml",
+        "deploy/compose/render-org-audit.yaml",
+        "deploy/compose/digitalocean.yaml",
+        "deploy/compose/mongodb-atlas.yaml",
     ] {
         assert!(
             guide.contains(expected),

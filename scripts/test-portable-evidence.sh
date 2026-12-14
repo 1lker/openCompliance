@@ -10,7 +10,7 @@ workspace=approval-example
 owned=false
 
 compose() {
-    docker compose --env-file /dev/null -p "$project" -f compose.yaml -f compose.approval-example.yaml "$@"
+    docker compose --env-file /dev/null -p "$project" -f compose.yaml -f deploy/compose/approval-example.yaml "$@"
 }
 
 cleanup() {

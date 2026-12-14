@@ -86,13 +86,13 @@ Store only the Snyk Service Account API token in a regular server-side file outs
 
 ### Docker Compose secret overlay
 
-`compose.yaml` forwards all four `OPEN_COMPLIANCE_SNYK_*` variables. Use `compose.snyk.yaml` to mount the host file named by `OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE` read-only at `/run/secrets/snyk_api_token`:
+`compose.yaml` forwards all four `OPEN_COMPLIANCE_SNYK_*` variables. Use `deploy/compose/snyk.yaml` to mount the host file named by `OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE` read-only at `/run/secrets/snyk_api_token`:
 
 ```sh
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.snyk.yaml run --rm --no-deps app check-deployment
+  -f deploy/compose/snyk.yaml run --rm --no-deps app check-deployment
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
-  -f compose.snyk.yaml up -d
+  -f deploy/compose/snyk.yaml up -d
 ```
 
 `check-deployment` reports `snyk: configured` when the settings are valid and the token file is a readable regular file holding a usable token. `check-deployment --live` and **Setup check** run the `snyk_connection` and `snyk_workspace` probes without exposing token contents.

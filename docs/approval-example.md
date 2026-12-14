@@ -4,7 +4,7 @@ The example runs the same versioned approval check used by the GitHub connector.
 
 ```sh
 docker compose -p open-compliance-approval-example \
-  -f compose.yaml -f compose.approval-example.yaml up --build -d
+  -f compose.yaml -f deploy/compose/approval-example.yaml up --build -d
 ```
 
 The example stores its documents in the private evidence directory on its own volume (`approval-example-evidence`). Started outside Compose with `APPROVAL_EXAMPLE=true` and without `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY`, it creates `open-compliance/evidence` under the working directory, readable only by the app user, and uses it on every later start, so start it from the same directory every time. `archive-evidence`, `restore-evidence`, `verify-recovery` and `check-deployment` find the same directory when `APPROVAL_EXAMPLE=true` is set for them and they run from that directory. If the directory cannot be used, the error names its full path.
@@ -26,7 +26,7 @@ To sign in with an access code instead, issue one inside the container:
 
 ```sh
 docker compose -p open-compliance-approval-example \
-  -f compose.yaml -f compose.approval-example.yaml exec -T app \
+  -f compose.yaml -f deploy/compose/approval-example.yaml exec -T app \
   open-compliance-api issue-access approval-example owner operator
 ```
 
