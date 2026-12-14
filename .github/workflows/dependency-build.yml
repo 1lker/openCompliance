@@ -77,4 +77,7 @@ jobs:
       - run: npm install --global pnpm@11.25.0
       - run: pnpm --dir apps/web install --frozen-lockfile
       - run: pnpm --dir apps/web lint
+      # Node's default heap runs out of memory on this bundle (the Dockerfile uses the same setting).
       - run: pnpm --dir apps/web build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
