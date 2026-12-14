@@ -206,7 +206,10 @@ pub struct OwnedWork {
 pub struct OwnedWorkQuery {
     kind: Option<OwnedKind>,
     after: Option<String>,
-    role: Option<Role>,
+    /// The role the member would hold after a role change, to tell whether they may still own
+    /// each kind.
+    #[serde(rename = "role")]
+    prospective_role: Option<Role>,
     presets: Option<String>,
 }
 
@@ -581,10 +584,10 @@ pub async fn owned_work(
         (Some(_), Some(raw)) => Some(positive_id(raw)?),
         (None, Some(_)) => return Err(invalid()),
     };
-    let presets = parse_presets(query.role, query.presets.as_deref())?;
+    let presets = parse_presets(query.prospective_role, query.presets.as_deref())?;
     let workspace = actor.workspace_id.clone();
     let current = membership(&mut tx, &workspace, &member_id).await?;
-    let holder = match query.role {
+    let holder = match query.prospective_role {
         Some(role) => Some(prospective(
             &workspace,
             &member_id,
@@ -1042,7 +1045,7 @@ mod tests {
         let held = (Role::Operator, vec![Preset::ControlOwner]);
         let kept = prospective("w", "m", Some(&held), Role::Operator, &[]);
         assert!(CONTROL_OWNERS.admits(&kept));
-        assert!(!REMEDIATION_OWNERS.admits(&kept));
+        assert!(!crate::route_guard::ADMINISTER.admits(&kept));
         let participant = prospective("w", "m", Some(&held), Role::Participant, &[]);
         assert!(!CONTROL_OWNERS.admits(&participant));
         assert!(ASSIGNEES.admits(&participant));
