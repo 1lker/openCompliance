@@ -70,6 +70,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/health/live"
             || template == "/api/health/ready"
             || template == "/api/authentication"
+            || template == "/api/setup"
             || template.starts_with("/api/oidc/")
             || template.starts_with(MINE)
             || template == "/api/my-work"

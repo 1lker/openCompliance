@@ -14,6 +14,14 @@ curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal `backend` network. Set `OPEN_COMPLIANCE_PORT` to use a different host port, and keep `OPEN_COMPLIANCE_POSTGRES_PASSWORD` in your environment or `.env` (using URL-safe characters such as `openssl rand -hex 24`) across restarts.
 
+On first start the server prints a one-time setup link, because no administrator exists yet:
+
+```sh
+docker compose logs app | grep -A1 "no administrator yet"
+```
+
+Open that link, name the workspace and yourself, and you become its first administrator; with access codes you are signed in at once, and with single sign-on you continue to your identity provider. The link works once. Each restart while no administrator exists prints a new one and ends the old one, and `docker compose exec -T app open-compliance-api setup-link` prints a new one on demand. Once an administrator exists, no setup link is offered again.
+
 The initial workspace is empty. For a demo with fictional records and a dedicated database volume, run:
 
 ```sh
@@ -193,7 +201,7 @@ The verifier checks the signature, that the fingerprint matches, and the size an
 
 ## Evidence access
 
-In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel.
+The first administrator comes from the setup link (see [Run locally](#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel.
 
 ```sh
 docker compose exec -T app open-compliance-api issue-access default owner operator

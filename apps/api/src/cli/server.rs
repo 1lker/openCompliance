@@ -12,7 +12,7 @@ use crate::{
     config::DueSoonWindow,
     connector_contract, control_register, evidence_documents,
     evidence_store::EvidenceStore,
-    github_inventory, github_routes, handoff_package, installation_identity, my_work,
+    first_setup, github_inventory, github_routes, handoff_package, installation_identity, my_work,
     notifications, oidc_routes, ops_metrics, platform_migration,
     route_guard_app::app,
     runtime_config::{
@@ -180,6 +180,11 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
     }
     if seed_example {
         approval_example::content::seed(&state).await?;
+    } else if !state.access.public_demo
+        && let Some(link) = first_setup::new_link(&state.pool, state.access.origin()).await?
+    {
+        // Printed outside the log pipeline, whose redactor hides the one-time code.
+        eprintln!("{}", first_setup::announcement(&link));
     }
 
     let router = app(state.clone(), Path::new(&web_dist));

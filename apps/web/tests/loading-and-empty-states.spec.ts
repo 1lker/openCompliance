@@ -438,6 +438,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/entra-connection/EntraNotice.tsx": { count: 4, reason: "Connector disconnected, run/scope diagnostics, and admin-roster difference notices." },
   "src/evidence-register/EvidenceRegister.tsx": { count: 1, reason: "Bulk action skipped-items summary warning." },
   "src/external-findings/FindingRemediationSection.tsx": { count: 1, reason: "Remediation action mutation error." },
+  "src/first-setup/FirstSetup.tsx": { count: 1, reason: "First administrator form submission error." },
   "src/github-connection/ConnectionVerification.tsx": { count: 1, reason: "Live GitHub connection verify action warning." },
   "src/github-connection/CreateGitHubApp.tsx": { count: 2, reason: "One-time private key warning and GitHub App return action error." },
   "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Scope-withdrawal unavailable notice of the recorded coverage region." },

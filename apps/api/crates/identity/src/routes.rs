@@ -5,7 +5,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Public};
 use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes, OWN_CONTROLS};
 
-use crate::{api_tokens, assignment_members, members, oidc_routes, workspace_name};
+use crate::{api_tokens, assignment_members, first_setup, members, oidc_routes, workspace_name};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -56,6 +56,18 @@ pub fn routes() -> ApiRoutes {
                 Public("the sign-in page lists the sign-in methods before a session exists"),
                 oidc_routes::options,
             ),
+        )
+        .route(
+            "/setup",
+            route_guard::get(
+                Public("the sign-in page asks whether the deployment still needs its first administrator"),
+                first_setup::read,
+            )
+            .post(
+                Public("creates the first administrator before anyone can sign in, with the one-time code of the setup link the server printed"),
+                first_setup::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/oidc/start",

@@ -1,8 +1,10 @@
 //! Workspace members: membership administration and sign-in codes, the member picker, identity
-//! sign-in and API token administration, and the workspace's display name. It uses `core` only.
+//! sign-in and API token administration, the workspace's display name, and the browser setup of
+//! a deployment's first administrator. It uses `core` only.
 
 pub mod api_tokens;
 pub mod assignment_members;
+pub mod first_setup;
 pub mod members;
 pub mod oidc_routes;
 mod routes;
