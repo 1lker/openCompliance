@@ -27,12 +27,15 @@ import { Notice } from "../ui/states";
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
 const REVIEW_INTERVAL_TOO_LONG = "review_interval_too_long";
+const OWNER_UNAVAILABLE = "The selected owner is unavailable. Choose an active operator.";
+const ASSIGNEE_UNAVAILABLE = "The selected evidence assignee is unavailable. Choose an active operator.";
 
 type ControlField =
   | "title"
   | "objective"
   | "scope"
   | "owner"
+  | "assignee"
   | "rationale"
   | "reviewDate"
   | "reviewInterval"
@@ -74,6 +77,7 @@ function createFailure(failure: unknown, rule: string | null) {
     if (failure.code === "request_id_reused") return "This request conflicts with an existing control. Edit the definition or cancel.";
     if (failure.code === "control_unchanged") return "The definition is the same as the current revision. Make a change before saving.";
     if (failure.code === REVIEW_INTERVAL_TOO_LONG) return "Choose a shorter review interval.";
+    if (failure.status === 404) return "The control owner or the evidence assignee is unavailable. Choose an active operator for each and try again.";
     if (failure.status === 400) return "Review the control definition and try again.";
   }
   return "Could not save this control. Try again.";
@@ -257,6 +261,10 @@ export default function ControlDefinitionForm({
     }
 
     setProblems({});
+    // The API refuses an unavailable owner and an unavailable assignee alike, so only what this save changed can be blamed.
+    const ownerChanged = ownerMemberId !== defaultOwnerId;
+    const assigneeChanged = definition.evidenceAssigneeMemberId !== undefined
+      && definition.evidenceAssigneeMemberId !== (initial?.evidenceAssigneeMemberId ?? "");
     const intervalForCreate = initial ? undefined : reviewIntervalMonths;
     const key = JSON.stringify({ definition, reviewIntervalMonths: intervalForCreate ?? null });
     if (prior.current?.key !== key) {
@@ -278,8 +286,8 @@ export default function ControlDefinitionForm({
         setFieldProblem("reviewInterval", "Choose a shorter review interval.");
       } else if (failure instanceof ApiError && failure.code === "exclusion_rationale_required") {
         setFieldProblem("rationale", "Enter a rationale for excluding this control.");
-      } else if (failure instanceof ApiError && failure.status === 404) {
-        setFieldProblem("owner", "The selected owner is unavailable. Choose an active operator.");
+      } else if (failure instanceof ApiError && failure.status === 404 && ownerChanged !== assigneeChanged) {
+        setFieldProblem(ownerChanged ? "owner" : "assignee", ownerChanged ? OWNER_UNAVAILABLE : ASSIGNEE_UNAVAILABLE);
       } else {
         setError(createFailure(failure, rule));
       }
@@ -298,7 +306,7 @@ export default function ControlDefinitionForm({
       setGraceDays(null);
       setGraceTooLong(false);
       setAssigneeMemberId("");
-      setProblems((current) => clearFieldProblem(current, "interval", "graceDays"));
+      setProblems((current) => clearFieldProblem(current, "interval", "graceDays", "assignee"));
     }
   }
 
@@ -495,8 +503,9 @@ export default function ControlDefinitionForm({
             description="Defaults to the control owner when empty."
             knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
             value={assigneeMemberId}
-            onChange={setAssigneeMemberId}
+            onChange={(value) => { setAssigneeMemberId(value); clearProblem("assignee"); }}
             onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+            status={fieldStatus(problems, "assignee")}
             isOptional
             isDisabled={locked}
           />
