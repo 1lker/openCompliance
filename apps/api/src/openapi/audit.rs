@@ -1,8 +1,8 @@
-//! OpenAPI paths for audit engagements, vendors, incidents, governance, privacy, and retention.
+//! OpenAPI paths for access reviews, audit engagements, vendors, incidents, governance, privacy, and retention.
 
 use crate::{
-    audit_engagement, data_subject_requests, evidence_retention, governance, handoff_package,
-    incidents, platform_migration, processing_activities, trust_center, vendors,
+    access_reviews, audit_engagement, data_subject_requests, evidence_retention, governance,
+    handoff_package, incidents, platform_migration, processing_activities, trust_center, vendors,
 };
 
 define_openapi! {
@@ -186,6 +186,12 @@ define_openapi! {
         audit_engagement::iso27001_soa::read,
         audit_engagement::risk_snapshots::select,
         audit_engagement::risk_snapshots::remove,
-        audit_engagement::risk_snapshots::read
+        audit_engagement::risk_snapshots::read,
+        access_reviews::list,
+        access_reviews::start,
+        access_reviews::read,
+        access_reviews::decide,
+        access_reviews::record_removal,
+        access_reviews::sign_off
     )
 }
