@@ -1,9 +1,10 @@
 //! Asks for each period's evidence when the period begins, unless evidence already counts for
 //! it or none is required for it. Every run is idempotent: a control gets one request per period however often or
-//! concurrently the job runs. A control added from the starter library or an imported list
-//! whose recurring schedule came with it is first asked for the first period that begins on or
-//! after the day it was added: the period already under way stays on its schedule, open for
-//! evidence, but opens no request. A schedule a person set later is asked for as any other.
+//! concurrently the job runs. A control added from the starter library with a recurring
+//! schedule is first asked for the first period that begins on or after the day it was added:
+//! the period already under way stays on its schedule, open for evidence, but opens no request.
+//! A schedule a person set later, on a starter control or on an imported control (imports are
+//! created without one), is asked for as any other.
 
 use chrono::NaiveDate;
 use sqlx::PgPool;
@@ -39,8 +40,9 @@ pub(crate) async fn run_once(pool: &PgPool, day: Option<NaiveDate>) -> Result<u6
 /// when given, whose schedule period containing `$1` (today when null) has no request and is
 /// `uncovered` under [`period_answer`]: it requires evidence and none counts for it yet. A
 /// control created by an adoption (`control_adoption_entries`) with a recurring schedule of its
-/// own (`program_controls.evidence_cadence` holds the type it was created with) is left out
-/// while that period began before the day it was created.
+/// own (`program_controls.evidence_cadence` holds the type it was created with, NULL for an
+/// import, which is created without a schedule) is left out while that period began before the
+/// day it was created.
 fn due_controls() -> String {
     let day = format!("COALESCE($1::date,{TODAY_UTC})");
     let answer = period_answer("c.workspace_id", "c.id", "current.period");
@@ -65,7 +67,7 @@ fn due_controls() -> String {
            )
            AND NOT (
                lower(current.period)<(c.created_at AT TIME ZONE 'UTC')::date
-               AND c.evidence_cadence='periodic_manual'
+               AND c.evidence_cadence IS NOT DISTINCT FROM 'periodic_manual'
                AND EXISTS (
                    SELECT 1 FROM control_adoption_entries adopted
                    WHERE (adopted.workspace_id,adopted.control_id)=(c.workspace_id,c.id)
