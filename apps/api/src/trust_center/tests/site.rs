@@ -122,8 +122,9 @@ async fn the_site_answers_only_its_workspaces_public_trust_center() {
     assert_eq!(robots_header(&headers), None, "the page may be indexed");
 
     let public = format!("/api/public/trust-center/{}", fx.workspace);
-    let (status, _, body) = send_raw(&fx.site, Method::GET, &public, None, None).await;
+    let (status, headers, body) = send_raw(&fx.site, Method::GET, &public, None, None).await;
     assert_eq!(status, StatusCode::OK, "{}", text(&body));
+    assert_eq!(robots_header(&headers), Some("noindex, nofollow"));
     let (status, headers, body) = send_raw(
         &fx.site,
         Method::GET,
@@ -182,6 +183,11 @@ async fn the_site_answers_only_its_workspaces_public_trust_center() {
                 text(&body)
             );
             assert!(headers.get(header::SET_COOKIE).is_none(), "{method} {path}");
+            assert_eq!(
+                robots_header(&headers),
+                Some("noindex, nofollow"),
+                "{method} {path}"
+            );
         }
     }
 }
@@ -256,7 +262,9 @@ async fn the_app_points_crawlers_at_the_site_and_keeps_its_own_pages_out_of_sear
     let (_, _, body) = send_raw(&fx.app, Method::GET, "/robots.txt", None, None).await;
     assert_eq!(
         text(&body),
-        format!("User-agent: *\nDisallow: /\nAllow: /trust/\n\nSitemap: {ORIGIN}/sitemap.xml\n")
+        format!(
+            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\n\nSitemap: {ORIGIN}/sitemap.xml\n"
+        )
     );
     let (_, _, body) = send_raw(&fx.app, Method::GET, "/sitemap.xml", None, None).await;
     let sitemap = text(&body);
@@ -327,4 +335,35 @@ async fn without_a_site_the_app_page_is_canonical_and_listed() {
         )
         .is_none()
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn before_anyone_signs_in_the_site_shows_its_own_not_found_page_not_the_workspace_app() {
+    let pool = pool().await;
+    let dist = tempfile::tempdir().unwrap();
+    std::fs::write(dist.path().join("index.html"), TEMPLATE).unwrap();
+    let workspace = access::random_token().unwrap();
+    let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    policy.trust_center = Some(TrustCenterSite::new(SITE, &workspace, ORIGIN).unwrap());
+    let state = AppState {
+        pool,
+        evidence_store: None,
+        access: policy,
+        oidc: None,
+        github: None,
+    };
+    let site = crate::route_guard_app::trust_center_site(state, dist.path()).unwrap();
+
+    let (status, headers, body) = send_raw(&site, Method::GET, "/", None, None).await;
+    let page = text(&body);
+    assert_eq!(status, StatusCode::NOT_FOUND, "{page}");
+    assert_eq!(headers[header::CONTENT_TYPE], "text/html; charset=utf-8");
+    assert!(
+        page.contains(&format!(
+            "<meta name=\"oc-trust-center-site\" content=\"{workspace}\" />"
+        )),
+        "the web app renders the site's Trust Center, not the workspace app: {page}"
+    );
+    assert!(page.contains("<meta name=\"robots\" content=\"noindex, nofollow\" />"));
 }

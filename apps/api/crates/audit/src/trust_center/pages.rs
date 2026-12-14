@@ -25,9 +25,9 @@ use crate::{
 use open_compliance_core::trust_center_site::{PageRenderer, PageRequest, Surface};
 
 /// The meta tag that tells the web app it runs on the Trust Center site, whose page is `/`.
-pub const SITE_META: &str = "oc-trust-center-site";
+const SITE_META: &str = "oc-trust-center-site";
 /// The element holding the payload the web app starts from, so it renders without a second read.
-pub const PAYLOAD_ID: &str = "oc-public-trust-center";
+const PAYLOAD_ID: &str = "oc-public-trust-center";
 /// What the page says when the operator wrote no summary.
 const DEFAULT_DESCRIPTION: &str = "Security and compliance documents this organization publishes.";
 /// The protocol's own limit on URLs in one sitemap file.
@@ -61,8 +61,11 @@ async fn page(state: &AppState, slug: &str, on_site: bool, web_dist: &Path) -> R
     let template = tokio::fs::read_to_string(web_dist.join("index.html"))
         .await
         .unwrap_or_else(|_| FALLBACK_TEMPLATE.to_owned());
+    // On the site every page names the site's workspace, so the web app renders that Trust
+    // Center (or its not-found state) and never the workspace app.
+    let site_slug = on_site.then_some(slug);
     if state.access.require_private_mode().is_err() || !valid_id(slug) {
-        return html(StatusCode::NOT_FOUND, not_found_page(&template));
+        return html(StatusCode::NOT_FOUND, not_found_page(&template, site_slug));
     }
     match load_public(state, slug).await {
         Ok(Some(found)) => {
@@ -72,8 +75,14 @@ async fn page(state: &AppState, slug: &str, on_site: bool, web_dist: &Path) -> R
                 published_page(&template, &found, &canonical, on_site),
             )
         }
-        Ok(None) => html(StatusCode::NOT_FOUND, not_found_page(&template)),
-        Err(error) => error.into_response(),
+        Ok(None) => html(StatusCode::NOT_FOUND, not_found_page(&template, site_slug)),
+        Err(error) => {
+            tracing::error!(?error, "the public Trust Center page could not be read");
+            html(
+                StatusCode::SERVICE_UNAVAILABLE,
+                unavailable_page(&template, site_slug),
+            )
+        }
     }
 }
 
@@ -338,13 +347,36 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
     fill(template, title, &head, &content(payload))
 }
 
-fn not_found_page(template: &str) -> String {
+fn not_found_page(template: &str, site_slug: Option<&str>) -> String {
     fill(
         template,
         "Trust Center not found",
-        &format!("<meta name=\"robots\" content=\"{NOINDEX}\" />"),
+        &status_head(site_slug),
         "",
     )
+}
+
+fn unavailable_page(template: &str, site_slug: Option<&str>) -> String {
+    fill(
+        template,
+        "Trust Center unavailable",
+        &status_head(site_slug),
+        "",
+    )
+}
+
+/// The head of a page that is not the Trust Center itself: kept out of search, and on the site
+/// naming the site's workspace.
+fn status_head(site_slug: Option<&str>) -> String {
+    let mut head = format!("<meta name=\"robots\" content=\"{NOINDEX}\" />");
+    if let Some(slug) = site_slug {
+        let _ = write!(
+            head,
+            "<meta name=\"{SITE_META}\" content=\"{}\" />",
+            escape(slug)
+        );
+    }
+    head
 }
 
 fn robots(state: &AppState, surface: Surface) -> Response {
@@ -358,7 +390,7 @@ fn robots(state: &AppState, surface: Surface) -> Response {
         },
         Surface::App if state.access.public_demo => "User-agent: *\nDisallow: /\n".to_owned(),
         Surface::App => format!(
-            "User-agent: *\nDisallow: /\nAllow: /trust/\n\nSitemap: {}/sitemap.xml\n",
+            "User-agent: *\nDisallow: /\nAllow: /trust/\nAllow: /assets/\n\nSitemap: {}/sitemap.xml\n",
             state.access.origin()
         ),
     };
@@ -555,10 +587,22 @@ mod tests {
 
     #[test]
     fn not_found_keeps_the_web_app_and_asks_not_to_index() {
-        let page = not_found_page(FALLBACK_TEMPLATE);
+        let page = not_found_page(FALLBACK_TEMPLATE, None);
         assert!(page.contains("<title>Trust Center not found</title>"));
         assert!(page.contains(&format!("<meta name=\"robots\" content=\"{NOINDEX}\" />")));
         assert!(page.contains("<div id=\"root\"></div>"));
+        assert!(!page.contains(SITE_META));
+    }
+
+    #[test]
+    fn the_sites_status_pages_keep_the_web_app_on_the_sites_trust_center() {
+        for page in [
+            not_found_page(FALLBACK_TEMPLATE, Some("acme")),
+            unavailable_page(FALLBACK_TEMPLATE, Some("acme")),
+        ] {
+            assert!(page.contains(&format!("<meta name=\"{SITE_META}\" content=\"acme\" />")));
+            assert!(page.contains(&format!("<meta name=\"robots\" content=\"{NOINDEX}\" />")));
+        }
     }
 
     #[test]

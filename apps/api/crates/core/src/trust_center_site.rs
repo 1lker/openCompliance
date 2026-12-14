@@ -13,13 +13,13 @@ use std::{future::Future, io, net::SocketAddr, path::PathBuf, pin::Pin, sync::Ar
 use axum::response::Response;
 use url::{Host, Url};
 
-use crate::{AppState, config, valid_id};
+use crate::{AppState, access::DEMO_WORKSPACE, config, valid_id};
 
-pub const ORIGIN_SETTING: &str = "OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN";
-pub const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE";
-pub const BIND_SETTING: &str = "OPEN_COMPLIANCE_TRUST_CENTER_BIND";
+const ORIGIN_SETTING: &str = "OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN";
+const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE";
+const BIND_SETTING: &str = "OPEN_COMPLIANCE_TRUST_CENTER_BIND";
 /// The workspace a fresh installation uses, served when the operator names none.
-pub const DEFAULT_WORKSPACE: &str = "default";
+const DEFAULT_WORKSPACE: &str = "default";
 
 /// Which surface a page request arrived on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,6 +35,61 @@ pub struct PageRequest {
     pub surface: Surface,
     pub path: String,
     pub web_dist: PathBuf,
+}
+
+/// Every page the renderer may answer, by surface, with why it needs no session. `route_guard`
+/// hands the renderer no other path, so a new page is one more reviewed line here, as a new
+/// public API route is one more line in the route tests' public route list. `{workspace}` is one
+/// path segment.
+pub const PUBLIC_PAGES: [(Surface, &str, &str); 7] = [
+    (
+        Surface::App,
+        "/robots.txt",
+        "Crawlers read it before anything else.",
+    ),
+    (
+        Surface::App,
+        "/sitemap.xml",
+        "Crawlers find the published Trust Centers through it.",
+    ),
+    (
+        Surface::App,
+        "/trust/{workspace}",
+        "The public Trust Center page, which the public API already serves without a session.",
+    ),
+    (
+        Surface::TrustCenter,
+        "/",
+        "The site's one page: its workspace's public Trust Center.",
+    ),
+    (
+        Surface::TrustCenter,
+        "/index.html",
+        "The same page under the web app's file name.",
+    ),
+    (
+        Surface::TrustCenter,
+        "/robots.txt",
+        "Crawlers read it before anything else.",
+    ),
+    (
+        Surface::TrustCenter,
+        "/sitemap.xml",
+        "Crawlers find the site's page through it.",
+    ),
+];
+
+/// Whether `path` is one of [`PUBLIC_PAGES`] on `surface`.
+pub fn is_public_page(surface: Surface, path: &str) -> bool {
+    PUBLIC_PAGES.iter().any(|(page_surface, pattern, _)| {
+        *page_surface == surface
+            && match pattern.strip_suffix("{workspace}") {
+                Some(prefix) => path
+                    .strip_prefix(prefix)
+                    .is_some_and(|segment| !segment.is_empty() && !segment.contains('/')),
+                None => path == *pattern,
+            }
+    })
 }
 
 /// Renders the pages a surface owns. `None` means the renderer does not own the path: the app
@@ -81,10 +136,10 @@ impl TrustCenterSite {
         if origin == app_origin {
             return Err(invalid("must differ from APP_ORIGIN"));
         }
-        if !valid_id(workspace) {
+        if !valid_id(workspace) || workspace == DEMO_WORKSPACE {
             return Err(config::invalid_setting(
                 WORKSPACE_SETTING,
-                "must be a workspace ID (lowercase letters, digits, - and _)",
+                "must be a workspace ID (lowercase letters, digits, - and _), not the public demo's",
             ));
         }
         Ok(Self {
@@ -233,5 +288,41 @@ mod tests {
             ])
             .is_err()
         );
+        assert!(
+            read(&[
+                (ORIGIN_SETTING, "https://trust.example.com"),
+                (WORKSPACE_SETTING, DEMO_WORKSPACE)
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn the_renderer_gets_only_the_reviewed_pages() {
+        for path in ["/robots.txt", "/sitemap.xml", "/trust/acme"] {
+            assert!(is_public_page(Surface::App, path), "{path}");
+        }
+        for path in ["/", "/index.html", "/robots.txt", "/sitemap.xml"] {
+            assert!(is_public_page(Surface::TrustCenter, path), "{path}");
+        }
+        for path in [
+            "/",
+            "/controls",
+            "/trust",
+            "/trust/",
+            "/trust/acme/",
+            "/trust/acme/x",
+        ] {
+            assert!(!is_public_page(Surface::App, path), "{path}");
+        }
+        for path in [
+            "/trust/acme",
+            "/controls",
+            "/index.htm",
+            "//",
+            "/robots.txt/",
+        ] {
+            assert!(!is_public_page(Surface::TrustCenter, path), "{path}");
+        }
     }
 }

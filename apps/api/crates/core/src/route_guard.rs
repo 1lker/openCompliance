@@ -30,7 +30,7 @@ use crate::{
     access::{self, Member, Role},
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
-    trust_center_site::{PageRenderer, PageRequest, Surface, TrustCenterSite},
+    trust_center_site::{PageRenderer, PageRequest, Surface, TrustCenterSite, is_public_page},
 };
 
 /// Responses sent as they are: downloads that are compressed already (archives, PDFs) and raw bytes,
@@ -884,6 +884,7 @@ impl ApiRoutes {
                     next.run(request).await
                 }
             }))
+            .layer(middleware::from_fn(site_robots))
             .layer(middleware::from_fn(move |request: Request, next: Next| {
                 let security_headers = security_headers.clone();
                 async move { security_headers.apply(next.run(request).await) }
@@ -939,6 +940,23 @@ async fn app_robots(request: Request, next: Next) -> Response {
     response
 }
 
+/// On the Trust Center site only the page itself is for search: its API answers, downloads and
+/// 404s are not.
+async fn site_robots(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let indexable = matches!(path, "/" | "/index.html" | "/robots.txt" | "/sitemap.xml")
+        || path.starts_with("/assets/");
+    let mut response = next.run(request).await;
+    if (!indexable || response.status() == StatusCode::NOT_FOUND)
+        && !response.headers().contains_key(X_ROBOTS_TAG)
+    {
+        response
+            .headers_mut()
+            .insert(X_ROBOTS_TAG, HeaderValue::from_static(NOINDEX));
+    }
+    response
+}
+
 /// The response header crawlers read for files they cannot carry a meta tag in.
 pub const X_ROBOTS_TAG: header::HeaderName = header::HeaderName::from_static("x-robots-tag");
 
@@ -965,7 +983,10 @@ fn page_service(
         let pages = pages.clone();
         async move {
             let readable = request.method() == Method::GET || request.method() == Method::HEAD;
-            if readable && let Some(pages) = pages {
+            if readable
+                && is_public_page(surface, request.uri().path())
+                && let Some(pages) = pages
+            {
                 let page = PageRequest {
                     surface,
                     path: request.uri().path().to_owned(),
