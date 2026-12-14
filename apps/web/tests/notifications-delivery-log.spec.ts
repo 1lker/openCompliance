@@ -314,7 +314,7 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   await page.getByRole("button", { name: "Send test" }).click();
   await expect(statusBanner).toHaveCount(1);
   await closeSettings.click();
-  await nav.getByRole("button", { name: "Operator", exact: true }).click();
+  await nav.getByRole("button", { name: "Operator" }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByLabel("Access code")).toBeVisible();
   await page.getByLabel("Access code").fill("southwind-code");
