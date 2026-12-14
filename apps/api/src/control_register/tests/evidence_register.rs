@@ -1649,3 +1649,237 @@ async fn evidence_register_filters_by_search_query() {
         (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"}))
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_register_pages_by_number_and_counts_the_requests_a_bulk_action_changes() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today: NaiveDate::MIN,
+    };
+    let control = fixture
+        .control("numbered-control", "Change approvals")
+        .await;
+    sqlx::query(
+        "INSERT INTO control_evidence_requests (workspace_id,control_id,control_revision,assignee_member_id,prompt,due_on,requested_by_member_id,request_id)
+         SELECT $1,$2,1,'operator','Numbered request ' || n,DATE '2030-01-01' + (n % 3),'operator','numbered-' || n
+         FROM generate_series(1,65) n",
+    )
+    .bind(&workspace)
+    .bind(control.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first = fixture.register("").await;
+    assert_eq!(first["matching"], 65);
+    assert_eq!(first["awaitingMatching"], 65);
+    let mut by_number = Vec::new();
+    for page in 1..=3 {
+        let body = fixture.register(&format!("?page={page}")).await;
+        assert_eq!(body["matching"], 65);
+        by_number.extend(keys(&body));
+    }
+    assert_eq!(by_number.len(), 65);
+    assert_eq!(&by_number[..30], keys(&first).as_slice());
+    let distinct: std::collections::BTreeSet<_> = by_number.iter().collect();
+    assert_eq!(distinct.len(), 65);
+    assert!(keys(&fixture.register("?page=4").await).is_empty());
+
+    for refused in [
+        "?page=0",
+        "?page=two",
+        "?page=2&afterDueOn=2030-01-01&afterControlId=1&afterId=1",
+    ] {
+        let (status, body) =
+            call(&app, &format!("{REGISTER}{refused}"), Some(&operator), None).await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::BAD_REQUEST, json!({"error": "invalid_request"})),
+            "{refused}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_bulk_action_over_the_filters_changes_every_matching_request_on_every_page() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let _priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let fixture = Fixture {
+        app: app.clone(),
+        workspace: workspace.clone(),
+        operator: operator.clone(),
+        today,
+    };
+    let approvals = fixture
+        .control("matching-approvals", "Change approvals")
+        .await;
+    let backups = fixture.control("matching-backups", "Backups").await;
+    let insert = |control: String, assignee: &'static str, prefix: &'static str, count: i32| {
+        let (pool, workspace) = (pool.clone(), workspace.clone());
+        async move {
+            sqlx::query(
+                "INSERT INTO control_evidence_requests (workspace_id,control_id,control_revision,assignee_member_id,prompt,due_on,requested_by_member_id,request_id)
+                 SELECT $1,$2,1,$3,'Matching request ' || n,DATE '2030-01-01' + (n % 3),'operator',$4 || n
+                 FROM generate_series(1,$5) n",
+            )
+            .bind(&workspace)
+            .bind(control.parse::<i64>().unwrap())
+            .bind(assignee)
+            .bind(prefix)
+            .bind(count)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    // 35 open requests on two pages, one already Priya's, and one answered (it waits for review,
+    // not for a submission, so a bulk action never counts or changes it).
+    insert(approvals.clone(), "operator", "approval-", 35).await;
+    insert(approvals.clone(), "priya", "priya-", 1).await;
+    let answered = fixture
+        .request(
+            &approvals,
+            "answered",
+            "operator",
+            today.checked_add_days(Days::new(3)).unwrap(),
+        )
+        .await;
+    fixture.submit(&answered, "answered-submission").await;
+    // Another control's requests stay out of the filter.
+    insert(backups.clone(), "operator", "backup-", 2).await;
+
+    let filtered = fixture.register(&format!("?control={approvals}")).await;
+    assert_eq!(filtered["matching"], 37);
+    assert_eq!(filtered["awaitingMatching"], 36);
+    let assigned_to = |register: &Value, member: &str| {
+        register["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|request| request["assigneeMemberId"] == member)
+            .count()
+    };
+    let owners = |pool: PgPool, workspace: String| async move {
+        sqlx::query_as::<_, (String, i64)>(
+            "SELECT assignee_member_id,count(*) FROM control_evidence_requests WHERE workspace_id=$1
+             GROUP BY assignee_member_id ORDER BY assignee_member_id",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = owners(pool.clone(), workspace.clone()).await;
+    assert_eq!(
+        before,
+        vec![("operator".to_owned(), 38), ("priya".to_owned(), 1)]
+    );
+
+    let batch = |request_id: &str, count: i64| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":request_id,
+            "matching":{"control":approvals,"count":count},
+            "assigneeMemberId":"priya","reason":"Priya runs change approvals this quarter."})
+    };
+    // A count other than the server's refuses the whole batch and changes nothing.
+    let (status, body) = call(
+        &app,
+        REASSIGN,
+        Some(&operator),
+        Some(batch("stale-count", 35)),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"evidence_requests_changed"})
+        )
+    );
+    assert_eq!(owners(pool.clone(), workspace.clone()).await, before);
+
+    // A list and filters together, or neither, are refused.
+    let mut both = batch("both", 36);
+    both["requests"] = json!([{"controlId":approvals,"id":answered.1}]);
+    let mut empty = batch("empty", 36);
+    empty["matching"]["count"] = json!(0);
+    for refused in [both, empty] {
+        let (status, body) = call(&app, REASSIGN, Some(&operator), Some(refused)).await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        );
+    }
+
+    let (status, moved) = call(
+        &app,
+        REASSIGN,
+        Some(&operator),
+        Some(batch("all-matching", 36)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{moved}");
+    assert_eq!(moved["updated"].as_array().unwrap().len(), 35);
+    assert_eq!(moved["skipped"].as_array().unwrap().len(), 1);
+    assert_eq!(moved["skipped"][0]["reason"], "unchanged");
+    // Every open request of the filter moved, on both pages; the answered one and the other
+    // control's requests did not.
+    assert_eq!(
+        owners(pool.clone(), workspace.clone()).await,
+        vec![("operator".to_owned(), 3), ("priya".to_owned(), 36)]
+    );
+    let second_page = fixture
+        .register(&format!("?control={approvals}&page=2"))
+        .await;
+    assert_eq!(assigned_to(&second_page, "operator"), 1);
+    assert_eq!(assigned_to(&second_page, "priya"), 6);
+    let (status, again) = call(
+        &app,
+        REASSIGN,
+        Some(&operator),
+        Some(batch("all-matching", 36)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["updated"], moved["updated"]);
+
+    // The due date takes the same filters, with the state filter too.
+    let due = today.checked_add_days(Days::new(20)).unwrap();
+    let (status, dated) = call(
+        &app,
+        DUE_DATE,
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"all-due",
+            "matching":{"control":approvals,"owner":"priya","state":"never_provided","count":36},
+            "dueOn":due,"reason":"The change board meets later."}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dated}");
+    assert_eq!(dated["updated"].as_array().unwrap().len(), 36);
+    let moved_dates: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_evidence_requests WHERE workspace_id=$1 AND due_on=$2",
+    )
+    .bind(&workspace)
+    .bind(due)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(moved_dates, 36);
+}
