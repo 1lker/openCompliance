@@ -1,6 +1,5 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
@@ -52,12 +51,6 @@ export function CreateFindingForm({
   onSubmit,
   onCancel,
 }: CreateFindingFormProps) {
-  const [touched, setTouched] = useState<{ title?: boolean; scope?: boolean }>({});
-  const [wasOpen, setWasOpen] = useState(isOpen);
-  if (isOpen !== wasOpen) {
-    setWasOpen(isOpen);
-    if (isOpen) setTouched({});
-  }
   const isDirty = title !== "" || scope !== "" || testerId !== "" || ownerId !== "";
 
   return (
@@ -70,26 +63,25 @@ export function CreateFindingForm({
       submitLabel="Create finding"
       isSubmitting={busy}
       isDirty={isDirty}
+      disabledReason={validation.missing}
       error={error || undefined}
     >
       <TextInput
         label="Title"
         value={title}
         onChange={onTitleChange}
-        onBlur={() => setTouched((current) => (current.title ? current : { ...current, title: true }))}
         isDisabled={busy}
-        status={(submitted || touched.title) && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
+        status={submitted && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
       />
       <TextArea
         label="Scope"
         value={scope}
         onChange={onScopeChange}
-        onBlur={() => setTouched((current) => (current.scope ? current : { ...current, scope: true }))}
         isDisabled={busy}
         rows={4}
         maxLength={TEXT_MAX}
         description="What was tested and where."
-        status={(submitted || touched.scope) && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
+        status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
       />
       <PersonPicker
         access={access}

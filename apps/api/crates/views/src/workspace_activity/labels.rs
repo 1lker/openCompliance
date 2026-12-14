@@ -80,6 +80,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("external_finding_read", "External finding viewed"),
     ("external_finding_created", "External finding created"),
+    ("external_finding_updated", "External finding edited"),
     ("external_report_recorded", "External report recorded"),
     (
         "external_report_file_downloaded",
@@ -817,7 +818,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0235_workspace_display_name.sql");
+        include_str!("../../../../migrations/0237_external_finding_edits.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
