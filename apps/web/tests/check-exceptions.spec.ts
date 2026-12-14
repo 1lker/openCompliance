@@ -93,6 +93,17 @@ function governance(page: Page) {
   return page.getByRole("region", { name: "Exception governance", exact: true });
 }
 
+/**
+ * Focuses the window, as a return from another tab does, until the page has read the session again and `noticed` holds.
+ * One focus is not enough: a focus that comes while an earlier session check is still out reads nothing more.
+ */
+async function focusUntil(page: Page, noticed: () => Promise<void>) {
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await noticed();
+  }).toPass({ timeout: 15_000 });
+}
+
 function currentResult(page: Page) {
   return page.getByRole("article", { name: check.title, exact: true }).locator(":scope > header").getByText("Failed", { exact: true });
 }
@@ -756,8 +767,7 @@ test("drops a held compensating control catalogue when the operator becomes a re
   await started;
   try {
     active = reviewer;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(governance(page)).toContainText(historical.title);
+    await focusUntil(page, () => expect(governance(page)).toContainText(historical.title, { timeout: 2_000 }));
     await expect(governance(page).getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   } finally {
     release();
@@ -1031,8 +1041,7 @@ test("ignores a held decision after the active actor switches and clears a refus
   try {
     active = { ...operator, workspaceId: "replacement-workspace" };
     deny = true;
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
+    await focusUntil(page, () => expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible({ timeout: 2_000 }));
   } finally {
     release();
     await settled;
