@@ -70,9 +70,7 @@ function evidenceFields(
 
 function createFailure(failure: unknown, rule: string | null) {
   if (failure instanceof ApiError) {
-    if (failure.status === 404) return "The selected owner is unavailable. Choose an active operator.";
     if (failure.code === "automated_rule_unknown") return `This release does not run ${rule ?? "that test"}. Choose one of the listed tests.`;
-    if (failure.code === "exclusion_rationale_required") return "Enter a rationale for excluding this control.";
     if (failure.code === "request_id_reused") return "This request conflicts with an existing control. Edit the definition or cancel.";
     if (failure.code === "control_unchanged") return "The definition is the same as the current revision. Make a change before saving.";
     if (failure.code === REVIEW_INTERVAL_TOO_LONG) return "Choose a shorter review interval.";
@@ -278,6 +276,10 @@ export default function ControlDefinitionForm({
         setGraceTooLong(true);
       } else if (failure instanceof ApiError && failure.code === REVIEW_INTERVAL_TOO_LONG) {
         setFieldProblem("reviewInterval", "Choose a shorter review interval.");
+      } else if (failure instanceof ApiError && failure.code === "exclusion_rationale_required") {
+        setFieldProblem("rationale", "Enter a rationale for excluding this control.");
+      } else if (failure instanceof ApiError && failure.status === 404) {
+        setFieldProblem("owner", "The selected owner is unavailable. Choose an active operator.");
       } else {
         setError(createFailure(failure, rule));
       }

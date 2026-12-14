@@ -124,7 +124,7 @@ export default function AcceptanceProposalForm({
       size="wide"
       submitLabel={recordingOwnerSignOff ? "Sign off and propose" : "Propose acceptance"}
       isSubmitting={busy}
-      isSubmitDisabled={Boolean(conflict)}
+      disabledReason={conflict ? "Reload the risk to propose acceptance." : undefined}
       error={conflict ? "" : serverError.shown}
       onFormChange={serverError.edited}
       formRef={form}

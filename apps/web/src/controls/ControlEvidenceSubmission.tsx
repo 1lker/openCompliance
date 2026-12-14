@@ -144,7 +144,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   return (
     <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} (Revision ${request.controlRevision})`} size="wide"
       onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy}
-      isSubmitDisabled={method === "existing" && !existing} isDirty={dirty}
+      disabledReason={method === "existing" && !existing ? "Choose the evidence to submit." : undefined} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
