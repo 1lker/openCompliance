@@ -118,6 +118,11 @@ export default function RiskPeek({
         <>
           <ContentStack>
             <RiskStatusCell risk={risk} />
+            {risk.draft && !risk.closure && (
+              <Text color="secondary">
+                Added from the common risks with a suggested rating and treatment. Reassess it to confirm or change them.
+              </Text>
+            )}
             <Facts placement="peek">
               <MetadataListItem label="Owner">
                 <MemberPerson person={risk.owner} operator={risk.ownerActive} inline />

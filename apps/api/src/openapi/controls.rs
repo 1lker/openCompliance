@@ -187,6 +187,8 @@ define_openapi! {
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update,
+        control_register::starter_risks::list,
+        control_register::starter_risks::adopt,
         control_register::reviews::list,
         control_register::reviews::set_interval,
         change_records::routes::list,
