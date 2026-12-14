@@ -1232,7 +1232,7 @@ test("High-tier review requires a report or certificate, supports inline file up
 
   // Trigger High-tier multi_choice ("none") and expired date rules.
   await main.getByRole("checkbox", { name: "None currently held", exact: true }).check();
-  await main.getByLabel(`${questionTextById("VRQ-GOV-04")} (UTC)`, { exact: true }).fill("2020-01-15");
+  await main.getByLabel(questionTextById("VRQ-GOV-04"), { exact: true }).fill("2020-01-15");
 
   const rulesSection = main.getByRole("region", { name: "Triggered finding rules", exact: true });
   await expect(rulesSection.getByRole("listitem")).toHaveCount(2);
