@@ -1,4 +1,3 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -303,8 +302,7 @@ export default function ProcessingActivityExportDialog({
         {asOfDate && (
           <TextInput
             label="As-of time (UTC)"
-            description="24-hour UTC time (HH:MM or HH:MM:SS). Defaults to end of day UTC."
-            placeholder="23:59:59"
+            description="24-hour HH:MM or HH:MM:SS. Blank means the end of the day."
             isOptional
             value={asOfTime}
             onChange={(value) => { setAsOfTime(value); setError(""); }}
@@ -336,34 +334,37 @@ export default function ProcessingActivityExportDialog({
       </Text>
 
       {receipt && (
-        <>
-          <Divider />
-          <Facts placement="peek">
-            <MetadataListItem label="File">
-              <Text>{receipt.filename}</Text>
+        <Facts placement="peek">
+          <MetadataListItem label="File">
+            <Text>{receipt.filename}</Text>
+          </MetadataListItem>
+          <MetadataListItem label="Article">
+            <Text>{receipt.article}</Text>
+          </MetadataListItem>
+          {receipt.activityCount !== undefined && (
+            <MetadataListItem label="Activities">
+              <Text hasTabularNumbers>{receipt.activityCount}</Text>
             </MetadataListItem>
-            <MetadataListItem label="Scope">
-              <Text>
-                {receipt.article}
-                {receipt.activityCount !== undefined ? ` · ${receipt.activityCount} ${receipt.activityCount === 1 ? "activity" : "activities"}` : ""}
-                {receipt.asOf ? <> · As of <DateText value={receipt.asOf} withTime={receipt.asOf.includes("T")} /></> : " · Current state"}
-              </Text>
+          )}
+          <MetadataListItem label="As of">
+            {receipt.asOf
+              ? <Text><DateText value={receipt.asOf} withTime={receipt.asOf.includes("T")} /></Text>
+              : <Text>Current register</Text>}
+          </MetadataListItem>
+          <MetadataListItem label="Size">
+            <Text>{formatBytes(receipt.byteSize)}</Text>
+          </MetadataListItem>
+          {receipt.contentDigest && (
+            <MetadataListItem label="Digest">
+              <Identifier value={receipt.contentDigest} label="export digest" />
             </MetadataListItem>
-            <MetadataListItem label="Size">
-              <Text>{formatBytes(receipt.byteSize)}</Text>
+          )}
+          {receipt.engagementTitle && (
+            <MetadataListItem label="Selected in engagement">
+              <Text>{receipt.engagementTitle}</Text>
             </MetadataListItem>
-            {receipt.contentDigest && (
-              <MetadataListItem label="Digest">
-                <Identifier value={receipt.contentDigest} label="export digest" />
-              </MetadataListItem>
-            )}
-            {receipt.engagementTitle && (
-              <MetadataListItem label="Selected in engagement">
-                <Text>{receipt.engagementTitle}</Text>
-              </MetadataListItem>
-            )}
-          </Facts>
-        </>
+          )}
+        </Facts>
       )}
     </FormDialog>
   );
