@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE: /run/secrets/sophos_central_client_secret
+    secrets:
+      - sophos_central_client_secret
+
+secrets:
+  sophos_central_client_secret:
+    file: "${OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE:?Set the host path to the Sophos Central API client secret}"

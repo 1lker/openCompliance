@@ -2,8 +2,8 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { loadAuthentication, type WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../data/queryClient";
+import type { WorkspaceAccess } from "../api";
+import { authenticationQueryOptions } from "../data/authenticationQuery";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { InlineRow, PageFailure, Region, SettingRow, SettingRows } from "../ui/layout";
 import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
@@ -22,13 +22,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   const { isExampleWorkspace } = useExampleIdentity(access);
   const { workspaceName } = useSessionNames(access);
   const [renaming, setRenaming] = useState(false);
-  const authQuery = useQuery<boolean>({
-    queryKey: ["authentication", ...sessionScopeKey(access)],
-    queryFn: ({ signal }) => loadAuthentication(signal),
-    meta: { shellBackground: true },
-    retry: false,
-    staleTime: 60_000,
-  });
+  const authQuery = useQuery(authenticationQueryOptions(access));
   const { refetch } = authQuery;
   const retry = useCallback(() => {
     void refetch();

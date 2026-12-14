@@ -1,4 +1,7 @@
-use std::{borrow::Cow, collections::BTreeSet};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use open_compliance_core::scratch_database::ScratchDatabase;
 
@@ -10,6 +13,7 @@ use crate::control_register::{
 };
 
 const ADOPTIONS: &str = "/api/starter-controls/adoptions";
+const IMPORTS: &str = "/api/starter-controls/imports";
 const SOC2: &str = "/api/framework-packs/shipped/aicpa-soc2-security/2017";
 const ISO: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
 const PACKS: [(&str, &str); 2] = [("aicpa-soc2-security", "2017"), ("iso-iec-27001", "2022")];
@@ -232,10 +236,18 @@ async fn adopted_starter_controls_get_their_evidence_type_and_the_register_filte
         .unwrap();
     assert_eq!(approval["automatedRule"], GITHUB_RULE);
 
-    // The scheduler asks once for the current period of every recurring control and of no
-    // other type.
+    // Once a period has begun since they were added, the scheduler asks once for the current
+    // period of every recurring control and of no other type.
     let recurring = titles_with(&entries, "periodic_manual");
     assert!(!recurring.is_empty());
+    sqlx::query(
+        "UPDATE program_controls SET created_at=statement_timestamp()-interval '1 year'
+         WHERE workspace_id=$1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let asked = job::run_for(&pool, None, Some(&workspace)).await.unwrap();
     assert_eq!(asked, recurring.len() as u64);
     let requested: Vec<String> = sqlx::query_scalar(
@@ -304,6 +316,353 @@ async fn adopted_starter_controls_get_their_evidence_type_and_the_register_filte
         .await,
         wrong_role
     );
+}
+
+/// Each requested period of the workspace by its control's title: the period's first day and
+/// the request's due date.
+async fn requested_periods(
+    pool: &PgPool,
+    workspace: &str,
+) -> BTreeMap<String, (NaiveDate, NaiveDate)> {
+    let rows: Vec<(String, NaiveDate, NaiveDate)> = sqlx::query_as(
+        "SELECT c.title,period.period_start,request.due_on
+         FROM control_evidence_request_periods period
+         JOIN control_evidence_requests request
+           ON (request.workspace_id,request.control_id,request.id)
+            =(period.workspace_id,period.control_id,period.evidence_request_id)
+         JOIN program_controls c ON (c.workspace_id,c.id)=(period.workspace_id,period.control_id)
+         WHERE period.workspace_id=$1",
+    )
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    rows.into_iter()
+        .map(|(title, start, due)| (title, (start, due)))
+        .collect()
+}
+
+/// A day that is not the first of its month, quarter, half year or year, so no schedule's
+/// period begins on it and the tests that run the job for it give the same answer every day.
+fn mid_period_day() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, 5, 19).unwrap()
+}
+
+/// Dates every control of the workspace to noon UTC on `day`.
+async fn date_controls(pool: &PgPool, workspace: &str, day: NaiveDate) {
+    sqlx::query(
+        "UPDATE program_controls SET created_at=($2::date+time '12:00') AT TIME ZONE 'UTC'
+         WHERE workspace_id=$1",
+    )
+    .bind(workspace)
+    .bind(day)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The day after today on the database clock: when a request the job opens is due.
+async fn database_tomorrow(pool: &PgPool) -> NaiveDate {
+    sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date+1")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Gives the workspace's control `title` a quarterly periodic schedule by a second revision made
+/// at noon UTC on `day`.
+async fn schedule_quarterly_on(
+    app: &Router,
+    pool: &PgPool,
+    cookie: &str,
+    workspace: &str,
+    title: &str,
+    day: NaiveDate,
+) {
+    let (controls, _) = register(app, cookie, None).await;
+    let id = controls
+        .iter()
+        .find(|control| control["title"] == title)
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    let mut revision = definition(
+        workspace,
+        "to-quarterly",
+        title,
+        json!({"evidenceCadence": "periodic_manual", "evidenceInterval": "quarterly"}),
+    );
+    revision["expectedRevision"] = json!(1);
+    let (status, revised) = call(
+        app,
+        &format!("{CONTROLS}/{id}/revisions"),
+        Some(cookie),
+        Some(revision),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    sqlx::query(
+        "UPDATE program_control_revisions SET revised_at=($4::date+time '12:00') AT TIME ZONE 'UTC'
+         WHERE workspace_id=$1 AND control_id=$2 AND revision=$3",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(2_i32)
+    .bind(day)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Activates SOC 2 and adopts all of its starter controls; returns the adopted entries.
+async fn adopt_soc2(app: &Router, cookie: &str, workspace: &str) -> Vec<&'static LibraryEntry> {
+    activate(app, cookie, workspace, SOC2).await;
+    let (framework, edition) = PACKS[0];
+    let entries: Vec<&LibraryEntry> = offered()
+        .into_iter()
+        .filter(|entry| !entry.codes(framework, edition).is_empty())
+        .collect();
+    let adoption = json!({
+        "workspaceId": workspace, "memberId": "operator", "requestId": "adopt-soc2",
+        "libraryVersion": library::shipped().ok().unwrap().version,
+        "packs": [{"framework": framework, "edition": edition}],
+        "entryIds": entries.iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>(),
+        "ownerMemberId": "operator"
+    });
+    let (status, adopted) = call(app, ADOPTIONS, Some(cookie), Some(adoption)).await;
+    assert_eq!(status, StatusCode::CREATED, "{adopted}");
+    entries
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn starter_controls_are_first_asked_for_the_period_that_begins_after_they_were_added() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let entries = adopt_soc2(&app, &operator, &workspace).await;
+    let recurring = titles_with(&entries, "periodic_manual");
+    assert!(recurring.len() > 1, "{recurring:?}");
+    // A control written by hand the same day.
+    let by_hand = "Hand-written quarterly check";
+    let (status, written) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(definition(
+            &workspace,
+            "by-hand",
+            by_hand,
+            json!({"evidenceCadence": "periodic_manual", "evidenceInterval": "quarterly"}),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{written}");
+    // Every control was added in the middle of its period, and the job runs that same day.
+    let day = mid_period_day();
+    date_controls(&pool, &workspace, day).await;
+    let tomorrow = database_tomorrow(&pool).await;
+    let (controls, _) = register(&app, &operator, None).await;
+    let mut under_way = BTreeMap::new();
+    for title in &recurring {
+        let control = controls
+            .iter()
+            .find(|control| control["title"] == title.as_str())
+            .unwrap();
+        let start: NaiveDate = sqlx::query_scalar("SELECT lower(control_evidence_period($1,$2))")
+            .bind(control["evidenceInterval"].as_str().unwrap())
+            .bind(day)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(start < day, "{title}");
+        under_way.insert(
+            title.clone(),
+            (control["id"].as_str().unwrap().to_owned(), start),
+        );
+    }
+    // One starter control was added on the first day of its period under way.
+    let on_first_day = recurring.iter().next().unwrap();
+    sqlx::query(
+        "UPDATE program_controls SET created_at=$3::timestamp AT TIME ZONE 'UTC'
+         WHERE workspace_id=$1 AND title=$2",
+    )
+    .bind(&workspace)
+    .bind(on_first_day)
+    .bind(under_way[on_first_day].1)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The period under way is asked for only where it began on the day its control was added;
+    // the control written by hand is asked for its quarter as before.
+    let asked = job::run_for(&pool, Some(day), Some(&workspace))
+        .await
+        .unwrap();
+    let requested = requested_periods(&pool, &workspace).await;
+    let expected = BTreeSet::from([on_first_day.clone(), by_hand.to_owned()]);
+    assert_eq!(requested.keys().cloned().collect::<BTreeSet<_>>(), expected);
+    assert_eq!(asked, expected.len() as u64);
+    assert_eq!(requested[by_hand].1, tomorrow);
+    assert_eq!(
+        requested[on_first_day],
+        (under_way[on_first_day].1, tomorrow)
+    );
+    // Every other starter control keeps its period under way on its schedule, with no request,
+    // and reads as never evidenced.
+    let (controls, _) = register(&app, &operator, None).await;
+    for (title, (id, start)) in &under_way {
+        if expected.contains(title) {
+            continue;
+        }
+        let (status, periods) = call(
+            &app,
+            &format!("{CONTROLS}/{id}/evidence-periods?from={start}&to={day}"),
+            Some(&operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{periods}");
+        let period = &periods["periods"][0];
+        assert_eq!(period["start"], json!(start), "{title}: {periods}");
+        assert!(
+            ["open", "gap"].contains(&period["state"].as_str().unwrap()),
+            "{title}: {periods}"
+        );
+        assert_eq!(period["request"], Value::Null, "{title}: {periods}");
+        let row = controls
+            .iter()
+            .find(|control| control["id"] == id.as_str())
+            .unwrap();
+        assert_eq!(
+            row["freshness"]["state"], "never_provided",
+            "{title}: {row}"
+        );
+    }
+
+    // Once a period has begun after they were added, every starter control is asked for it once,
+    // due as every period's request is.
+    sqlx::query(
+        "UPDATE program_controls c
+         SET created_at=(lower(control_evidence_period(c.evidence_interval,$2))-1)::timestamp
+                        AT TIME ZONE 'UTC'
+         WHERE c.workspace_id=$1
+           AND EXISTS (SELECT 1 FROM control_adoption_entries adopted
+                       WHERE (adopted.workspace_id,adopted.control_id)=(c.workspace_id,c.id))
+           AND c.evidence_interval IS NOT NULL",
+    )
+    .bind(&workspace)
+    .bind(day)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let later = job::run_for(&pool, Some(day), Some(&workspace))
+        .await
+        .unwrap();
+    assert_eq!(later as usize, recurring.len() + 1 - expected.len());
+    let requested = requested_periods(&pool, &workspace).await;
+    assert_eq!(requested.len(), recurring.len() + 1);
+    for (title, (_, start)) in &under_way {
+        assert_eq!(requested[title], (*start, tomorrow), "{title}");
+    }
+    assert_eq!(
+        job::run_for(&pool, Some(day), Some(&workspace))
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_schedule_a_person_sets_on_a_starter_control_is_asked_for_the_period_it_was_set_in() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let entries = adopt_soc2(&app, &operator, &workspace).await;
+    let recurring = titles_with(&entries, "periodic_manual");
+    assert!(!recurring.is_empty());
+    // A starter control whose library type is a policy, which a person then gives a quarterly
+    // schedule in the middle of the quarter it was added in.
+    let policy = titles_with(&entries, "policy")
+        .into_iter()
+        .next()
+        .expect("SOC 2 offers a policy control");
+    let day = mid_period_day();
+    schedule_quarterly_on(&app, &pool, &operator, &workspace, &policy, day).await;
+    date_controls(&pool, &workspace, day).await;
+
+    // Its quarter is asked for, as a schedule chosen later than the adoption always is; the
+    // starter controls whose schedule came with the adoption still wait for their next period.
+    let asked = job::run_for(&pool, Some(day), Some(&workspace))
+        .await
+        .unwrap();
+    let quarter: NaiveDate = sqlx::query_scalar("SELECT lower(control_evidence_period($1,$2))")
+        .bind("quarterly")
+        .bind(day)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        requested_periods(&pool, &workspace).await,
+        BTreeMap::from([(policy, (quarter, database_tomorrow(&pool).await))])
+    );
+    assert_eq!(asked, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_schedule_a_person_sets_on_an_imported_control_is_asked_for_the_period_it_was_set_in() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    // An imported control is created without an evidence schedule.
+    let title = "Imported backup rota";
+    let (status, imported) = call(
+        &app,
+        IMPORTS,
+        Some(&operator),
+        Some(
+            json!({"workspaceId": workspace, "memberId": "operator", "requestId": "import-rota",
+            "ownerMemberId": "operator", "format": "json",
+            "content": json!({"formatVersion": 1, "controls": [
+                {"title": title, "objective": "Back up production data", "scope": "Production",
+                 "reviewInterval": "quarterly"}
+            ]}).to_string()}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let created_with: Option<String> = sqlx::query_scalar(
+        "SELECT evidence_cadence FROM program_controls WHERE workspace_id=$1 AND title=$2",
+    )
+    .bind(&workspace)
+    .bind(title)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(created_with, None);
+    // A person gives it a quarterly schedule in the middle of the quarter it was imported in.
+    let day = mid_period_day();
+    schedule_quarterly_on(&app, &pool, &operator, &workspace, title, day).await;
+    date_controls(&pool, &workspace, day).await;
+
+    let asked = job::run_for(&pool, Some(day), Some(&workspace))
+        .await
+        .unwrap();
+    let quarter: NaiveDate = sqlx::query_scalar("SELECT lower(control_evidence_period($1,$2))")
+        .bind("quarterly")
+        .bind(day)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        requested_periods(&pool, &workspace).await,
+        BTreeMap::from([(title.to_owned(), (quarter, database_tomorrow(&pool).await))])
+    );
+    assert_eq!(asked, 1);
 }
 
 #[tokio::test]

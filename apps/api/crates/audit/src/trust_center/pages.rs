@@ -53,12 +53,46 @@ async fn render(state: AppState, request: PageRequest) -> Option<Response> {
             let site = site?;
             Some(page(&state, site.workspace(), true, &request.web_dist).await)
         }
+        (Surface::TrustCenter, path) if path.starts_with("/access/") => {
+            let site = site?;
+            let token = path.strip_prefix("/access/")?;
+            access_page(site.workspace(), token, true, &request.web_dist).await
+        }
         (Surface::App, path) => {
-            let slug = path.strip_prefix("/trust/")?;
-            Some(page(&state, slug, false, &request.web_dist).await)
+            let rest = path.strip_prefix("/trust/")?;
+            if let Some((slug, token)) = rest.split_once("/access/") {
+                return access_page(slug, token, false, &request.web_dist).await;
+            }
+            Some(page(&state, rest, false, &request.web_dist).await)
         }
         (Surface::TrustCenter, _) => None,
     }
+}
+
+/// The page an approved access link opens (`/trust/<workspace>/access/<token>` on the app,
+/// `/access/<token>` on the site, where the meta tag names the site's workspace). The web app
+/// reads the grant itself, so the page carries no content of the request: only the app, kept out
+/// of search because the address holds a private token.
+async fn access_page(slug: &str, token: &str, on_site: bool, web_dist: &Path) -> Option<Response> {
+    if slug.is_empty() || slug.contains('/') || token.is_empty() || token.contains('/') {
+        return None;
+    }
+    let template = tokio::fs::read_to_string(web_dist.join("index.html"))
+        .await
+        .unwrap_or_else(|_| FALLBACK_TEMPLATE.to_owned());
+    let mut response = html(
+        StatusCode::OK,
+        fill(
+            &template,
+            "Shared documents",
+            &status_head(on_site.then_some(slug)),
+            "",
+        ),
+    );
+    response
+        .headers_mut()
+        .insert(X_ROBOTS_TAG, HeaderValue::from_static(NOINDEX));
+    Some(response)
 }
 
 async fn page(state: &AppState, slug: &str, on_site: bool, web_dist: &Path) -> Response {
@@ -173,8 +207,11 @@ fn structured_data(payload: &PublicTrustCenter, canonical: &str, description: &s
                 "name": document.title,
                 "encodingFormat": document.content_type,
                 "datePublished": document.published_at.to_rfc3339_opts(SecondsFormat::Secs, true),
-                "url": format!("{origin}{}", document.download_path),
             });
+            // A document shared on request has no public address to point to.
+            if let Some(path) = &document.download_path {
+                item["url"] = Value::String(format!("{origin}{path}"));
+            }
             if let Some(summary) = &document.summary {
                 item["description"] = Value::String(summary.clone());
             }
@@ -232,12 +269,19 @@ fn content(payload: &PublicTrustCenter) -> String {
     } else {
         out.push_str("<ul>");
         for document in &payload.documents {
-            let _ = write!(
-                out,
-                "<li><a href=\"{}\">{}</a>",
-                escape(&document.download_path),
-                escape(&document.title)
-            );
+            match &document.download_path {
+                Some(path) => {
+                    let _ = write!(
+                        out,
+                        "<li><a href=\"{}\">{}</a>",
+                        escape(path),
+                        escape(&document.title)
+                    );
+                }
+                None => {
+                    let _ = write!(out, "<li>{} (shared on request)", escape(&document.title));
+                }
+            }
             if let Some(summary) = document.summary.as_deref() {
                 let _ = write!(out, "<p>{}</p>", escape(summary));
             }
@@ -252,6 +296,13 @@ fn content(payload: &PublicTrustCenter) -> String {
         out.push_str("</ul>");
     }
     out.push_str("</section>");
+    if !payload.frameworks.is_empty() {
+        out.push_str("<section><h2>Frameworks</h2><ul>");
+        for framework in &payload.frameworks {
+            let _ = write!(out, "<li>{}</li>", escape(&framework.name));
+        }
+        out.push_str("</ul></section>");
+    }
     if payload.subprocessors_enabled && !payload.subprocessors.is_empty() {
         out.push_str("<section><h2>Subprocessors</h2><ul>");
         for subprocessor in &payload.subprocessors {
@@ -499,7 +550,9 @@ async fn sitemap_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trust_center::{PublicSubprocessor, PublicTrustCenterDocument};
+    use crate::trust_center::{
+        PublicFramework, PublicSubprocessor, PublicTrustCenterDocument, TrustCenterDocumentAccess,
+    };
     use crate::vendors::{ProcessingRole, VendorStatus};
 
     fn at(text: &str) -> DateTime<Utc> {
@@ -522,7 +575,10 @@ mod tests {
                 content_type: "application/pdf".to_owned(),
                 size_bytes: 10,
                 published_at: at("2026-12-01T10:00:00Z"),
-                download_path: "/api/public/trust-center/acme/documents/soc2/download".to_owned(),
+                access: TrustCenterDocumentAccess::Public,
+                download_path: Some(
+                    "/api/public/trust-center/acme/documents/soc2/download".to_owned(),
+                ),
             }],
             subprocessors_enabled: true,
             subprocessors: vec![PublicSubprocessor {
@@ -530,6 +586,10 @@ mod tests {
                 processing_role: ProcessingRole::Subprocessor,
                 status: VendorStatus::InUse,
             }],
+            frameworks: vec![PublicFramework {
+                name: "SOC 2".to_owned(),
+            }],
+            nda_required: false,
         }
     }
 
@@ -543,6 +603,26 @@ mod tests {
             "https://trust.acme.test/",
             on_site,
         )
+    }
+
+    #[test]
+    fn a_document_shared_on_request_has_no_link_and_frameworks_are_listed() {
+        let mut shown = payload();
+        shown.documents[0].access = TrustCenterDocumentAccess::OnRequest;
+        shown.documents[0].download_path = None;
+        let body = content(&shown);
+        assert!(!body.contains("<a href"), "{body}");
+        assert!(body.contains("(shared on request)"), "{body}");
+        assert!(
+            body.contains("<h2>Frameworks</h2><ul><li>SOC 2</li></ul>"),
+            "{body}"
+        );
+        let data = structured_data(&shown, "https://trust.acme.test/", "d");
+        assert!(
+            data["mainEntity"]["itemListElement"][0]["item"]
+                .get("url")
+                .is_none()
+        );
     }
 
     #[test]

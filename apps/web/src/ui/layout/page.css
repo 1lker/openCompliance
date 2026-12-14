@@ -471,7 +471,7 @@ button.oc-list-row-trigger {
   margin: 0;
   font: inherit;
   cursor: pointer;
-  min-block-size: var(--spacing-6);
+  min-block-size: 0;
   border-radius: var(--radius-inner);
 }
 
@@ -500,6 +500,27 @@ button.oc-list-row-trigger {
   display: inline-flex;
   align-items: center;
   margin-block: calc(var(--spacing-1) * -1);
+}
+
+/*
+ * A list row's title line is one text line whatever is on it: a button, a link or plain text, with or without a "⋯"
+ * menu. The title button takes no minimum height (the row is the click target, so the 44 px control minimum of
+ * `ui.css` is not wanted on it), and the menu's box takes no height, so its button, centred on the line, reaches past
+ * the line into the row's padding. A row that cannot be opened and has no menu is then as tall as its neighbours.
+ * The exception is a text button that has dropped under the status on a narrow screen: it is alone on its own line,
+ * which keeps the height of the button, so it never overlaps the status or the metadata line.
+ */
+.oc-list-row-item .oc-list-row-menu {
+  block-size: 0;
+  margin-block: 0;
+}
+
+@media (width < 40rem) {
+  .oc-list-row-item .oc-list-row-head:has(> .oc-list-row-status):has(.oc-list-row-menu button:not([aria-haspopup]))
+    > .oc-list-row-menu {
+    block-size: auto;
+    margin-block: calc(var(--spacing-1) * -1);
+  }
 }
 
 /* A row without a "⋯" in a list whose other rows have one keeps the menu button's width. */

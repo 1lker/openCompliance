@@ -88,9 +88,11 @@ export default function PublishedDocumentsSection({
         meta={(
           <InlineFacts
             items={[
+              ...(item.access === "on_request" ? ["On request"] : []),
               <bdi>{item.fileName}</bdi>,
               `Version ${item.documentVersion}`,
               <>Published <DateText value={item.publishedAt} /></>,
+              ...(item.downloadCount > 0 ? [`${item.downloadCount} ${item.downloadCount === 1 ? "download" : "downloads"}`] : []),
             ]}
           />
         )}

@@ -1,0 +1,92 @@
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useState } from "react";
+import { FormDialog } from "../../ui/overlay/Dialogs";
+import {
+  TRUST_CENTER_ACCESS_DAYS_MAX,
+  TRUST_CENTER_NDA_MAX_CHARS,
+  type TrustCenterSettings,
+} from "../types";
+
+export interface EditAccessSettingsInput {
+  ndaText: string | null;
+  accessDays: number;
+}
+
+/**
+ * DESIGN.md §1.6 FormDialog: the confidentiality agreement visitors accept before opening
+ * documents shared on request, and how long an approval lasts by default.
+ */
+export default function EditAccessSettingsDialog({
+  settings,
+  busy,
+  error,
+  onClose,
+  onSubmit,
+}: {
+  settings: TrustCenterSettings;
+  busy: boolean;
+  error: string;
+  onClose: () => void;
+  onSubmit: (input: EditAccessSettingsInput) => void;
+}) {
+  const [ndaText, setNdaText] = useState(settings.ndaText ?? "");
+  const [days, setDays] = useState(String(settings.accessDays ?? 30));
+  const [problems, setProblems] = useState<{ ndaText?: string; days?: string }>({});
+
+  function submit() {
+    if (busy) return;
+    const value = Number(days.trim());
+    const next = {
+      ...([...ndaText.trim()].length > TRUST_CENTER_NDA_MAX_CHARS
+        ? { ndaText: `Enter up to ${TRUST_CENTER_NDA_MAX_CHARS.toLocaleString("en")} characters.` }
+        : {}),
+      ...(!Number.isInteger(value) || value < 1 || value > TRUST_CENTER_ACCESS_DAYS_MAX
+        ? { days: `Enter a whole number of days from 1 to ${TRUST_CENTER_ACCESS_DAYS_MAX}.` }
+        : {}),
+    };
+    setProblems(next);
+    if (next.ndaText || next.days) return;
+    onSubmit({ ndaText: ndaText.trim() || null, accessDays: value });
+  }
+
+  return (
+    <FormDialog
+      isOpen
+      title="Edit access to private documents"
+      subtitle="Applies to new approvals. Approved links keep the terms they were approved with."
+      submitLabel="Save changes"
+      isSubmitting={busy}
+      error={error || undefined}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      <TextArea
+        label="Confidentiality agreement"
+        description="Visitors type their name to accept it before downloading. Leave it empty to skip this step."
+        value={ndaText}
+        rows={8}
+        maxLength={TRUST_CENTER_NDA_MAX_CHARS}
+        isOptional
+        isDisabled={busy}
+        onChange={(value) => {
+          setNdaText(value);
+          if (problems.ndaText) setProblems((current) => ({ ...current, ndaText: undefined }));
+        }}
+        status={problems.ndaText ? { type: "error", message: problems.ndaText } : undefined}
+      />
+      <TextInput
+        label="Days a link stays open"
+        description="The default when you approve a request."
+        inputMode="numeric"
+        value={days}
+        isDisabled={busy}
+        onChange={(value) => {
+          setDays(value);
+          if (problems.days) setProblems((current) => ({ ...current, days: undefined }));
+        }}
+        status={problems.days ? { type: "error", message: problems.days } : undefined}
+      />
+    </FormDialog>
+  );
+}
