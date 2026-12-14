@@ -512,6 +512,13 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
       const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
       return { label: question.text, value: answer?.label ?? "Not answered" };
     });
+  // A reason recorded while there was no agreement stays on the record after one is given.
+  const agreementOnRecord = vendor.dpaReference && vendor.dpaSignedOn
+    ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
+    : vendor.dpaUrl ? "Linked below" : null;
+  const agreement = agreementOnRecord
+    ? vendor.dpaExemptionReason ? <>{agreementOnRecord}. Earlier reason there was none: {vendor.dpaExemptionReason}</> : agreementOnRecord
+    : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded";
   const shortItems: FactItem[] = [
     { label: "Data shared", value: dataSharedLabels[vendor.dataShared] },
     { label: "Processing role", value: processingRoleLabels[vendor.processingRole] },
@@ -523,13 +530,7 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
         ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></>
         : "No contract recorded",
     },
-    {
-      label: "Data processing agreement",
-      value: vendor.dpaReference && vendor.dpaSignedOn
-        ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
-        : vendor.dpaUrl ? "Linked below"
-          : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded",
-    },
+    { label: "Data processing agreement", value: agreement },
     ...answers,
   ];
   const longItems: FactItem[] = [

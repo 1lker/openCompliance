@@ -661,7 +661,7 @@ test("an ended vendor offers no review action", async ({ page }) => {
   await expect(page.getByRole("menuitem")).toHaveText(["Reopen vendor"]);
 });
 
-test("a vendor with a linked data processing agreement is approved without a reason and never shows one", async ({ page }) => {
+test("a vendor with a linked data processing agreement is approved without asking for a reason, and the reason recorded earlier stays", async ({ page }) => {
   await routeSession(page, operator);
   const linked: Vendor = {
     ...reviewedCourier, dpaUrl: "https://courier.example.com/legal/dpa", dpaExemptionReason: "Recorded before the agreement was linked.",
@@ -674,9 +674,9 @@ test("a vendor with a linked data processing agreement is approved without a rea
     return route.fulfill({ status: 201, json: { access: operator, vendor: { ...linked, status: "approved", revision: 3 } } });
   });
 
+  // The agreement is linked, and the reason given while there was none is still on the record.
   await page.goto("/?view=vendors&vendor=12&tab=details");
-  await expect(page.getByText("Linked below")).toBeVisible();
-  await expect(page.getByText("None: Recorded before the agreement was linked.")).toHaveCount(0);
+  await expect(page.getByText(/Linked below\. Earlier reason there was none: Recorded before the agreement was linked\./)).toBeVisible();
 
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Approve vendor" });
@@ -686,7 +686,38 @@ test("a vendor with a linked data processing agreement is approved without a rea
   await approve.click();
   await expect(toast(page, "Courier Mail approved.")).toBeVisible();
   expect(approvals).toHaveLength(1);
-  expect(approvals[0]).toMatchObject({ dpaExemptionReason: null });
+  expect(approvals[0]).toMatchObject({ dpaExemptionReason: "Recorded before the agreement was linked." });
+});
+
+test("an edit that does not touch the data processing agreement keeps the reason recorded for it", async ({ page }) => {
+  await routeSession(page, operator);
+  const linked: Vendor = {
+    ...reviewedCourier, status: "in_use", approvedOn: "2026-11-06", approvedByMemberId: "priya", approvedBy: person("priya", "Priya Shah"),
+    dpaUrl: "https://courier.example.com/legal/dpa", dpaExemptionReason: "Recorded before the agreement was linked.",
+  };
+  const edits: Array<Record<string, unknown>> = [];
+  await page.route(listPath, (route) => route.fulfill({ json: vendorPage(operator, [linked]) }));
+  await page.route("**/api/vendors/12", (route) => route.fulfill({ json: detail(operator, linked) }));
+  await page.route("**/api/vendors/12/revisions", (route) => {
+    edits.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ status: 201, json: { access: operator, vendor: { ...linked, revision: 4 } } });
+  });
+
+  await page.goto("/?view=vendors&vendor=12");
+  await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  const drawer = page.getByRole("dialog", { name: "Edit vendor" });
+  // The agreement is linked, so the form does not ask for a reason; the one on the record is not shown as a field.
+  await expect(drawer.getByRole("textbox", { name: /^Reason there is no data processing agreement/ })).toHaveCount(0);
+  await drawer.getByRole("textbox", { name: /^Service provided/ }).fill("Transactional email for receipts and invoices");
+  await drawer.getByRole("button", { name: "Save changes" }).click();
+  await expect(toast(page, "Courier Mail updated.")).toBeVisible();
+  expect(edits).toHaveLength(1);
+  expect(edits[0]).toMatchObject({
+    service: "Transactional email for receipts and invoices",
+    dpaUrl: "https://courier.example.com/legal/dpa",
+    dpaExemptionReason: "Recorded before the agreement was linked.",
+  });
 });
 
 test("giving an in-use vendor that shares personal data a data processing agreement link takes the reason field away", async ({ page }) => {

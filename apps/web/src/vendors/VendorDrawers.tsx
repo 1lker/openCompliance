@@ -3,13 +3,14 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -20,7 +21,7 @@ import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { characterCount, countryName, entityCountryName, isHttpsLink } from "./catalog";
+import { catalogAgreementLink, characterCount, countryName, entityCountryName, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import {
   DocumentField,
@@ -170,6 +171,25 @@ function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChan
   );
 }
 
+/**
+ * The agreement link the catalog publishes for the picked vendor. It is shown under the agreement link field and
+ * taken only when the operator uses it: a link counts as the vendor's agreement once someone has confirmed it.
+ */
+function CatalogAgreementHint({ vendorName, link, isDisabled, onUse }: {
+  vendorName: string; link: string; isDisabled: boolean; onUse: () => void;
+}) {
+  return (
+    <>
+      <Text type="supporting" color="secondary" wordBreak="break-word">
+        The catalog lists {vendorName}&apos;s agreement at <Link href={link} type="inherit" isExternalLink hasUnderline>{link}</Link>
+      </Text>
+      <Actions>
+        <Button label="Use this link" variant="secondary" isDisabled={isDisabled} onClick={onUse} />
+      </Actions>
+    </>
+  );
+}
+
 /** The vendor's links, in the order the form asks for them, with their labels. */
 const linkFields = [
   ["website", "Website"],
@@ -247,7 +267,8 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     },
     onFill: (fill) => {
       setEntityIndex(0);
-      setFields((previous) => ({ ...previous, ...fill, dataShared: "", processingRole: "" }));
+      // The agreement link starts empty for every pick: the catalog's is offered under the field, not filled in.
+      setFields((previous) => ({ ...previous, ...fill, dpaUrl: "", dataShared: "", processingRole: "" }));
       setShownBadLinks({});
     },
   });
@@ -264,6 +285,12 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const legalEntityTooLong = characterCount(fields.legalEntity.trim()) > TITLE_MAX;
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
   const hasDpa = Boolean(fields.dpaReference?.trim() || fields.dpaUrl.trim());
+  const agreementLink = pick.chosen ? catalogAgreementLink(pick.chosen) : "";
+  function takeCatalogAgreementLink() {
+    setFields((previous) => ({ ...previous, dpaUrl: agreementLink }));
+    setShownBadLinks((previous) => ({ ...previous, dpaUrl: false }));
+    formRef.current?.querySelector<HTMLInputElement>('input[name="vendor-link-dpaUrl"]')?.focus();
+  }
   const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !hasDpa;
   const missing = !fields.name.trim() ? "Enter the vendor name."
     : !fields.service.trim() ? "Describe the service."
@@ -305,7 +332,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       subprocessorsUrl: fields.subprocessorsUrl.trim() || null,
     };
     void write.run((requestId, signal) => vendor
-      ? changeVendor(access, vendor, "revisions", requestId, { ...base, dpaExemptionReason: needsReason ? reason.trim() : null }, signal)
+      ? changeVendor(access, vendor, "revisions", requestId, { ...base, dpaExemptionReason: reason.trim() || null }, signal)
       : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),
     () => {
       if (vendor) {
@@ -386,11 +413,22 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={locked} />}
-      {linkFields.map(([key, label]) => (
-        <TextInput key={key} htmlName={`vendor-link-${key}`} label={label} isOptional type="url" value={fields[key]}
-          onChange={setLink(key)} onBlur={blurLink(key)} isDisabled={locked}
-          status={showBadLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
-      ))}
+      {linkFields.map(([key, label]) => {
+        const input = (
+          <TextInput htmlName={`vendor-link-${key}`} label={label} isOptional type="url" value={fields[key]}
+            onChange={setLink(key)} onBlur={blurLink(key)} isDisabled={locked}
+            status={showBadLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
+        );
+        // The stack stays whether or not the hint shows, so typing in the field never remounts it.
+        return key === "dpaUrl" && pick.chosen && agreementLink ? (
+          <TightStack key={key}>
+            {input}
+            {!fields.dpaUrl.trim() && (
+              <CatalogAgreementHint vendorName={pick.chosen.name} link={agreementLink} isDisabled={locked} onUse={takeCatalogAgreementLink} />
+            )}
+          </TightStack>
+        ) : <Fragment key={key}>{input}</Fragment>;
+      })}
       {pick.chosen && <CatalogFacts access={access} vendor={pick.chosen} />}
       <OverlayPresence value={registered}>
         {(existing) => (
@@ -530,7 +568,9 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
       onSubmit={() => {
         if (missing) return;
         void write.run((requestId, signal) => changeVendor(access, vendor, "approval", requestId, {
-          approvedOn, conditions: conditions.trim() || null, dpaExemptionReason: needsReason ? reason.trim() : null,
+          approvedOn, conditions: conditions.trim() || null,
+          // A reason recorded earlier stays when the vendor has an agreement now; only a needed one is asked for.
+          dpaExemptionReason: needsReason ? reason.trim() : vendor.dpaExemptionReason,
         }, signal), () => onSaved(`${vendor.name} approved.`));
       }}>
       <DateField label="Approved on" value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />

@@ -160,8 +160,10 @@ export function entityCountryName(entity: CatalogVendor["legalEntities"][number]
 
 /**
  * What picking a vendor puts in the form: its name, its service, the chosen legal entity (defaulting to the first)
- * and that entity's country, its website, trust page, security page (when distinct from the trust page), agreement
- * and subprocessor list links. When the chosen entity names no country, the country stays empty for the operator.
+ * and that entity's country, its website, trust page, security page (when distinct from the trust page) and
+ * subprocessor list links. When the chosen entity names no country, the country stays empty for the operator.
+ * The agreement link is not filled: a link counts as the vendor's agreement only once the operator has typed or
+ * confirmed it, so the form offers the catalog's link (`catalogAgreementLink`) instead.
  */
 export function catalogFill(vendor: CatalogVendor, entityIndex = 0) {
   const entity = vendor.legalEntities[entityIndex] ?? vendor.legalEntities[0];
@@ -175,9 +177,13 @@ export function catalogFill(vendor: CatalogVendor, entityIndex = 0) {
     website: linkOrEmpty(vendor.website),
     trustPageUrl,
     securityPageUrl: sameHttpsLink(trustPageUrl, securityPageUrl) ? "" : securityPageUrl,
-    dpaUrl: linkOrEmpty(vendor.dpaUrl),
     subprocessorsUrl: linkOrEmpty(vendor.subprocessorsUrl),
   };
+}
+
+/** The agreement link the catalog publishes for a vendor when the form may take it, or empty. It is offered, never filled. */
+export function catalogAgreementLink(vendor: CatalogVendor): string {
+  return linkOrEmpty(vendor.dpaUrl);
 }
 
 /**
