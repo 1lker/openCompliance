@@ -28,7 +28,9 @@ import {
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { truncateMiddle } from "../ui/truncate";
+import { WrittenText } from "../ui/WrittenText";
 import { defaultPolicyHistoryDates } from "./dates";
+import { listPolicyOwnerChanges } from "./governanceTransport";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus from "./PolicyStatus";
 import {
@@ -68,6 +70,13 @@ export default function PolicyHistory({
   );
   const records = useScopeRecords(read, onAccessError);
   const cursor = records.page?.nextBefore ?? null;
+
+  const readOwnerChanges = useCallback(
+    (before: string | null, signal: AbortSignal) => listPolicyOwnerChanges(access, policy.id, before, signal),
+    [access, policy.id],
+  );
+  const ownerChanges = useScopeRecords(readOwnerChanges, onAccessError);
+  const ownerChangeCursor = ownerChanges.page?.nextBefore ?? null;
 
   const [loadedTimeline, setLoadedTimeline] = useState<{ key: string; data: PolicyTimelineResponse } | null>(null);
   const [timelineStatus, setTimelineStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -301,6 +310,43 @@ export default function PolicyHistory({
               hasOlder={cursor !== null}
               load={() => void records.load(cursor)}
             />
+            {(ownerChanges.page?.items.length || ownerChangeCursor !== null || ownerChanges.status === "error") ? (
+              <Region title="Owner changes" headingId="policy-owner-changes-heading" level={3}>
+                {ownerChanges.page?.items.length ? (
+                  <Rows aria-label="Policy owner changes">
+                    {ownerChanges.page.items.map((change) => (
+                      <ListRow
+                        key={change.id}
+                        title="Owner changed"
+                        meta={(
+                          <InlineFacts
+                            items={[
+                              <bdi key="by">{personInSentence(change.changedBy)}</bdi>,
+                              <DateText key="at" value={change.changedAt} withTime />,
+                            ]}
+                          />
+                        )}
+                        body={(
+                          <TightStack>
+                            <Text type="supporting" color="secondary">
+                              {change.handover ? "Handed over from " : "From "}
+                              <bdi>{personInSentence(change.previousOwner)}</bdi> to <bdi>{personInSentence(change.owner)}</bdi>
+                            </Text>
+                            {change.handover && <WrittenText>{change.handover.reason}</WrittenText>}
+                          </TightStack>
+                        )}
+                      />
+                    ))}
+                  </Rows>
+                ) : null}
+                <ScopePageActions
+                  label="policy owner changes"
+                  status={ownerChanges.status}
+                  hasOlder={ownerChangeCursor !== null}
+                  load={() => void ownerChanges.load(ownerChangeCursor)}
+                />
+              </Region>
+            ) : null}
           </>
         ) : invalidPeriod ? (
           <Banner

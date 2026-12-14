@@ -40,7 +40,7 @@ export function isNonEmptyString(value: unknown): value is string {
 }
 
 /** Whether `value` is a handover note: the reason an administrator gave for handing a record over. */
-export function isHandoverNote(value: unknown): value is { reason: string } {
+export function isHandoverNote(value: unknown): value is Record<string, unknown> & { reason: string } {
   return isRecord(value) && isNonEmptyString(value.reason);
 }
 
