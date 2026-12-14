@@ -69,6 +69,15 @@ async function mockControl(page: Page, reviews: () => ControlReviewPage, shown: 
   await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
 }
 
+/** Counts every read of the control's reviews the page sends from now on, a cancelled one included. */
+function countReviewReads(page: Page) {
+  const reads = { count: 0 };
+  page.on("request", (request) => {
+    if (request.method() === "GET" && new URL(request.url()).pathname === "/api/controls/12/reviews") reads.count += 1;
+  });
+  return reads;
+}
+
 async function openControl(page: Page) {
   await page.goto("/controls/12?tab=details");
   await expect(page.getByRole("region", { name: control.title, exact: true })).toBeVisible();
@@ -109,6 +118,7 @@ test("records a review that confirms the control and clears the overdue state", 
   await expect(drawer).toBeVisible();
   expect(posted).toHaveLength(0);
   await drawer.getByRole("radio", { name: /Confirmed unchanged/ }).check();
+  const reviewReads = countReviewReads(page);
   await drawer.getByRole("button", { name: "Record review" }).click();
 
   await expect(notifications(page).getByText("Review recorded.")).toBeVisible();
@@ -122,6 +132,8 @@ test("records a review that confirms the control and clears the overdue state", 
   // The control's own "Next review" field moves once with the recorded review.
   await expect(detail.locator('time[datetime="2027-12-05"]')).toHaveCount(1);
   await expect(reviews.getByRole("list", { name: "Recorded reviews" }).getByRole("listitem")).toHaveCount(2);
+  // The save reads the reviews again once.
+  expect(reviewReads.count).toBe(1);
 });
 
 test("a needs-work review names the owner and severity of the fix", async ({ page }) => {
@@ -467,10 +479,13 @@ test("not applicable any more excludes the control with the note as its reason, 
 
   const interval = await openIntervalDialog(page, reviews);
   await interval.getByRole("spinbutton", { name: /Review every/ }).fill("6");
+  const reviewReads = countReviewReads(page);
   await interval.getByRole("button", { name: "Save interval" }).click();
   await expect(notifications(page).getByText("Review interval saved.")).toBeVisible();
   expect(intervals).toEqual([{ workspaceId: "northwind", memberId: "priya-shah", intervalMonths: 6 }]);
   await expect(page.getByLabel("Control facts")).toContainText("Every 6 months");
+  // The interval change reads the reviews again once.
+  expect(reviewReads.count).toBe(1);
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toBeFocused();
 });
 

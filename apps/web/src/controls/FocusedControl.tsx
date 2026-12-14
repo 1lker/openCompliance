@@ -688,7 +688,7 @@ export default function FocusedControl({
           onReloadControl={reloadSelectedControl}
           onRefreshEvidence={() => void refreshControlQuietly()}
           onControlChange={(change) => {
-            invalidateControlData(queryClient, access);
+            // Reviews call this only after their own save, which has already refreshed the control's reads.
             setControl((current) => current && { ...current, ...change });
             if ("revision" in change) follow(change.revision);
           }}

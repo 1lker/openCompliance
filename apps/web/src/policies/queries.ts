@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type InvalidateOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
@@ -68,17 +68,19 @@ export function invalidatePolicyData(
 
 /**
  * Invalidates the exact reads a link or unlink changes: the required list, the policy's links and
- * each control's links.
+ * each control's links. Pass `{ cancelRefetch: false }` right after `invalidatePolicyData` to wait for
+ * the reads it has just started instead of sending them again.
  */
 export function invalidateLinkReads(
   queryClient: QueryClient, access: WorkspaceAccess, policyId: string, links: readonly Pick<PolicyControlLink, "controlId">[],
+  options?: InvalidateOptions,
 ) {
   const keys: QueryKey[] = [
     policyLinkKeys.required(access),
     policyLinkKeys.policyControls(access, policyId),
     ...[...new Set(links.map((link) => link.controlId))].map((controlId) => policyLinkKeys.controlPolicies(access, controlId)),
   ];
-  return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey, exact: true })));
+  return Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey, exact: true }, options)));
 }
 
 /**
