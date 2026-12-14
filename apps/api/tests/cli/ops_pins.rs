@@ -180,21 +180,36 @@ fn pnpm_version_and_hash_have_a_single_source_of_truth() {
         "Dockerfile must not duplicate a second pnpm version or hash alongside apps/web/package.json"
     );
 
-    let checks = fs::read_to_string(root.join(".github/workflows/checks.yml"))
-        .expect("read .github/workflows/checks.yml");
-    let expected_ci_pin = format!("pnpm@{version}");
-    let ci_pins = extract_pnpm_pins(&checks);
+    // Workflows install pnpm with pnpm/action-setup, which reads the version and hash from
+    // apps/web/package.json, so no workflow may name a pnpm version of its own.
+    let workflows = root.join(".github/workflows");
+    let mut setups_in_checks = 0;
+    for entry in fs::read_dir(&workflows).expect("read .github/workflows") {
+        let path = entry.expect("read a workflow entry").path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("yml") {
+            continue;
+        }
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let content = fs::read_to_string(&path).unwrap_or_else(|_| panic!("read {name}"));
+        let pins = extract_pnpm_pins(&content);
+        assert!(
+            pins.is_empty(),
+            ".github/workflows/{name} pins pnpm itself ({pins:?}); take it from apps/web/package.json ({pm})"
+        );
+        let setups = content.matches("pnpm/action-setup@").count();
+        let from_package = content
+            .matches("package_json_file: apps/web/package.json")
+            .count();
+        assert_eq!(
+            setups, from_package,
+            ".github/workflows/{name}: every pnpm/action-setup step must read package_json_file: apps/web/package.json"
+        );
+        if name == "checks.yml" {
+            setups_in_checks = setups;
+        }
+    }
     assert!(
-        !ci_pins.is_empty(),
-        ".github/workflows/checks.yml must pin pnpm ({expected_ci_pin})"
-    );
-    let ci_mismatches: Vec<&str> = ci_pins
-        .iter()
-        .map(String::as_str)
-        .filter(|pin| *pin != expected_ci_pin)
-        .collect();
-    assert!(
-        ci_mismatches.is_empty(),
-        ".github/workflows/checks.yml pnpm pins disagree with apps/web/package.json ({expected_ci_pin}): {ci_mismatches:?}"
+        setups_in_checks > 0,
+        ".github/workflows/checks.yml must install pnpm with pnpm/action-setup from apps/web/package.json ({pm})"
     );
 }

@@ -72,6 +72,9 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/authentication"
             || template == "/api/setup"
             || template.starts_with("/api/oidc/")
+            // Every member may connect an AI assistant to the MCP server, so the OAuth discovery,
+            // registration, consent and token routes are open to a participant too.
+            || template.starts_with("/api/oauth/")
             || template.starts_with(MINE)
             || template == "/api/my-work"
             // A participant lists the trainings assigned to them and completes their own.
