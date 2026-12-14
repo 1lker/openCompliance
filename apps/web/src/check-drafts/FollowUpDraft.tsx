@@ -54,7 +54,7 @@ function DraftHistory({ draft }: { draft: CheckDraft }) {
           <TightStack key={event.version}>
             <Person
               person={event.actor}
-              secondary={`${ACTION[event.action]} · ${formatDateTime(event.recordedAt)}`}
+              secondary={[ACTION[event.action], formatDateTime(event.recordedAt)]}
             />
             {replaced && <WrittenText as="p" color="secondary">{event.text}</WrittenText>}
           </TightStack>

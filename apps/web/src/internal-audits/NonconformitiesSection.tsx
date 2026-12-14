@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -29,7 +29,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
-import { NO_OWNER_LABEL, personFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { NO_OWNER_LABEL, PersonFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -66,8 +66,8 @@ function ownerLabel(nc: Nonconformity): string {
 }
 
 /** The owner as one fact on a meta line: the name, and "left the workspace" when an operator's view says so. */
-function ownerFact(nc: Nonconformity): string {
-  return nc.owner ? personFact(nc.owner) : ownerLabel(nc);
+function ownerFact(nc: Nonconformity): ReactNode {
+  return nc.ownerMemberId && !nc.owner ? UNKNOWN_MEMBER_LABEL : <PersonFact key="owner" person={nc.owner} />;
 }
 
 function matchesNonconformity(nc: Nonconformity, term: string): boolean {

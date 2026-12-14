@@ -86,7 +86,7 @@ function renderAuditorValue(entry: InternalAudit, showLinkage: boolean): ReactNo
       entry.auditorAffiliation,
       linkageLabel,
     ].filter((part): part is string => Boolean(part));
-    return <Person person={entry.auditor} secondary={parts.length > 0 ? parts.join(" · ") : undefined} inline />;
+    return <Person person={entry.auditor} secondary={parts} inline />;
   }
   const parts = [entry.auditorName, entry.auditorAffiliation, linkageLabel]
     .filter((part): part is string => Boolean(part));
