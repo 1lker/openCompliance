@@ -308,10 +308,16 @@ test("revalidates expanded assignments without losing older rows or keyboard foc
 });
 
 test("assigned policies page by number: Next and Previous move one page, and a reload keeps the page", async ({ page }) => {
+  // The clock stands still, so no routine revalidation reads the list while the reads of Previous and Next are counted.
+  const now = new Date(assignment.assignedAt);
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now);
   await mockSession(page);
   const live = Array.from({ length: 31 }, (_, index) => ({ ...assignment, id: String(80 - index), title: `Assigned policy ${80 - index}` }));
+  const reads: Array<string | null> = [];
   await page.route(listPath, (route) => {
     const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
     const eligible = before ? live.filter(({ id }) => BigInt(id) < BigInt(before)) : live;
     const assignments = eligible.slice(0, 30);
     return route.fulfill({ json: { access: participant, assignments, nextBefore: eligible.length > 30 ? assignments.at(-1)!.id : null } });
@@ -324,10 +330,18 @@ test("assigned policies page by number: Next and Previous move one page, and a r
   await expect(newest).toBeVisible();
   await expect(oldest).toHaveCount(0);
 
+  // Next reads only the page after the one read last, and Previous and Next show pages read before without reading.
+  reads.length = 0;
   await pager.getByRole("button", { name: /next/i }).click();
   await expect(oldest).toBeVisible();
   await expect(newest).toHaveCount(0);
   await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+  expect(reads).toEqual(["51"]);
+  await pager.getByRole("button", { name: /previous/i }).click();
+  await expect(newest).toBeVisible();
+  await pager.getByRole("button", { name: /next/i }).click();
+  await expect(oldest).toBeVisible();
+  expect(reads).toEqual(["51"]);
 
   await page.reload();
   await expect(oldest).toBeVisible();

@@ -232,8 +232,59 @@ test("policy row triggers disable while the next page of policies is loading", a
     releaseOlder();
   }
 
-  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  // Once the next page is in, its row triggers are enabled again, and so are the first page's on the way back.
+  const nextTrigger = table.getByRole("link", { name: inForcePolicy.title, exact: true });
+  await expect(nextTrigger).toBeVisible();
+  await expect(nextTrigger).not.toHaveAttribute("aria-disabled", "true");
   await expect(trigger).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Policy pages" }).getByRole("button", { name: /previous/i }).click();
+  await expect(trigger).toBeVisible();
+  await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("a policy filter chosen on a later page starts the list again on page 1, and a reload keeps the filter and the page", async ({ page }) => {
+  await fixture(page);
+  const encryptionPolicy: Policy = { ...inForcePolicy, id: "60", title: "Encryption policy" };
+  const reads: Array<{ state: string | null; before: string | null }> = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const state = params.get("state");
+    const before = params.get("before");
+    reads.push({ state, before });
+    const [newest, oldest] = state === "in_force" ? [encryptionPolicy, inForcePolicy] : [draftPolicy, inReviewPolicy];
+    return route.fulfill({ json: before
+      ? { access: actor, policies: [oldest], nextBefore: null }
+      : { access: actor, policies: [newest], nextBefore: newest.id } });
+  });
+
+  await page.goto("/policies?page=2");
+  const table = policiesTable(page);
+  const pages = page.getByRole("navigation", { name: "Policy pages" });
+  await expect(table.getByRole("link", { name: inReviewPolicy.title, exact: true })).toBeVisible();
+
+  const stateTrigger = page.getByRole("combobox", { name: "State" });
+  await stateTrigger.click();
+  await page.getByRole("option", { name: "In force" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/[?&]state=in_force(?:&|$)/);
+  await expect(page).not.toHaveURL(/[?&]page=/);
+  await expect(table.getByRole("link", { name: encryptionPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: inReviewPolicy.title, exact: true })).toHaveCount(0);
+
+  await pages.getByRole("button", { name: /next/i }).click();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]state=in_force(?:&|$)/);
+
+  reads.length = 0;
+  await page.reload();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: encryptionPolicy.title, exact: true })).toHaveCount(0);
+  await expect(stateTrigger).toContainText("In force");
+  expect(reads.filter(({ state }) => state !== null)).toEqual([
+    { state: "in_force", before: null },
+    { state: "in_force", before: encryptionPolicy.id },
+  ]);
 });
 
 test("a policy search survives opening a policy, going Back and a reload", async ({ page }) => {
