@@ -9,6 +9,12 @@ const problems = [];
 const titles = new Map();
 const descriptions = new Map();
 
+// Decodes the entities esc() writes, in one pass so "&amp;quot;" stays "&quot;".
+const entities = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"' };
+function unescape(value) {
+  return value.replace(/&(?:amp|lt|gt|quot);/g, (entity) => entities[entity]);
+}
+
 function exists(href) {
   const path = href.split("#")[0].split("?")[0];
   if (path === "/" || path === "") return true;
@@ -22,8 +28,8 @@ for (const file of pages) {
   const say = (message) => problems.push(`${file}: ${message}`);
   const title = text.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
   const description = text.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? "";
-  const plainTitle = title.replaceAll("&amp;", "&");
-  const plainDescription = description.replaceAll("&amp;", "&").replaceAll("&quot;", '"');
+  const plainTitle = unescape(title);
+  const plainDescription = unescape(description);
 
   if (!title) say("no <title>");
   if (plainTitle.length > 80) say(`title is ${plainTitle.length} characters (keep it at 80 or fewer)`);
