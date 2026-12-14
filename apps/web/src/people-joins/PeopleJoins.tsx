@@ -78,7 +78,8 @@ function testRows(latestRun: PeopleJoinsRunSummary | null, answered: PeopleJoins
       title: test.title,
       // The transport decodes every outcome as a check status.
       result: latestRun ? latestRun.outcomes[test.key] as CheckResult : "not_run",
-      coverage: coverage ? COVERAGES[coverage.coverage] : null,
+      // Full coverage is what a pass already says; only a gap is named.
+      coverage: coverage && coverage.coverage !== "complete" ? COVERAGES[coverage.coverage] : null,
       why: coverage && coverage.reasons.length > 0 ? reasonText(coverage.reasons) : null,
       checkedAt: latestRun ? latestRun.finishedAt : null,
       checkId: latestRun ? latestRun[test.checkIdKey] : null,
