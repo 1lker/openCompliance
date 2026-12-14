@@ -160,7 +160,7 @@ No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px
 | Creates one thing at the end, three steps at most: new audit engagement (details → evidence), new applicability statement (details → controls) | **`FormDrawer size="wide"`** with `Stepper` in the header area, `Back` (ghost) and `Continue` / final verb in the footer | Nothing is created until the last step; the list behind is the context |
 | Starter controls: four steps, frameworks → controls → owner → review | The same stepped `FormDrawer` | The one exception to "nothing is saved": its first step activates the chosen frameworks, after a confirmation, because adoption needs them active. The controls are created on the third step. The fourth is a review of the result and ends on the Controls list |
 
-A stepped drawer keeps every step's input when moving back, validates a step on `Continue`, and uses the same dirty-close confirm. Its `Stepper` reopens a step already passed and never opens a later one, so every step is reached through `Continue`'s check. A save the server refuses for a named field opens that field's step with the message on the field, and the field shows it again whenever its step opens until it is edited or the next save; a refusal that names no field stays in the drawer's banner on every step until the next save. The Stepper doc asks for at least three steps; a two-step flow shows `Step 1 of 2` as the header subtitle instead of a `Stepper`. `SegmentedControl` is never used to move between steps or pickers.
+A stepped drawer keeps every step's input when moving back, validates a step on `Continue`, and uses the same dirty-close confirm. Its `Stepper` reopens a step already passed and never opens a later one, so every step is reached through `Continue`'s check. A save the server refuses for a named field opens that field's step with the message on the field, and the field shows it again whenever its step opens until it is edited or the next save; a refusal that names no field stays in the drawer's banner on every step until the next save or an edit. Moving to a step focuses its heading; where the `Stepper` just above already shows the step's name, that heading is `VisuallyHidden as="h3"` so the name is not said twice. The Stepper doc asks for at least three steps; a two-step flow shows `Step 1 of 2` as the header subtitle instead of a `Stepper`. `SegmentedControl` is never used to move between steps or pickers.
 
 ### 1.8 Confirm, undo, or just do it
 
@@ -383,7 +383,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Anything smaller | `Text type="label"`; never a fourth heading size |
 | Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |
 | Section title inside a peek (`PeekBlock`) | `Text as="h3" type="label"` with `aria-level={2}`: 14 / 20, medium, the same step as a `Region` title |
-| Section title inside a drawer form | `Heading level={3}` with `accessibilityLevel={2}` |
+| Section title inside a drawer form | `Heading level={3}` with `accessibilityLevel={2}`; under a stepped drawer's step heading (an `h3`) `accessibilityLevel={4}` |
 
 **Type scale.** Five steps, each an Astryx text token; no other size appears on a page.
 

@@ -9,6 +9,7 @@ import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
 import { useIsNarrow } from "../../ui/breakpoints";
@@ -383,7 +384,7 @@ function BreachAssessmentDrawerBody({
   const [draft, setDraft] = useState<BreachDraft>(opened);
   const [step, setStep] = useState<BreachStep>("breach");
   const stepContainer = useRef<HTMLDivElement>(null);
-  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const stepHeading = useRef<HTMLElement>(null);
   const previousStep = useRef<BreachStep>(step);
   const [subjectsRejected, setSubjectsRejected] = useState(false);
   const [recordsRejected, setRecordsRejected] = useState(false);
@@ -1285,9 +1286,9 @@ function BreachAssessmentDrawerBody({
       <BackHeldNote submitLabel={submitLabel} />
       <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
       <ContentStack containerRef={stepContainer}>
-        <Heading level={3} ref={stepHeading} tabIndex={-1}>
+        <VisuallyHidden as="h3" ref={stepHeading} tabIndex={-1}>
           {BREACH_STEP_LABELS[step]}
-        </Heading>
+        </VisuallyHidden>
         {step === "breach" ? breachStep : step === "authority" ? authorityStep : subjectsStep}
       </ContentStack>
     </FormDrawer>

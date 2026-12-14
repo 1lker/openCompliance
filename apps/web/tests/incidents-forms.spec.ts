@@ -721,7 +721,7 @@ test("the breach assessment steps list goes back only, so no step is reached wit
   );
   const steps = drawer.getByRole("list", { name: "Breach assessment" });
   const stepButton = (name: RegExp) => steps.getByRole("button", { name });
-  const currentStep = steps.locator('[aria-current="step"]');
+  const stepAt = (index: number) => steps.getByRole("listitem").nth(index);
   const categories = drawer.getByRole("textbox", { name: /^Categories of data subjects/ });
   const authorityDecision = drawer.getByRole("radiogroup", { name: /^Authority notification decision/ });
   const subjectsDecision = drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ });
@@ -736,12 +736,12 @@ test("the breach assessment steps list goes back only, so no step is reached wit
   await expect(categories).toBeVisible();
   await expect(authorityDecision).toHaveCount(0);
   await expect(subjectsDecision).toHaveCount(0);
-  await expect(currentStep).toContainText("Breach and impact");
+  await expect(stepAt(0)).toHaveAttribute("aria-current", "step");
 
   // Continue opens them one at a time, and the step just left can be reopened.
   await next.click();
   await expect(authorityDecision).toBeVisible();
-  await expect(currentStep).toContainText("Authority");
+  await expect(stepAt(1)).toHaveAttribute("aria-current", "step");
   await expect(stepButton(/Data subjects/)).toHaveAttribute("aria-disabled", "true");
   await next.click();
   await expect(subjectsDecision).toBeVisible();
@@ -779,7 +779,7 @@ test("moving to another breach assessment step puts focus on its heading", { tag
   await expect(heading("Breach and impact")).toBeFocused();
 });
 
-test("a refused breach assessment save that names no field keeps its banner on every step until the next save", async ({ page }) => {
+test("a refused breach assessment save that names no field keeps its banner on every step until the next save or an edit", async ({ page }) => {
   const current = makeBreachDetail({ authorityNotificationDecision: "pending", dataSubjectsNotificationDecision: "pending" });
   let saves = 0;
   const drawer = await openBreachAssessment(page, current, (route) => {
