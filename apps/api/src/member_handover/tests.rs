@@ -207,7 +207,7 @@ async fn a_leavers_owned_work_is_listed_and_handed_over_once_to_owners_who_may_o
     assert_eq!(one_kind["groups"].as_array().unwrap().len(), 1);
     for bad in [
         format!("{OWNED}?after=1"),
-        format!("{OWNED}?kind=policy"),
+        format!("{OWNED}?kind=vendor"),
         format!("{OWNED}?role=reviewer&presets=administrator"),
     ] {
         let (status, body) = call(&app, &bad, Some(&admin), None).await;
@@ -715,4 +715,298 @@ async fn an_administrator_picks_owners_who_may_own_each_kind_and_a_refused_membe
     assert_eq!(status, StatusCode::OK);
     assert_eq!(replayed["member"]["memberId"], LEAVER);
     assert_eq!(replayed["handedOver"], done["handedOver"]);
+}
+
+fn item(body: &Value, kind: &str, id: &str) -> Value {
+    body.as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == kind && item["id"] == id)
+        .cloned()
+        .unwrap_or_else(|| panic!("no {kind} {id} in {body}"))
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn corrective_actions_and_policies_are_handed_over_and_each_items_history_names_the_handover()
+{
+    let pool = pool().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let day = today(&pool).await.checked_add_days(Days::new(5)).unwrap();
+
+    let admin = sign_in(&pool, &app, &workspace, "priya-admin", Role::Operator).await;
+    let leaver = sign_in(&pool, &app, &workspace, LEAVER, Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "marcus-owner", Role::Operator).await;
+    sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "sofia-participant",
+        Role::Participant,
+    )
+    .await;
+    let foreign = sign_in(&pool, &app, &other, "foreign-op", Role::Operator).await;
+
+    let policy_body = |workspace: &str, member: &str, request: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": member, "requestId": request,
+            "title": "Access Control Policy", "content": "Grant access by role.",
+        })
+    };
+    let (status, created) = call(
+        &app,
+        "/api/program/policies",
+        Some(&leaver),
+        Some(policy_body(&workspace, LEAVER, "policy-1")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let policy = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let (status, created) = call(
+        &app,
+        "/api/program/policies",
+        Some(&foreign),
+        Some(policy_body(&other, "foreign-op", "policy-foreign")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let foreign_policy = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let (status, created) = call(
+        &app,
+        "/api/nonconformities",
+        Some(&admin),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya-admin", "requestId": "nc-1",
+            "sourceKind": "incident", "title": "Backups not tested",
+            "description": "Synthetic nonconformity for the handover test.", "severity": "high",
+            "ownerMemberId": LEAVER, "discoveredOn": day, "dueOn": day,
+            "dueReason": "Initial test due date.",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let nc = created["nonconformity"]["id"].as_str().unwrap().to_owned();
+    let control = seed::control(&pool, &workspace, LEAVER, "Access reviews", day).await;
+    let risk = seed::risk(&pool, &workspace, LEAVER, "Supplier outage").await;
+    let task = remediation(&pool, &workspace, "handover-history", LEAVER, day).await;
+
+    // The corrective action and the policy are listed as the leaver's work.
+    let (status, owned) = call(&app, OWNED, Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{owned}");
+    assert_eq!(ids(group(&owned, "corrective_action")), [nc.clone()]);
+    assert_eq!(ids(group(&owned, "policy")), [policy.clone()]);
+    assert_eq!(
+        group(&owned, "policy")["items"][0]["title"],
+        "Access Control Policy"
+    );
+    assert_eq!(group(&owned, "corrective_action")["memberMayOwn"], true);
+    let (status, as_participant) = call(
+        &app,
+        &format!("{OWNED}?role=participant"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(group(&as_participant, "policy")["memberMayOwn"], false);
+    let (status, owners) = call(
+        &app,
+        "/api/members/lena-leaver/handover-owners?kind=policy",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owners}");
+    assert!(!member_ids(&owners).contains(&"sofia-participant"));
+    assert!(member_ids(&owners).contains(&"marcus-owner"));
+
+    // Another workspace's policy reads exactly like a policy the workspace never had.
+    let foreign_item = call(
+        &app,
+        HANDOVER,
+        Some(&admin),
+        Some(handover(
+            &workspace,
+            "foreign-policy",
+            json!([{"kind": "policy", "id": foreign_policy, "ownerMemberId": "marcus-owner"}]),
+        )),
+    )
+    .await;
+    let missing_item = call(
+        &app,
+        HANDOVER,
+        Some(&admin),
+        Some(handover(
+            &workspace,
+            "missing-policy",
+            json!([{"kind": "policy", "id": "999999999", "ownerMemberId": "marcus-owner"}]),
+        )),
+    )
+    .await;
+    assert_eq!(foreign_item.0, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_item, missing_item);
+
+    // Groups go to Marcus; the policy, chosen on its own for a participant, stays with the leaver.
+    let (status, moved) = call(
+        &app,
+        HANDOVER,
+        Some(&admin),
+        Some(handover(
+            &workspace,
+            "handover-1",
+            json!([
+                {"kind": "control", "ownerMemberId": "marcus-owner"},
+                {"kind": "risk", "ownerMemberId": "marcus-owner"},
+                {"kind": "remediation_task", "ownerMemberId": "marcus-owner"},
+                {"kind": "corrective_action", "ownerMemberId": "marcus-owner"},
+                {"kind": "policy", "ownerMemberId": "marcus-owner"},
+                {"kind": "policy", "id": policy, "ownerMemberId": "sofia-participant"},
+            ]),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{moved}");
+    for (kind, id) in [
+        ("control", control.to_string()),
+        ("risk", risk.to_string()),
+        ("remediation_task", task.to_string()),
+        ("corrective_action", nc.clone()),
+    ] {
+        assert_eq!(
+            item(&moved["handedOver"], kind, &id)["ownerMemberId"],
+            "marcus-owner"
+        );
+    }
+    assert_eq!(
+        moved["skipped"],
+        json!([{"kind": "policy", "id": policy, "ownerMemberId": "sofia-participant",
+                "reason": "owner_not_allowed"}])
+    );
+
+    // Each moved item's own history names the handover beside its owner change.
+    let (status, revisions) = call(
+        &app,
+        &format!("/api/controls/{control}/revisions"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revisions}");
+    assert_eq!(
+        revisions["revisions"][0]["revisedByMemberId"],
+        "priya-admin"
+    );
+    assert_eq!(
+        revisions["revisions"][0]["handover"],
+        json!({"reason": "Leaving the company"})
+    );
+    assert!(revisions["revisions"][1].get("handover").is_none());
+    let (status, revisions) = call(
+        &app,
+        &format!("/api/program/risks/{risk}/revisions"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revisions}");
+    assert_eq!(
+        revisions["handovers"],
+        json!([{"revision": revisions["revisions"][0]["revision"], "reason": "Leaving the company"}])
+    );
+    let (status, read) = call(
+        &app,
+        &format!("/api/remediations/{task}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    let handed = read["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry.get("handover").is_some())
+        .unwrap_or_else(|| panic!("no handover in {read}"));
+    assert_eq!(handed["owner"]["id"], "marcus-owner");
+    assert_eq!(handed["handover"]["reason"], "Leaving the company");
+    assert_eq!(handed["handover"]["from"]["id"], LEAVER);
+    let (status, revisions) = call(
+        &app,
+        &format!("/api/nonconformities/{nc}/revisions"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revisions}");
+    assert_eq!(revisions["revisions"][0]["ownerMemberId"], "marcus-owner");
+    assert_eq!(
+        revisions["revisions"][0]["handover"],
+        json!({"reason": "Leaving the company"})
+    );
+    let linked: i64 = count(
+        &pool,
+        "SELECT count(*) FROM member_handover_items handover
+         JOIN remediation_task_history history
+           ON (history.workspace_id, history.id) = (handover.workspace_id, handover.remediation_history_id)
+         WHERE handover.workspace_id = $1 AND history.kind = 'assigned'
+           AND history.owner_member_id = 'marcus-owner'
+           AND handover.item_kind IN ('remediation_task', 'corrective_action')",
+        &workspace,
+    )
+    .await;
+    let corrective_task: Option<i64> = sqlx::query_scalar(
+        "SELECT remediation_task_id FROM nonconformities WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(nc.parse::<i64>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(linked, 1 + i64::from(corrective_task.is_some()));
+
+    // The policy goes to an operator in a second handover, with its owner change's records.
+    let (status, moved) = call(
+        &app,
+        HANDOVER,
+        Some(&admin),
+        Some(handover(
+            &workspace,
+            "handover-2",
+            json!([{"kind": "policy", "id": policy, "ownerMemberId": "marcus-owner"}]),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{moved}");
+    assert_eq!(moved["skipped"], json!([]));
+    let (status, revisions) = call(
+        &app,
+        &format!("/api/program/policies/{policy}/governance/revisions"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revisions}");
+    assert_eq!(revisions["revisions"][0]["owner"]["id"], "marcus-owner");
+    assert_eq!(revisions["revisions"][0]["previousOwner"]["id"], LEAVER);
+    assert_eq!(
+        revisions["revisions"][0]["handover"],
+        json!({"reason": "Leaving the company"})
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND kind = 'policy_owner_changed'",
+            &workspace,
+        )
+        .await,
+        1
+    );
+    let (status, owned) = call(&app, OWNED, Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK);
+    for group in owned["groups"].as_array().unwrap() {
+        assert_eq!(group["total"], 0, "{group}");
+    }
 }
