@@ -197,9 +197,7 @@ test("changing review interval and marking an in-force policy reviewed persist a
   await expect(facts).toContainText("10 Jul 2026");
   await expect(facts).toContainText("every 6 months");
   await expect(facts).toContainText("Dana Okafor");
-  const currentRevisionSection = page.getByRole("region", { name: "Current revision" });
-  await expect(currentRevisionSection).toContainText("Next review 10 Jul 2026");
-  await expect(currentRevisionSection).not.toContainText("No review date");
+  await expect(facts).not.toContainText("No review date");
 
   // 2. Record a periodic review; the server computes the next review date from the interval.
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
@@ -218,8 +216,7 @@ test("changing review interval and marking an in-force policy reviewed persist a
   expect(reviewBodies[0]).not.toHaveProperty("nextReviewOn");
   await expect(facts).toContainText("12 Jun 2027");
   await expect(facts).toContainText("every 6 months");
-  await expect(currentRevisionSection).toContainText("Next review 12 Jun 2027");
-  await expect(currentRevisionSection).not.toContainText("No review date");
+  await expect(facts).not.toContainText("No review date");
 
   // 3. Reload the page and verify both the review interval and computed Next review date persist.
   await page.reload();
@@ -853,8 +850,8 @@ test("a second operator can reschedule a scheduled publication while initial pub
   await page.goto(`/policies/${POLICY_ID}`);
   await expect(page.getByRole("heading", { name: POLICY_TITLE, level: 1 })).toBeVisible();
   const currentRevisionSection = page.getByRole("region", { name: "Current revision" });
-  await expect(currentRevisionSection).toContainText("Effective from 1 Feb 2027");
-  await expect(currentRevisionSection).toContainText("Scheduled by Marcus Lee");
+  await expect(factValue(currentRevisionSection, "Effective from")).toContainText("1 Feb 2027");
+  await expect(factValue(currentRevisionSection, "Scheduled")).toContainText("Marcus Lee");
 
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Change effective date", exact: true }).click();
@@ -872,8 +869,8 @@ test("a second operator can reschedule a scheduled publication while initial pub
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(POLICY_TITLE);
   await expect(page.getByRole("heading", { name: "Policy not found" })).toHaveCount(0);
-  await expect(currentRevisionSection).toContainText("Effective from 20 Jan 2027");
-  await expect(currentRevisionSection).toContainText("Scheduled by Marcus Lee");
+  await expect(factValue(currentRevisionSection, "Effective from")).toContainText("20 Jan 2027");
+  await expect(factValue(currentRevisionSection, "Scheduled")).toContainText("Marcus Lee");
 
   // 2. A first publication still expects the current member back: a mismatched publisher is rejected.
   await page.goto(`/policies/${firstPublishPolicyId}`);
@@ -891,8 +888,13 @@ test("a second operator can reschedule a scheduled publication while initial pub
   await secondConfirm.getByRole("button", { name: "Put in force", exact: true }).click();
   await expect(secondConfirm).toBeHidden();
   await expect(page.getByRole("heading", { name: firstPublishTitle, level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Current revision" })).toContainText("Scheduled by Priya Shah");
+  await expect(factValue(page.getByRole("region", { name: "Current revision" }), "Scheduled")).toContainText("Priya Shah");
 });
+
+/** The value of the fact labelled `label` inside `scope`. */
+function factValue(scope: Locator, label: string) {
+  return scope.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("+ dd");
+}
 
 /** The text inside `locator` is fully shown: no line sticks out of a clipping ancestor or the viewport. */
 async function expectTextShown(locator: Locator) {

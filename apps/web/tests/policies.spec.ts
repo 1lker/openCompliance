@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
@@ -71,6 +71,11 @@ type FixtureOptions = {
   currentRevision?: Revision;
   history?: Revision[];
 };
+
+/** The value of the fact labelled `label` inside `scope`. */
+function factValue(scope: Locator, label: string) {
+  return scope.getByRole("term").filter({ hasText: new RegExp(`^${label}$`) }).locator("+ dd");
+}
 
 async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   const {
@@ -181,7 +186,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(strip).toContainText("2 Nov 2027");
   await expect(strip).toContainText("Revision 2");
   const current = page.getByRole("region", { name: "Current revision" });
-  await expect(current).toContainText("Drafted by Marcus Lee");
+  await expect(factValue(current, "Drafted")).toContainText("Marcus Lee");
   await expect(current.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);

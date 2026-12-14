@@ -20,6 +20,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import {
   Actions,
   ContentStack,
+  DetailRegion,
   Facts,
   InlineFacts,
   InlineRow,
@@ -27,7 +28,6 @@ import {
   Page,
   PageFailure,
   PageHeaderMenu,
-  ProseMeasure,
   Region,
   Rows,
   TabPanel,
@@ -560,14 +560,10 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
   // answered, then where its own pages are (record-page-body: headed regions, long text at a reading measure).
   return (
     <ContentStack>
-      <Region title="Service">
-        <ContentStack>
-          <ProseMeasure>
-            <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
-          </ProseMeasure>
-          <Facts placement="pane" aria-label="Service" items={serviceItems} />
-        </ContentStack>
-      </Region>
+      <DetailRegion title="Service">
+        <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
+        <Facts placement="pane" aria-label="Service" items={serviceItems} />
+      </DetailRegion>
       <Region title="Approval and contracts">
         <Facts placement="pane" aria-label="Approval and contracts" items={agreementItems} />
       </Region>
