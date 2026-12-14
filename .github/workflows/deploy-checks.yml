@@ -2,7 +2,10 @@ name: Deploy checks
 # Checks the cloud install packages in deploy/cloud without touching a cloud: shell lint, the
 # CloudFormation linter, terraform validate for each cloud, and the host script's Compose settings.
 on:
+  # `closed` is listed so that closing or merging a pull request starts a run in the same
+  # concurrency group, which cancels the pull request's older runs; every job skips it.
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "deploy/cloud/**"
       - "compose*.yaml"
@@ -28,6 +31,7 @@ concurrency:
 
 jobs:
   host:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -49,7 +53,7 @@ jobs:
   host-e2e:
     # Builds the image from this commit and runs the host script's steps against it. It takes over an
     # hour, so while the repository is private it runs only when started by hand, to save Actions minutes.
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: (github.event_name == 'workflow_dispatch' || !github.event.repository.private) && github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -67,6 +71,7 @@ jobs:
         run: sudo deploy/cloud/test/host-e2e.sh opencompliance-e2e ci
 
   terraform:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
