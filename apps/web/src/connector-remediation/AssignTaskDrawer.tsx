@@ -6,6 +6,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
+import { isValidText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 import { DateField } from "../ui/DateField";
@@ -83,6 +84,7 @@ export default function AssignTaskDrawer({
   const [defaults, setDefaults] = useState<Defaults>({ phase: "loading" });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<WriteFailure | null>(null);
+  const [reasonProblem, setReasonProblem] = useState("");
   const [recorded, setRecorded] = useState(false);
   const existingTask = task !== null;
   const fixedDue = task?.dueOn ?? undefined;
@@ -102,6 +104,7 @@ export default function AssignTaskDrawer({
     setSeverity(task?.severity ?? undefined);
     setDue(undefined);
     setReason("");
+    setReasonProblem("");
     setFailure(null);
     if (task) return;
     const controller = new AbortController();
@@ -125,6 +128,7 @@ export default function AssignTaskDrawer({
     // A default that has passed is shown, never pre-filled: the operator picks today or later.
     setDue(nextDefault && ready && nextDefault >= ready.today ? nextDefault as DateInputProps["value"] : undefined);
     setReason("");
+    setReasonProblem("");
   }
 
   const missing = !owner ? "Choose an owner."
@@ -136,6 +140,11 @@ export default function AssignTaskDrawer({
 
   async function submit() {
     if (missing || busy || (!existingTask && !severity)) return;
+    // Astryx's `maxLength` counts the characters and lets a longer text through, so the limit is checked here.
+    if (differs && !isValidText(reason.trim(), TEXT_MAX)) {
+      setReasonProblem(`Use up to ${TEXT_MAX.toLocaleString("en")} characters for the reason.`);
+      return;
+    }
     setBusy(true);
     setFailure(null);
     const result = await onAssign(existingTask
@@ -211,8 +220,10 @@ export default function AssignTaskDrawer({
             min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
             isDisabled={busy || !severity} />
           {differs && (
-            <TextArea label="Reason for a different date" value={reason} onChange={setReason} rows={2}
+            <TextArea label="Reason for a different date" value={reason}
+              onChange={(value) => { setReason(value); setReasonProblem(""); }} rows={2}
               maxLength={TEXT_MAX} isRequired isDisabled={busy}
+              status={reasonProblem ? { type: "error", message: reasonProblem } : undefined}
               description={defaultDue ? `The default for this severity is ${formatDate(defaultDue)}.` : undefined} />
           )}
         </>
