@@ -53,6 +53,7 @@ import {
   DSR_VERIFICATION_STATUSES,
   dsrDisplayTitle,
   dsrFullTitle,
+  dsrSummaryMatch,
   isDsrClosed,
   isIdentityVerifiedForAcceptance,
   outcomeLabel,
@@ -377,6 +378,7 @@ export function DataSubjectRequestsPage({
           />
         )}
         date={<DsrDeadlineFact request={row} />}
+        note={dsrSummaryMatch(row.summary, filters.search) ?? undefined}
       />
     ),
   }];

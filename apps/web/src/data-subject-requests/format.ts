@@ -335,6 +335,19 @@ export function dsrFullTitle(request: Pick<DataSubjectRequestSummary, "requester
   return `${request.requesterRef} · ${rightPart}`;
 }
 
+/**
+ * The sentence of a request's summary that holds the search term, for the register row to show why the search found
+ * it. The server matches the trimmed term anywhere in the summary regardless of case; null when the summary does not
+ * hold it.
+ */
+export function dsrSummaryMatch(summary: string, term: string): string | null {
+  const needle = term.trim().toLowerCase();
+  if (needle === "" || !summary.toLowerCase().includes(needle)) return null;
+  const sentences = summary.match(/[^.!?\n]+[.!?]*/g) ?? [];
+  const sentence = sentences.find((candidate) => candidate.toLowerCase().includes(needle)) ?? summary;
+  return sentence.replace(/\s+/g, " ").trim();
+}
+
 /** Plain summary of deadline modifiers (extension, identity pause, late closure) for supporting lines. */
 export function deadlineModifierNote(
   request: Pick<

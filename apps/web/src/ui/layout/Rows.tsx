@@ -180,6 +180,8 @@ export type RowSummaryProps = {
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
   date?: ReactNode;
+  /** One muted line under the metadata line, such as the text a search matched; cut with an ellipsis on one line. */
+  note?: ReactNode;
   /**
    * The row's one main action when the row has no page of its own to open (a quiet ghost `Button`, such as "Link
    * policy"): after the status, always visible, so touch and keyboard users see it without hovering. Below 640 px it
@@ -205,7 +207,7 @@ export type RowSummaryProps = {
  * title cell, so a stacked register row and a list row are the same two lines.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, action, menu, keepsMenuSlot = false, statusId, metaId,
+  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId,
 }: RowSummaryProps) {
   return (
     <div className="oc-list-row-summary">
@@ -232,6 +234,9 @@ export function RowSummary({
             </span>
           )}
         </div>
+      )}
+      {note && (
+        <Text type="supporting" color="secondary" maxLines={1} wordBreak="break-word">{note}</Text>
       )}
     </div>
   );

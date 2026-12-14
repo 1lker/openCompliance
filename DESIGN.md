@@ -430,7 +430,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Paging inside a picker | The Table's `useTableInfiniteScroll` plugin |
 | "Load more / older" buttons | Only on time-ordered logs and feeds read newest first (activity, audit timelines, revision history, delivery log, connector run history), where new entries shift what a numbered page holds. Record lists page by number |
 | Stacked rows | `RegisterTable` measures the box it sits in and swaps automatically to `narrowColumns` (stacked rows: title, then `reference · owner · status`, then result and due text) when the box is narrower than 640 px, when the columns would scroll sideways, or when a word does not fit its column. Wide cells never break a word. The register tries its columns again when the box grows wider than where they did not fit |
-| Filters | One row above the table via `FilterBar` (R4): search `TextInput` first, quiet borderless (`variant="ghost"`) `Selector` / `MultiSelector` dropdowns per facet, `SegmentedControl` for a two- or three-way mode, then muted count text at the end |
+| Filters | One row above the table via `FilterBar` (R4): search `TextInput` first, quiet borderless (`variant="ghost"`) `Selector` / `MultiSelector` dropdowns per facet, `SegmentedControl` for a two- or three-way mode, then muted count text at the end. A search that also reads a field the row does not show (a request's summary) shows the sentence it hit as one muted line under the row's facts (`RowSummary` `note`), only while that term is in the search |
 
 ### 4.4 Links and buttons
 

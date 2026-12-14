@@ -291,6 +291,51 @@ test("renders queue states, keeps filters in the URL across reload, and clears f
   await expect(table).toContainText("DSR-2026-002");
 });
 
+test("a search that hits a request's summary shows the sentence it hit on that row", async ({ page }) => {
+  await mockSession(page, privacyOperator);
+  const marketingRow = makeSummary({
+    id: "105",
+    requesterRef: "DSR-2026-005",
+    requestTypes: ["objection"],
+    summary: "Customer wrote in twice. Stop all marketing emails to this address.",
+    queueState: "on_track",
+  });
+
+  await page.route(/\/api\/data-subject-requests(?:\?|$)/, (route) => {
+    const search = (new URL(route.request().url()).searchParams.get("search") ?? "").toLowerCase();
+    const filtered = [overdueRow, dueSoonRow, marketingRow].filter(
+      (row) => !search || row.requesterRef.toLowerCase().includes(search) || row.summary.toLowerCase().includes(search),
+    );
+    return route.fulfill({ json: makePage(privacyOperator, filtered, { total: filtered.length }) });
+  });
+
+  await page.goto("/data-subject-requests");
+  const table = page.getByRole("table", { name: "Data subject requests" });
+  const searchBox = page.getByRole("searchbox", { name: "Search requests" });
+  await expect(table).toContainText("DSR-2026-005");
+  await expect(table).not.toContainText("Stop all marketing emails");
+
+  // The term is in the summary only: the row shows the sentence that holds it, and no other row shows a summary.
+  await searchBox.fill("MARKETING");
+  const row = table.getByRole("row").filter({ hasText: "DSR-2026-005" });
+  await expect(row).toContainText("Stop all marketing emails to this address.");
+  await expect(row).not.toContainText("Customer wrote in twice");
+  await expect(table).not.toContainText("DSR-2026-001");
+
+  // The term is in the reference, not the summary: the row is found by its title and shows no summary.
+  await searchBox.fill("DSR-2026-005");
+  await expect(row).toBeVisible();
+  await expect(table).not.toContainText("DSR-2026-001");
+  await expect(row).not.toContainText("Stop all marketing emails");
+
+  // Clearing the search takes the summary line away again.
+  await searchBox.fill("marketing");
+  await expect(row).toContainText("Stop all marketing emails to this address.");
+  await searchBox.fill("");
+  await expect(table).toContainText("DSR-2026-001");
+  await expect(table).not.toContainText("Stop all marketing emails");
+});
+
 const unableToVerifyRow = makeSummary({
   id: "104",
   requesterRef: "DSR-2026-004",
