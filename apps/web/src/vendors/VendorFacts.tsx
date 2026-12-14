@@ -69,7 +69,7 @@ export function ReviewFact({ vendor }: { vendor: Vendor }) {
  */
 export function CertificateFact({ vendor }: { vendor: Vendor }) {
   const expiresOn = vendor.certificateExpiresOn;
-  if (!expiresOn) return <>No certificate</>;
+  if (!expiresOn) return null;
   const date = <DateText value={expiresOn} />;
   const live = vendor.status !== "ended";
   const fact = live && vendor.certificateState === "expired"

@@ -121,5 +121,6 @@ export function RiskStatusCell({ risk, isOneLine = false }: { risk: Risk; isOneL
     }
     return <StatusMark form="attention" label="Needs acceptance" />;
   }
+  if (isOneLine) return null;
   return <LifecycleText kind="record" state="active" />;
 }

@@ -146,7 +146,7 @@ export function VendorList({
     renderCell: (vendor) => (
       <RowSummary
         title={rowLead(vendor)}
-        status={<VendorStatusText status={vendor.status} />}
+        status={vendor.status === "in_use" ? undefined : <VendorStatusText status={vendor.status} />}
         meta={(
           <InlineFacts
             items={[

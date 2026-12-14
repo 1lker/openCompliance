@@ -136,7 +136,8 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(table.getByRole("link", { name: "Ledger Payroll" })).toBeVisible();
   await expect(table.getByText("Overdue", { exact: false }).first()).toBeVisible();
   await expect(table.getByRole("row", { name: /Courier Mail/ }).getByText("Proposed", { exact: true })).toBeVisible();
-  await expect(table.getByRole("row", { name: /Ledger Payroll/ }).getByText("In use", { exact: true })).toBeVisible();
+  // In use is the resting state, so the row draws no status for it; only states that differ show.
+  await expect(table.getByRole("row", { name: /Ledger Payroll/ }).getByText("In use", { exact: true })).toHaveCount(0);
 
   await table.getByRole("link", { name: "Courier Mail" }).click();
   if ((page.viewportSize()?.width ?? 1440) >= 640) {
