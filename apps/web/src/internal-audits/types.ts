@@ -427,9 +427,15 @@ export type NonconformityDetail = {
   revisionCount: number;
 };
 
+/** A nonconformity as one of its revisions recorded it. */
+export type NonconformityRevision = Nonconformity & {
+  /** Why the corrective action was handed to its new owner, on the revision a member handover wrote. */
+  handover?: { reason: string };
+};
+
 export type NonconformityRevisionsPage = {
   access: WorkspaceAccess;
-  revisions: Nonconformity[];
+  revisions: NonconformityRevision[];
   nextBefore: string | null;
 };
 

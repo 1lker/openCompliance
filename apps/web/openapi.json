@@ -39793,7 +39793,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused, a record reached the revision limit, or the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member); nothing was handed over",
+            "description": "Request ID reused, a record reached the revision limit, the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member), or another request held the member when the change was due (member_busy: send the same request again); nothing was handed over",
             "content": {
               "application/json": {
                 "schema": {
@@ -39980,7 +39980,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission and open remediation tasks the member owns, whether the member may own that kind, and up to 30 of them in ID order",
+            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order",
             "content": {
               "application/json": {
                 "schema": {
@@ -79426,6 +79426,17 @@
                   "$ref": "#/components/schemas/ControlFieldChange"
                 },
                 "description": "Fields that changed from the preceding revision, in display order; empty on revision 1."
+              },
+              "handover": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HandoverNote",
+                    "description": "Why the control was handed to its new owner, on the revision a member handover wrote."
+                  }
+                ]
               }
             }
           }
@@ -92085,6 +92096,7 @@
           "management_review_attendees_required",
           "management_review_completed",
           "management_review_inputs_incomplete",
+          "member_busy",
           "member_exists",
           "metrics_token_invalid",
           "metrics_token_required",
@@ -99985,6 +99997,19 @@
           }
         },
         "additionalProperties": false
+      },
+      "HandoverNote": {
+        "type": "object",
+        "description": "Why an administrator handed a record over to a new owner, shown on the history entry the\nhandover wrote.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "The reason the administrator gave when handing the record over."
+          }
+        }
       },
       "HandoverOwner": {
         "type": "object",
@@ -116892,6 +116917,30 @@
           }
         }
       },
+      "NonconformityRevision": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NonconformitySummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "handover": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HandoverNote",
+                    "description": "Why the corrective action was handed to its new owner, on the revision a member handover\nwrote."
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A nonconformity as one of its revisions recorded it."
+      },
       "NonconformityRevisionPage": {
         "type": "object",
         "required": [
@@ -116912,7 +116961,7 @@
           "revisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NonconformitySummary"
+              "$ref": "#/components/schemas/NonconformityRevision"
             }
           }
         }
@@ -119759,7 +119808,9 @@
           "control",
           "risk",
           "evidence_request",
-          "remediation_task"
+          "remediation_task",
+          "corrective_action",
+          "policy"
         ]
       },
       "OwnedWork": {
@@ -124621,6 +124672,17 @@
           "changedByMemberId": {
             "type": "string"
           },
+          "handover": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HandoverNote",
+                "description": "Why the policy was handed to its new owner, on the revision a member handover wrote."
+              }
+            ]
+          },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
           },
@@ -126784,11 +126846,19 @@
           "access",
           "revisions",
           "nextBefore",
-          "lifecycleEvents"
+          "lifecycleEvents",
+          "handovers"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "handovers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskRevisionHandover"
+            },
+            "description": "Why the risk was handed to its new owner, for each revision in this page a member handover\nwrote, newest first."
           },
           "lifecycleEvents": {
             "type": "array",
@@ -130516,6 +130586,24 @@
           }
         }
       },
+      "RemediationHandover": {
+        "type": "object",
+        "description": "A member handover as a task's history shows it.",
+        "required": [
+          "reason",
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/RemediationPerson",
+            "description": "The member who owned the task before the handover."
+          },
+          "reason": {
+            "type": "string",
+            "description": "The reason the administrator gave when handing the task over."
+          }
+        }
+      },
       "RemediationHistoryEntry": {
         "type": "object",
         "required": [
@@ -130561,6 +130649,17 @@
               {
                 "$ref": "#/components/schemas/FixDocument",
                 "description": "On a recorded, returned or verified fix: the evidence document named on that step."
+              }
+            ]
+          },
+          "handover": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationHandover",
+                "description": "On an assignment a member handover wrote: who held the task before and the reason given."
               }
             ]
           },
@@ -137146,6 +137245,25 @@
           "unchanged",
           "closed"
         ]
+      },
+      "RiskRevisionHandover": {
+        "type": "object",
+        "description": "The reason a member handover gave for the owner change a risk revision records.",
+        "required": [
+          "revision",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "The reason the administrator gave when handing the risk over."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision the handover wrote."
+          }
+        }
       },
       "RiskScaleCriteria": {
         "type": "object",

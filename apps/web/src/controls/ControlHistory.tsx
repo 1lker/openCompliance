@@ -444,6 +444,7 @@ function RevisionEntry({
         <InlineFacts
           items={[
             revision.revision === 1 && "Created",
+            revision.handover && "Handed over",
             <MemberPerson key="by" person={revision.revisedBy} inline />,
             <DateText key="at" value={revision.revisedAt} withTime />,
           ]}
@@ -475,6 +476,7 @@ function RevisionEntry({
           ))}
         </Facts>
       )}
+      {revision.handover && <WrittenText as="p">{revision.handover.reason}</WrittenText>}
       {revision.revision > 1 && compared && changes.length === 0 && (
         <Text as="p" color="secondary">No definition fields changed.</Text>
       )}

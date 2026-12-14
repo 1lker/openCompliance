@@ -24,7 +24,10 @@ use crate::{
     access::{self, Member},
     audit_engagement::team_open,
     capabilities::Capability,
-    control_register::{LATEST_CONTROL_REVISION, PAGE_SIZE, date_overdue},
+    control_register::{
+        LATEST_CONTROL_REVISION, PAGE_SIZE, date_overdue,
+        handover::{self, HandedOver, HandoverNote},
+    },
     errors::{self, conflict, invalid, not_found},
     limits::{TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_json},
@@ -420,9 +423,28 @@ pub struct NonconformityResponse {
 #[serde(rename_all = "camelCase")]
 pub struct NonconformityRevisionPage {
     pub access: Member,
-    pub revisions: Vec<NonconformitySummary>,
+    pub revisions: Vec<NonconformityRevision>,
     #[schema(required = true)]
     pub next_before: Option<String>,
+}
+
+/// A nonconformity as one of its revisions recorded it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NonconformityRevision {
+    #[serde(flatten)]
+    pub summary: NonconformitySummary,
+    /// Why the corrective action was handed to its new owner, on the revision a member handover
+    /// wrote.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub handover: Option<HandoverNote>,
+}
+
+impl NamesPeople for NonconformityRevision {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.summary.people()
+    }
 }
 
 #[derive(Deserialize)]
@@ -2272,7 +2294,23 @@ pub async fn list_revisions(
         redact_unselected_summary_sources(&mut tx, &member.workspace_id, scope, &mut revisions)
             .await?;
     }
+    let numbers: Vec<i32> = revisions.iter().map(|r| r.revision).collect();
+    let mut notes = handover::revision_notes(
+        &mut tx,
+        &member.workspace_id,
+        HandedOver::CorrectiveAction,
+        nc_id,
+        &numbers,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let mut revisions: Vec<NonconformityRevision> = revisions
+        .into_iter()
+        .map(|summary| NonconformityRevision {
+            handover: notes.remove(&summary.revision),
+            summary,
+        })
+        .collect();
     people::as_seen_by(member.role, &mut revisions);
     Ok(Json(NonconformityRevisionPage {
         access: member,

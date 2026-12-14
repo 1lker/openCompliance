@@ -841,6 +841,30 @@ test("internal audit history diffs auditor affiliation, member linkage, conflict
   await expect(ncList.getByLabel("Full revision").first()).toContainText("Quarterly access review");
 });
 
+test("a corrective action revision a member handover wrote shows its reason beside the owner change", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  const first = makeNonconformity({ id: "31", revision: 1 });
+  const second = {
+    ...makeNonconformity({
+      id: "31", revision: 2, ownerMemberId: lena.id, owner: lena,
+      revisedByMemberId: operator.memberId, revisedBy: priya, revisedAt: "2026-12-10T09:00:00Z",
+    }),
+    handover: { reason: "Priya Shah is leaving; Lena Fischer takes over her corrective actions." },
+  };
+  await page.route("**/api/nonconformities/31", (route) =>
+    route.fulfill({ json: { access: operator, nonconformity: { ...second, ...makeNonconformityDetail(second) } } }));
+  await page.route(/\/api\/nonconformities\/31\/revisions(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, revisions: [second, first], nextBefore: null } }));
+
+  await page.goto("/internal-audits?nonconformity=31&tab=history");
+  const rows = page.getByLabel("Corrective action revisions").getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Handed over");
+  await expect(rows.nth(0).getByLabel("Changed fields")).toContainText("Lena Fischer");
+  await expect(rows.nth(0)).toContainText("Priya Shah is leaving; Lena Fischer takes over her corrective actions.");
+  await expect(rows.nth(1)).not.toContainText("Handed over");
+});
+
 test("multi-page revision history fetches the predecessor across page boundaries for the oldest row on page 1", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
 
