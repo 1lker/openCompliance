@@ -29,7 +29,8 @@ export type DateFieldProps = Omit<DateInputProps, "format" | "presentation" | "n
   nativePicker?: DateInputProps["nativePicker"];
   /**
    * Adds `(UTC)` after the label unless it is false. Pass false for a date the server never compares with a UTC day:
-   * a plain recorded date, or one checked against the person's own today. Keep it for a due, review or expiry date and
+   * a plain recorded date, one checked against the person's own today, or one checked against the latest day begun
+   * anywhere (UTC+14, as evidence dates are). Keep it for a due, review or expiry date and
    * for a date that may not be in the future.
    */
   utcSuffix?: boolean;
