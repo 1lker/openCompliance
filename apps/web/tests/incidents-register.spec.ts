@@ -849,8 +849,8 @@ test("orders incidents on the server from the sort menu, keeps the order in the 
 
 test(
   "the filters start at the left edge when they wrap under the tabs and stay at the right end beside them",
-  // The row wraps at 768 px and not at 1440 px, and WebKit lays the wrapped row out on its own, so width and engine meet.
-  { tag: "@matrix" },
+  // The test sets both widths itself, so only the engine can change how the wrapped row is laid out.
+  { tag: "@webkit" },
   async ({ page }) => {
     await mockSession(page, () => operator);
     await page.route(/\/api\/incidents(?:\?|$)/, (route) => route.fulfill({ json: pagePayload(operator, [breachIncident, securityIncident]) }));

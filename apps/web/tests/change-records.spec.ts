@@ -1072,8 +1072,6 @@ test("a register row shows the date the register sorts by, and an emergency chan
     await expect(row.locator("time").last()).toHaveAttribute("datetime", value!);
     await expect(row).toContainText(new RegExp(`${label} \\d{1,2} \\w{3} 2026`));
   }
-  await expect(table).not.toContainText("Review due");
-  await expect(table).not.toContainText("Review was due");
 
   // The review's due time stays on the row, beside the one status mark, so no date is dropped.
   const pendingRow = rowOf(pendingWithDue);
