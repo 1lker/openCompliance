@@ -13,7 +13,6 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region, TightStack } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -42,6 +41,7 @@ import {
   type SnykConnection as Connection,
   type SnykTestSummary,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const SNYK_MARK = { kind: "connector", id: "snyk" } as const;
 
@@ -341,8 +341,8 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   if (!connection.configured) {
     return (
       <Page type="connection" mark={SNYK_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Snyk"
+        <ConnectorNotSetUp
+          provider="snyk"
           labelledBy={headingId}
           access={access}
           consequence="Repository scan coverage and critical or high remediation deadline checks cannot run until Snyk is set up."

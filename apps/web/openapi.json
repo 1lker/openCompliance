@@ -75466,7 +75466,7 @@
               "string",
               "null"
             ],
-            "description": "`sent`, `failed` or `pending` (retrying) for the newest attempted message."
+            "description": "`sent`, `failed`, `pending` (retrying) or `suppressed` (when the server-level webhook is\nblocked at send time with `lastFailure: blocked_destination`) for the newest attempted\nmessage."
           }
         }
       },

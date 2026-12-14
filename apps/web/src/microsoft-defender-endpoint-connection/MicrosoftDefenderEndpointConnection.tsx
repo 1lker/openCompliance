@@ -14,7 +14,6 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -43,6 +42,7 @@ import {
   scheduleMicrosoftDefenderEndpointCheck,
   type MicrosoftDefenderEndpointConnection as Connection,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 type Load =
   | { kind: "loading" }
@@ -283,19 +283,21 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={DEFENDER_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Microsoft Defender for Endpoint"
+        <ConnectorNotSetUp
+          provider="microsoft_defender_endpoint"
           labelledBy={headingId}
           access={access}
           consequence="Defender checks cannot run until an administrator configures the tenant credentials on the server."
-        />
-        <MicrosoftDefenderEndpointAccessRegion
-          permissions={connection.permissions}
-          description={(
-            <>
-              Register an Entra app with admin consent for WindowsDefenderATP ({defenderScopeCode}) and Microsoft
-              Graph ({graphScopeCode}).
-            </>
+          permissions={(
+            <MicrosoftDefenderEndpointAccessRegion
+              permissions={connection.permissions}
+              description={(
+                <>
+                  Register an Entra app with admin consent for WindowsDefenderATP ({defenderScopeCode}) and Microsoft
+                  Graph ({graphScopeCode}).
+                </>
+              )}
+            />
           )}
         />
       </Page>

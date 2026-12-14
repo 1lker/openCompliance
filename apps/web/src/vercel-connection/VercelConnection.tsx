@@ -32,7 +32,6 @@ import {
   Rows,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
@@ -49,6 +48,7 @@ import {
   type VercelConnection as Connection,
   type VercelRun,
 } from "./transport";
+import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const VERCEL_MARK = { kind: "connector", id: "vercel" } as const;
 
@@ -452,8 +452,8 @@ export default function VercelConnection({ access }: {
   if (!connection.configured) {
     return (
       <Page type="connection" mark={VERCEL_MARK} headingId={headingId} actions={null}>
-        <NotSetUp
-          capability="Vercel"
+        <ConnectorNotSetUp
+          provider="vercel"
           labelledBy={headingId}
           access={access}
           consequence="Vercel security checks cannot run until the server administrator connects a Vercel team with a read-only Team-scoped Access Token."

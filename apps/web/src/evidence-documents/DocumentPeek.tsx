@@ -170,15 +170,15 @@ function DocumentVersionRedactions({
   const redactions = query.data?.pages.flatMap((page) => page.redactions) ?? [];
 
   if (query.isPending) {
-    return <RegionSkeleton label={`Loading redacted derivatives for version ${version.version}`} rows={2} />;
+    return <RegionSkeleton label={`Loading redacted copies of version ${version.version}`} rows={2} />;
   }
 
   if (query.isError && redactions.length === 0) {
     return (
       <PageFailure
         kind="load"
-        title={`Could not load redacted derivatives for version ${version.version}`}
-        description="Try loading redacted derivatives again."
+        title={`Could not load redacted copies of version ${version.version}`}
+        description="Try loading redacted copies again."
         onRetry={() => void query.refetch()}
       />
     );
@@ -188,7 +188,7 @@ function DocumentVersionRedactions({
 
   return (
     <ContentStack>
-      <Rows aria-label={`Redacted derivatives for version ${version.version}`}>
+      <Rows aria-label={`Redacted copies of version ${version.version}`}>
         {redactions.map((redaction) => (
           <ListRow
             key={redaction.id}
@@ -222,8 +222,8 @@ function DocumentVersionRedactions({
       {query.isFetchNextPageError && (
         <PageFailure
           kind="load"
-          title={`Could not load more redacted derivatives for version ${version.version}`}
-          description="Try loading older redacted derivatives again."
+          title={`Could not load more redacted copies of version ${version.version}`}
+          description="Try loading older redacted copies again."
           onRetry={() => void query.fetchNextPage()}
         />
       )}
@@ -323,7 +323,7 @@ function DocumentPeekBody({
       </PeekBlock>
       {access && canReadRedactions && (
         <PeekBlock
-          title="Redacted derivatives"
+          title="Redacted copies"
           actions={canCreateRedaction && isStorageSetUp && defaultTargetVersion ? (
             <Button
               ref={createRedactionButtonRef}
@@ -363,7 +363,7 @@ function DocumentPeekBody({
 
 /**
  * Light-record peek for one evidence document (DESIGN.md 1.2 & 1.3): facts in one MetadataList,
- * three-layer version rows without ID chips, redacted derivative links, and version fingerprints
+ * three-layer version rows without ID chips, redacted copy links, and version fingerprints
  * in Details so the fingerprint and its copy control fit cleanly even at 360 px.
  */
 export function DocumentPeek({
