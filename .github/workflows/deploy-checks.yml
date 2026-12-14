@@ -1,0 +1,88 @@
+name: Deploy checks
+# Checks the cloud install packages in deploy/cloud without touching a cloud: shell lint, the
+# CloudFormation linter, terraform validate for each cloud, and the host script's Compose settings.
+on:
+  pull_request:
+    paths:
+      - "deploy/cloud/**"
+      - "compose*.yaml"
+      - "deploy/nginx/**"
+      - ".github/workflows/deploy-checks.yml"
+      - ".github/workflows/deploy-release.yml"
+      - ".github/workflows/image.yml"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/cloud/**"
+      - "compose*.yaml"
+      - ".github/workflows/deploy-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Lint the shell scripts
+        run: |
+          shellcheck -x deploy/cloud/host/install.sh deploy/cloud/host/opencompliance \
+            deploy/cloud/host/certificate-deployed.sh deploy/cloud/gcp/deploy.sh deploy/cloud/test/host-config.sh \
+            deploy/cloud/test/host-e2e.sh
+      - name: Check the Compose settings the host script writes
+        run: deploy/cloud/test/host-config.sh
+      - name: Lint the CloudFormation template
+        run: |
+          pipx install cfn-lint==1.63.0
+          cfn-lint deploy/cloud/aws/opencompliance.yaml
+
+  host-e2e:
+    # Builds the image from this commit and runs the host script's steps against it. It takes over an
+    # hour, so while the repository is private it runs only when started by hand, to save Actions minutes.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      # The web bundle first, with a larger Node heap: next to the Rust compile, and with Node's default
+      # heap on a 7 GB runner, it runs out of memory.
+      - name: Build the web bundle
+        run: docker build --target web --build-arg NODE_OPTIONS=--max-old-space-size=4096 .
+      # Two compile jobs keep the release build inside a 7 GB runner's memory.
+      - name: Build the image
+        run: docker build --build-arg NODE_OPTIONS=--max-old-space-size=4096 --build-arg CARGO_BUILD_JOBS=2 --label "org.opencontainers.image.revision=$GITHUB_SHA" -t opencompliance-e2e:ci .
+      - name: Run the host script against it
+        run: sudo deploy/cloud/test/host-e2e.sh opencompliance-e2e ci
+
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [deploy/cloud/gcp, deploy/cloud/aws/terraform, deploy/cloud/oracle]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.10.5
+          terraform_wrapper: false
+      - run: terraform fmt -check -diff
+        working-directory: ${{ matrix.dir }}
+      - run: terraform init -backend=false -input=false
+        working-directory: ${{ matrix.dir }}
+      - run: terraform validate
+        working-directory: ${{ matrix.dir }}

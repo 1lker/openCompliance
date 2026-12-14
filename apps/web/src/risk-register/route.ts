@@ -65,6 +65,7 @@ export function parseStatusFilter(value: string | null): OpenRiskStatusFilter | 
     || value === "pending_acceptance"
     || value === "review_due"
     || value === "needs_acceptance"
+    || value === "draft"
     ? value
     : undefined;
 }

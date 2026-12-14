@@ -8877,6 +8877,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/starter-risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listStarterRisks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/starter-risks/adoptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["adoptStarterRisks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog": {
         parameters: {
             query?: never;
@@ -10333,10 +10365,31 @@ export interface components {
              */
             shownEntryIds?: string[] | null;
         };
+        AdoptStarterRisks: components["schemas"]["WriteBinding"] & {
+            /** @description Entries to create draft risks from; up to the whole library. */
+            entryIds: string[];
+            /**
+             * Format: int32
+             * @description The library version the operator was shown.
+             */
+            libraryVersion: number;
+            /** @description An operator who owns every created risk. */
+            ownerMemberId: string;
+        };
         AdoptedControl: {
             controlId: string;
             /** @description The library entry the control came from; absent for imported controls. */
             entryId: string | null;
+            title: string;
+        };
+        AdoptedRisk: {
+            entryId: string;
+            /**
+             * Format: int64
+             * @description Controls in the register linked to the new risk as treatment controls.
+             */
+            linkedControls: number;
+            riskId: string;
             title: string;
         };
         Adoption: {
@@ -24189,6 +24242,19 @@ export interface components {
             evidence: components["schemas"]["EvidenceSchedule"];
             status: components["schemas"]["EntryStatus"];
         };
+        OfferedRisk: {
+            category: string;
+            /** @description The starter controls that treat this risk, and whether each is in the register. */
+            controls: components["schemas"]["StarterRiskControl"][];
+            id: string;
+            impact: components["schemas"]["RiskLevel"];
+            likelihood: components["schemas"]["RiskLevel"];
+            /** @description The risk adopted from this entry; null until adopted. */
+            riskId: string | null;
+            riskStatement: string;
+            title: string;
+            treatment: components["schemas"]["RiskTreatment"];
+        };
         /** @description One account's facts as the run read them. */
         OktaAccountObservation: {
             /**
@@ -26722,6 +26788,12 @@ export interface components {
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
+            /**
+             * @description Adopted from the starter risk library and not reassessed by this revision: its likelihood,
+             *     impact and treatment are the library's suggestions until the team reassesses it. A revision
+             *     that only changes the owner does not end the draft.
+             */
+            draft?: boolean;
             /** @description Check exceptions that name this risk as the one they accept, newest first. */
             exceptions: components["schemas"]["RiskException"][];
             id: string;
@@ -29866,6 +29938,20 @@ export interface components {
             withdrawnBy: components["schemas"]["PersonRef"];
             withdrawnByMemberId: string;
         };
+        RiskAdoption: {
+            created: components["schemas"]["AdoptedRisk"][];
+            id: string;
+            /** Format: int32 */
+            libraryVersion: number;
+            ownerMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByMemberId: string;
+        };
+        RiskAdoptionResponse: {
+            access: components["schemas"]["Member"];
+            adoption: components["schemas"]["RiskAdoption"];
+        };
         RiskAssessmentMethod: {
             acceptanceCriteria: string;
             impactCriteria: components["schemas"]["RiskScaleCriteria"];
@@ -29916,6 +30002,10 @@ export interface components {
         RiskAssessmentSnapshotResponse: {
             access: components["schemas"]["Member"];
             snapshot: components["schemas"]["RiskAssessmentSnapshot"];
+        };
+        RiskCategory: {
+            id: string;
+            name: string;
         };
         /** @description Current closure recorded on a closed risk. */
         RiskClosure: {
@@ -31707,6 +31797,22 @@ export interface components {
             note: string;
             /** @description Shipped packs the library maps to. */
             packs: components["schemas"]["LibraryPack"][];
+            /** Format: int32 */
+            version: number;
+        };
+        StarterRiskControl: {
+            /** @description The control adopted from that entry in this workspace; null when it is not in the register. */
+            controlId: string | null;
+            /** @description The starter control library entry. */
+            entryId: string;
+            title: string;
+        };
+        StarterRiskLibrary: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["RiskCategory"][];
+            entries: components["schemas"]["OfferedRisk"][];
+            name: string;
+            note: string;
             /** Format: int32 */
             version: number;
         };
@@ -75702,7 +75808,7 @@ export interface operations {
                 /** @description Only risks with this treatment strategy; not_set for risks without a strategy */
                 treatment?: "mitigate" | "accept" | "avoid" | "transfer" | "not_set";
                 /** @description Only risks in this lifecycle or acceptance status */
-                status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance";
+                status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance" | "draft";
                 /** @description Only risks with this peak inherent rating */
                 rating?: "high" | "medium" | "low" | "not_assessed";
                 /** @description Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc */
@@ -81950,6 +82056,149 @@ export interface operations {
                 };
             };
             /** @description The import could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listStarterRisks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starter risk library with each entry's adoption state and the state of the controls it names in this workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterRiskLibrary"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter risks unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The library could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    adoptStarterRisks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptStarterRisks"];
+            };
+        };
+        responses: {
+            /** @description The adoption already recorded for this request ID; nothing new was created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAdoptionResponse"];
+                };
+            };
+            /** @description Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskAdoptionResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter risks or the owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Library changed since it was shown, an entry was already adopted, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The adoption could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

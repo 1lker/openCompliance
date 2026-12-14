@@ -1,14 +1,20 @@
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web
+FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web
 WORKDIR /workspace/apps/web
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
-RUN corepack enable \
+# Node 25 and later no longer ship corepack, so install it first.
+RUN npm install --global corepack@0.37.0 \
+    && corepack enable \
     && corepack prepare --activate \
     && pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/ ./
+# Optional, for builders with little memory: --build-arg NODE_OPTIONS=--max-old-space-size=4096
+ARG NODE_OPTIONS
 RUN pnpm build
 
-FROM rust:1.95.0-slim-bookworm@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082 AS api
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS api
 WORKDIR /workspace
+# Optional, for builders with little memory: --build-arg CARGO_BUILD_JOBS=2
+ARG CARGO_BUILD_JOBS
 COPY Cargo.toml Cargo.lock ./
 COPY apps/api/Cargo.toml apps/api/
 COPY apps/api/crates/core/Cargo.toml apps/api/crates/core/

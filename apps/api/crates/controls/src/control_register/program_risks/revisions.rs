@@ -276,6 +276,17 @@ pub async fn append(
             &input.request_id,
         )
         .await?;
+        // A risk adopted from the starter library stops being a draft at its first reassessment.
+        sqlx::query(
+            "UPDATE starter_risk_adoption_entries SET reassessed_revision = $3
+             WHERE workspace_id = $1 AND risk_id = $2 AND reassessed_revision IS NULL",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(revision)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
         let saved = by_request(&mut tx, &member, id, &input.request_id)
             .await?
             .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
