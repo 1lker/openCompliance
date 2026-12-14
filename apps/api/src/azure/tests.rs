@@ -1933,12 +1933,7 @@ async fn verify_skips_graph_probe_when_no_sub_is_readable_and_probes_once() {
 #[test]
 fn verification_required_permissions_includes_arm_and_graph_user_read_all() {
     let verification = Verification::new(
-        Member {
-            workspace_id: "northwind".into(),
-            member_id: "priya".into(),
-            role: Role::Operator,
-            presets: Vec::new(),
-        },
+        Member::new("northwind", "priya", Role::Operator, &[]),
         CredentialSource::AzureCli,
         CredentialState::Accepted,
         HealthState::Verified,

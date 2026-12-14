@@ -496,15 +496,15 @@ async fn decisions_recorded_by_a_reviewer_before_the_migration_keep_their_decide
             Some(&check),
         )
         .await;
-        let member = crate::access::Member {
-            workspace_id: "legacy".to_owned(),
-            member_id: "operator".to_owned(),
-            role: Role::Operator,
-            presets: vec![
+        let member = crate::access::Member::new(
+            "legacy",
+            "operator",
+            Role::Operator,
+            &[
                 crate::capabilities::Preset::Administrator,
                 crate::capabilities::Preset::ComplianceManager,
             ],
-        };
+        );
         let mut tx = pool.begin().await.unwrap();
         let Ok(revision) =
             crate::check_review::evidence_revision(&state(&pool), &mut tx, &member, &check).await

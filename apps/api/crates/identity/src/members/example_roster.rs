@@ -17,6 +17,10 @@ pub struct RosterMember {
     pub role: Role,
 }
 
+/// What the example workspace is called: a synthetic company, so the account row has a name to
+/// show beside the roster's.
+pub const WORKSPACE_NAME: &str = "Northwind Labs";
+
 pub const OPERATOR: &str = "example-operator";
 pub const REVIEWER: &str = "example-reviewer";
 pub const TESTER: &str = "example-tester";
@@ -81,5 +85,11 @@ pub async fn ensure(connection: &mut PgConnection) -> Result<(), Box<dyn Error>>
         )
         .await?;
     }
+    // A name an administrator gave the workspace since stays.
+    sqlx::query("UPDATE workspaces SET display_name = $2 WHERE id = $1 AND display_name IS NULL")
+        .bind(WORKSPACE)
+        .bind(WORKSPACE_NAME)
+        .execute(&mut *connection)
+        .await?;
     Ok(())
 }

@@ -103,6 +103,7 @@ mod vendors;
 mod vercel;
 mod vulnerabilities;
 mod workspace_activity;
+mod workspace_name;
 
 pub(crate) use crates::*;
 

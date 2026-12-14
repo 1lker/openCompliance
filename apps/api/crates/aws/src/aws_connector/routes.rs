@@ -1148,12 +1148,7 @@ mod tests {
         let logs_reason = "Not checked yet: cw_app_control_parameter is not set.".to_owned();
         let ssm_reason = "Not checked yet: cw_app_control_parameter is not set.".to_owned();
         let verification = Verification {
-            access: Member {
-                workspace_id: "northwind".to_owned(),
-                member_id: "priya".to_owned(),
-                role: Role::Operator,
-                presets: Vec::new(),
-            },
+            access: Member::new("northwind", "priya", Role::Operator, &[]),
             account_id: "111122223333".to_owned(),
             regions: vec!["ap-southeast-2".to_owned()],
             permissions: vec![Permission {

@@ -9501,6 +9501,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["renameWorkspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/readiness/control-evidence": {
         parameters: {
             query?: never;
@@ -22387,11 +22403,15 @@ export interface components {
              *     member.
              */
             capabilities?: components["schemas"]["Grant"][];
+            /** @description The member's display name, else their contact email; left out when they have neither. */
+            displayName?: string;
             memberId: string;
             /** @description Left out for an external member, who holds none. */
             presets?: components["schemas"]["Preset"][];
             role: components["schemas"]["Role"];
             workspaceId: string;
+            /** @description The workspace's display name; left out until an administrator sets it. */
+            workspaceName?: string;
         };
         MemberChange: {
             access: components["schemas"]["Member"];
@@ -27619,6 +27639,10 @@ export interface components {
         RemovedNotificationDestination: {
             access: components["schemas"]["Member"];
             removedId: string;
+        };
+        RenameWorkspace: {
+            /** @description What people call the workspace: one line of 1 to 160 characters, surrounding spaces dropped. */
+            displayName: string;
         };
         RenderAuditLogEntry: {
             event: string;
@@ -33172,6 +33196,11 @@ export interface components {
          * @enum {string}
          */
         WorkState: "overdue" | "due_today" | "due_soon" | "upcoming" | "waiting" | "no_date";
+        WorkspaceName: {
+            access: components["schemas"]["Member"];
+            /** @description The name saved, as stored. */
+            displayName: string;
+        };
         /**
          * @description Workspace reminder defaults (digest schedule, weekly digest day, due-soon window, and server
          *     retry policy).
@@ -84719,6 +84748,75 @@ export interface operations {
                 };
             };
             /** @description Members could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    renameWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameWorkspace"];
+            };
+        };
+        responses: {
+            /** @description The workspace's name saved. Saving the name it already has changes nothing and records no activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceName"];
+                };
+            };
+            /** @description The name is empty, longer than 160 characters or on more than one line */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only workspace administrators rename the workspace, or the request origin or session binding is wrong; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The name could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

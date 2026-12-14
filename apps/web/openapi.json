@@ -64781,6 +64781,87 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/workspace/name": {
+      "put": {
+        "tags": [
+          "workspace_name"
+        ],
+        "operationId": "renameWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameWorkspace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The workspace's name saved. Saving the name it already has changes nothing and records no activity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceName"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is empty, longer than 160 characters or on more than one line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators rename the workspace, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The name could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/readiness/control-evidence": {
       "get": {
         "tags": [
@@ -111006,6 +111087,10 @@
             },
             "description": "What the presets grant, each capability at its widest reach. Left out for an external\nmember."
           },
+          "displayName": {
+            "type": "string",
+            "description": "The member's display name, else their contact email; left out when they have neither."
+          },
           "memberId": {
             "type": "string"
           },
@@ -111021,6 +111106,10 @@
           },
           "workspaceId": {
             "type": "string"
+          },
+          "workspaceName": {
+            "type": "string",
+            "description": "The workspace's display name; left out until an administrator sets it."
           }
         }
       },
@@ -130157,6 +130246,21 @@
             "type": "string"
           }
         }
+      },
+      "RenameWorkspace": {
+        "type": "object",
+        "required": [
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "description": "What people call the workspace: one line of 1 to 160 characters, surrounding spaces dropped.",
+            "maxLength": 160,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
       },
       "RenderAuditLogEntry": {
         "type": "object",
@@ -149865,6 +149969,22 @@
           "waiting",
           "no_date"
         ]
+      },
+      "WorkspaceName": {
+        "type": "object",
+        "required": [
+          "access",
+          "displayName"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name saved, as stored."
+          }
+        }
       },
       "WorkspaceNotificationSettings": {
         "type": "object",
