@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { setupGuideHref } from "../connector-coverage/display";
-import { FoldedRows } from "../ui/layout";
+import { ContentStack, FoldedRows } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { providerDisplay } from "./providerDisplay";
 import type { ConnectorProvider } from "./transport";
@@ -41,7 +41,11 @@ export function ConnectorNotSetUp({
         consequence={consequence}
         setupGuideHref={setupGuideHref(provider)}
       />
-      {permissions && <FoldedRows label={CONNECTOR_PERMISSIONS_LABEL}>{permissions}</FoldedRows>}
+      {permissions && (
+        <FoldedRows label={CONNECTOR_PERMISSIONS_LABEL}>
+          <ContentStack>{permissions}</ContentStack>
+        </FoldedRows>
+      )}
     </>
   );
 }
