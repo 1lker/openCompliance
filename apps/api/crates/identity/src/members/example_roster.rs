@@ -54,7 +54,7 @@ pub fn find(member_id: &str) -> Option<RosterMember> {
 
 /// Roster members are part of the example itself, so member management may not change
 /// their role, sign-in code or membership.
-pub(crate) fn is_roster_member(policy: &AccessPolicy, workspace: &str, member_id: &str) -> bool {
+pub fn is_roster_member(policy: &AccessPolicy, workspace: &str, member_id: &str) -> bool {
     policy.approval_example && workspace == WORKSPACE && find(member_id).is_some()
 }
 

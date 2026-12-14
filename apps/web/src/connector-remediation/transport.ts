@@ -1,9 +1,16 @@
 import type { WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../remediation/transport";
+import { sessionScopeKey } from "../shared/access";
 import { ApiError, readApiError } from "../shared/apiError";
 import { isOptionalString, isRecord } from "../shared/decoders";
 import { REMEDIATION_LOOKUP_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
+
+/** Query keys of the remediation tasks each connector check's screen lists, scoped to the signed-in session. */
+export const connectorRemediationKeys = {
+  all: (access: WorkspaceAccess) => ["connector-remediation", ...sessionScopeKey(access)] as const,
+  check: (access: WorkspaceAccess, checkId: string) => [...connectorRemediationKeys.all(access), checkId] as const,
+};
 
 export type RemediationSourceKind =
   | "github_scheduled_check"

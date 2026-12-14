@@ -9,9 +9,9 @@ use crate::{
         __path_check_detail, __path_export_bundle, __path_export_check,
         __path_list_check_summaries, __path_workspace_overview,
     },
-    connector_coverage, connector_inventory_routes, iso27001_isms, my_work, needs_attention,
-    notifications, policy_reminders, setup_checklist, test_catalog_routes, test_settings_routes,
-    workspace_activity,
+    connector_coverage, connector_inventory_routes, iso27001_isms, member_handover, my_work,
+    needs_attention, notifications, policy_reminders, setup_checklist, test_catalog_routes,
+    test_settings_routes, workspace_activity,
 };
 
 define_openapi! {
@@ -34,6 +34,9 @@ define_openapi! {
         my_work::list_group,
         my_work::bulk::bulk_assign_owner,
         my_work::bulk::bulk_move_due_date,
+        member_handover::owned_work,
+        member_handover::handover_owners,
+        member_handover::hand_over,
         connector_inventory_routes::list,
         connector_inventory_routes::validate,
         connector_inventory_routes::change_scope,

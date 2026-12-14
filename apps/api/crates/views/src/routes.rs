@@ -11,8 +11,8 @@ use open_compliance_core::route_guard::{
 
 use crate::{
     api_status, check_routes, connector_coverage, connector_inventory_routes, custom_rule_view,
-    iso27001_isms, my_work, needs_attention, notifications, policy_reminders, setup_checklist,
-    test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
+    iso27001_isms, member_handover, my_work, needs_attention, notifications, policy_reminders,
+    setup_checklist, test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -103,6 +103,19 @@ pub fn routes() -> ApiRoutes {
                 Members(ADMINISTER_OR_MANAGE_PROGRAM),
                 connector_coverage::routes::read,
             ),
+        )
+        .route(
+            "/members/{member_id}/owned-work",
+            route_guard::get(Members(ADMINISTER), member_handover::owned_work),
+        )
+        .route(
+            "/members/{member_id}/handover-owners",
+            route_guard::get(Members(ADMINISTER), member_handover::handover_owners),
+        )
+        .route(
+            "/members/{member_id}/handover",
+            route_guard::post(Members(ADMINISTER), member_handover::hand_over)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/my-work",

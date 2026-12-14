@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 165] {
+fn writers() -> [Writer; 166] {
     [
         Writer {
             name: "record a remediation fix",
@@ -1520,6 +1520,21 @@ fn writers() -> [Writer; 165] {
                     "requestId": "my-work-assign-lock-1",
                     "items": [{"kind": "control_review", "id": "1"}],
                     "ownerMemberId": member,
+                })
+            },
+            event: Some("control_revised"),
+        },
+        Writer {
+            name: "hand over a member's owned work",
+            method: Method::POST,
+            path: "/api/members/handover-leaver/handover",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "member-handover-lock-1",
+                    "reason": "Leaving the company",
+                    "assignments": [{"kind": "control", "ownerMemberId": member}],
                 })
             },
             event: Some("control_revised"),

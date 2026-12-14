@@ -39704,6 +39704,345 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/members/{memberId}/handover": {
+      "post": {
+        "tags": [
+          "member_handover"
+        ],
+        "operationId": "handOverMemberWork",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Active or deactivated member whose work is handed over",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberHandover"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberHandoverOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, that is no longer open work of the member, or whose new owner was deactivated, is listed as skipped. The membership change the request named was made when nothing was skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberHandoverOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reason, request ID, owner, assignment list or membership change, or the member named as their own new owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The member, an item or a new owner is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused, a record reached the revision limit, or the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member); nothing was handed over",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The handover could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/members/{memberId}/handover-owners": {
+      "get": {
+        "tags": [
+          "member_handover"
+        ],
+        "operationId": "listHandoverOwners",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Active or deactivated member whose work is handed over",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "The kind of work the members may own",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OwnedKind"
+            }
+          },
+          {
+            "name": "prefix",
+            "in": "query",
+            "description": "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page of the same kind and prefix",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active members who may own this kind of work, with their display names, role and contact email, in ascending member ID order; the member whose work is handed over is listed when they may own it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverOwnerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, prefix or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who manage members may read who can take over work; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Members could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/members/{memberId}/owned-work": {
+      "get": {
+        "tags": [
+          "member_handover"
+        ],
+        "operationId": "listMemberOwnedWork",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Active or deactivated member of the workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only this kind of work; required with after",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OwnedKind"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page of the same kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Say whether the member may own each kind with this role instead of their current membership",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          {
+            "name": "presets",
+            "in": "query",
+            "description": "With role=operator: comma-separated presets the member would hold; absent keeps an operator's presets",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission and open remediation tasks the member owns, whether the member may own that kind, and up to 30 of them in ID order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedWork"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, cursor, role or presets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who manage members may read owned work; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Owned work could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/members/{memberId}/role": {
       "post": {
         "tags": [
@@ -98783,6 +99122,32 @@
           }
         }
       },
+      "HandedOverItem": {
+        "type": "object",
+        "description": "One item handed over to its new owner.",
+        "required": [
+          "kind",
+          "id",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnedKind"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Handoff": {
         "type": "object",
         "required": [
@@ -99450,6 +99815,105 @@
           {
             "$ref": "#/components/schemas/WithdrawnHandoffReport"
           }
+        ]
+      },
+      "HandoverAssignment": {
+        "type": "object",
+        "description": "Hands items of a member to a new owner: every open item of `kind` the member owns, or, with\n`id`, that one item (`parentId` names an evidence request's control). An item assignment wins\nover its kind's group assignment.",
+        "required": [
+          "kind",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnedKind"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "HandoverOwner": {
+        "type": "object",
+        "description": "A member who may take over a kind of work, by display name (empty when the member has not set\none), with their role and the contact email that tells two members of the same name apart.",
+        "required": [
+          "memberId",
+          "displayName",
+          "role",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "HandoverOwnerPage": {
+        "type": "object",
+        "description": "One page of the members who may take over a kind of work.",
+        "required": [
+          "access",
+          "memberIds",
+          "members",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoverOwner"
+            },
+            "description": "The same members in the same order, with their display names, roles and contact emails."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "HandoverSkipReason": {
+        "type": "string",
+        "description": "Why one item was not handed over.",
+        "enum": [
+          "owner_not_allowed",
+          "not_owned",
+          "owner_deactivated"
         ]
       },
       "Health": {
@@ -111050,6 +111514,51 @@
           }
         }
       },
+      "MemberChangeAfterHandover": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Deactivates the member.",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "deactivate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes the member's role, or an internal member's presets; no presets keep an internal\nmember's presets.",
+            "required": [
+              "role",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "change_role"
+                ]
+              },
+              "presets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Preset"
+                }
+              },
+              "role": {
+                "$ref": "#/components/schemas/Role"
+              }
+            }
+          }
+        ],
+        "description": "The membership change a handover leads to, made in the handover's transaction once every\nchosen item was handed over. It is refused for the same reasons as the change's own route, and\na refused change moves no work."
+      },
       "MemberDirectory": {
         "type": "object",
         "required": [
@@ -111076,6 +111585,88 @@
           },
           "signInMethod": {
             "$ref": "#/components/schemas/SignInMethod"
+          }
+        }
+      },
+      "MemberHandover": {
+        "type": "object",
+        "description": "Hands a member's owned work to new owners in one transaction.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason",
+          "assignments"
+        ],
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoverAssignment"
+            }
+          },
+          "memberChange": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberChangeAfterHandover",
+                "description": "The deactivation or role change to make once every chosen item was handed over."
+              }
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Recorded on every item handed over (1 to 2000 characters)."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MemberHandoverOutcome": {
+        "type": "object",
+        "description": "What a handover moved and what it left.",
+        "required": [
+          "access",
+          "handedOver",
+          "skipped",
+          "member"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "handedOver": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandedOverItem"
+            }
+          },
+          "member": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberRow",
+                "description": "The member after the membership change the handover named; null when it named none, or\nwhen an item was skipped and the change was not made."
+              }
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedHandoverItem"
+            }
           }
         }
       },
@@ -118953,6 +119544,105 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "OwnedKind": {
+        "type": "string",
+        "description": "A kind of work a member owns.",
+        "enum": [
+          "control",
+          "risk",
+          "evidence_request",
+          "remediation_task"
+        ]
+      },
+      "OwnedWork": {
+        "type": "object",
+        "description": "The work a member owns, one group per kind.",
+        "required": [
+          "access",
+          "memberId",
+          "groups"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedWorkGroup"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
+      "OwnedWorkGroup": {
+        "type": "object",
+        "description": "The items of one kind a member owns: how many, whether the member may own this kind (with\ntheir current membership, or with the role and presets the request names), and one page.",
+        "required": [
+          "kind",
+          "total",
+          "memberMayOwn",
+          "items",
+          "nextAfter"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedWorkItem"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnedKind"
+          },
+          "memberMayOwn": {
+            "type": "boolean"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OwnedWorkItem": {
+        "type": "object",
+        "description": "One item a member owns.",
+        "required": [
+          "id",
+          "title",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What an evidence request asks for, or the vendor of a remediation task."
+          },
+          "id": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence request belongs to."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -139444,6 +140134,36 @@
           },
           "reason": {
             "$ref": "#/components/schemas/ControlOwnerSkipReason"
+          }
+        }
+      },
+      "SkippedHandoverItem": {
+        "type": "object",
+        "description": "One item left with its owner, and why.",
+        "required": [
+          "kind",
+          "id",
+          "ownerMemberId",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnedKind"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/HandoverSkipReason"
           }
         }
       },

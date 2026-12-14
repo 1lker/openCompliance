@@ -1,8 +1,9 @@
 //! Views across features: my work, notifications, policy distribution reminders, workspace
-//! activity, connector coverage, the connector inventory routes, needs attention, the setup
-//! checklist, the test catalogue routes and view, and the status an API token reads. It uses
-//! `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`, `aws`, `controls`,
-//! `remediation` and `audit`; only the router uses it.
+//! activity, a member's owned work and its handover, connector coverage, the connector inventory
+//! routes, needs attention, the setup checklist, the test catalogue routes and view, and the status
+//! an API token reads. It uses `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`,
+//! `aws`, `identity` (a handover's membership change), `controls`, `remediation` and `audit`; only
+//! the router uses it.
 
 pub mod api_status;
 pub mod check_routes;
@@ -10,6 +11,7 @@ pub mod connector_coverage;
 pub mod connector_inventory_routes;
 pub mod custom_rule_view;
 pub mod iso27001_isms;
+pub mod member_handover;
 pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;
@@ -53,6 +55,7 @@ use open_compliance_google::google_routes;
 use open_compliance_google_cloud::google_cloud;
 use open_compliance_heroku::heroku_connector;
 use open_compliance_hr::{bamboohr, deel, rippling};
+use open_compliance_identity::members;
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
 use open_compliance_jira::jira;

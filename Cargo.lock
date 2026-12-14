@@ -4042,6 +4042,7 @@ dependencies = [
  "open-compliance-google-cloud",
  "open-compliance-heroku",
  "open-compliance-hr",
+ "open-compliance-identity",
  "open-compliance-intune",
  "open-compliance-jamf-pro",
  "open-compliance-jira",

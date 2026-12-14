@@ -1,6 +1,8 @@
 import type { WorkspaceAccess } from "../api";
+import { decodeMemberPage, type MemberPage } from "../assignment-members/transport";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { readApiError } from "../shared/apiError";
 import { isNullableString, isNullableTimestamp, isRecord, isTimestamp, isValidId } from "../shared/decoders";
 
 export type MemberRow = components["schemas"]["MemberRow"];
@@ -10,6 +12,15 @@ export type SignInMethod = components["schemas"]["SignInMethod"];
 export type OneTimeCode = components["schemas"]["OneTimeCode"];
 type AddMemberBody = components["schemas"]["AddMember"];
 type ChangeRoleBody = components["schemas"]["ChangeRole"];
+type MemberHandoverBody = components["schemas"]["MemberHandover"];
+export type OwnedKind = components["schemas"]["OwnedKind"];
+export type OwnedWorkItem = components["schemas"]["OwnedWorkItem"];
+export type OwnedWorkGroup = components["schemas"]["OwnedWorkGroup"];
+export type HandoverAssignment = components["schemas"]["HandoverAssignment"];
+export type HandedOverItem = components["schemas"]["HandedOverItem"];
+export type SkippedHandoverItem = components["schemas"]["SkippedHandoverItem"];
+/** The deactivation or role change a handover makes in its own transaction once every chosen item was handed over. */
+export type MemberChangeAfterHandover = components["schemas"]["MemberChangeAfterHandover"];
 
 export type MemberDirectory = {
   signInMethod: SignInMethod;
@@ -17,6 +28,12 @@ export type MemberDirectory = {
   nextAfter: string | null;
 };
 export type MemberChange = { member: MemberRow; accessCode: OneTimeCode | null };
+/** The work a member owns, one group per kind, in the order the API lists them. */
+export type OwnedWork = { memberId: string; groups: OwnedWorkGroup[] };
+/** What a handover moved, what it left with the member, and the member after the change it named (null when none was made). */
+export type HandoverOutcome = { handedOver: HandedOverItem[]; skipped: SkippedHandoverItem[]; member: MemberRow | null };
+/** A role change the member's owned work is checked against before it is saved. */
+export type RoleChange = { role: MemberRole; presets: readonly MemberPreset[] };
 export type NewMember = Pick<AddMemberBody, "newMemberId" | "displayName" | "contactEmail" | "role" | "presets" | "oidcSubject">;
 
 export const memberRoles: Record<MemberRole, string> = {
@@ -113,7 +130,7 @@ function post(access: WorkspaceAccess, path: string, body: object, signal: Abort
   });
 }
 
-function memberPath(memberId: string, action: "access-code" | "role" | "deactivate") {
+function memberPath(memberId: string, action: "access-code" | "role" | "deactivate" | "owned-work" | "handover" | "handover-owners") {
   return `${membersPath}/${encodeURIComponent(memberId)}/${action}`;
 }
 
@@ -136,4 +153,84 @@ export async function changeRole(access: WorkspaceAccess, memberId: string, role
 
 export async function deactivateMember(access: WorkspaceAccess, memberId: string, requestId: string, signal: AbortSignal) {
   return decodeChange(await post(access, memberPath(memberId, "deactivate"), { requestId }, signal), memberId);
+}
+
+const OWNED_KINDS: readonly OwnedKind[] = ["control", "risk", "evidence_request", "remediation_task"];
+
+function isOwnedKind(value: unknown): value is OwnedKind {
+  return typeof value === "string" && (OWNED_KINDS as readonly string[]).includes(value);
+}
+
+function isOwnedWorkItem(value: unknown): value is OwnedWorkItem {
+  return isRecord(value) && isValidId(value.id) && typeof value.title === "string"
+    && (value.parentId === undefined || isValidId(value.parentId)) && isNullableString(value.detail);
+}
+
+function isOwnedWorkGroup(value: unknown): value is OwnedWorkGroup {
+  return isRecord(value) && isOwnedKind(value.kind) && Number.isSafeInteger(value.total) && Number(value.total) >= 0
+    && typeof value.memberMayOwn === "boolean" && Array.isArray(value.items) && value.items.every(isOwnedWorkItem)
+    && (value.nextAfter === null || isValidId(value.nextAfter));
+}
+
+/** The controls, open risks, waiting evidence requests and open remediation tasks a member owns, and whether they may own each kind (after `change`, when given). */
+export async function listOwnedWork(access: WorkspaceAccess, memberId: string, change: RoleChange | null, signal: AbortSignal): Promise<OwnedWork> {
+  const params = new URLSearchParams();
+  if (change) {
+    params.set("role", change.role);
+    if (change.presets.length > 0) params.set("presets", change.presets.join(","));
+  }
+  const query = params.toString();
+  const path = query ? `${memberPath(memberId, "owned-work")}?${query}` : memberPath(memberId, "owned-work");
+  const payload = await requestControlPayload(path, access, { signal });
+  const { groups } = payload;
+  if (payload.memberId !== memberId || !Array.isArray(groups) || !groups.every(isOwnedWorkGroup)) {
+    throw new Error("Invalid owned work");
+  }
+  return { memberId, groups };
+}
+
+/**
+ * One page of the active members who may take over `kind` of `memberId`'s work, read through a route of the members
+ * who manage members, so an operator who holds only Administrator can choose them.
+ */
+export async function listHandoverOwners(memberId: string, kind: OwnedKind, prefix: string, signal: AbortSignal): Promise<MemberPage> {
+  const params = new URLSearchParams({ kind });
+  if (prefix !== "") params.set("prefix", prefix);
+  const response = await fetch(`${memberPath(memberId, "handover-owners")}?${params.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) throw await readApiError(response);
+  const page = decodeMemberPage(await response.json());
+  if (!page) throw new Error("Invalid handover owners page");
+  return page;
+}
+
+const SKIP_REASONS: ReadonlySet<unknown> = new Set(["owner_not_allowed", "not_owned", "owner_deactivated"]);
+
+function isItemOf(value: unknown): value is { kind: OwnedKind; id: string; ownerMemberId: string; parentId?: string } {
+  return isRecord(value) && isOwnedKind(value.kind) && isValidId(value.id) && isValidId(value.ownerMemberId)
+    && (value.parentId === undefined || isValidId(value.parentId));
+}
+
+/**
+ * Hands the chosen groups and items to their new owners in one request, then makes `memberChange` in the same
+ * transaction once nothing was skipped; an identical retry reuses `requestId`.
+ */
+export async function handOverWork(access: WorkspaceAccess, memberId: string, reason: string,
+  assignments: readonly HandoverAssignment[], memberChange: MemberChangeAfterHandover | null, requestId: string,
+  signal: AbortSignal): Promise<HandoverOutcome> {
+  const body: Pick<MemberHandoverBody, "requestId" | "reason" | "assignments" | "memberChange"> = {
+    requestId, reason, assignments: [...assignments], ...(memberChange ? { memberChange } : {}),
+  };
+  const payload = await post(access, memberPath(memberId, "handover"), body, signal);
+  const { handedOver, skipped, member } = payload;
+  if (!Array.isArray(handedOver) || !handedOver.every(isItemOf) || !Array.isArray(skipped)
+    || !skipped.every((item) => isRecord(item) && SKIP_REASONS.has(item.reason) && isItemOf(item))
+    || !(member === null || (isMemberRow(member) && member.memberId === memberId))
+    || (memberChange !== null && skipped.length === 0) !== (member !== null)) {
+    throw new Error("Invalid handover outcome");
+  }
+  return { handedOver: handedOver as HandedOverItem[], skipped: skipped as SkippedHandoverItem[], member: member as MemberRow | null };
 }
