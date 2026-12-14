@@ -727,12 +727,12 @@ test("the breach assessment steps list goes back only, so no step is reached wit
   const subjectsDecision = drawer.getByRole("radiogroup", { name: /^Data subjects notification decision/ });
   const next = drawer.getByRole("button", { name: "Continue", exact: true });
 
-  // From the first step the later steps are not reachable: pressing them changes nothing. The press is forced because
-  // the steps stay in the list, so a person can still try one.
+  // From the first step the later steps are not reachable: pressing them changes nothing. The press is dispatched
+  // because the steps stay in the list, so a person can still try one, and Playwright does not click what is disabled.
   await expect(stepButton(/Authority/)).toHaveAttribute("aria-disabled", "true");
   await expect(stepButton(/Data subjects/)).toHaveAttribute("aria-disabled", "true");
-  await stepButton(/Data subjects/).click({ force: true });
-  await stepButton(/Authority/).click({ force: true });
+  await stepButton(/Data subjects/).dispatchEvent("click");
+  await stepButton(/Authority/).dispatchEvent("click");
   await expect(categories).toBeVisible();
   await expect(authorityDecision).toHaveCount(0);
   await expect(subjectsDecision).toHaveCount(0);
@@ -753,7 +753,7 @@ test("the breach assessment steps list goes back only, so no step is reached wit
   await stepButton(/Breach and impact/).click();
   await expect(categories).toBeVisible();
   await expect(stepButton(/Data subjects/)).toHaveAttribute("aria-disabled", "true");
-  await stepButton(/Data subjects/).click({ force: true });
+  await stepButton(/Data subjects/).dispatchEvent("click");
   await expect(subjectsDecision).toHaveCount(0);
   await expect(categories).toBeVisible();
 });
