@@ -223,19 +223,25 @@ export default function RecordComments({
   const canComment = first?.canComment ?? false;
   // Pages arrive newest first; the conversation reads oldest first.
   const threads = useMemo(() => pages.flatMap((page) => page.threads).reverse(), [pages]);
+  const replyOpen = replyTo !== null && threads.some((entry) => entry.comment.id === replyTo && entry.resolution === null);
   const noun = recordNouns[kind];
   const busy = done.isPending || resolution.isPending || add.isPending;
 
-  // Puts the unsent text back once its composer can be edited again, each mention as the chip it was. A composer
-  // that left the screen meanwhile (a thread resolved by someone else) gets the text as its draft instead.
+  // A reply box that left the screen holding text (its thread was resolved by someone else) hands the text back as
+  // unsent: a box takes text only through its input, where a mention is a chip, never as the stored `<@member-id>`.
+  useEffect(() => {
+    if (replyTo === null || replyOpen || replyDraft === "") return;
+    setUnsent({ reply: replyTo, value: replyDraft });
+    setReplyDraft("");
+  }, [replyTo, replyOpen, replyDraft]);
+
+  // Puts the unsent text back once its composer can be edited again, each mention as the chip it was. A reply box that
+  // is not on the screen takes it when it returns, so this runs again when it does (`replyOpen`).
   useEffect(() => {
     if (unsent === null || add.isPending) return;
-    setUnsent(null);
     const input = unsent.reply === null ? composer.current : replyInput.current;
-    if (!input) {
-      (unsent.reply === null ? setDraft : setReplyDraft)(unsent.value);
-      return;
-    }
+    if (!input) return;
+    setUnsent(null);
     input.focus();
     let afterMention = false;
     for (const part of draftParts(unsent.value, mentionable)) {
@@ -249,7 +255,7 @@ export default function RecordComments({
       afterMention = false;
       if (text) input.insertText(text);
     }
-  }, [unsent, add.isPending, mentionable]);
+  }, [unsent, add.isPending, mentionable, replyOpen]);
 
   const triggers: ChatComposerTrigger[] = useMemo(() => [{
     character: "@",
