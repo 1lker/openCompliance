@@ -38004,6 +38004,149 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/invitations/email": {
+      "get": {
+        "tags": [
+          "open_compliance_views::invitation_email"
+        ],
+        "operationId": "readInvitationEmail",
+        "responses": {
+          "200": {
+            "description": "Whether the server can email invitation and sign-in links",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationEmailState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who invite people may ask; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "open_compliance_views::invitation_email"
+        ],
+        "operationId": "sendInvitationEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendInvitationEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The link was handed to the mail server for the member's contact email. Nothing is stored."
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who invite people may send links, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The code is not a live, unused code of a member of this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server has no email configured (`notifications_not_configured`), or the member has no contact email (`member_email_missing`); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The member could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The mail server did not accept the message (`invitation_email_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
     "/api/iso-27001/objectives": {
       "get": {
         "tags": [
@@ -92752,6 +92895,7 @@
           "invalid_timestamp_order",
           "invalid_verification_grace_hours",
           "invalid_window",
+          "invitation_email_failed",
           "iso27001_no_adopted_controls",
           "iso27001_soa_draft_already_exists",
           "iso27001_soa_incomplete",
@@ -92786,6 +92930,7 @@
           "management_review_completed",
           "management_review_inputs_incomplete",
           "member_busy",
+          "member_email_missing",
           "member_exists",
           "metrics_token_invalid",
           "metrics_token_required",
@@ -105074,6 +105219,18 @@
             "items": {
               "$ref": "#/components/schemas/PackProblem"
             }
+          }
+        }
+      },
+      "InvitationEmailState": {
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "The server can email invitation and sign-in links."
           }
         }
       },
@@ -141592,6 +141749,22 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SendInvitationEmail": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The one-time code of the invitation or sign-in link just issued.",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
           }
         },
         "additionalProperties": false
