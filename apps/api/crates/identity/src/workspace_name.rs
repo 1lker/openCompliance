@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// The activity event a change of the workspace's name records.
-pub const EVENT_NAME_CHANGED: &str = "workspace_name_changed";
+pub(crate) const EVENT_NAME_CHANGED: &str = "workspace_name_changed";
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -52,7 +52,7 @@ pub async fn rename(
     headers: HeaderMap,
     payload: Result<Json<RenameWorkspace>, JsonRejection>,
 ) -> Result<Json<WorkspaceName>, AppError> {
-    let (mut tx, mut member) = access::guard(&state, &headers).await?;
+    let (mut tx, mut member) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let display_name = validation::single_line_text(&input.display_name, limits::TITLE_MAX)
         .ok_or_else(errors::invalid)?;
