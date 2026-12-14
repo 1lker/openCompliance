@@ -222,7 +222,7 @@ test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigat
   expect(activeRailKey("people-joins")).toBe("connectors");
 });
 
-test("role and capability subsets preserve exact group order and never expose dead Privacy or Settings links", () => {
+test("role and capability subsets preserve exact group order, never expose dead Privacy links, and give external roles Settings", () => {
   expect(
     resolveWorkflowNavGroups(reviewer, "my-work").map((group) => ({
       id: group.id,
@@ -235,7 +235,7 @@ test("role and capability subsets preserve exact group order and never expose de
     { id: "privacy", items: ["Privacy"] },
     { id: "audits", items: ["Audits"] },
   ]);
-  expect(resolvePinnedSettingsItem(reviewer, "my-work")).toBeUndefined();
+  expect(resolvePinnedSettingsItem(reviewer, "my-work")?.label).toBe("Settings");
 
   expect(
     resolveWorkflowNavGroups(tester, "my-work").map((group) => ({
@@ -246,7 +246,7 @@ test("role and capability subsets preserve exact group order and never expose de
     { id: "primary", items: ["My work"] },
     { id: "audits", items: ["Audits"] },
   ]);
-  expect(resolvePinnedSettingsItem(tester, "my-work")).toBeUndefined();
+  expect(resolvePinnedSettingsItem(tester, "my-work")?.label).toBe("Settings");
 
   expect(
     resolveWorkflowNavGroups(participant, "my-work").map((group) => ({
@@ -257,7 +257,7 @@ test("role and capability subsets preserve exact group order and never expose de
     { id: "primary", items: ["My work"] },
     { id: "program", items: ["Assigned policies", "Changes"] },
   ]);
-  expect(resolvePinnedSettingsItem(participant, "my-work")).toBeUndefined();
+  expect(resolvePinnedSettingsItem(participant, "my-work")?.label).toBe("Settings");
 
   // Pure contributor has no Privacy even when GDPR is active; Settings holds only AI assistants for them.
   expect(resolvePinnedSettingsItem(pureContributor, "my-work")?.label).toBe("Settings");
@@ -552,7 +552,7 @@ test(
   },
 );
 
-test("live non-operator rails omit Settings and match exact role subsets", async ({ page }) => {
+test("live non-operator rails match exact role subsets, with Settings pinned for their AI assistants", async ({ page }) => {
   await mockOperatorWorkspace(page);
   let activeAccess: WorkspaceAccess = reviewer;
   await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
@@ -602,12 +602,13 @@ test("live non-operator rails omit Settings and match exact role subsets", async
     "Changes",
     "Privacy",
     "Audits",
+    "Settings",
   ]);
 
   activeAccess = tester;
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
-  expect(await readRailLinkLabels(page)).toEqual(["My work", "Audits"]);
+  expect(await readRailLinkLabels(page)).toEqual(["My work", "Audits", "Settings"]);
 });
 
 const emptyActivitySummary: ProcessingActivitySummary = {

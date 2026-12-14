@@ -8,8 +8,9 @@ const olivia = { id: "owner", displayName: "Olivia Operator", active: true };
 const expiry = { defaultExpiresOn: "2027-03-14", earliestExpiresOn: "2026-12-15", latestExpiresOn: "2027-12-14" };
 const value = `oct_9f8e7d6c5b4a3921_${"d".repeat(64)}`;
 
-async function mockAssistant(page: Page) {
-  let enabled = false;
+async function mockAssistant(page: Page, access: WorkspaceAccess = operator, initiallyEnabled = false) {
+  const operator = access;
+  let enabled = initiallyEnabled;
   let tokens: Row[] = [];
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   const answer = () => ({
@@ -91,3 +92,23 @@ test("setup steps show the server address for each assistant and say ChatGPT is 
   await steps.getByRole("radio", { name: "ChatGPT" }).click();
   await expect(steps.getByText(/OAuth/)).toBeVisible();
 });
+
+for (const role of ["reviewer", "tester", "participant"] as const) {
+  test(`a ${role} opens Settings to AI assistants alone and creates their own token`, async ({ page }) => {
+    const external = { workspaceId: "assistant-fixture", memberId: `${role}-1`, role } satisfies WorkspaceAccess;
+    const writes = await mockAssistant(page, external, true);
+    await page.route("**/api/my-work*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await page.goto("/settings");
+    await expect(page).toHaveURL("/settings/ai-assistants");
+    const sections = page.getByRole("navigation", { name: "Settings sections" });
+    await expect(sections.getByRole("link")).toHaveText(["AI assistants"]);
+    await expect(page.getByRole("button", { name: "Turn off", exact: true })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Create token", exact: true }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Create AI assistant token" });
+    await drawer.getByRole("textbox", { name: /Name/ }).fill("Cursor");
+    await drawer.getByRole("button", { name: "Create token" }).click();
+    expect(writes[0]).toMatchObject({ method: "POST", path: "/api/ai-assistant/tokens", body: { name: "Cursor" } });
+    await expect(page.getByRole("alertdialog", { name: "New AI assistant token" })).toBeVisible();
+  });
+}
