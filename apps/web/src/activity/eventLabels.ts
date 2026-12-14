@@ -362,6 +362,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_policy_roster_read",
   "audit_vendor_read",
   "audit_vendor_revisions_read",
+  "audit_vendor_comments_read",
   "audit_dsr_read",
   "audit_incident_read",
   "audit_processing_export_read",

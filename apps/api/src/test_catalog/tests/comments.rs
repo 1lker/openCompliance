@@ -113,7 +113,6 @@ async fn comments_on_a_test_follow_who_reads_it_and_a_mention_links_to_the_test(
     let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
-    let other_reviewer = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
     let path = thread_path(GITHUB);
     let not_found = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -200,8 +199,9 @@ async fn comments_on_a_test_follow_who_reads_it_and_a_mention_links_to_the_test(
     assert_eq!(messages[0]["recordKind"], "test");
     assert!(!messages[0].to_string().contains("missed two merges"));
 
-    // A reviewer reads the comments of a test once one of its results is shared with them in
-    // an open engagement, and takes no part: no mentions, no comments, no resolving.
+    // A reviewer reads a test one shared result at a time, while its comments cover the whole
+    // rule: even with a result of the test shared with them in an open engagement, its comments
+    // read like a missing record, and they take no part.
     let check = record_github(
         &pool,
         &workspace,
@@ -211,12 +211,7 @@ async fn comments_on_a_test_follow_who_reads_it_and_a_mention_links_to_the_test(
     )
     .await;
     select_for_reviewer(&pool, &workspace, "reviewer", &check).await;
-    let (status, shared) = get(&app, &path, &reviewer).await;
-    assert_eq!(status, StatusCode::OK, "{shared}");
-    assert_eq!(shared["canComment"], false);
-    assert_eq!(shared["mentionable"], json!([]));
-    assert_eq!(shared["threads"][0]["comment"]["body"], body);
-    assert_eq!(get(&app, &path, &other_reviewer).await, not_found);
+    assert_eq!(get(&app, &path, &reviewer).await, not_found);
     let (status, _) = post(
         &app,
         COMMENTS,
@@ -234,19 +229,10 @@ async fn comments_on_a_test_follow_who_reads_it_and_a_mention_links_to_the_test(
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(open_thread_counts(&app, &reviewer).await, json!([]));
     assert_eq!(
-        open_thread_counts(&app, &reviewer).await,
+        open_thread_counts(&app, &operator).await,
         json!([{"recordId":GITHUB,"openThreads":1}])
-    );
-    assert_eq!(
-        get(
-            &app,
-            &format!("{COMMENTS}/open-threads?recordKind=test"),
-            &other_reviewer
-        )
-        .await
-        .1["records"],
-        json!([])
     );
 
     // Another workspace has its own discussion of the test, and this workspace's comment reads
@@ -294,7 +280,14 @@ async fn a_resolved_thread_stays_readable_names_who_resolved_it_and_leaves_the_o
         }
     };
 
-    let (status, first) = say(&operator, "operator", "r-1", "Why did this fail?", json!({})).await;
+    let (status, first) = say(
+        &operator,
+        "operator",
+        "r-1",
+        "Why did this fail?",
+        json!({}),
+    )
+    .await;
     assert_eq!(status, StatusCode::CREATED, "{first}");
     let first_id = first["id"].as_str().unwrap().to_owned();
     let (status, reply) = say(

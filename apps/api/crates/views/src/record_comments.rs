@@ -1,7 +1,9 @@
 //! Comments on records (IAN-233): a discussion on a control, policy, risk, evidence request,
 //! vendor or test. Every internal member or participant who may read the record reads its
-//! comments and may add one; a reviewer reads them, without taking part, on a vendor or test their
-//! open engagement selects. A top-level comment opens a thread and replies answer it; a thread is
+//! comments and may add one; a reviewer reads them, without taking part, on a vendor their open
+//! engagement selects, and that read is recorded like their read of the vendor. A reviewer does not
+//! read a test's comments: they cover the whole rule, while a reviewer reads its results one shared
+//! result at a time. A top-level comment opens a thread and replies answer it; a thread is
 //! resolved and reopened as a whole, stays readable when resolved, and records who resolved it and
 //! when. A comment can mention members who may take part, and each open mention is work in the
 //! mentioned member's My work until they reply on the record, mark it done, or the thread is
@@ -47,10 +49,9 @@ use crate::{
         READ_TESTS,
     },
     test_catalog::SHIPPED,
-    test_catalog_view::REVIEWER_READS_RULE,
     valid_id,
     validation::{positive_id, text},
-    vendors::selected_for,
+    vendors::{self, selected_for},
 };
 
 /// Longest comment, in Unicode scalar values.
@@ -70,7 +71,7 @@ pub const COMMENTERS: Admits = Admits {
 };
 
 /// Who may read comments at all: the members who may write them, and reviewers, who read the
-/// comments on the vendors and tests their open engagements select and take no part.
+/// comments on the vendors their open engagements select and take no part.
 pub const COMMENT_READERS: Admits = Admits {
     internal: Internal::Anyone,
     external: &[Role::Participant, Role::Reviewer],
@@ -228,8 +229,8 @@ pub fn record_sql(kind: RecordKind, id: &str) -> String {
 ///   and with approval also the risks an acceptance names.
 /// - An evidence request: a member who answers assigned work or a participant, when they read
 ///   every request (an operator) or the request is assigned to them.
-/// - A test: contribution that reads every control or test settings, and a reviewer when they read
-///   a result of the test shared with them in an open engagement.
+/// - A test: contribution that reads every control or test settings. A reviewer reads none: a
+///   test's comments cover the whole rule, and a reviewer reads one shared result at a time.
 pub fn readable_by(kind: RecordKind, m: &str) -> String {
     match kind {
         RecordKind::Control => OWN_CONTROLS.member_sql(m),
@@ -241,17 +242,11 @@ pub fn readable_by(kind: RecordKind, m: &str) -> String {
             internal = READ_POLICIES.member_sql(m),
             selected = selected_for(&format!("{m}.member_id")),
         ),
-        RecordKind::Test => format!(
-            "({internal} OR ({m}.role='reviewer' AND EXISTS (
-                 SELECT 1 FROM (SELECT {m}.workspace_id AS workspace_id,{m}.member_id AS member_id) reviewer_seat,
-                               (SELECT record.record_id AS rule_id) test_rule
-                 WHERE {REVIEWER_READS_RULE})))",
-            internal = Admits {
-                internal: READ_TESTS.internal,
-                external: &[],
-            }
-            .member_sql(m),
-        ),
+        RecordKind::Test => Admits {
+            internal: READ_TESTS.internal,
+            external: &[],
+        }
+        .member_sql(m),
         RecordKind::Risk => format!(
             "({manage} OR ({m}.role='operator' AND record.owner_member_id={m}.member_id)
               OR ({approve} AND record.accepted))",
@@ -698,6 +693,10 @@ pub async fn list(
     let (kind, id) = parse_record(&query.record_kind, &query.record_id)?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let record = readable_record(&mut tx, &member, kind, &id).await?;
+    if kind == RecordKind::Vendor {
+        let vendor = id.parse().map_err(|_| invalid())?;
+        vendors::record_reviewer_comments_read(&mut tx, &member, vendor).await?;
+    }
     let mut roots = sqlx::query_as::<_, CommentRow>(&format!(
         "{} ORDER BY comment.id DESC LIMIT $6",
         comments_sql(

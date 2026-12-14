@@ -201,7 +201,7 @@ function CatalogList({
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
-  const openThreads = useOpenThreadCounts(access, "test", entries.length > 0).data;
+  const openThreads = useOpenThreadCounts(access, "test", entries.length > 0 && !reviewer).data;
   const hasActiveFrameworks = activeFrameworks !== null && activeFrameworks.size > 0;
   const showCustomTab = !reviewer
     || (custom.data?.total ?? 0) > 0

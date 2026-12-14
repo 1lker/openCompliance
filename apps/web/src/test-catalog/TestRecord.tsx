@@ -568,7 +568,9 @@ export default function TestRecord({
       && access.workspaceId !== "demo"
       && !lacksViewCapability(access, "connectors"),
   });
-  const openThreads = useOpenThreadCounts(access, "test").data?.get(ruleId) ?? 0;
+  // A test's comments cover the whole rule; a reviewer reads its results one shared result at a time, not its comments.
+  const readsComments = access.role !== "reviewer";
+  const openThreads = useOpenThreadCounts(access, "test", readsComments).data?.get(ruleId) ?? 0;
   useRecordTitle(loaded?.entry.title);
 
   useLayoutEffect(() => {
@@ -622,7 +624,7 @@ export default function TestRecord({
   const summary = current ? firstSentence(current.checks) : "";
   const extraChecks = current ? restOfChecks(current.checks) : "";
   const settings = changed && changed.loadedAt === loadedAt ? changed.settings : loaded.settings;
-  const activeTab: TestTab = tab === "settings" && settings.length === 0 ? "runs" : tab;
+  const activeTab: TestTab = (tab === "settings" && settings.length === 0) || (tab === "comments" && !readsComments) ? "runs" : tab;
   const pagedRuns = runsPageState && runsPageState.loadedAt === loadedAt ? runsPageState : null;
   const activePageError = pageError && pageError.loadedAt === loadedAt ? pageError : null;
   const runsPage = pagedRuns?.page ?? 1;
@@ -724,13 +726,15 @@ export default function TestRecord({
         label="Versions"
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
       />
-      <Tab
-        id={tabId("comments")}
-        panelId={panelId("comments")}
-        value="comments"
-        label="Comments"
-        endContent={!narrow && openThreads > 0 ? <Text type="supporting" hasTabularNumbers>{openThreads}</Text> : undefined}
-      />
+      {readsComments && (
+        <Tab
+          id={tabId("comments")}
+          panelId={panelId("comments")}
+          value="comments"
+          label="Comments"
+          endContent={!narrow && openThreads > 0 ? <Text type="supporting" hasTabularNumbers>{openThreads}</Text> : undefined}
+        />
+      )}
     </TabList>
   );
 

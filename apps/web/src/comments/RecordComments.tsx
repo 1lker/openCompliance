@@ -11,7 +11,7 @@ import { codePointLength } from "../shared/decoders";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, DividerRow, DividerRows, EmptyState, IndentedRow, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
+import { Actions, DividerRow, DividerRows, EmptyState, FoldedRows, IndentedRow, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { useAddComment, useChangeThreadResolution, useCommentThread, useMarkMentionDone } from "./queries";
@@ -42,9 +42,9 @@ function personName(person: CommentPerson): string {
   return person.displayName || "a member";
 }
 
-function CommentText({ comment }: { comment: RecordComment }) {
+function CommentText({ comment, isMuted }: { comment: RecordComment; isMuted: boolean }) {
   return (
-    <WrittenText as="p">
+    <WrittenText as="p" color={isMuted ? "secondary" : undefined}>
       {commentParts(comment).map((part, index) => (part.mention
         ? <Text key={index} as="span" weight="semibold" color="accent">{part.text}</Text>
         : <Fragment key={index}>{part.text}</Fragment>))}
@@ -55,11 +55,14 @@ function CommentText({ comment }: { comment: RecordComment }) {
 function CommentEntry({
   access,
   comment,
+  isMuted = false,
   busy,
   onDone,
 }: {
   access: WorkspaceAccess;
   comment: RecordComment;
+  /** A comment in a resolved thread reads in secondary ink. */
+  isMuted?: boolean;
   busy: boolean;
   onDone: (comment: RecordComment) => void;
 }) {
@@ -80,14 +83,15 @@ function CommentEntry({
           </InlineRow>
         )}
       </InlineRow>
-      <CommentText comment={comment} />
+      <CommentText comment={comment} isMuted={isMuted} />
     </TightStack>
   );
 }
 
 /**
  * One thread: the comment that opened it, its replies indented under it, who resolved it, and for a member who takes
- * part, Reply and Resolve while it is open or Reopen once it is resolved.
+ * part, Reply and Resolve while it is open or Reopen once it is resolved. A resolved thread reads quieter: its text in
+ * secondary ink and its replies folded behind one trigger.
  */
 function ThreadEntry({
   access,
@@ -110,20 +114,24 @@ function ThreadEntry({
   onResolution: (change: "resolve" | "reopen") => void;
 }) {
   const { resolution } = thread;
+  const resolved = resolution !== null;
+  const replies = thread.replies.length > 0 && (
+    <IndentedRow>
+      <DividerRows as="ol" aria-label={`Replies to ${personName(thread.comment.author)}`}>
+        {thread.replies.map((reply) => (
+          <DividerRow key={reply.id} aria-label={`Reply by ${personName(reply.author)}`}>
+            <CommentEntry access={access} comment={reply} isMuted={resolved} busy={busy} onDone={onDone} />
+          </DividerRow>
+        ))}
+      </DividerRows>
+    </IndentedRow>
+  );
   return (
     <TightStack>
-      <CommentEntry access={access} comment={thread.comment} busy={busy} onDone={onDone} />
-      {thread.replies.length > 0 && (
-        <IndentedRow>
-          <DividerRows as="ol" aria-label={`Replies to ${personName(thread.comment.author)}`}>
-            {thread.replies.map((reply) => (
-              <DividerRow key={reply.id} aria-label={`Reply by ${personName(reply.author)}`}>
-                <CommentEntry access={access} comment={reply} busy={busy} onDone={onDone} />
-              </DividerRow>
-            ))}
-          </DividerRows>
-        </IndentedRow>
-      )}
+      <CommentEntry access={access} comment={thread.comment} isMuted={resolved} busy={busy} onDone={onDone} />
+      {replies && resolved
+        ? <FoldedRows label={thread.replies.length === 1 ? "1 reply" : `${thread.replies.length.toLocaleString("en")} replies`}>{replies}</FoldedRows>
+        : replies}
       {resolution && (
         <InlineRow>
           <Text type="supporting" color="secondary">Resolved by</Text>
@@ -137,7 +145,7 @@ function ThreadEntry({
         </InlineRow>
       )}
       {canComment && !replyComposer && (
-        <Actions>
+        <Actions isFlush>
           {resolution === null && <Button label="Reply" variant="ghost" isDisabled={busy} onClick={onReply} />}
           {resolution === null
             ? <Button label="Resolve" variant="ghost" isDisabled={busy} onClick={() => onResolution("resolve")} />
@@ -259,12 +267,15 @@ export default function RecordComments({
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
       const code = apiErrorCode(failure);
-      if (code === "comment_thread_resolved") void thread.refetch();
+      if (code === "comment_thread_resolved") {
+        // The refetch shows the thread resolved, which hides the reply composer, so the message goes in a toast.
+        void thread.refetch();
+        toast.failed("This thread was resolved. Reopen it to reply; your text is kept.");
+        return;
+      }
       showError(code === "mention_not_readable"
         ? `Someone you mentioned can no longer read this ${noun}. Remove the mention and try again.`
-        : code === "comment_thread_resolved"
-          ? "This thread was resolved. Reopen it to reply; your text is kept."
-          : "Could not add your comment. Your text is kept; try again.");
+        : "Could not add your comment. Your text is kept; try again.");
     }
   }
 
@@ -300,7 +311,7 @@ export default function RecordComments({
     setReplyError("");
   }
 
-  const composerBlock = (
+  const threadComposer = (
     <ChatComposer
       onSubmit={(value) => void submit(value, null)}
       value={draft}
@@ -321,6 +332,14 @@ export default function RecordComments({
       status={error ? { type: "error", message: error } : undefined}
     />
   );
+  const composerBlock = kind === "vendor" ? (
+    <TightStack>
+      {threadComposer}
+      <Text type="supporting" color="secondary">
+        Reviewers in an open engagement that selects this vendor can read these comments.
+      </Text>
+    </TightStack>
+  ) : threadComposer;
 
   const replyBlock = (target: CommentThread) => (
     <TightStack>
@@ -343,7 +362,7 @@ export default function RecordComments({
         )}
         status={replyError ? { type: "error", message: replyError } : undefined}
       />
-      <Actions>
+      <Actions isFlush>
         <Button label="Cancel reply" variant="ghost" isDisabled={add.isPending} onClick={() => setReplyTo(null)} />
       </Actions>
     </TightStack>

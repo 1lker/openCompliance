@@ -887,7 +887,8 @@ fn select_prefix() -> String {
             = (a.workspace_id, a.scope_entry_id, a.scope_first_day_correction_id)
          LEFT JOIN LATERAL (
               SELECT
-                CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
+                CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read',
+                                     'audit_vendor_comments_read')
                           AND a.audit_item_id ~ '^[0-9]+$'
                      THEN (SELECT revision.name FROM vendor_revisions revision
                            WHERE (revision.workspace_id, revision.vendor_id)

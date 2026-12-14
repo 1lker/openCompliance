@@ -8,10 +8,12 @@ use axum::{
     http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppError, AppState,
+    access::Member,
     config::DueSoonWindow,
     control_register::{ControlQuery, PAGE_SIZE},
     errors::{self, invalid},
@@ -329,4 +331,27 @@ pub async fn revisions(
         revisions,
         next_before,
     }))
+}
+
+/// Records a reviewer's read of a page of vendor `vendor_id`'s comments, once for every open
+/// engagement they review that selects it, as their read of the vendor itself is recorded. The
+/// caller has already found the vendor readable; a read by any other member records nothing.
+pub async fn record_reviewer_comments_read(
+    connection: &mut PgConnection,
+    member: &Member,
+    vendor_id: i64,
+) -> Result<(), AppError> {
+    let reader = if member.is_reviewer() {
+        Reader::Reviewer
+    } else {
+        Reader::Operator
+    };
+    reviewer_reads::record(
+        connection,
+        member,
+        reader,
+        vendor_id,
+        ReviewerRead::Comments,
+    )
+    .await
 }

@@ -166,7 +166,7 @@ impl ActivityRecordType {
                 "(a.vulnerability_id IS NOT NULL OR a.kind IN ('vulnerability_policy_updated', 'vulnerability_imported'))"
             }
             Self::Vendor => {
-                "(a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read') OR commented.record_kind = 'vendor')"
+                "(a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read', 'audit_vendor_comments_read') OR commented.record_kind = 'vendor')"
             }
             Self::Dsr => "(a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')",
             Self::InternalAudit => {

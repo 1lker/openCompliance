@@ -186,6 +186,10 @@ test("a reply goes into its thread, and a resolved thread stays readable, names 
   await hotfixes.getByRole("button", { name: "Resolve" }).click();
   await expect.poll(() => changes).toEqual(["resolve:7"]);
   await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
+  await expect(hotfixes.getByText("Does this cover hotfixes?")).toBeVisible();
+  // A resolved thread folds its replies behind one trigger, and they stay one click away.
+  await expect(hotfixes.getByText("same approval")).toBeHidden();
+  await hotfixes.getByRole("button", { name: "1 reply" }).click();
   await expect(hotfixes.getByText("same approval")).toBeVisible();
   await expect(hotfixes.getByRole("button", { name: "Reply" })).toHaveCount(0);
   await expect(hotfixes.getByRole("button", { name: "Resolve" })).toHaveCount(0);
@@ -195,4 +199,29 @@ test("a reply goes into its thread, and a resolved thread stays readable, names 
   await hotfixes.getByRole("button", { name: "Reopen" }).click();
   await expect.poll(() => changes).toEqual(["resolve:7", "reopen:7"]);
   await expect(hotfixes.getByRole("button", { name: "Reply" })).toBeVisible();
+});
+
+test("a reply to a thread resolved meanwhile says so where it stays readable, and the draft comes back on Reopen", async ({ page }) => {
+  await mockControl(page);
+  const threads = [thread(comment("7", marcus, "Does this cover hotfixes?"))];
+  await mockComments(page, threads);
+  await page.route("**/api/comments", (route) => {
+    threads[0] = { ...threads[0]!, resolution: { by: marcus, at: "2026-12-14T10:30:00Z" } };
+    return route.fulfill({ status: 409, json: { error: "comment_thread_resolved" } });
+  });
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const hotfixes = region.getByRole("listitem").filter({ hasText: "hotfixes" });
+  await hotfixes.getByRole("button", { name: "Reply" }).click();
+  const reply = region.getByRole("combobox", { name: "Reply to Marcus Lee" });
+  await reply.pressSequentially("They follow the same approval.");
+  await reply.press("Enter");
+
+  await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
+  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
+  await expect(page.getByText("This thread was resolved. Reopen it to reply; your text is kept.")).toBeVisible();
+
+  await hotfixes.getByRole("button", { name: "Reopen" }).click();
+  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toContainText("They follow the same approval.");
 });

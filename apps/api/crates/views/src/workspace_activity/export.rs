@@ -502,7 +502,7 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if event.vendor_name.is_some()
         || matches!(
             event.kind.as_str(),
-            "audit_vendor_read" | "audit_vendor_revisions_read"
+            "audit_vendor_read" | "audit_vendor_revisions_read" | "audit_vendor_comments_read"
         )
     {
         return (

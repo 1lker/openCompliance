@@ -150,55 +150,25 @@ impl Sources {
     }
 }
 
-/// SQL predicate: the `connector_check_records` row `$record` is selected, unredacted, in an open
-/// engagement whose audit team the member `$reviewer` is on: the one rule by which a reviewer reads
-/// a stored result.
-macro_rules! selected_for_reviewer {
-    ($record:literal, $reviewer:literal) => {
-        concat!(
-            "EXISTS (
+/// Records the viewer may read. Operators read every record of the workspace.
+pub(crate) const VISIBLE: &str = concat!(
+    "record.workspace_id = $1 AND ($2::text IS NULL OR EXISTS (
     SELECT 1 FROM audit_engagement_checks selection
     JOIN audit_engagements engagement
       ON (engagement.workspace_id, engagement.id) = (selection.workspace_id, selection.engagement_id)
     JOIN audit_engagement_reviewers assigned
       ON (assigned.workspace_id, assigned.engagement_id) = (engagement.workspace_id, engagement.id)
-    WHERE selection.workspace_id = ",
-            $record,
-            ".workspace_id AND selection.check_id = ",
-            $record,
-            ".check_id
-      AND assigned.member_id = ",
-            $reviewer,
-            " AND assigned.removed_at IS NULL
+    WHERE selection.workspace_id = record.workspace_id AND selection.check_id = record.check_id
+      AND assigned.member_id = $2 AND assigned.removed_at IS NULL
       AND selection.withdrawn_at IS NULL
       AND NOT (
           'check_receipts' = ANY(engagement.restricted_export_classes)
           OR selection.redaction_id IS NOT NULL
       )
       AND ",
-            team_open!(engagement),
-            "
-)"
-        )
-    };
-}
-
-/// Records the viewer may read. Operators read every record of the workspace.
-pub(crate) const VISIBLE: &str = concat!(
-    "record.workspace_id = $1 AND ($2::text IS NULL OR ",
-    selected_for_reviewer!("record", "$2"),
-    ")"
-);
-
-/// SQL predicate: the reviewer `reviewer_seat.member_id` reads a result of the rule whose ID is
-/// `test_rule.rule_id`, as [`VISIBLE`] reads it for them, in workspace `reviewer_seat.workspace_id`.
-pub(crate) const REVIEWER_READS_RULE: &str = concat!(
-    "EXISTS (SELECT 1 FROM connector_check_records check_record
-             WHERE check_record.workspace_id = reviewer_seat.workspace_id
-               AND check_record.rule_id = test_rule.rule_id
-               AND check_record.target_id NOT LIKE 'prowler:%' AND ",
-    selected_for_reviewer!("check_record", "reviewer_seat.member_id"),
-    ")"
+    team_open!(engagement),
+    "
+))"
 );
 
 /// Where a rule stands in the workspace. A rule that is disabled or has never run

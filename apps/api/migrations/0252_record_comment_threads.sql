@@ -50,8 +50,20 @@ ALTER TABLE access_events ADD CONSTRAINT access_events_record_comment_kind CHECK
               'record_comment_thread_reopened')) = (record_comment_id IS NOT NULL)
 );
 
+-- A reviewer's read of a vendor's comments is recorded like their read of the vendor: against each
+-- open engagement that selects the vendor, with the vendor as the audit item.
+ALTER TABLE access_events DROP CONSTRAINT access_events_audit_vendor_target_check;
+ALTER TABLE access_events ADD CONSTRAINT access_events_audit_vendor_target_check CHECK (
+    kind NOT IN ('audit_vendor_read', 'audit_vendor_revisions_read', 'audit_vendor_comments_read')
+    OR (audit_engagement_id IS NOT NULL AND audit_item_id IS NOT NULL AND audit_item_id ~ '^[1-9][0-9]*$'
+        AND check_id IS NULL AND external_finding_id IS NULL
+        AND control_id IS NULL AND control_revision IS NULL AND applicability_statement_id IS NULL
+        AND policy_id IS NULL AND policy_revision IS NULL
+        AND document_id IS NULL AND document_version IS NULL)
+);
+
 -- Restate access_events_kind_check with the exact union of 0242_ai_assistant_access.sql
--- (337 kinds) plus the three comment kinds (340 kinds).
+-- (337 kinds) plus the three comment kinds and the reviewer's vendor comment read (341 kinds).
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -198,5 +210,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'tenable_vm_collected', 'tenable_vm_schedule_configured',
     'qualys_vmdr_collected', 'qualys_vmdr_schedule_configured',
     'ai_assistant_access_changed', 'ai_assistant_read',
-    'record_comment_added', 'record_comment_thread_resolved', 'record_comment_thread_reopened'
+    'record_comment_added', 'record_comment_thread_resolved', 'record_comment_thread_reopened',
+    'audit_vendor_comments_read'
 ));
