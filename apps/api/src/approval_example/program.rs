@@ -998,7 +998,7 @@ async fn governance(
                     { "key": "performance_and_control_health", "status": "addressed", "summary": "Change approval checks run on every merge; the quarterly access review is overdue." },
                     { "key": "incidents_and_exercises", "status": "addressed", "summary": "No security incidents and no vulnerability reports in the period." },
                     { "key": "audit_results_and_nonconformities", "status": "addressed", "summary": "The internal audit found one minor nonconformity (the late access review), tracked as a corrective action." },
-                    { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "Five risks treated; the main one is changes merged without review until the ruleset is enforced." },
+                    { "key": "risk_assessment_and_exceptions", "status": "addressed", "summary": "Five risks treated; the main one is changes merged without review before the main branch ruleset was enforced." },
                     { "key": "supplier_security", "status": "addressed", "summary": "GitHub, Oracle Cloud, Vercel and Linear are in the vendor register; only GitHub holds personal data (contributor accounts)." },
                     { "key": "stakeholder_feedback_and_improvement", "status": "addressed", "summary": "Contributors asked for a clear security policy and signed releases; both are now in place." }
                 ],

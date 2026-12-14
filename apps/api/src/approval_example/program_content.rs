@@ -136,10 +136,10 @@ pub(super) struct Risk {
 pub(super) const UNAPPROVED_CHANGE: Risk = Risk {
     request_id: "example-risk-unapproved-change",
     title: "A change reaches main without an independent review",
-    statement: "A pull request, a Dependabot bump included, is merged before a code owner other than its author approves its latest commit, while the main branch ruleset is not yet enforced on the private repository.",
+    statement: "A pull request, a Dependabot bump included, is merged before a code owner other than its author approves its latest commit. Until the repository went public, nothing enforced the review on main.",
     likelihood: "medium",
     impact: "high",
-    rationale: "Apply the main branch ruleset from .github/rulesets when the repository goes public (code owner approval of the latest commit, required checks, no bypass). Until then the change approval check flags every merge without an independent approval.",
+    rationale: "The main branch ruleset in .github/rulesets now requires a code owner approval of the latest commit and the required checks. The change approval check flags any merge without an independent approval.",
 };
 pub(super) const DEPARTED_ACCESS: Risk = Risk {
     request_id: "example-risk-departed-access",
@@ -181,7 +181,7 @@ pub(super) const FOLLOW_UP_ANSWER: &str = "1lker approved the latest commit of t
 pub(super) const ACCEPTED_RATIONALE: &str = "The recorded review approves the latest commit before the merge, by a code owner who did not write the change.";
 pub(super) const FOLLOW_UP_RATIONALE: &str =
     "The dismissal history was not part of the snapshot, so the approval cannot be confirmed yet.";
-pub(super) const EXCEPTION_RATIONALE: &str = "The Dependabot bump merged without a review while the ruleset was not enforced; noted as an exception for this period, with the ruleset as the fix.";
+pub(super) const EXCEPTION_RATIONALE: &str = "The Dependabot bump merged without a review before the main branch ruleset was enforced; noted as an exception for this period. The ruleset now prevents it.";
 
 /// The document pinned to the access review control: who has write access, and the decision.
 pub(super) const DOCUMENT_TITLE: &str = "Repository access review, Q4 2026";
