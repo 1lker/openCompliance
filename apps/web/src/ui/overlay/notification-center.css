@@ -1,0 +1,95 @@
+/* In-app inbox (preview): the bell's unread count and the popover list. Tokens only. */
+.oc-inbox-trigger {
+  position: relative;
+  display: inline-flex;
+}
+
+.oc-inbox-count {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--spacing-0-5));
+  inset-inline-end: calc(-1 * var(--spacing-0-5));
+  min-inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  padding-inline: var(--spacing-1);
+  border-radius: var(--radius-full);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--color-background-body);
+}
+
+.oc-inbox-count > * {
+  color: inherit;
+  line-height: 1;
+}
+
+.oc-inbox {
+  max-block-size: min(36rem, calc(100dvh - 6rem));
+}
+
+.oc-inbox-header {
+  padding: var(--spacing-3) var(--spacing-3) var(--spacing-2) var(--spacing-4);
+}
+
+.oc-inbox-filter {
+  padding: 0 var(--spacing-4) var(--spacing-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--spacing-1);
+  overflow-y: auto;
+  min-block-size: 0;
+  flex: 1 1 auto;
+}
+
+.oc-inbox-row {
+  display: grid;
+  grid-template-columns: var(--spacing-2) minmax(0, 1fr);
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-element);
+}
+
+.oc-inbox-row:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-inbox-dot {
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  margin-block-start: var(--spacing-1-5);
+  border-radius: var(--radius-full);
+}
+
+.oc-inbox-row[data-unread="true"] .oc-inbox-dot {
+  background-color: var(--color-accent);
+}
+
+.oc-inbox-body {
+  min-inline-size: 0;
+}
+
+.oc-inbox-title {
+  min-inline-size: 0;
+}
+
+.oc-inbox-time {
+  flex: none;
+  white-space: nowrap;
+}
+
+.oc-inbox-empty,
+.oc-inbox-loading {
+  padding: var(--spacing-4);
+}
+
+.oc-inbox-footer {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}

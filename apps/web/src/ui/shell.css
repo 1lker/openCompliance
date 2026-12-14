@@ -536,3 +536,13 @@ dialog.oc-command-menu {
     display: none;
   }
 }
+
+/* PREVIEW (catalog 15): the account row shares its line with the inbox bell on the open desktop rail. */
+.workspace-rail-dock-row {
+  inline-size: 100%;
+}
+
+.workspace-rail-dock-account {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}

@@ -173,10 +173,12 @@ function RailTopContent({
   isCompact,
   onExpandActivate,
   onOpenCommandMenu,
+  headerTools,
 }: {
   isCompact: boolean;
   onExpandActivate: () => void;
   onOpenCommandMenu?: () => void;
+  headerTools?: ReactNode;
 }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -191,6 +193,7 @@ function RailTopContent({
           </SideNavCollapseButton>
         </Tooltip>
         {onOpenCommandMenu && <CommandMenuTrigger compact onOpen={onOpenCommandMenu} />}
+        {headerTools}
       </VStack>
     );
   }
@@ -258,8 +261,14 @@ function WorkspaceRailHeader({
 
 export function SignedRailDockSlot({
   renderAccountMenu,
+  tools,
 }: {
   renderAccountMenu: (options: { compactRail: boolean; isInDrawer: boolean }) => ReactNode;
+  /**
+   * Icon controls at the end of the account row on the open desktop rail (the inbox bell). The collapsed rail shows
+   * them under Expand and the top bar below 1024 px, so the dock keeps its height everywhere.
+   */
+  tools?: ReactNode;
 }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -273,7 +282,14 @@ export function SignedRailDockSlot({
       data-in-drawer={isInDrawer ? "true" : undefined}
     >
       <Divider />
-      {compactRail ? <HStack justify="center">{accountMenu}</HStack> : accountMenu}
+      {compactRail ? (
+        <HStack justify="center">{accountMenu}</HStack>
+      ) : tools && !isInDrawer ? (
+        <HStack gap={1} vAlign="center" className="workspace-rail-dock-row">
+          <div className="workspace-rail-dock-account">{accountMenu}</div>
+          {tools}
+        </HStack>
+      ) : accountMenu}
     </VStack>
   );
 }
@@ -659,6 +675,7 @@ export function WorkspaceShellFrame({
   commands,
   pageKey,
   searchRecords,
+  headerTools,
   children,
 }: {
   headingHref: string;
@@ -679,6 +696,8 @@ export function WorkspaceShellFrame({
   pageKey?: string;
   /** Finds records for the command menu's typed words (preview); without it the menu lists pages and commands only. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
+  /** Small icon controls shown under Expand on the collapsed rail and in the top bar below 1024 px (the open rail's dock holds them otherwise). */
+  headerTools?: ReactNode;
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
@@ -816,6 +835,7 @@ export function WorkspaceShellFrame({
             expandFocusPendingRef.current = true;
           }}
           onOpenCommandMenu={hasCommandMenu ? openCommandMenu : undefined}
+          headerTools={railPending ? undefined : headerTools}
         />
       )}
       footer={(
@@ -919,8 +939,11 @@ export function WorkspaceShellFrame({
           </Text>
         </HStack>
       )}
-      endContent={isNarrow ? undefined : (
+      endContent={isNarrow ? (headerTools && !railPending ? (
+        <HStack gap={1} justify="end" vAlign="center" className="workspace-top-actions">{headerTools}</HStack>
+      ) : undefined) : (
         <HStack gap={1} wrap="wrap" justify="end" vAlign="center" className="workspace-top-actions">
+          {!railPending && headerTools}
           <Tooltip content="Open navigation" placement="below">
             <MobileNavToggle
               ref={mobileToggleRef}
