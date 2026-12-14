@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 use super::{store, types::MemberError};
 use crate::access::{self, AccessPolicy, Role, WORKSPACE};
 
-/// A synthetic member that the example role switch may enter.
+/// A member that the example role switch may enter.
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RosterMember {
@@ -17,35 +17,36 @@ pub struct RosterMember {
     pub role: Role,
 }
 
-/// What the example workspace is called: a synthetic company, so the account row has a name to
-/// show beside the roster's.
-pub const WORKSPACE_NAME: &str = "Northwind Labs";
+/// What the example workspace is called: the example is the Open Compliance project's own
+/// compliance program, so the account row has a name to show beside the roster's.
+pub const WORKSPACE_NAME: &str = "Open Compliance";
 
 pub const OPERATOR: &str = "example-operator";
 pub const REVIEWER: &str = "example-reviewer";
 pub const TESTER: &str = "example-tester";
 pub const PARTICIPANT: &str = "example-participant";
 
-/// The only members the role switch can enter, one per workspace role.
+/// The only members the role switch can enter, one per workspace role: the project's two
+/// maintainers by their first names, and the outside roles by what they do.
 pub const ROSTER: [RosterMember; 4] = [
     RosterMember {
         member_id: OPERATOR,
-        display_name: "Priya Shah",
+        display_name: "ilker",
         role: Role::Operator,
     },
     RosterMember {
         member_id: REVIEWER,
-        display_name: "Daniel Okafor",
+        display_name: "External auditor",
         role: Role::Reviewer,
     },
     RosterMember {
         member_id: TESTER,
-        display_name: "Lena Fischer",
+        display_name: "Penetration tester",
         role: Role::Tester,
     },
     RosterMember {
         member_id: PARTICIPANT,
-        display_name: "Marco Alvarez",
+        display_name: "Caner",
         role: Role::Participant,
     },
 ];

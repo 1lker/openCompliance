@@ -316,7 +316,7 @@ Tile numbers are those on `sheets/status-and-badges.png`.
 | `1` (05) | Not a status (count) | Plain tabular number |
 | Approved access requests (07); Required sign-in assurance level (70) | Not a status (label) | Plain text |
 | `example-operator` chips (08, 10, 12, 14); You (45) | Person | `Person` (avatar + name; `You` after the name) |
-| `example/approval-demo` (01, 28, 34, 38, 77) | Identifier | `Code`: a repository name is one of the two allowed monospace uses |
+| `1lker/opencompliance` (01, 28, 34, 38, 77) | Identifier | `Code`: a repository name is one of the two allowed monospace uses |
 | `github…cdb7` (35) | Identifier | `Identifier`, on a Details tab only |
 | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE…` (73) | Identifier | `Code` in setup instructions only |
 
