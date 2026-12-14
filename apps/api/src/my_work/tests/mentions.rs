@@ -92,15 +92,14 @@ async fn a_mention_on_a_record_asks_the_member_until_they_reply_or_mark_it_done(
     let control_id = control["control"]["id"].as_str().unwrap().to_owned();
     let path = thread_path("control", &control_id);
 
-    // Who may read the record may comment; everyone else is refused or sees nothing.
-    assert_eq!(
-        call(&app, &path, Some(&reviewer), None).await.0,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        call(&app, &path, Some(&contributor), None).await,
-        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
-    );
+    // Who may read the record may comment; everyone else sees nothing. A reviewer reads no
+    // control, so no control's comments either.
+    for cookie in [&reviewer, &contributor] {
+        assert_eq!(
+            call(&app, &path, Some(cookie), None).await,
+            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+        );
+    }
     assert_eq!(
         call(&app, &path, Some(&foreign), None).await,
         (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
@@ -204,7 +203,7 @@ async fn a_mention_on_a_record_asks_the_member_until_they_reply_or_mark_it_done(
     let (_, manager_work) = call(&app, MY_WORK, Some(&manager), None).await;
     assert!(mentions(&manager_work).is_empty());
     let (_, owner_thread) = call(&app, &path, Some(&owner), None).await;
-    assert_eq!(owner_thread["comments"][0]["mentionOpen"], true);
+    assert_eq!(owner_thread["threads"][0]["comment"]["mentionOpen"], true);
 
     // Replying on the record answers the mention.
     let (status, reply) = call(
@@ -258,14 +257,15 @@ async fn a_mention_on_a_record_asks_the_member_until_they_reply_or_mark_it_done(
     let (_, work) = call(&app, MY_WORK, Some(&owner), None).await;
     assert!(mentions(&work).is_empty(), "{work}");
 
-    // The thread reads newest first, with the count of every comment.
+    // Each comment opens a thread; threads read newest first, with the count of every comment.
     let (_, thread) = call(&app, &path, Some(&owner), None).await;
     assert_eq!(thread["total"], 3);
-    let bodies: Vec<&str> = thread["comments"]
+    assert_eq!(thread["openThreads"], 3);
+    let bodies: Vec<&str> = thread["threads"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|comment| comment["body"].as_str().unwrap())
+        .map(|thread| thread["comment"]["body"].as_str().unwrap())
         .collect();
     assert_eq!(
         bodies,
