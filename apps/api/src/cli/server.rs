@@ -264,11 +264,30 @@ fn serve_site(
     site: Router,
     stop: &watch::Sender<bool>,
 ) -> JoinHandle<io::Result<()>> {
+    run_site(serve_until_stopped(listener, site, stop.subscribe()), stop)
+}
+
+/// Runs the site's `served` future as a task that stops the app however it ends: with a result
+/// ([`site_ended`]) or by panicking.
+fn run_site(
+    served: impl Future<Output = io::Result<()>> + Send + 'static,
+    stop: &watch::Sender<bool>,
+) -> JoinHandle<io::Result<()>> {
     let stop = stop.clone();
     tokio::spawn(async move {
-        let served = serve_until_stopped(listener, site, stop.subscribe()).await;
-        site_ended(served, &stop)
+        let _stops_the_app = StopOnDrop(stop.clone());
+        site_ended(served.await, &stop)
     })
+}
+
+/// Sets `stop` when dropped, which a task that panics does on its way out, so a site that dies
+/// never leaves the app serving without it.
+struct StopOnDrop(watch::Sender<bool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.send_replace(true);
+    }
 }
 
 /// The site listener's result once it has ended. It sets `stop` so the app stops too; a site that
@@ -376,6 +395,26 @@ mod tests {
         assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
         assert!(answer.ends_with("the whole file"), "{answer}");
         timeout(WAIT, finishing).await.unwrap().unwrap().unwrap();
+    }
+
+    async fn a_site_that_panics() -> io::Result<()> {
+        panic!("the site listener broke")
+    }
+
+    #[tokio::test]
+    async fn a_site_that_panics_stops_the_app_and_fails_the_run() {
+        let (stop, mut app) = watch::channel(false);
+        let site = run_site(a_site_that_panics(), &stop);
+
+        timeout(WAIT, app.wait_for(|stopping| *stopping))
+            .await
+            .expect("the app is told to stop")
+            .unwrap();
+        let failure = timeout(WAIT, finish_site(Some(site), &stop))
+            .await
+            .unwrap()
+            .expect_err("a site that panicked is a failed run");
+        assert!(failure.to_string().contains("panic"), "{failure}");
     }
 
     #[test]
