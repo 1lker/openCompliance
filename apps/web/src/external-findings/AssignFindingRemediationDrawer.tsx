@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useRef } from "react";
+import type { WorkspaceAccess } from "../api";
+import AssignTaskDrawer, { type AssignableTask, type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
+import { failureOf, type Assignment, type WriteFailure } from "../connector-remediation/useConnectorRemediation";
+import {
+  assignFindingRemediation,
+  loadFindingDueDates,
+  type RemediationTaskRecord,
+} from "../remediation/remediationTransport";
+import { isAuthError, type ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
+import type { PersonRecord } from "../ui/Person";
+
+/**
+ * Where a finding's default due date counts from: its original report's assessment date, or the day the finding
+ * was recorded while no report confirms it yet (the server's own rule).
+ */
+function severityDescription(isConfirmed: boolean): string {
+  return isConfirmed
+    ? "Sets the default due date, counted from the original report's assessment date."
+    : "Sets the default due date, counted from the day the finding was recorded.";
+}
+
+/**
+ * The Assign remediation drawer of an external finding, from its record or from a work queue: it names the finding,
+ * starts with the finding's remediation owner as the task's owner, and opens (or reassigns) the remediation task.
+ */
+export function AssignFindingRemediationDrawer({
+  access,
+  findingId,
+  findingTitle,
+  remediationOwner,
+  isConfirmed,
+  task,
+  onClose,
+  onAssigned,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  findingId: string;
+  findingTitle: string;
+  /** The remediation owner the finding names; filled in as a new task's owner. */
+  remediationOwner: PersonRecord | null;
+  /** Whether a report has confirmed the finding, which decides where the default due date counts from. */
+  isConfirmed: boolean;
+  /** The open task whose owner changes, or null to open one. */
+  task: AssignableTask | null;
+  onClose: () => void;
+  onAssigned: (saved: RemediationTaskRecord) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const requestRef = useRef<{ key: string; id: string } | null>(null);
+  const mountedRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    mountedRef.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  const loadDueDates = useCallback(async (signal: AbortSignal) => {
+    try {
+      return await loadFindingDueDates(findingId, signal);
+    } catch (failure) {
+      if (isAuthError(failure)) onAccessChange(failure);
+      return null;
+    }
+  }, [findingId, onAccessChange]);
+
+  const assign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
+    const signal = mountedRef.current?.signal;
+    if (!signal || signal.aborted) return "failed";
+    const key = JSON.stringify([findingId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
+    if (requestRef.current?.key !== key) requestRef.current = { key, id: createRequestId("req") };
+    try {
+      const saved = await assignFindingRemediation(
+        access,
+        { requestId: requestRef.current.id, findingId, ...choice },
+        withRequestTimeout(signal),
+      );
+      if (signal.aborted) return null;
+      requestRef.current = null;
+      onAssigned(saved);
+      return null;
+    } catch (failure) {
+      if (signal.aborted) return null;
+      if (isAuthError(failure)) {
+        onAccessChange(failure);
+        return "failed";
+      }
+      return failureOf(failure);
+    }
+  }, [access, findingId, onAccessChange, onAssigned]);
+
+  const copy: AssignCopy = {
+    openTitle: "Assign remediation",
+    subtitle: findingTitle,
+    severityDescription: severityDescription(isConfirmed),
+  };
+
+  return (
+    <AssignTaskDrawer
+      isOpen
+      access={access}
+      task={task}
+      suggestedOwner={remediationOwner}
+      onClose={onClose}
+      onAssign={assign}
+      loadDueDates={loadDueDates}
+      onAccessChange={onAccessChange}
+      copy={copy}
+    />
+  );
+}

@@ -1,0 +1,202 @@
+import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError, isControlDate } from "../controls/transport";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { isValidText, trimProgramText } from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
+import { DateField } from "../ui/DateField";
+import { useActionToast } from "../ui/feedback";
+import { FormDialog } from "../ui/overlay/Dialogs";
+import {
+  recordAccessDecision,
+  recordAccessRemoval,
+  type AccessDecision,
+  type AccessReviewAccount,
+  type AccessReviewDetail,
+} from "./transport";
+
+type DialogProps = {
+  access: WorkspaceAccess;
+  reviewId: string;
+  account: AccessReviewAccount;
+  /** How the review names the account: the person for a workspace member, the login otherwise. */
+  label: string;
+  onClose: () => void;
+  onSaved: (detail: AccessReviewDetail) => void;
+  onAuthFailure: (error?: ApiError) => void;
+  /** The review changed under the dialog (signed off, or the account was decided elsewhere): read it again. */
+  onStale: () => void;
+};
+
+/** Runs one write, keeping at most one in flight and dropping its answer once the dialog closed. */
+function useWrite() {
+  const current = useRef<AbortController | null>(null);
+  useEffect(() => () => current.current?.abort(), []);
+  return {
+    busy: () => current.current !== null,
+    start: () => {
+      const controller = new AbortController();
+      current.current = controller;
+      return controller;
+    },
+    end: (controller: AbortController) => { if (current.current === controller) current.current = null; },
+  };
+}
+
+/** DESIGN.md pattern 11 sibling: a two-field decision dialog, keep or revoke with the reason a revoke needs. */
+export function DecideAccountDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+  const [decision, setDecision] = useState<AccessDecision | "">(account.decision ?? "");
+  const [reason, setReason] = useState(account.reason ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [problem, setProblem] = useState<{ decision?: string; reason?: string }>({});
+  const write = useWrite();
+  const toast = useActionToast();
+
+  function submit() {
+    if (write.busy()) return;
+    const text = trimProgramText(reason);
+    const next: typeof problem = {};
+    if (decision === "") next.decision = "Choose keep or revoke.";
+    if (decision === "revoke" && !isValidText(text, TEXT_MAX)) next.reason = "Say why the access is revoked.";
+    setProblem(next);
+    if (next.decision || next.reason || decision === "") return;
+    const controller = write.start();
+    setBusy(true);
+    setError("");
+    const input = decision === "revoke"
+      ? { accountId: account.id, decision, reason: text }
+      : { accountId: account.id, decision, ...(text ? { reason: text } : {}) };
+    void recordAccessDecision(access, reviewId, input, withRequestTimeout(controller.signal)).then(
+      (detail) => {
+        if (controller.signal.aborted) return;
+        toast.done(decision === "keep" ? "Access kept." : "Access revoked. Record the removal once it is done.");
+        onSaved(detail);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        const code = apiErrorCode(failure);
+        if (code === "access_review_own_account") setError("Another member decides on your own account.");
+        else if (code === "access_review_completed" || code === "access_review_removal_recorded") onStale();
+        else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
+        else if (failure instanceof ControlScopeError) onAuthFailure();
+        else if (failure instanceof ApiError && failure.status === 404) onStale();
+        else setError("Could not save the decision. Try again.");
+      },
+    ).finally(() => {
+      write.end(controller);
+      if (!controller.signal.aborted) setBusy(false);
+    });
+  }
+
+  return (
+    <FormDialog
+      title="Decide access"
+      subtitle={label}
+      onClose={() => { if (!write.busy()) onClose(); }}
+      onSubmit={submit}
+      submitLabel="Save decision"
+      isSubmitting={busy}
+      error={error}
+    >
+      <RadioList
+        label="Decision"
+        value={decision}
+        isDisabled={busy}
+        status={problem.decision ? { type: "error", message: problem.decision } : undefined}
+        onChange={(value) => setDecision(value === "revoke" ? "revoke" : "keep")}
+      >
+        <RadioListItem value="keep" label="Keep access" />
+        <RadioListItem value="revoke" label="Revoke access" />
+      </RadioList>
+      <TextArea
+        label="Reason"
+        isOptional={decision !== "revoke"}
+        value={reason}
+        onChange={setReason}
+        isDisabled={busy}
+        status={problem.reason ? { type: "error", message: problem.reason } : undefined}
+      />
+    </FormDialog>
+  );
+}
+
+/** Records the date a revoked account was removed from the system, and the ticket or change that did it. */
+export function RecordRemovalDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+  const [removedOn, setRemovedOn] = useState<ISODateString>();
+  const [reference, setReference] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [problem, setProblem] = useState<{ removedOn?: string; reference?: string }>({});
+  const write = useWrite();
+  const toast = useActionToast();
+
+  function submit() {
+    if (write.busy()) return;
+    const text = trimProgramText(reference);
+    const next: typeof problem = {};
+    if (!isControlDate(removedOn)) next.removedOn = "Enter the date the account was removed.";
+    if (!isValidText(text, TITLE_MAX) || text.includes("\n")) next.reference = "Enter the ticket or change that removed it.";
+    setProblem(next);
+    if (next.removedOn || next.reference || !removedOn) return;
+    const controller = write.start();
+    setBusy(true);
+    setError("");
+    void recordAccessRemoval(access, reviewId, { accountId: account.id, removedOn, reference: text },
+      withRequestTimeout(controller.signal)).then(
+      (detail) => {
+        if (controller.signal.aborted) return;
+        toast.done("Removal recorded.");
+        onSaved(detail);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        const code = apiErrorCode(failure);
+        if (code === "access_review_own_account") setError("Another member records the removal of your own account.");
+        else if (code === "access_review_completed" || code === "access_review_account_not_revoked"
+          || code === "access_review_removal_recorded") onStale();
+        else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
+        else if (failure instanceof ControlScopeError) onAuthFailure();
+        else if (failure instanceof ApiError && failure.status === 404) onStale();
+        else if (failure instanceof ApiError && failure.status === 400) {
+          setProblem({ removedOn: "Choose a date between the day the review started and today (UTC)." });
+        } else setError("Could not record the removal. Try again.");
+      },
+    ).finally(() => {
+      write.end(controller);
+      if (!controller.signal.aborted) setBusy(false);
+    });
+  }
+
+  return (
+    <FormDialog
+      title="Record removal"
+      subtitle={label}
+      onClose={() => { if (!write.busy()) onClose(); }}
+      onSubmit={submit}
+      submitLabel="Record removal"
+      isSubmitting={busy}
+      error={error}
+    >
+      <DateField
+        label="Removed on (UTC)"
+        value={removedOn}
+        onChange={setRemovedOn}
+        isDisabled={busy}
+        status={problem.removedOn ? { type: "error", message: problem.removedOn } : undefined}
+      />
+      <TextInput
+        label="Ticket or change"
+        value={reference}
+        onChange={setReference}
+        isDisabled={busy}
+        status={problem.reference ? { type: "error", message: problem.reference } : undefined}
+      />
+    </FormDialog>
+  );
+}

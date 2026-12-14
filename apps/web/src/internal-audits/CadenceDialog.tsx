@@ -6,6 +6,7 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CADENCE_HELPER_NOTE } from "./constants";
 import { updateGovernanceCadence } from "./transport";
@@ -24,6 +25,10 @@ function parseOptionalPositiveInt(raw: string): { value: number | null; valid: b
   const parsed = Number(trimmed);
   return { value: parsed, valid: Number.isSafeInteger(parsed) && parsed >= 1 };
 }
+
+type CadenceField = "auditMonths" | "reviewMonths" | "effectDays";
+
+const WHOLE_NUMBER_RULE = "Enter a whole number of 1 or greater.";
 
 /**
  * Multi-field form drawer for workspace review cadences (DESIGN.md 1.6).
@@ -57,6 +62,7 @@ export default function CadenceDialog({
   const [effectDays, setEffectDays] = useState(initialRef.current.effectDays);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [problems, setProblems] = useState<FieldProblems<CadenceField>>({});
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -74,8 +80,29 @@ export default function CadenceDialog({
     || reviewNextDue !== initialRef.current.reviewNextDue
     || effectDays !== initialRef.current.effectDays;
 
+  const numbers: Record<CadenceField, string> = { auditMonths, reviewMonths, effectDays };
+
+  /** What a field's text still needs; nothing is said about a field the person has not left or submitted. */
+  function checkField(field: CadenceField, raw: string) {
+    setProblems((current) => {
+      const rest = clearFieldProblem(current, field);
+      return parseOptionalPositiveInt(raw).valid ? rest : { ...rest, [field]: WHOLE_NUMBER_RULE };
+    });
+  }
+
+  function change(field: CadenceField, set: (value: string) => void, value: string) {
+    set(value);
+    setProblems((current) => clearFieldProblem(current, field));
+  }
+
   async function submit() {
-    if (!allValid || busy) return;
+    if (busy) return;
+    const found: FieldProblems<CadenceField> = {};
+    for (const field of Object.keys(numbers) as CadenceField[]) {
+      if (!parseOptionalPositiveInt(numbers[field]).valid) found[field] = WHOLE_NUMBER_RULE;
+    }
+    setProblems(found);
+    if (hasFieldProblems(found) || !allValid) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
@@ -109,13 +136,13 @@ export default function CadenceDialog({
   return (
     <FormDrawer
       title="Set review cadences"
+      size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel="Save cadences"
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={!allValid ? "Fix the invalid cadence values before saving." : undefined}
       error={error || undefined}
     >
       <Text as="p" color="secondary">{CADENCE_HELPER_NOTE}</Text>
@@ -124,9 +151,10 @@ export default function CadenceDialog({
         type="text"
         inputMode="numeric"
         value={auditMonths}
-        onChange={setAuditMonths}
+        onChange={(value) => change("auditMonths", setAuditMonths, value)}
+        onBlur={() => checkField("auditMonths", auditMonths)}
         isDisabled={busy}
-        status={!parsedAuditMonths.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
+        status={fieldStatus(problems, "auditMonths")}
       />
       <DateField
         label="Next internal audit due (UTC)"
@@ -139,9 +167,10 @@ export default function CadenceDialog({
         type="text"
         inputMode="numeric"
         value={reviewMonths}
-        onChange={setReviewMonths}
+        onChange={(value) => change("reviewMonths", setReviewMonths, value)}
+        onBlur={() => checkField("reviewMonths", reviewMonths)}
         isDisabled={busy}
-        status={!parsedReviewMonths.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
+        status={fieldStatus(problems, "reviewMonths")}
       />
       <DateField
         label="Next management review due (UTC)"
@@ -154,9 +183,10 @@ export default function CadenceDialog({
         type="text"
         inputMode="numeric"
         value={effectDays}
-        onChange={setEffectDays}
+        onChange={(value) => change("effectDays", setEffectDays, value)}
+        onBlur={() => checkField("effectDays", effectDays)}
         isDisabled={busy}
-        status={!parsedEffectDays.valid ? { type: "error", message: "Enter a whole number of 1 or greater." } : undefined}
+        status={fieldStatus(problems, "effectDays")}
       />
     </FormDrawer>
   );

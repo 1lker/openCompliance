@@ -1,6 +1,11 @@
 import type { WorkspaceAccess } from "../api";
+import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { personOf } from "../people/personRecord";
+import { listProgramRecords, type ScopePage } from "../program-scope/transport";
+import { isHandoverNote, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import type { PersonRecord } from "../ui/Person";
 import { decodePolicySummary, type Policy } from "./transport";
 
 type UpdatePolicyGovernance = components["schemas"]["UpdatePolicyGovernance"];
@@ -80,4 +85,70 @@ export async function recordPolicyPeriodicReview(
   const policy = decodePolicySummary(payload.policy);
   if (policy.id !== policyId) throw new ControlScopeError();
   return policy;
+}
+
+/** One owner change of a policy: who held it, who holds it now, who changed it, and when. */
+export type PolicyOwnerChange = {
+  /** The governance revision number, as the page cursor reads it. */
+  id: string;
+  revision: number;
+  previousOwner: PersonRecord;
+  owner: PersonRecord;
+  changedBy: PersonRecord;
+  changedAt: string;
+  /** Why the policy was handed to its new owner, on a change a member handover wrote. */
+  handover?: { reason: string };
+};
+
+function decodePolicyOwnerChange(value: unknown, policyId: string): PolicyOwnerChange {
+  if (!isRecord(value)) throw new ControlScopeError();
+  const { policyId: recordedPolicyId, revision, previousOwnerMemberId, ownerMemberId, changedByMemberId, changedAt, handover } = value;
+  if (
+    recordedPolicyId !== policyId
+    || !isPositiveSafeInteger(revision)
+    || !isValidMemberId(previousOwnerMemberId)
+    || !isValidMemberId(ownerMemberId)
+    || !isValidMemberId(changedByMemberId)
+    || !isTimestamp(changedAt)
+    || (handover !== undefined && handover !== null && !isHandoverNote(handover))
+  ) {
+    throw new ControlScopeError();
+  }
+  const previousOwner = personOf(value.previousOwner, previousOwnerMemberId);
+  const owner = personOf(value.owner, ownerMemberId);
+  const changedBy = personOf(value.changedBy, changedByMemberId);
+  if (!previousOwner || !owner || !changedBy) throw new ControlScopeError();
+  return {
+    id: String(revision),
+    revision,
+    previousOwner,
+    owner,
+    changedBy,
+    changedAt,
+    ...(isHandoverNote(handover) ? { handover: { reason: handover.reason } } : {}),
+  };
+}
+
+/**
+ * The policy's owner changes, newest first. Governance revisions that changed only the review
+ * interval are left out; the cursor still pages through every governance revision.
+ */
+export async function listPolicyOwnerChanges(
+  access: WorkspaceAccess,
+  policyId: string,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<ScopePage<PolicyOwnerChange>> {
+  const page = await listProgramRecords(
+    `${policiesPath}/${encodeURIComponent(policyId)}/governance/revisions`,
+    "revisions",
+    (value) => decodePolicyOwnerChange(value, policyId),
+    access,
+    before,
+    signal,
+  );
+  return {
+    nextBefore: page.nextBefore,
+    items: page.items.filter((change) => change.previousOwner.id !== change.owner.id),
+  };
 }

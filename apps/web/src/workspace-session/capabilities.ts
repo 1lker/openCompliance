@@ -59,6 +59,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   jira: { route: "GET /api/connectors/jira", requires: "workspace_administration:workspace" },
   linear: { route: "GET /api/connectors/linear", requires: "workspace_administration:workspace" },
   snyk: { route: "GET /api/connectors/snyk", requires: "workspace_administration:workspace" },
+  "people-joins": { route: "GET /api/people-joins", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
@@ -71,6 +72,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   engagements: { route: "GET /api/audit-engagements", requires: "program_management:workspace | reviewer" },
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
+  "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "any_internal_member" },
@@ -118,6 +120,9 @@ export const CHANGE_CONTROL_REQUIRES = "contribution:own_controls";
  */
 export const MANAGE_CONTROL_REQUIRES = "program_management:workspace";
 
+/** What starting an access review and signing one off require: `POST /api/access-reviews` and `POST /api/access-reviews/{id}/sign-off`. */
+export const MANAGE_ACCESS_REVIEWS_REQUIRES = "program_management:workspace";
+
 /** What reading the starter vendor catalog requires: `GET /api/vendors/catalog`, the same as adding a vendor. */
 export const READ_VENDOR_CATALOG_REQUIRES = "program_management:workspace";
 
@@ -135,6 +140,7 @@ export const DPIA_APPROVAL_REQUIRES = "program_management:workspace";
 export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
+  renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
   githubSchedule: {
     route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",
@@ -146,9 +152,6 @@ export const sectionRequirements = {
   backfillGitHubWindow: { route: "POST /api/connectors/github/window", requires: "workspace_administration:workspace" },
   overdueEvidenceRequests: {
     route: "GET /api/workspace/readiness/evidence-requests", requires: "program_management:workspace",
-  },
-  needsAttention: {
-    route: "GET /api/workspace/readiness/needs-attention", requires: "program_management:workspace",
   },
   evidenceRegister: { route: "GET /api/workspace/evidence-requests", requires: "program_management:workspace" },
   scopedControlEvidence: { route: "GET /api/program/scope", requires: "program_management:workspace" },
@@ -241,6 +244,14 @@ export const sectionRequirements = {
   },
   reassignRiskOwners: {
     route: "POST /api/program/risks/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignVulnerabilityOwners: {
+    route: "POST /api/vulnerabilities/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  changeVulnerabilityStatuses: {
+    route: "POST /api/vulnerabilities/change-status",
     requires: "program_management:workspace",
   },
   manageIso27001Soa: {

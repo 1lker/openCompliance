@@ -8,12 +8,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import DueDateDialog from "../evidence-register/DueDateDialog";
-import { evidenceRegisterKeys } from "../evidence-register/EvidenceRegister";
+import { evidenceRegisterKeys } from "../evidence-register/queries";
 import { changeDueDates } from "../evidence-register/transport";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { ScopeRecordTime } from "../program-scope/ScopeRecords";
+import { usePagedScopeRecords } from "../program-scope/useScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -27,6 +27,7 @@ import {
   InlineRow,
   ListRow,
   PageFailure,
+  RecordPages,
   Region,
   Rows,
   TightStack,
@@ -42,7 +43,7 @@ import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { EvidenceRequestStatus, RequestHistory } from "./EvidenceRequestFacts";
 import EvidenceRequestForm from "./EvidenceRequestForm";
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
-import { awaitsSubmission, createEvidenceRequest, evidenceRequestKeys, listEvidenceRequests, readEvidenceRequest, readRelatedRequest, readReviewSubject,
+import { awaitsSubmission, closedRequestMessage, coveredBeforeAnswer, createEvidenceRequest, evidenceRequestKeys, listEvidenceRequests, readEvidenceRequest, readRelatedRequest, readReviewSubject,
   reassignEvidenceRequest, reviewEvidenceRequest, submissionIds, submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest,
   type RequestDraft, type RequestRelation, type ReviewDraft, type SubmissionIds } from "./evidenceRequestTransport";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
@@ -123,12 +124,11 @@ export default function ControlEvidenceRequests({
   }, [onAccessError]);
   const read = useCallback((before: string | null, signal: AbortSignal) =>
     listEvidenceRequests(access, control.id, before, signal), [access, control.id]);
-  const records = useScopeRecords(read, rejectScope);
+  const records = usePagedScopeRecords(read, rejectScope);
   const { load: reloadRequests } = records;
   const initialRefresh = useRef(refreshToken);
   const requiresRefresh = stalePage !== undefined && stalePage === records.page;
   const canAct = records.page !== undefined && records.status !== "loading" && !requiresRefresh;
-  const cursor = records.page?.nextBefore ?? null;
   const linkedTarget = linked?.target;
 
   useEffect(() => {
@@ -165,7 +165,8 @@ export default function ControlEvidenceRequests({
   }, [control.id, linkedTarget]);
 
   function rememberRequest(request: EvidenceRequest, newlyCreated = false) {
-    if (newlyCreated || records.page?.items.some(({ id }) => id === request.id)) records.remember(request);
+    if (newlyCreated) records.add([request]);
+    else if (records.page?.items.some(({ id }) => id === request.id)) records.remember(request);
     setLinked((current) => current?.kind === "ready" && current.request.id === request.id ? { ...current, request } : current);
     queryClient.setQueryData(evidenceRequestKeys.detail(access, request.controlId, request.id), request);
     void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
@@ -232,9 +233,9 @@ export default function ControlEvidenceRequests({
       toast.done(submitting ? "Evidence submitted." : "Evidence request sent.");
     }, (failure) => {
       const code = apiErrorCode(failure);
-      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
-        refreshRequests(code === "evidence_request_already_submitted" ? "Evidence is already submitted."
-          : "Only the assigned member can submit evidence.");
+      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
+        refreshRequests(code === "evidence_request_assignee_required" ? "Only the assigned member can submit evidence."
+          : closedRequestMessage(code === "evidence_request_covered"));
       } else if (failure instanceof ApiError && failure.status === 404) {
         refreshRequests(submitting ? "The evidence request or selected record is unavailable." : "The control or assignee is unavailable.");
       } else if (records.rejectScope(failure)) {
@@ -359,7 +360,7 @@ export default function ControlEvidenceRequests({
       toast.done("Evidence request reassigned.");
     }, (failure) => {
       const code = apiErrorCode(failure);
-      if (code === "evidence_request_not_open") refreshRequests("Evidence is already submitted.");
+      if (code === "evidence_request_not_open" || code === "evidence_request_covered") refreshRequests(closedRequestMessage(code === "evidence_request_covered"));
       else if (records.rejectScope(failure)) return;
       else if (code === "evidence_request_assignee_role_not_allowed") setError("Only an operator or a participant can be asked for evidence.");
       else if (failure instanceof ApiError && failure.status === 404) setError("The new assignee is unavailable.");
@@ -392,7 +393,7 @@ export default function ControlEvidenceRequests({
       setAction(undefined);
       const skipped = outcome.skipped[0];
       if (skipped?.reason === "not_open") {
-        toast.failed("Evidence is already submitted.");
+        toast.failed(closedRequestMessage(coveredBeforeAnswer(refreshed)));
       } else if (skipped?.reason === "unchanged") {
         toast.done("The request already had that due date.");
       } else {
@@ -685,8 +686,15 @@ export default function ControlEvidenceRequests({
                 : "Request evidence from an operator or participant with a due date."}
             />
           )}
-          <ScopePageActions label="evidence requests" status={records.status} hasOlder={!requiresRefresh && cursor !== null}
-            disabled={Boolean(action) || busy} load={() => void records.load(requiresRefresh ? null : cursor)} />
+          {!records.page && records.status === "loading" && <RegionSkeleton label="Loading evidence requests" rows={2} />}
+          {records.status === "error" && (!records.page || requiresRefresh) && (
+            <PageFailure kind="load" title="Could not load evidence requests." onRetry={records.retry} />
+          )}
+          <RecordPages label="Evidence request pages" page={records.pageNumber} hasMore={!requiresRefresh && records.hasMore}
+            isDisabled={Boolean(action) || busy || !records.settled} onChange={records.goTo}
+            failure={records.page && !requiresRefresh && records.status === "error"
+              ? { title: "Could not load more evidence requests.", onRetry: records.retry }
+              : undefined} />
         </>
       )}
     </Region>

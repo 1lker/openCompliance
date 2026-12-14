@@ -472,6 +472,12 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/snyk"),
         (Method::POST, "/api/connectors/snyk/runs"),
         (Method::POST, "/api/connectors/snyk/schedule"),
+        (Method::GET, "/api/connectors/sophos-central"),
+        (Method::POST, "/api/connectors/sophos-central/runs"),
+        (Method::POST, "/api/connectors/sophos-central/schedule"),
+        (Method::GET, "/api/connectors/snowflake"),
+        (Method::POST, "/api/connectors/snowflake/runs"),
+        (Method::POST, "/api/connectors/snowflake/schedule"),
         (Method::GET, "/api/connectors/tenable-vm"),
         (Method::POST, "/api/connectors/tenable-vm/runs"),
         (Method::POST, "/api/connectors/tenable-vm/schedule"),
@@ -976,6 +982,8 @@ const DEEL: &str = "/api/connectors/deel";
 const JIRA: &str = "/api/connectors/jira";
 const LINEAR: &str = "/api/connectors/linear";
 const SNYK: &str = "/api/connectors/snyk";
+const SOPHOS_CENTRAL: &str = "/api/connectors/sophos-central";
+const SNOWFLAKE: &str = "/api/connectors/snowflake";
 const TENABLE_VM: &str = "/api/connectors/tenable-vm";
 const QUALYS_VMDR: &str = "/api/connectors/qualys-vmdr";
 const PEOPLE_JOINS: &str = "/api/people-joins";
@@ -1007,7 +1015,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 172] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 178] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1244,6 +1252,24 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 172] = [
     (Preset::Administrator, "GET", SNYK, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", SNYK, Pinned::Refused),
     (Preset::Contributor, "GET", SNYK, Pinned::Refused),
+    // And Sophos Central.
+    (
+        Preset::Administrator,
+        "GET",
+        SOPHOS_CENTRAL,
+        Pinned::Admitted,
+    ),
+    (
+        Preset::ComplianceManager,
+        "GET",
+        SOPHOS_CENTRAL,
+        Pinned::Refused,
+    ),
+    (Preset::Contributor, "GET", SOPHOS_CENTRAL, Pinned::Refused),
+    // And Snowflake.
+    (Preset::Administrator, "GET", SNOWFLAKE, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", SNOWFLAKE, Pinned::Refused),
+    (Preset::Contributor, "GET", SNOWFLAKE, Pinned::Refused),
     // And Tenable VM.
     (Preset::Administrator, "GET", TENABLE_VM, Pinned::Admitted),
     (
@@ -1975,10 +2001,12 @@ async fn owners_and_assignees_are_members_whose_presets_can_do_the_work() {
     let missing_owner = || async {
         let (status, work) = call(&app, Method::GET, "/api/my-work", &manager, None).await;
         assert_eq!(status, StatusCode::OK, "{work}");
-        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-            .into_iter()
-            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
-            .any(|item| item["kind"] == "control_owner" && item["id"] == owned.as_str())
+        [
+            "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+        ]
+        .into_iter()
+        .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+        .any(|item| item["kind"] == "control_owner" && item["id"] == owned.as_str())
     };
     assert_eq!(owner_active().await, json!(true));
     assert!(!missing_owner().await);

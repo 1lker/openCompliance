@@ -17,6 +17,7 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleConnectionSection from "./GoogleConnectionSection";
@@ -400,7 +401,7 @@ export default function GoogleWorkspaceConnector({
         onClose={() => setReviewing(null)}
       />
 
-      {editingSchedule && (
+      <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleEnabled}
           intervalHours={intervalHours}
@@ -410,9 +411,9 @@ export default function GoogleWorkspaceConnector({
           onSave={(hours) => void submitSchedule(hours)}
           onClose={() => setEditingSchedule(false)}
         />
-      )}
+      </OverlayPresence>
 
-      {confirmingDisconnect && (
+      <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title="Disconnect Google Workspace?"
@@ -422,7 +423,7 @@ export default function GoogleWorkspaceConnector({
           error={disconnectError || undefined}
           onConfirm={() => void confirmDisconnect()}
         />
-      )}
+      </OverlayPresence>
     </>
   );
 

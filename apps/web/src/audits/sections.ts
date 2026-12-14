@@ -5,13 +5,14 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
-export type AuditsView = "engagements" | "internal-audits" | "findings";
+export type AuditsView = "engagements" | "internal-audits" | "access-reviews" | "findings";
 
 export type AuditsSectionId =
   | "engagements"
   | "internal-audits"
   | "management-reviews"
   | "corrective-actions"
+  | "access-reviews"
   | "findings";
 
 export type AuditsNavItem = {
@@ -24,11 +25,12 @@ export type AuditsNavItem = {
 export const AUDITS_VIEW_ORDER: readonly AuditsView[] = [
   "engagements",
   "internal-audits",
+  "access-reviews",
   "findings",
 ];
 
 export function isAuditsView(view: WorkspaceView | undefined): view is AuditsView {
-  return view === "engagements" || view === "internal-audits" || view === "findings";
+  return view === "engagements" || view === "internal-audits" || view === "access-reviews" || view === "findings";
 }
 
 export function firstAllowedAuditsView(access: WorkspaceAccess | undefined): AuditsView | undefined {
@@ -76,6 +78,14 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
       search: "?view=internal-audits&section=corrective-actions",
     });
   }
+  if (!isRoleRestricted(access, "access-reviews")) {
+    items.push({
+      id: "access-reviews",
+      label: "Access reviews",
+      href: workspaceHref("access-reviews"),
+      search: "?view=access-reviews",
+    });
+  }
   if (!isRoleRestricted(access, "findings")) {
     items.push({
       id: "findings",
@@ -94,6 +104,7 @@ export function resolveActiveSectionId(
 ): AuditsSectionId {
   if (view === "engagements") return "engagements";
   if (view === "findings") return "findings";
+  if (view === "access-reviews") return "access-reviews";
   const canReadProgramRecords = Boolean(
     access && (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")),
   );
@@ -114,6 +125,8 @@ export function sectionLabel(id: AuditsSectionId): string {
       return "Management reviews";
     case "corrective-actions":
       return "Corrective actions";
+    case "access-reviews":
+      return "Access reviews";
     case "findings":
       return "External findings";
   }
@@ -131,19 +144,8 @@ export function isAuditsDetailSearch(view: AuditsView, search: string): boolean 
       || params.get("nonconformity")?.trim(),
     );
   }
-  return Boolean(params.get("finding")?.trim());
-}
-
-/** True when this desktop Audits route renders an inner sidebar (either AuditsShell or EngagementDetailSheet). */
-export function auditsRouteShowsInnerSidebar(
-  view: AuditsView | "audits",
-  search: string,
-  access: WorkspaceAccess | undefined,
-): boolean {
-  if (!access || isRoleRestricted(access, view)) return false;
-  if (view === "audits") return visibleAuditsSections(access).length > 1;
-  if (isAuditsDetailSearch(view, search)) {
-    return view === "engagements" && access.role !== "tester";
+  if (view === "access-reviews") {
+    return Boolean(params.get("review")?.trim());
   }
-  return visibleAuditsSections(access).length > 1;
+  return Boolean(params.get("finding")?.trim());
 }

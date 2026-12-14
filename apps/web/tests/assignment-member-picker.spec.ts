@@ -4,8 +4,9 @@ import type { MemberPage } from "../src/assignment-members/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, continueToEvidence } from "./support/engagementPicker";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "alpha",
@@ -238,8 +239,10 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   await page.getByLabel(/^Title/i).fill("Picker finding");
   await page.getByRole("textbox", { name: /^Scope/i }).fill("Scope text");
-  await page.getByRole("button", { name: "Create finding", exact: true }).click();
-  await expect(page.getByText("Select a provisioned tester from the workspace members list.").first()).toBeVisible();
+  await expectBlockedWithReason(
+    page.getByRole("dialog", { name: "New finding" }),
+    page.getByRole("button", { name: "Create finding", exact: true }),
+  );
   expect(findingRequests).toHaveLength(0);
 
   await page.getByRole("combobox", { name: /^Tester/ }).click();
@@ -264,6 +267,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await drawer.getByLabel("Audit period end").fill("2026-01-20");
   await drawer.getByLabel("Access starts").fill("2026-12-01");
   await drawer.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(drawer);
   await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await drawer.getByRole("button", { name: "Create engagement", exact: true }).click();
   await expect(drawer.getByText("Could not create the audit engagement. Try again.")).toBeVisible();

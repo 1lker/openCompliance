@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import { oktaRosterDecisionLabels, type OktaRosterDecisionRecord } from "../src/activity/transport";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -53,7 +54,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 
 async function workspaceNavigation(page: Page) {
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
-  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  if (compact) await navigationToggle(page).press("Enter");
   const navigation = compact
     ? page.getByRole("dialog", { name: "Navigation" })
     : page.getByRole("navigation", { name: "Workspace navigation" });
@@ -131,7 +132,7 @@ test("reads activity only after authorization and retries history by exact curso
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
-    await expect(page.getByRole("button", { name: "Open navigation" })).toBeFocused();
+    await expect(navigationToggle(page)).toBeFocused();
   }
   const failedInitialReads = cursors.length;
   initialUnavailable = false;
@@ -885,12 +886,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
   expect(olderReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true }).click();
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("combobox", { name: "Settings sections" }).click();
-    await page.getByRole("option", { name: "Activity log", exact: true }).click();
-  } else {
-    await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Activity log", exact: true }).click();
-  }
+  await page.getByRole("navigation", { name: "Settings sections", exact: true }).getByRole("link", { name: "Activity log", exact: true }).click();
   await expect(page).toHaveURL("/settings/activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
@@ -1182,9 +1178,11 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
     event("9007199254741001", "linear_schedule_configured"),
     event("9007199254741000", "snyk_collected"),
     event("9007199254740999", "snyk_schedule_configured"),
-    event("9007199254740998", "people_joins_collected"),
-    event("9007199254740997", "people_joins_training_imported"),
-    event("9007199254740996", "people_joins_screening_imported"),
+    event("9007199254740998", "snowflake_collected"),
+    event("9007199254740997", "snowflake_schedule_configured"),
+    event("9007199254740996", "people_joins_collected"),
+    event("9007199254740995", "people_joins_training_imported"),
+    event("9007199254740994", "people_joins_screening_imported"),
   ];
   const requestedKinds: Array<string | null> = [];
   await page.route(activityPath, (route) => {
@@ -1196,7 +1194,7 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   });
   await page.goto("/activity");
   const rows = activityRows(page);
-  await expect(rows).toHaveCount(23);
+  await expect(rows).toHaveCount(25);
   await expect(rows.filter({ hasText: "Recorded activity" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("CrowdStrike Falcon check run");
   await expect(rows.nth(1)).toContainText("CrowdStrike Falcon schedule updated");
@@ -1216,9 +1214,11 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(rows.nth(17)).toContainText("Linear schedule updated");
   await expect(rows.nth(18)).toContainText("Snyk check run");
   await expect(rows.nth(19)).toContainText("Snyk schedule updated");
-  await expect(rows.nth(20)).toContainText("People joins check run");
-  await expect(rows.nth(21)).toContainText("Training completion import recorded");
-  await expect(rows.nth(22)).toContainText("Pre-employment screening import recorded");
+  await expect(rows.nth(20)).toContainText("Snowflake check run");
+  await expect(rows.nth(21)).toContainText("Snowflake schedule updated");
+  await expect(rows.nth(22)).toContainText("People joins check run");
+  await expect(rows.nth(23)).toContainText("Training completion import recorded");
+  await expect(rows.nth(24)).toContainText("Pre-employment screening import recorded");
 
   // Datadog, PagerDuty, BambooHR, Deel and People joins activity events link to Connectors in the peek drawer (CONNECTOR_KIND_PREFIXES).
   await rows.nth(4).getByRole("link", { name: "Datadog check run" }).click();
@@ -1252,6 +1252,13 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, 1Password, P
   await expect(snykPeek).toBeVisible();
   await expectFilterMenuItem(page, snykPeek, /Filter by connectors/i);
   await expect(snykPeek.getByRole("link", { name: "Open connectors" })).toHaveAttribute("href", "/connectors");
+  await page.keyboard.press("Escape");
+
+  await activityTable(page).getByRole("link", { name: "Snowflake schedule updated" }).click();
+  const snowflakePeek = page.getByRole("dialog", { name: "Snowflake schedule updated" });
+  await expect(snowflakePeek).toBeVisible();
+  await expectFilterMenuItem(page, snowflakePeek, /Filter by connectors/i);
+  await expect(snowflakePeek.getByRole("link", { name: "Open connectors", exact: true })).toHaveAttribute("href", "/connectors");
   await page.keyboard.press("Escape");
 
   await activityTable(page).getByRole("link", { name: "Pre-employment screening import recorded" }).click();

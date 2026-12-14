@@ -721,12 +721,7 @@ export default function SoaSection({
           title="No ISO 27001 Statement of Applicability yet"
           description="Create a 93-control Annex A draft, or seed your first draft from adopted ISO 27001 starter controls."
           actions={canManageSoa && soaSummary.canSeedFromAdopted ? (
-            <Button
-              label="Start first SoA from adopted ISO controls"
-              variant="secondary"
-              isLoading={seeding}
-              onClick={() => void handleSeedFromAdopted()}
-            />
+            <Button label="New draft" variant="secondary" onClick={() => setNewDraftOpen(true)} />
           ) : undefined}
         />
       ) : (

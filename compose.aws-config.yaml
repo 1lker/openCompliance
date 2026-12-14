@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      AWS_CONFIG_FILE: /run/secrets/aws_config
+    secrets:
+      - aws_config
+
+secrets:
+  aws_config:
+    file: "${AWS_CONFIG_FILE:?Set the host path to the AWS config file}"

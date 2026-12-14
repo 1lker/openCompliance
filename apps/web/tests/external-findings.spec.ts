@@ -6,6 +6,7 @@ import type { Finding, FindingDetails, Report } from "../src/external-findings/t
 import { routeChecks } from "./support/checkRoutes";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -120,7 +121,7 @@ async function openFindingRecord(page: Page, title: string) {
 
 async function returnToFindingsList(
   page: Page,
-  expectedHeading: "Audits" | "External findings" = (page.viewportSize()?.width ?? 1440) < 1024 ? "Audits" : "External findings",
+  expectedHeading: "Audits" | "External findings" = "Audits",
 ) {
   await page.getByRole("navigation", { name: "Finding navigation" }).getByRole("link", { name: "External findings", exact: true }).click();
   await expect(page.getByRole("heading", { name: expectedHeading, level: 1, exact: true })).toBeVisible();
@@ -243,7 +244,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.goto("/?view=findings");
 
-  await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
   const list = page.getByRole("table", { name: "Findings", exact: true });
   await expect(list.getByRole("link", { name: sampleFinding1.title, exact: true })).toBeVisible();
   // No inline detail panel or peek opens automatically on load.
@@ -277,8 +278,8 @@ test("operator lists findings with cursor pagination, creates with stable reques
   const createDrawer = page.getByRole("dialog", { name: "New finding" });
   await expect(createDrawer).toBeVisible();
 
-  await createDrawer.getByRole("button", { name: "Create finding", exact: true }).click();
-  await expect(createDrawer.getByText("Enter a finding title.").first()).toBeVisible();
+  // Nothing entered yet: the footer says what is missing and Create finding waits for it.
+  await expectBlockedWithReason(createDrawer, createDrawer.getByRole("button", { name: "Create finding", exact: true }));
 
   await createDrawer.getByLabel(/Title/i).fill("Verbose error banner");
   await createDrawer.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
@@ -442,16 +443,16 @@ test("tester records original report then retest with validation, requestId stab
 
   // Client-side validation for reference and revision fingerprint.
   await originalDrawer.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await originalDrawer.getByLabel(/External document reference/i).fill("bad ref with spaces!");
+  await originalDrawer.getByLabel(/Document reference/i).fill("bad ref with spaces!");
   await originalDrawer.getByLabel(/Revision fingerprint/i).fill("sha256:nothex");
   await originalDrawer.getByLabel(/Report summary/i).fill("Confirmed legacy TLS.");
   await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
-  await expect(originalDrawer.getByText(/Use 1 to 160 characters from A-Z/).first()).toBeVisible();
-  await expect(originalDrawer.getByText(/Enter sha256: followed by 64 lowercase hexadecimal characters/).first()).toBeVisible();
+  await expect(originalDrawer.getByText(/Use up to 160 letters, digits/).first()).toBeVisible();
+  await expect(originalDrawer.getByText(/Enter sha256: and 64 lowercase hex characters/).first()).toBeVisible();
   expect(reportSubmissions).toHaveLength(0);
 
   // Fix inputs and verify 502 retry reuses requestId, then 201 retires form immediately before GET refresh.
-  await originalDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-001.pdf");
+  await originalDrawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-2026-001.pdf");
   await originalDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
   postBehavior = "502";
   await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
@@ -470,18 +471,29 @@ test("tester records original report then retest with validation, requestId stab
   await expect(page.getByText("Revision 1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
   const retestDrawer = page.getByRole("dialog", { name: "Record retest" });
-  await expect(retestDrawer.getByLabel(/External document reference/i)).toHaveValue("");
+  await expect(retestDrawer.getByLabel(/Document reference/i)).toHaveValue("");
+  // The retest opens with no outcome picked.
+  for (const outcome of [/^Resolved/, /^Still open/, /^Inconclusive/]) {
+    await expect(retestDrawer.getByRole("radio", { name: outcome })).not.toBeChecked();
+  }
 
   holdDetailRefresh = false;
   releaseDetailRefresh();
 
-  // Client-side check: retest assessedOn < latest.assessedOn rejected.
+  // With every field filled but no outcome chosen, nothing can be sent and the footer says what to choose.
   await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-10");
-  await retestDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
+  await retestDrawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
   await retestDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest2);
   await retestDrawer.getByLabel(/Report summary/i).fill("Retest passed.");
+  const submissionsBeforeOutcome = reportSubmissions.length;
+  await expectBlockedWithReason(retestDrawer, retestDrawer.getByRole("button", { name: "Record retest", exact: true }));
+  expect(reportSubmissions).toHaveLength(submissionsBeforeOutcome);
+
+  // Client-side check: retest assessedOn < latest.assessedOn rejected.
+  await retestDrawer.getByRole("radio", { name: /Resolved/i }).check();
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
+  expect(reportSubmissions).toHaveLength(submissionsBeforeOutcome);
 
   // Server 409 retest_precedes_prior_assessment handled cleanly.
   await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-18");
@@ -509,6 +521,7 @@ test("tester records original report then retest with validation, requestId stab
   expect(finalRequestId).toBeTruthy();
   expect(finalRequestId).not.toBe(reusedRequestId);
   await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
+  await expect(retestDrawer).toHaveCount(0);
   await page.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByLabel(/Report summary/i)).toHaveValue("");
 
@@ -522,7 +535,7 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   await expect(originalDrawer.getByLabel(/Report summary/i)).toHaveValue("");
   await originalDrawer.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await originalDrawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-CONFLICT");
+  await originalDrawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-CONFLICT");
   await originalDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
   await originalDrawer.getByLabel(/Report summary/i).fill("Concurrent original report.");
   postBehavior = "409_already";
@@ -609,7 +622,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await page.getByRole("button", { name: "Record original report", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Record original report" });
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
-  await drawer.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-REVOKED");
+  await drawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-REVOKED");
   await drawer.getByLabel(/Revision fingerprint/i).fill(validDigest1);
   await drawer.getByLabel(/Report summary/i).fill("Report during revocation");
   await drawer.getByRole("button", { name: "Record original report", exact: true }).click();
@@ -940,7 +953,7 @@ test("register opens without an inline detail panel, shows finding statuses, and
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   const table = page.getByRole("table", { name: "Findings", exact: true });
-  await expect(table.getByRole("columnheader", { name: "Status", exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader")).toHaveCount(1);
   await expect(table.getByRole("row", { name: new RegExp(sampleFinding1.title) })).toContainText("Still open");
   await expect(table.getByRole("row", { name: new RegExp(sampleFinding2.title) })).toContainText("Resolved");
   await expect(table.getByRole("row", { name: new RegExp(sampleFinding3.title) })).toContainText("Awaiting original report");
@@ -1102,7 +1115,7 @@ test("report history omits report IDs and fingerprints while Details holds recei
   await expect(originalDrawer.getByText(/digest/i)).toHaveCount(0);
 
   await originalDrawer.getByLabel(/Assessed on/i).fill(reportRev1.assessedOn);
-  await originalDrawer.getByLabel(/External document reference/i).fill(reportRev1.documentReference ?? "");
+  await originalDrawer.getByLabel(/Document reference/i).fill(reportRev1.documentReference ?? "");
   await originalDrawer.getByLabel(/Revision fingerprint/i).fill(reportRev1.documentDigest);
   await originalDrawer.getByLabel(/Report summary/i).fill(reportRev1.summary);
   await originalDrawer.getByRole("button", { name: "Record original report", exact: true }).click();
@@ -1298,7 +1311,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
   await expect(section).toBeVisible();
 
   // 1. Assignee records initial fix document.
-  await section.getByRole("button", { name: "Record fix", exact: true }).click();
+  await page.getByRole("button", { name: "Record fix", exact: true }).click();
   const fixDrawer = page.getByRole("dialog", { name: "Record fix" });
   await fixDrawer.locator("input[type=file]").setInputFiles({
     name: "tls-fix.pdf",
@@ -1327,7 +1340,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
   // 3. Another program-management operator opens the finding and sends the fix back with a required reason.
   activeAccess = operatorAccess;
   await page.reload();
-  await expect(section.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
   await section.getByRole("button", { name: "Send back", exact: true }).click();
 
   const sendBackDialog = page.getByRole("dialog", { name: "Send fix back" });
@@ -1360,7 +1373,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
   // 4. Assignee records a new fix after send-back.
   activeAccess = assigneeAccess;
   await page.reload();
-  await section.getByRole("button", { name: "Record fix", exact: true }).click();
+  await page.getByRole("button", { name: "Record fix", exact: true }).click();
   await fixDrawer.locator("input[type=file]").setInputFiles({
     name: "tls-fix-v3.pdf",
     mimeType: "application/pdf",
@@ -1374,11 +1387,11 @@ test("external finding remediation tab supports recording, replacing, sending ba
   // 5. Program management verifies the replacement fix.
   activeAccess = operatorAccess;
   await page.reload();
-  await section.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
   await expect.poll(() => verifyPayloads.length).toBe(1);
   await expect(section.getByText("Verified", { exact: true })).toBeVisible();
   await expect(history.getByText("Fix verified", { exact: true })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Send back" })).toHaveCount(0);
 });
 
@@ -1426,7 +1439,7 @@ test("external finding remediation enforces separation of duties while allowing 
   await page.goto(`/external-findings?finding=${sampleFinding1.id}&tab=remediation`);
   const section = page.getByRole("region", { name: "Remediation", exact: true });
   await expect(section.getByText("Awaiting verification", { exact: true })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
   await expect(section.getByText(/another member with program management/i)).toBeVisible();
   await expect(section.getByRole("button", { name: "Send back", exact: true })).toBeVisible();
   await expect(section.getByRole("button", { name: "Replace fix", exact: true })).toBeVisible();
@@ -1434,7 +1447,7 @@ test("external finding remediation enforces separation of duties while allowing 
   // When the fixer is the sole program-management member (fixerMayVerify: true), self-verification is allowed.
   task = { ...task, fixerMayVerify: true };
   await page.reload();
-  await section.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
   await expect(section.getByText("Verified", { exact: true })).toBeVisible();
   await expect(section.getByText(/Self-verified/)).toBeVisible();
 });

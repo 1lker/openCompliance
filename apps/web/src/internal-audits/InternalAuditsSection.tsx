@@ -8,6 +8,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -17,14 +18,14 @@ import {
   ContentStack,
   Facts,
   FilterBar,
-  InlineFact,
   InlineFacts,
-  InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   RegisterTable,
+  RowSummary,
 } from "../ui/layout";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { auditsListTabs } from "../audits/AuditsShell";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -39,6 +40,7 @@ import type { GovernanceRegisterShellProps } from "./InternalAuditsView";
 import { AUDIT_STATUS_LABELS } from "./constants";
 import { governanceKeys, internalAuditDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, internalAuditHref, type GovernanceRoute } from "./route";
+import { auditDateFact } from "./rowFacts";
 import { AuditStatusText } from "./StatusBadges";
 import { listInternalAudits } from "./transport";
 import type { InternalAudit, InternalAuditStatus } from "./types";
@@ -249,118 +251,53 @@ export default function InternalAuditsSection({
     }
   }
 
-  const columns: TableColumn<InternalAudit>[] = [
-    {
-      key: "title",
-      header: "Audit",
-      width: proportional(2.4, { minWidth: 0 }),
-      renderCell: (audit) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={governanceHref({
-                ...route,
-                section: "audits",
-                auditId: null,
-                reviewId: null,
-                nonconformityId: null,
-                peek: { kind: "audit", id: audit.id },
-              })}
-              aria-current={peekId === audit.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(audit);
-              }}
-            >
-              {audit.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>IA-{audit.id}</InlineFact>
-              <InlineFact>{audit.auditor ? personFact(audit.auditor) : audit.auditorName}</InlineFact>
-              {(audit.status !== "planned" || audit.findingCount > 0) && (
-                <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
-              )}
-              {audit.independenceConflictControlIds.length > 0 && <InlineFact>Independence acknowledged</InlineFact>}
-            </InlineFacts>
-          )}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(1.1, { minWidth: 0 }),
-      renderCell: (audit) => <AuditStatusText status={audit.status} />,
-    },
-    {
-      key: "date",
-      header: "Planned / held",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (audit) => (
-        audit.auditDate
-          ? <DateText value={audit.auditDate} />
-          : (
-            <DueText
-              date={audit.plannedDate}
-              state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
-            />
-          )
-      ),
-    },
-  ];
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (audit: InternalAudit) => (
+    <Link
+      href={narrow ? internalAuditHref(audit.id) : governanceHref({
+        ...route,
+        section: "audits",
+        auditId: null,
+        reviewId: null,
+        nonconformityId: null,
+        peek: { kind: "audit", id: audit.id },
+      })}
+      aria-current={peekId === audit.id ? "true" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        openRow(audit);
+      }}
+    >
+      {audit.title}
+    </Link>
+  );
 
-  const narrowColumns: TableColumn<InternalAudit>[] = [
-    {
-      key: "audit",
-      header: "Internal audit",
-      width: proportional(1),
-      renderCell: (audit) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={internalAuditHref(audit.id)}
-              aria-current={peekId === audit.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(audit);
-              }}
-            >
-              {audit.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>IA-{audit.id}</InlineFact>
-              <InlineFact>{audit.auditor ? personName(audit.auditor) : audit.auditorName}</InlineFact>
-              {(audit.status !== "planned" || audit.findingCount > 0) && (
-                <InlineFact>{audit.findingCount} {audit.findingCount === 1 ? "finding" : "findings"}</InlineFact>
-              )}
-            </InlineFacts>
-          )}
-          body={(
-            <InlineRow>
-              <AuditStatusText status={audit.status} />
-              {audit.auditDate ? (
-                <Text type="supporting" color="secondary">
-                  Held <DateText value={audit.auditDate} />
-                </Text>
-              ) : (
-                <DueText
-                  date={audit.plannedDate}
-                  state={audit.status !== "completed" && audit.overdue ? "overdue" : "none"}
-                  prefix={audit.status === "planned" ? undefined : "Planned"}
-                />
-              )}
-            </InlineRow>
-          )}
-        />
-      ),
-    },
-  ];
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over reference, auditor and findings, with the audit's one date at the end of that line, under the status.
+  const columns: TableColumn<InternalAudit>[] = [{
+    key: "audit",
+    header: "Internal audit",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (audit) => (
+      <RowSummary
+        title={titleLink(audit)}
+        status={<AuditStatusText status={audit.status} />}
+        meta={(
+          <InlineFacts
+            items={[
+              `IA-${audit.id}`,
+              audit.auditor ? personFact(audit.auditor) : audit.auditorName,
+              (audit.status !== "planned" || audit.findingCount > 0)
+                ? `${audit.findingCount} ${audit.findingCount === 1 ? "finding" : "findings"}`
+                : null,
+            ]}
+          />
+        )}
+        date={auditDateFact(audit)}
+      />
+    ),
+  }];
 
   const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
@@ -368,11 +305,11 @@ export default function InternalAuditsSection({
     : list.isDraining
       ? (list.isSearching ? "Searching internal audits" : "Loading internal audit page")
       : list.totalCount > list.items.length && list.rangeStart > 0
-        ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} audits · newest first`
-        : `Showing ${list.totalCount} ${list.totalCount === 1 ? "audit" : "audits"} · newest first`;
+        ? `${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} audits`
+        : `${list.totalCount} ${list.totalCount === 1 ? "audit" : "audits"}`;
 
   const filterBar = (
-    <FilterBar count={statusSummary}>
+    <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
       <TextInput
         label="Search internal audits"
         isLabelHidden
@@ -384,7 +321,7 @@ export default function InternalAuditsSection({
       <MultiSelector
         label="Status"
         isLabelHidden
-        placeholder="Any status"
+        placeholder="Status"
         hasClear
         options={STATUS_OPTIONS}
         value={route.status}
@@ -394,118 +331,118 @@ export default function InternalAuditsSection({
   );
 
   return (
-    <Page
-      type="register"
-      title={shell.title}
-      primaryAction={shell.primaryAction}
-      secondaryActions={shell.secondaryActions}
-      toolbar={filterBar}
-      facts={shell.facts}
-      overlays={shell.overlays}
-    >
-      <ContentStack>
+    <PageHostProvider areaTabs={auditsListTabs(access, "internal-audits", filterBar)}>
+      <Page
+        type="register"
+        title={shell.title}
+        primaryAction={shell.primaryAction}
+        secondaryActions={shell.secondaryActions}
+        facts={shell.facts}
+        overlays={shell.overlays}
+      >
+        <ContentStack>
 
-      {list.status === "unavailable" ? (
-        <PageFailure
-          kind="denied"
-          title="Internal audits are not available in this workspace"
-        />
-      ) : (
-        <>
-          {list.status === "error" && (
-            <PageFailure
-              kind={list.loaded ? "refresh" : "load"}
-              announcement="alert"
-              title="Internal audits could not be loaded"
-              description={list.loaded ? "Showing the last loaded list." : undefined}
-              onRetry={list.retry}
-            />
-          )}
+        {list.status === "unavailable" ? (
+          <PageFailure
+            kind="denied"
+            title="Internal audits are not available in this workspace"
+          />
+        ) : (
+          <>
+            {list.status === "error" && (
+              <PageFailure
+                kind={list.loaded ? "refresh" : "load"}
+                announcement="alert"
+                title="Internal audits could not be loaded"
+                description={list.loaded ? "Showing the last loaded list." : undefined}
+                onRetry={list.retry}
+              />
+            )}
 
-          {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
-            <RegionSkeleton label="Loading internal audits" rows={3} />
-          ) : list.items.length > 0 ? (
-            <RegisterTable
-              kind="records"
-              aria-label="Internal audits"
-              aria-busy={list.busy}
-              data={list.items}
-              idKey="id"
-              columns={columns}
-              narrowColumns={narrowColumns}
-              verticalAlign="middle"
-              recentlySavedRowId={recentlySavedRowId}
-              onRecentlySavedEnd={onRecentlySavedEnd}
-              pagination={(route.page > 1 || list.hasMore) ? (
-                <Pagination
-                  label="Internal audit pages"
-                  page={route.page}
-                  totalPages={list.totalPages}
-                  isDisabled={list.busy}
-                  onChange={(target) => onNavigate({ page: target })}
-                />
-              ) : undefined}
-            />
-          ) : list.loaded && route.page > 1 && list.totalCount > 0 ? (
-            <EmptyState
-              isCompact
-              headingLevel={2}
-              title="No internal audits on this page"
-              description="The register changed since this page was read."
-              actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
-            />
-          ) : list.loaded && hasFilters ? (
-            <EmptyState
-              headingLevel={2}
-              title="No internal audits match"
-              description="Change or clear the filters to see more audits."
-              actions={
-                <Button
-                  label="Clear filters"
-                  variant="secondary"
-                  onClick={() => onNavigate({ status: [], q: "", page: 1, before: null }, true)}
-                />
-              }
-            />
-          ) : list.loaded ? (
-            <EmptyState
-              headingLevel={2}
-              title="No internal audits recorded"
-              description={operator
-                ? "Plan your first internal audit to record scope, criteria, auditor independence, and findings."
-                : "Internal audits selected in your audit engagements appear here."}
-              actions={operator ? <Button label="Plan internal audit" variant="secondary" onClick={onPlanAudit} /> : undefined}
-            />
-          ) : null}
-        </>
-      )}
+            {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
+              <RegionSkeleton label="Loading internal audits" rows={3} />
+            ) : list.items.length > 0 ? (
+              <RegisterTable
+                kind="records"
+                aria-label="Internal audits"
+                aria-busy={list.busy}
+                data={list.items}
+                idKey="id"
+                columns={columns}
+                isOneColumnList
+                recentlySavedRowId={recentlySavedRowId}
+                onRecentlySavedEnd={onRecentlySavedEnd}
+                pagination={(route.page > 1 || list.hasMore) ? (
+                  <Pagination
+                    label="Internal audit pages"
+                    page={route.page}
+                    totalPages={list.totalPages}
+                    isDisabled={list.busy}
+                    onChange={(target) => onNavigate({ page: target })}
+                  />
+                ) : undefined}
+              />
+            ) : list.loaded && route.page > 1 && list.totalCount > 0 ? (
+              <EmptyState
+                isCompact
+                headingLevel={2}
+                title="No internal audits on this page"
+                description="The register changed since this page was read."
+                actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
+              />
+            ) : list.loaded && hasFilters ? (
+              <EmptyState
+                headingLevel={2}
+                title="No internal audits match"
+                description="Change or clear the filters to see more audits."
+                actions={
+                  <Button
+                    label="Clear filters"
+                    variant="secondary"
+                    onClick={() => onNavigate({ status: [], q: "", page: 1, before: null }, true)}
+                  />
+                }
+              />
+            ) : list.loaded ? (
+              <EmptyState
+                headingLevel={2}
+                title="No internal audits recorded"
+                description={operator
+                  ? "Plan your first internal audit to record scope, criteria, auditor independence, and findings."
+                  : "Internal audits selected in your audit engagements appear here."}
+                actions={operator ? <Button label="Plan internal audit" variant="secondary" onClick={onPlanAudit} /> : undefined}
+              />
+            ) : null}
+          </>
+        )}
 
-      <OverlayPresence value={activePeek}>
-        {(active) => {
-          const { previousId, nextId } = active;
-          return (
-            <AuditPeek
-              access={access}
-              auditId={active.id}
-              operator={operator}
-              hasNavigation={active.hasNavigation}
-              onPrevious={previousId
-                ? () => onNavigate({ peek: { kind: "audit", id: previousId } }, { replace: true, settled: true })
-                : undefined}
-              onNext={nextId
-                ? () => onNavigate({ peek: { kind: "audit", id: nextId } }, { replace: true, settled: true })
-                : undefined}
-              onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
-              onOpenFull={(id) => onNavigate({ auditId: id, revision: null, engagementId: null, peek: null, tab: null })}
-              onRevise={(id) => {
-                onNavigate({ peek: null }, { unwindPeek: true, settled: true });
-                onReviseAudit(id);
-              }}
-            />
-          );
-        }}
-      </OverlayPresence>
-      </ContentStack>
-    </Page>
+        <OverlayPresence value={activePeek}>
+          {(active) => {
+            const { previousId, nextId } = active;
+            return (
+              <AuditPeek
+                access={access}
+                auditId={active.id}
+                operator={operator}
+                hasNavigation={active.hasNavigation}
+                onPrevious={previousId
+                  ? () => onNavigate({ peek: { kind: "audit", id: previousId } }, { replace: true, settled: true })
+                  : undefined}
+                onNext={nextId
+                  ? () => onNavigate({ peek: { kind: "audit", id: nextId } }, { replace: true, settled: true })
+                  : undefined}
+                onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
+                onOpenFull={(id) => onNavigate({ auditId: id, revision: null, engagementId: null, peek: null, tab: null })}
+                onRevise={(id) => {
+                  onNavigate({ peek: null }, { unwindPeek: true, settled: true });
+                  onReviseAudit(id);
+                }}
+              />
+            );
+          }}
+        </OverlayPresence>
+        </ContentStack>
+      </Page>
+    </PageHostProvider>
   );
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
@@ -11,6 +12,7 @@ import { routeContinuity } from "./support/engagementAssurance";
 import { mockOperatorWorkspace } from "./support/headerViews";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type EmailDomainsState = components["schemas"]["EmailDomains"];
 type EmailDomainResult = components["schemas"]["EmailDomainResult"];
@@ -234,6 +236,7 @@ async function mockControlRoutes(page: Page) {
 async function mockScopeRoutes(page: Page) {
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [scopeEntry], nextBefore: null } }));
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) =>
     route.fulfill({
       json: {
@@ -375,11 +378,19 @@ async function expectHeaderActions(
       .toBeLessThanOrEqual(titleBox!.height);
     expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
   } else {
-    expect(menuBox!.y, `${label} menu shares the title line`).toBeLessThan(titleBox!.y + titleBox!.height);
-    expect(menuBox!.y + menuBox!.height, `${label} menu shares the title line`).toBeGreaterThan(titleBox!.y);
-    expect(primaryBox!.y, `${label} primary is under the title line`).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
-    expect(primaryBox!.width, `${label} primary fills the header (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
-      .toBeGreaterThanOrEqual(headerBox!.width - 2);
+    // The "..." and a lone primary share one line: the title's, or, when the title leaves no room, the line under it,
+    // ending at the header's end.
+    expect(menuBox!.y, `${label} menu shares the primary's line`).toBeLessThan(primaryBox!.y + primaryBox!.height);
+    expect(menuBox!.y + menuBox!.height, `${label} menu shares the primary's line`).toBeGreaterThan(primaryBox!.y);
+    expect(primaryBox!.x, `${label} primary is last in the row`).toBeGreaterThan(menuBox!.x);
+    const besideTitle = primaryBox!.y < titleBox!.y + titleBox!.height && primaryBox!.y + primaryBox!.height > titleBox!.y;
+    if (!besideTitle) {
+      expect(primaryBox!.y, `${label} wrapped actions sit under the title`).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
+      expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), `${label} wrapped primary ends at the header's end`)
+        .toBeLessThanOrEqual(2);
+    }
+    expect(primaryBox!.width, `${label} primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+      .toBeLessThan(headerBox!.width - 40);
     if (expected.secondary) {
       await expect(secondary!, `${label} secondary is inside the menu, not a second bar`).toBeHidden();
       await menu.click();
@@ -630,7 +641,7 @@ async function openAccountArea(page: Page): Promise<Locator> {
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   }
-  await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await navigationToggle(page).click();
   const navDrawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(navDrawer).toBeVisible();
   return navDrawer;
@@ -645,7 +656,9 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   if (viewportWidth < 640) {
-    await expect.poll(async () => dialog.evaluate((root) => {
+    // A scrolling region is reachable by keyboard through its own tabindex=0 or through a focusable control inside it.
+    const focusableInside = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])";
+    await expect.poll(async () => dialog.evaluate((root, selector) => {
       const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
         const cs = getComputedStyle(el);
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
@@ -653,11 +666,11 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
       if (!scrollable) return null;
       return {
         overflows: scrollable.scrollHeight > scrollable.clientHeight,
-        tabindex: scrollable.getAttribute("tabindex"),
+        reachableByKeyboard: scrollable.getAttribute("tabindex") === "0" || scrollable.querySelector(selector) !== null,
       };
-    }), { message: `${label} scrollable region must carry tabindex=0` }).toEqual({
+    }, focusableInside), { message: `${label} scrollable region must be reachable by keyboard` }).toEqual({
       overflows: true,
-      tabindex: "0",
+      reachableByKeyboard: true,
     });
 
     // Reach the scrollable body using Tab from inside the drawer and scroll it with the keyboard.
@@ -668,7 +681,7 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
           const cs = getComputedStyle(el);
           return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
         });
-        return scrollable !== undefined && document.activeElement === scrollable;
+        return scrollable !== undefined && scrollable.contains(document.activeElement);
       });
       if (isFocused) {
         reached = true;
@@ -683,6 +696,14 @@ async function expectScrollableDrawerKeyboardAccessible(page: Page, dialog: Loca
         return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
       });
       return scrollable?.scrollTop ?? 0;
+    });
+    // Focusing a control inside the region may already have scrolled it to show that control.
+    await dialog.evaluate((root) => {
+      const scrollable = Array.from(root.querySelectorAll<HTMLElement>("*")).find((el) => {
+        const cs = getComputedStyle(el);
+        return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight;
+      });
+      if (scrollable) scrollable.scrollTop = 0;
     });
     expect(await readScrollTop()).toBe(0);
     await page.keyboard.press("PageDown");
@@ -817,12 +838,14 @@ test("region actions fit beside their title or wrap under it, form drawer, info 
   }
   await retireCancel.click();
   await expect(retireDialog).toBeHidden();
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(peek).toBeHidden();
+  // The account area sits behind Settings, so Settings closes first.
+  await page.getByRole("button", { name: "Close settings", exact: true }).click();
 
   // 5. InfoDialog footer (About Open Compliance).
   const accountArea = await openAccountArea(page);
-  await accountArea.getByRole("button", { name: "Operator", exact: true }).click();
+  await accountArea.getByRole("button", { name: "Operator" }).click();
   await page.getByRole("menuitem", { name: "About", exact: true }).click();
   const infoDialog = page.getByRole("dialog", { name: "About Open Compliance" });
   await expect(infoDialog).toBeVisible();
@@ -882,6 +905,7 @@ test("VendorPeek keeps its NavigationRoot footer link and primary action on one 
     vendors: [payrollVendor],
     total: 1,
     nextBefore: null,
+    hasMore: false,
     owners: [priya],
   };
   const vendorDetail: VendorDetail = {
@@ -1138,7 +1162,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1a. RemediationTaskDrawer footer with two buttons + MoreMenu (Verify fix + More actions + Cancel).
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Enforce 2-Step Verification for every super admin" });
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
@@ -1170,7 +1194,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
 
   // 1b. RemediationTaskDrawer footer with one button + MoreMenu (Close + More actions) stays on one row.
   fixerMayVerify = false;
-  await page.getByRole("row").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Enforce 2-Step Verification" }).getByRole("link", { name: "Enforce 2-Step Verification for every super admin", exact: true }).click();
   await expect(drawer).toBeVisible();
   await waitForFiniteAnimations(page);
   const closeFooterBtn = drawer.locator(".oc-actions").getByRole("button", { name: "Close", exact: true });
@@ -1198,7 +1222,7 @@ test("stretched action rows keep a More menu beside its adjacent button at 360 p
     "Changes PageHeader (secondary + primary + MoreMenu)",
   );
 
-  // 3. PageHeader with one primary and a MoreMenu (Incidents): the title and the menu share a line, the primary has the next.
+  // 3. PageHeader with one primary and a MoreMenu (Incidents): the title, the menu and the primary share a line.
   await page.goto("/incidents");
   const incidentsHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Incidents" }) });
   await expectHeaderActions(
@@ -1611,7 +1635,7 @@ test("RetireScopeDialog and FormDrawer keep focus and button identity on Cancel 
   await expect(formDrawer).toBeHidden();
 });
 
-test("VendorRecord header keeps Review questionnaire reachable and More actions on the title line at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
+test("VendorRecord header keeps Start review reachable and More actions on the title line at 360 px after tier is set", { tag: "@narrow" }, async ({ page }) => {
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   const tieringWithQuestions: Tiering = {
     ...vendorTiering,
@@ -1640,7 +1664,7 @@ test("VendorRecord header keeps Review questionnaire reachable and More actions 
   let currentVendor: Vendor = {
     ...payrollVendor,
     id: "19",
-    name: "Untiered Relay",
+    name: "Relay Mail",
     status: "proposed",
     dataShared: "none",
     tier: null,
@@ -1698,7 +1722,7 @@ test("VendorRecord header keeps Review questionnaire reachable and More actions 
   await page.goto(`/?view=vendors&vendor=${currentVendor.id}`);
   const vendorHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: currentVendor.name }) });
   await expect(vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true })).toBeVisible();
-  await expect(vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true })).toHaveCount(0);
+  await expect(vendorHeader.getByRole("link", { name: "Start review", exact: true })).toHaveCount(0);
 
   await vendorHeader.getByRole("button", { name: "Answer tier questions", exact: true }).click();
   const tierDrawer = page.getByRole("dialog", { name: "Answer tier questions", exact: true });
@@ -1711,12 +1735,12 @@ test("VendorRecord header keeps Review questionnaire reachable and More actions 
 
   releaseReload();
 
-  const reviewQuestionnaireBtn = vendorHeader.getByRole("link", { name: "Review questionnaire", exact: true });
+  const startReviewLink = vendorHeader.getByRole("link", { name: "Start review", exact: true });
   const vendorMoreBtn = vendorHeader.getByRole("button", { name: `More actions for ${currentVendor.name}`, exact: true });
   await expect(vendorMoreBtn).toBeVisible();
+  await expect(startReviewLink).toBeVisible();
   if (viewportWidth < 640) {
-    // Below 640 px the link is an item of the menu, and the menu shares the title's line.
-    await expect(reviewQuestionnaireBtn).toHaveCount(0);
+    // Below 640 px the menu shares the title's line, and a review can still be recorded from it.
     const [titleBox, menuBox] = await Promise.all([
       vendorHeader.getByRole("heading", { level: 1 }).boundingBox(),
       vendorMoreBtn.boundingBox(),
@@ -1724,10 +1748,8 @@ test("VendorRecord header keeps Review questionnaire reachable and More actions 
     expect(menuBox!.y, "More actions shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
     expect(menuBox!.y + menuBox!.height, "More actions shares the title line").toBeGreaterThan(titleBox!.y);
     await vendorMoreBtn.click();
-    await expect(page.getByRole("menuitem", { name: "Review questionnaire", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Record review", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-  } else {
-    await expect(reviewQuestionnaireBtn).toBeVisible();
   }
 });
 

@@ -6,7 +6,6 @@ import ts from "typescript";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
-import { askedDescription } from "../src/my-work/askedDescription";
 import { person } from "./support/people";
 import { mockReadiness } from "./support/readiness";
 
@@ -437,7 +436,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/controls/FocusedControl.tsx": { count: 1, reason: "Control revision changed informational warning." },
   "src/controls/RequestSubmissionDrawer.tsx": { count: 1, reason: "Request no longer waiting for submission warning." },
   "src/crowdstrike-falcon-connection/CrowdStrikeFalconNotice.tsx": { count: 11, reason: "Connector disconnected, run failure, scope, credential, roster, and parameter notices." },
-  "src/data-subject-requests/DsrActionDialogs.tsx": { count: 2, reason: "Paused clock and open remediation tasks workflow warnings." },
+  "src/data-subject-requests/DsrActionDialogs.tsx": { count: 3, reason: "Paused clock, open remediation tasks and unverified identity workflow warnings." },
   "src/data-subject-requests/DsrDetailRetentionSection.tsx": { count: 1, reason: "Legal-hold retention basis warning." },
   "src/data-subject-requests/DsrExportDialog.tsx": { count: 1, reason: "DSR export action failure with export retry." },
   "src/datadog-connection/DatadogNotice.tsx": { count: 10, reason: "Connector disconnected, run failure, permission, credential, plan, and parameter notices." },
@@ -451,7 +450,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/framework-packs/ImportPackDrawer.tsx": { count: 1, reason: "Framework pack import validation problems error." },
   "src/github-connection/ConnectionVerification.tsx": { count: 1, reason: "Live GitHub connection verify action warning." },
   "src/github-connection/CreateGitHubApp.tsx": { count: 2, reason: "One-time private key warning and GitHub App return action error." },
-  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
+  "src/github-connection/RecordedGitHubCoverage.tsx": { count: 1, reason: "Scope-withdrawal unavailable notice of the recorded coverage region." },
   "src/github-connection/SettingsTests.tsx": { count: 1, reason: "Missing GitHub App permissions notice." },
   "src/gitlab-connection/GitLabConnection.tsx": { count: 6, reason: "Connector disconnected, run failure, token expiry/revocation, undecided projects, and unset labels notices." },
   "src/google-cloud/GoogleCloudConnection.tsx": { count: 3, reason: "Connector credential, missing-permission, and partial-run notices." },
@@ -471,7 +470,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/intune-connection/IntuneNotice.tsx": { count: 6, reason: "Connector disconnected, run failure, permission, parameter, policy, and partial-run notices." },
   "src/iso27001-isms/ObjectiveDrawer.tsx": { count: 1, reason: "Objective optimistic-concurrency conflict error." },
   "src/iso27001-isms/RiskMethodDrawer.tsx": { count: 1, reason: "Risk method optimistic-concurrency conflict error." },
-  "src/iso27001-isms/RiskSnapshotDrawer.tsx": { count: 1, reason: "Missing snapshot 404 closeable error notice." },
   "src/iso27001-isms/SoaApproveDialog.tsx": { count: 2, reason: "Draft conflict error and missing exclusion justification warning." },
   "src/iso27001-isms/SoaEntryDrawer.tsx": { count: 2, reason: "Draft conflict error and suggested-exclusion confirmation warning." },
   "src/jamf-pro-connection/JamfProNotice.tsx": { count: 5, reason: "Connector disconnected, run failure, privilege, credential, and parameter notices." },
@@ -489,7 +487,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/notifications/NotificationsView.tsx": { count: 1, reason: "Send test notification action failure with send retry." },
   "src/okta-connection/OktaConnection.tsx": { count: 4, reason: "Connector disconnected, run failure, missing-scope, and admin-roster difference notices." },
   "src/onepassword-connection/OnePasswordNotice.tsx": { count: 13, reason: "Connector disconnected, run failure, credential, SCIM, scope, roster, and parameter notices." },
-  "src/overdue-evidence/OverdueEvidenceRequests.tsx": { count: 1, reason: "Home section scope-withdrawal unavailable notice." },
   "src/pagerduty-connection/PagerDutyNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, scope, throttling, pagination, and plan notices." },
   "src/policies/PlaceholderRefusal.tsx": { count: 1, reason: "Unfilled policy draft placeholders submission refusal." },
   "src/policies/PolicyControls.tsx": { count: 1, reason: "Policy-control link mutation action error." },
@@ -521,7 +518,6 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/risk-register/RiskRegister.tsx": { count: 1, reason: "Saved-revision focus-target receipt banner with heading ref." },
   "src/risk-register/TreatmentControls.tsx": { count: 1, reason: "Risk revision optimistic-concurrency conflict warning." },
   "src/risk-register/TreatmentItemsSection.tsx": { count: 1, reason: "Treatment item optimistic-concurrency conflict warning." },
-  "src/scoped-control-evidence/ScopedControlEvidence.tsx": { count: 2, reason: "Home section scope-withdrawal unavailable notices." },
   "src/slack-connection/SlackConnection.tsx": { count: 2, reason: "Enterprise reconnect and missing-scope connector notices." },
   "src/snyk-connection/SnykNotice.tsx": { count: 9, reason: "Connector disconnected, run failure, credential, permission, throttling, pagination, degraded-health, and parameter notices." },
   "src/starter-controls/ControlListImport.tsx": { count: 1, reason: "Starter control list import validation problems error." },
@@ -989,19 +985,6 @@ test("the EmptyState guard leaves the shared EmptyState alone and still checks t
   expect(violations.map((violation) => Number(violation.split(":")[1]))).toEqual([4]);
 });
 
-test("askedDescription falls back to a non-empty description when no work kinds apply", () => {
-  const roles: ReadonlyArray<WorkspaceAccess["role"]> = ["operator", "reviewer", "tester", "participant"];
-  for (const role of roles) {
-    const fallback = askedDescription([], role);
-    expect(typeof fallback).toBe("string");
-    expect(fallback.trim().length).toBeGreaterThan(0);
-  }
-  const fallback = askedDescription([], "operator");
-  const specific = askedDescription(["control_review"], "operator");
-  expect(specific).not.toBe(fallback);
-  expect(specific.trim().length).toBeGreaterThan(0);
-});
-
 test("no screen file outside src/ui renders a loading Spinner", () => {
   const entries = collectFiles(srcRoot, /\.tsx$/)
     .sort()
@@ -1341,7 +1324,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await page.route(/\/api\/program\/policies\/required(?:\?|$)/, async (route) => {
     requiredRequested.resolve();
     await requiredRelease.promise;
-    return route.fulfill({ json: { access: operator, required: [], nextAfter: null } });
+    return route.fulfill({ json: { access: operator, required: [], notAdopted: [], nextAfter: null } });
   });
 
   await page.goto("/policies");
@@ -1354,6 +1337,9 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await expect(listRows.first()).toBeVisible();
 
   policiesRelease.resolve();
+  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+
+  await page.goto("/policies?tab=required");
   await requiredRequested.promise;
   await expect(page.getByRole("status", { name: "Loading required policies" })).toBeAttached();
   const requiredBusy = page.locator('[aria-busy="true"][aria-label="Loading required policies"]');
@@ -1365,7 +1351,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   }
 
   requiredRelease.resolve();
-  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No required policies yet", level: 2 })).toBeVisible();
 });
 
 test("filtered empty states on Frameworks and Tests describe the next step and recover", async ({ page }) => {

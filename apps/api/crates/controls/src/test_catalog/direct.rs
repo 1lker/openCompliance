@@ -433,11 +433,13 @@ mod tests {
                 "microsoft-defender-endpoint-sensor-coverage",
                 "microsoft-intune.antimalware-policy",
                 "microsoft-intune.defender-protection-state",
+                "sophos-central-sensor-coverage",
             ])
         );
         for rule in [
             "crowdstrike-falcon-sensor-coverage",
             "microsoft-defender-endpoint-sensor-coverage",
+            "sophos-central-sensor-coverage",
         ] {
             assert_eq!(
                 direct_codes(rule),
@@ -799,7 +801,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 197);
+        assert_eq!(count, 198);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -947,6 +949,7 @@ mod tests {
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
                 "onepassword-enrolment-and-leavers",
+                "snowflake.leavers-disabled",
             ])
         );
         assert_eq!(
@@ -979,6 +982,7 @@ mod tests {
                 "render-admins-mfa",
                 "render-all-members-mfa",
                 "mongodb-atlas-org-mfa-required",
+                "snowflake.users-mfa-or-sso",
             ])
         );
         assert_eq!(
@@ -1283,6 +1287,7 @@ mod tests {
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
                 "onepassword-enrolment-and-leavers",
+                "snowflake.leavers-disabled",
             ])
         );
         assert_eq!(
@@ -1614,6 +1619,7 @@ mod tests {
                 "render-leavers-removed",
                 "mongodb-atlas-leavers-removed",
                 "onepassword-enrolment-and-leavers",
+                "snowflake.leavers-disabled",
             ])
         );
         let access_control: BTreeSet<&'static str> = rules_with("iso-iec-27001", "A.8.2")

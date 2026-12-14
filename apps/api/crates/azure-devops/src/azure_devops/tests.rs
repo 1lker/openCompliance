@@ -378,24 +378,38 @@ fn config_load_validates_credential_sources_secret_files_and_secretless_managed_
     ];
     assert!(Config::load_with(&private_policy, true, &lookup_from(&demo_ws), with_enc).is_err());
 
-    // Zero or multiple credential sources -> refused
-    assert!(
-        Config::load_with(
-            &private_policy,
-            true,
-            &lookup_from(&[(ENV_WORKSPACE, WORKSPACE)]),
-            with_enc
-        )
-        .is_err()
-    );
+    // Zero or multiple credential sources -> refused, naming the settings to choose from or the
+    // ones that are set together
+    let none = Config::load_with(
+        &private_policy,
+        true,
+        &lookup_from(&[(ENV_WORKSPACE, WORKSPACE)]),
+        with_enc,
+    )
+    .unwrap_err()
+    .to_string();
+    for setting in [
+        ENV_MANAGED_IDENTITY,
+        ENV_CLIENT_SECRET_FILE,
+        ENV_CLIENT_CERTIFICATE_FILE,
+        ENV_PAT_FILE,
+        ENV_DELEGATED_TOKEN_FILE,
+    ] {
+        assert!(none.contains(setting), "{none}");
+    }
     let dual_source = [
         (ENV_WORKSPACE, WORKSPACE),
         (ENV_PAT_FILE, pat_file.to_str().unwrap()),
         (ENV_MANAGED_IDENTITY, "true"),
     ];
+    let dual = Config::load_with(&private_policy, true, &lookup_from(&dual_source), with_enc)
+        .unwrap_err()
+        .to_string();
     assert!(
-        Config::load_with(&private_policy, true, &lookup_from(&dual_source), with_enc).is_err()
+        dual.contains(ENV_MANAGED_IDENTITY) && dual.contains(ENV_PAT_FILE),
+        "{dual}"
     );
+    assert!(!dual.contains(pat_file.to_str().unwrap()), "{dual}");
 
     // Missing, directory, symlink, empty, and oversized secret files -> refused
     let missing = dir.path().join("does-not-exist.txt");

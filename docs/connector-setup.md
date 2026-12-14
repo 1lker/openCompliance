@@ -2,6 +2,8 @@
 
 An Open Compliance installation owns its provider registrations, credentials, and data scopes. Start with the connector's supported operations and request access to the fewest resources and read scopes needed by the selected checks.
 
+When the server refuses a connector's settings (a missing or malformed setting, an unreadable secret file, no shared sign-in, or the public demo), that connector stays off and everything else starts: the server and every other connector run, the startup log has one warning that names the connector and the setting at fault, never its value, and **Setup check** and `check-deployment --live` report the connector as failed with the reason. Fix the setting and recreate the application service to turn the connector on.
+
 ## First result from a clean install
 
 Each path below starts from a fresh clone and ends with a verified connection and a first result in the browser. It names every file you create or change: `.env` beside `compose.yaml`, which Compose reads for every command, and the secret files, kept outside the checkout: one per connector, and the server encryption secret for scheduled Google Workspace collection. Each secret file is mounted by a Compose overlay that ships with the checkout. Nothing else is edited. Run every command from the checkout with the same `-p` project name and the same `-f` files.
@@ -341,7 +343,7 @@ The server takes its source credentials from the AWS SDK's default chain: enviro
 | `OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION` | Optional, default `24` passwords remembered (Security Hub IAM.16) |
 | `OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS` | Optional, default `90` days (Security Hub IAM.17) |
 
-The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `region`, otherwise the first entry of `OPEN_COMPLIANCE_AWS_REGIONS`. Like the GitHub and Google Workspace connectors, the AWS connector needs [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) and is unavailable in the public demo. The app refuses to start when sign-in is missing, in the public demo, or when a setting is missing or has the wrong shape; `check-deployment --live` and **Setup check** name which one. Recreate the application service after changing them.
+The SDK also needs a Region for its first calls: `AWS_REGION` or the profile's `region`, otherwise the first entry of `OPEN_COMPLIANCE_AWS_REGIONS`. With Docker Compose, `compose.yaml` forwards all `OPEN_COMPLIANCE_AWS_*` settings while leaving unprefixed `AWS_*` SDK variables opt-in so ambient host CLI or CI credentials never leak into non-AWS or public demo stacks: add `compose.aws.yaml` when supplying unprefixed AWS SDK environment variables (`AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS_ROLE_ARN`, `AWS_ROLE_SESSION_NAME`, `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, `AWS_CONTAINER_CREDENTIALS_FULL_URI`, or `AWS_CONTAINER_AUTHORIZATION_TOKEN`), and add `compose.aws-config.yaml` and/or `compose.aws-credentials.yaml` for read-only mounted config and shared credentials files (see below). Like the GitHub and Google Workspace connectors, the AWS connector needs [shared OIDC sign-in](../README.md#shared-sign-in-with-oidc) and is unavailable in the public demo. Any one of these nine settings turns the connector on: `OPEN_COMPLIANCE_AWS_WORKSPACE`, `_ACCOUNT_ID`, `_ROLE_ARN`, `_EXTERNAL_ID`, `_PROFILE`, `_REGIONS`, `_PASSWORD_MINIMUM_LENGTH`, `_PASSWORD_REUSE_PREVENTION` and `_PASSWORD_MAX_AGE_DAYS`; no other `OPEN_COMPLIANCE_AWS_*` name is read. When sign-in is missing, in the public demo, or when a setting is missing or has the wrong shape, the connector stays off while the server starts; the startup log, `check-deployment --live` and **Setup check** name which one. Recreate the application service after changing them.
 
 ### Per-workspace test settings
 
@@ -552,7 +554,7 @@ export OPEN_COMPLIANCE_AWS_ROLE_ARN=arn:aws:iam::111122223333:role/OpenComplianc
 export OPEN_COMPLIANCE_AWS_EXTERNAL_ID="$external_id"
 ```
 
-Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as above. An SSO session expires; run `aws sso login` again when Verify connection reports that the role could not be assumed. With the default profile, leave `OPEN_COMPLIANCE_AWS_PROFILE` unset. In Docker Compose, mount `~/.aws` read-only into the app container and set `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` to the mounted paths.
+Create the role with `TrustedPrincipalArn=arn:aws:iam::111122223333:root` as above. An SSO session expires; run `aws sso login` again when Verify connection reports that the role could not be assumed. With the default profile, leave `OPEN_COMPLIANCE_AWS_PROFILE` unset. With Docker Compose, add `compose.aws.yaml` if you pass `AWS_REGION` or `AWS_PROFILE`; for shared config or credentials files, set `AWS_CONFIG_FILE` and/or `AWS_SHARED_CREDENTIALS_FILE` in `.env` to the host file paths and add `compose.aws-config.yaml` (which mounts `AWS_CONFIG_FILE` read-only inside the container at `/run/secrets/aws_config`) and/or `compose.aws-credentials.yaml` (which mounts `AWS_SHARED_CREDENTIALS_FILE` read-only inside the container at `/run/secrets/aws_shared_credentials`). For an SSO session from `aws sso login`, also mount `~/.aws` (including `~/.aws/sso/cache`) read-only into the app container so the SDK can read the cached SSO tokens.
 
 ### Runs, schedule and results
 
@@ -1008,8 +1010,9 @@ Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) 
 | `OPEN_COMPLIANCE_GCP_WORKSPACE` | The workspace that receives the results |
 | `OPEN_COMPLIANCE_GCP_PROJECTS` | Comma-separated project IDs, for an account with no organization |
 | `OPEN_COMPLIANCE_GCP_ORGANIZATION_ID` | Instead of projects: the numeric organization ID; every active project under it that the service account can see is read |
-| `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` | The read-only service account that Application Default Credentials impersonate (preferred) |
-| `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation: a service account key file on the server, for hosts without Application Default Credentials |
+| `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` | The read-only service account that Application Default Credentials (or the host identity when `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`) impersonate (preferred) |
+| `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation or host identity: a service account key file on the server |
+| `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY` | Set to `true` (or `1`) on a Google Cloud host to authenticate via the host metadata server (`metadata.google.internal`) instead of an Application Default Credentials file. May be paired with `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` to impersonate that account from the host identity, or used alone; cannot be combined with `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` |
 | `OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS` | Optional. Oldest a user-managed service account key may be; default 90, the limit of Google's SERVICE_ACCOUNT_KEY_NOT_ROTATED finding and CIS GCP 1.7 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` | Optional. Source ranges that count as the internet in firewall rules; default `0.0.0.0/0`, Google's OPEN_FIREWALL condition. Add `::/0` to cover IPv6 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_BUCKETS` | Optional. Buckets served publicly on purpose; they are listed, not failed |
@@ -1022,7 +1025,7 @@ Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) 
 | `OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS` | Optional comma-separated restricting Cloud Functions `IngressSettings` values (`ALLOW_INTERNAL_ONLY`, `ALLOW_INTERNAL_AND_GCLB`) treated as not reachable from the internet; `ALLOW_ALL` and `INGRESS_SETTINGS_UNSPECIFIED` are refused; default `ALLOW_INTERNAL_ONLY` |
 | `OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS` | Optional positive integer minimum retained automated backups required on primary Cloud SQL instances; leave unset to check only that automated backups are enabled (no default) |
 
-Set exactly one of the projects or the organization, and exactly one of the service account or the key file. The server refuses to start with an incomplete or malformed set, and its error names the setting or the reason; `check-deployment` reports `googleCloud: invalid` until it is fixed. Essential Eight organization parameters are configured per workspace on each test's **Settings** page below, not as deployment environment variables. The schedule is not a setting: an operator sets it on the Google Cloud screen.
+Set exactly one of the projects or the organization, and configure one credential mode (`OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` with an Application Default Credentials file, `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`, `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`, or `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` paired with `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`). An incomplete or malformed set keeps the Google Cloud connector off while the server starts, and the startup log names the setting or the reason; `check-deployment` reports `googleCloud: invalid` until it is fixed. Essential Eight organization parameters are configured per workspace on each test's **Settings** page below, not as deployment environment variables. The schedule is not a setting: an operator sets it on the Google Cloud screen.
 
 ### Essential Eight per-workspace test settings
 
@@ -1153,21 +1156,21 @@ gcloud auth application-default login
 gcloud auth application-default set-quota-project my-project
 ```
 
-This writes `~/.config/gcloud/application_default_credentials.json`. The server reads `GOOGLE_APPLICATION_CREDENTIALS` when it is set, otherwise that file, otherwise the metadata server of a Google Cloud runtime. With Docker Compose, add the printed settings and mount the file read-only through the overlay; the file must be readable by the app container's UID 10001:
+This writes `~/.config/gcloud/application_default_credentials.json`. By default, `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` reads `GOOGLE_APPLICATION_CREDENTIALS` when it is set, otherwise that file, and never falls back silently to the host metadata server. To use the Google Cloud runtime's host metadata identity explicitly, set `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true` (either with `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` so the host identity impersonates it, or without it to read directly as the host's service identity). With Docker Compose, add the printed settings and mount the file read-only through the overlay; the file must be readable by the app container's UID 10001:
 
 ```sh
 export OPEN_COMPLIANCE_GCP_ADC_FILE="$HOME/.config/gcloud/application_default_credentials.json"
 docker compose -f compose.yaml -f compose.https.yaml -f compose.google-cloud.yaml up -d
 ```
 
-`gcloud auth application-default login --impersonate-service-account` also works: the server uses its source credentials and impersonates the configured account itself. A server without Application Default Credentials can use a key file instead (`OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`); Google recommends impersonation over keys.
+`gcloud auth application-default login --impersonate-service-account` also works: the server uses its source credentials and impersonates the configured account itself. A server without Application Default Credentials can use a key file instead (`OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE`); Google recommends impersonation over keys. With Docker Compose, `compose.yaml` forwards all `OPEN_COMPLIANCE_GCP_*` settings without forwarding ambient `GOOGLE_APPLICATION_CREDENTIALS`, `compose.google-cloud.yaml` mounts `OPEN_COMPLIANCE_GCP_ADC_FILE` read-only inside the container at `/run/secrets/google_cloud_adc` without requiring `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT`, and `compose.google-cloud-credentials.yaml` takes the host file path from `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` in `.env` and mounts it read-only inside the container at `/run/secrets/google_cloud_credentials`.
 
 ### Check it works
 
 Start from an installation with shared OIDC sign-in configured and the settings above in place.
 
 1. Sign in as a workspace operator and open **Setup check**. The **Google Cloud service account** probe mints a token with the configured credential and names what is wrong if it cannot.
-2. Open **Google Cloud** in the navigation and choose **Verify connection**. For each project it checks every permission the tests need with `testIamPermissions` and names any that are missing. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles, audit-logs, and service-account-admin tests read those policies.
+2. Open **Google Cloud** in the navigation and choose **Verify connection**. It checks every permission the tests need with `testIamPermissions` for each project and names any that are missing; `POST /api/connectors/google-cloud/verify` also returns `identity` (and `sourceIdentity` when impersonating) in the API response, though the **Google Cloud** screen does not display those fields yet. With an organization it also checks the permission to read the policy of the organization and of each folder above the projects, because the basic-roles, audit-logs, and service-account-admin tests read those policies.
 3. Choose **Run now**. It reads every project once.
 4. Choose **Enable schedule**, keep or change the interval (24 hours unless you change it, 1 to 168), and save. The first scheduled run is one interval later; nothing runs on a schedule until you save one.
 5. The results appear on the **Google Cloud** screen, one row per test and project, and in **Tests**, where each test shows its controls and framework requirements. Each result is also an Evidence check that can be reviewed and selected for an audit engagement.
@@ -1185,8 +1188,8 @@ Start from an installation with [shared sign-in with OIDC](../README.md#shared-s
 | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | The Open Compliance workspace ID the connection belongs to |
 | `OPEN_COMPLIANCE_SLACK_TEAM_ID` | The Slack team ID to accept (`T…`, or the organization ID `E…` for an Enterprise organization install). An install into any other team is refused, and a token Slack issued for it through OAuth is revoked |
 | `OPEN_COMPLIANCE_SLACK_CLIENT_ID` | The app's Client ID (Basic Information, App Credentials) |
-| `OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE` | Path to a private file holding only the app's Client Secret |
-| `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` | Instead of the two above: path to a private file holding the User OAuth Token (`xoxp-…`) |
+| `OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE` | Path to a private file holding only the app's Client Secret. With Docker Compose, add `compose.slack.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/slack_client_secret` |
+| `OPEN_COMPLIANCE_SLACK_TOKEN_FILE` | Instead of the two above: path to a private file holding the User OAuth Token (`xoxp-…`). With Docker Compose, add `compose.slack-token.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/slack_token` |
 
 Slack accepts only HTTPS redirect URLs, so the OAuth install needs a public HTTPS origin. An installation without one (a local run on `http://localhost`) uses the token file instead.
 
@@ -1248,7 +1251,7 @@ The plan comes from `auth.test`: it names an Enterprise organization and does no
 
 ### Check it works
 
-1. `check-deployment` reports `slack: configured`; otherwise the server refuses to start and names the setting to fix.
+1. `check-deployment` reports `slack: configured`; otherwise the Slack connector stays off and the startup log names the setting to fix.
 2. **Verify connection** on the Slack screen: it shows the team, the plan and the granted scopes, and names any scope the tests need that the token lacks.
 3. **Run now**: each test records a result in the Tests list, with what it read.
 4. The results appear on the Slack screen, in **Tests** and in **Evidence**; scheduled runs follow at the interval you set.
@@ -1304,7 +1307,7 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## Azure setup
 
-The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the server refuses to start without it and in the public demo, with an error that names the reason. Any other setting it refuses is named in that error too, and the setup check reports the Azure configuration as invalid. The identity needs the built-in **Reader** role on each subscription for Azure Resource Manager reads, plus the read-only Microsoft Graph application permission **`User.Read.All`** (with tenant admin consent) for the two RBAC user checks (`azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and it grants no write permissions. Without `User.Read.All` consent, those two checks report insufficient evidence naming `User.Read.All` while all ARM tests continue to run. When the Microsoft Entra ID connector is connected for the same workspace and tenant, **Backup vault RBAC access controls** also resolves group-assigned vault roles to their transitive members through the Entra ID connector's existing `GroupMember.ReadBasic.All` access.
+The Azure connector reads the subscriptions you list with a read-only identity and runs its tests on a schedule, one check per test and subscription. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: without it and in the public demo the connector stays off, and the startup log names the reason. Any other setting it refuses is named there too, and the setup check reports the Azure configuration as invalid. The identity needs the built-in **Reader** role on each subscription for Azure Resource Manager reads, plus the read-only Microsoft Graph application permission **`User.Read.All`** (with tenant admin consent) for the two RBAC user checks (`azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and it grants no write permissions. Without `User.Read.All` consent, those two checks report insufficient evidence naming `User.Read.All` while all ARM tests continue to run. When the Microsoft Entra ID connector is connected for the same workspace and tenant, **Backup vault RBAC access controls** also resolves group-assigned vault roles to their transitive members through the Entra ID connector's existing `GroupMember.ReadBasic.All` access.
 
 ### Create the read-only identity
 
@@ -1348,12 +1351,13 @@ To use a certificate instead of a secret, create one with `az ad app credential 
 | `OPEN_COMPLIANCE_AZURE_WORKSPACE` | The workspace the checks are recorded in |
 | `OPEN_COMPLIANCE_AZURE_TENANT_ID` | The directory (tenant) ID. A listed subscription of another tenant is refused and its tests record insufficient evidence |
 | `OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS` | Comma-separated subscription IDs. Only these are read; there is no tenant-wide discovery |
-| `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Leave it out to use the Azure CLI login on the server host |
-| `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. The file is read when a token is needed and is never stored or logged |
+| `OPEN_COMPLIANCE_AZURE_CLIENT_ID` | The app registration's application (client) ID. Required with a secret or certificate file unless `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true` is set |
+| `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` | Exactly one, with a client ID: a server-side file holding the client secret, or a PEM file with the certificate and its private key. With Docker Compose, set it in `.env` to the host file path and add `compose.azure.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_secret`) or `compose.azure-certificate.yaml` (mounts it read-only inside the container at `/run/secrets/azure_client_certificate`). The file is read when a token is needed and is never stored or logged |
+| `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI` | Set to `true` (or `1`) to sign in with the host's Azure CLI login (`az login`) instead of an app registration. Cannot be combined with `OPEN_COMPLIANCE_AZURE_CLIENT_ID`, `OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE`, or `OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE` |
 
 Each run asks the tenant's token endpoint for a short-lived Azure Resource Manager token (`https://management.azure.com/.default`) — and, for the two RBAC user checks, a short-lived Microsoft Graph token (`https://graph.microsoft.com/.default`) — with the client credentials grant; a certificate signs a client assertion. Tokens are kept in memory for that run only.
 
-**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set only the workspace, tenant and subscriptions. The server asks the signed-in CLI for each token. Your own account needs Reader on the subscriptions (and Microsoft Graph `User.Read.All` directory read access for the two RBAC user checks).
+**Local use with the Azure CLI.** On your own machine, sign in with `az login --tenant <tenant-id>` and set the workspace, tenant, subscriptions, and `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true` (leaving out client ID, secret file, and certificate file). The server asks the signed-in CLI for each token and never uses the host CLI unless `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true` is set. Your own account needs Reader on the subscriptions (and Microsoft Graph `User.Read.All` directory read access for the two RBAC user checks).
 
 ### Test parameters
 
@@ -1373,7 +1377,7 @@ Thresholds come from the audited research or from the provider document linked i
 | `OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_DESTINATIONS` | Activity Log exported | Any. Destination kinds a setting must use: `workspace`, `storage`, `event_hub` |
 | `OPEN_COMPLIANCE_AZURE_MAX_SUBSCRIPTION_OWNERS` | Subscription Owner count within limit | `3` ([Microsoft Defender for Cloud identity and access recommendations](https://learn.microsoft.com/en-us/azure/defender-for-cloud/recommendations-reference-identity-access)). Positive integer maximum distinct principals holding the Owner role at or above each subscription |
 
-The app refuses to start when a setting is malformed, and the error names the setting.
+A malformed setting keeps the Azure connector off, and the startup log names the setting.
 
 ### Essential Eight per-workspace test settings
 
@@ -1441,14 +1445,14 @@ Every run also reads the subscription itself (`Microsoft.Resources/subscriptions
 ### Check it works
 
 1. Start the server with the settings above and open **Azure connection** from the evidence workspace as an operator. Without the settings the screen says the connector is not set up.
-2. Choose **Verify connection**. It checks both Azure Resource Manager subscription permissions and Microsoft Graph `User.Read.All` tenant admin consent: it gets tokens from the credential source in use, confirms each subscription is readable and in the configured tenant, reads the identity's effective ARM permissions there, probes Microsoft Graph for `User.Read.All` consent (needed by `azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and names each missing permission. The **Setup check** reports the same check as one probe; when it passes, it says which credential source signs in: the client secret file, the certificate file or the Azure CLI login. Microsoft Entra ID `GroupMember.ReadBasic.All` (needed to resolve group-assigned roles in `azure-backup-vault-rbac-controls` and `azure-event-log-immutability-and-access-protection` when an allowlist is configured) is checked when the tests run (**Run now** and scheduled runs) through the Microsoft Entra ID connector. Verify connection refuses a connector disconnected on **Connectors**.
+2. Choose **Verify connection**. It checks both Azure Resource Manager subscription permissions and Microsoft Graph `User.Read.All` tenant admin consent: it gets tokens from the credential source in use, confirms each subscription is readable and in the configured tenant, reads the identity's effective ARM permissions there, probes Microsoft Graph for `User.Read.All` consent (needed by `azure-rbac-no-guest-owners` and `azure-rbac-no-disabled-accounts`), and names each missing permission (`POST /api/connectors/azure/verify` also returns `identity` — the signed-in CLI user or service principal ID — in the API response, though the **Azure connection** screen does not display it yet). The **Setup check** reports the same check as one probe; when it passes, it says which credential source signs in: the client secret file, the certificate file or the Azure CLI login. Microsoft Entra ID `GroupMember.ReadBasic.All` (needed to resolve group-assigned roles in `azure-backup-vault-rbac-controls` and `azure-event-log-immutability-and-access-protection` when an allowlist is configured) is checked when the tests run (**Run now** and scheduled runs) through the Microsoft Entra ID connector. Verify connection refuses a connector disconnected on **Connectors**.
 3. Choose **Run now**. The run reads each subscription and records one check per test. A run cut off by a server restart shows when it started and that it stopped, and **Run again** starts a new one.
 4. Choose **Enable schedule**, keep or change the interval (1 to 168 hours; the form starts at 24) and save. Scheduled runs then follow every interval; a run that cannot read records insufficient evidence and the schedule keeps running. Only an operator turns it off (`PUT /api/connectors/azure/schedule` with `intervalHours` and `enabled`).
 5. The results appear per subscription on **Azure connection**, each test in **Test catalog** with its cadence, and the connector on **Connectors** with its health and run times. Disconnecting it there stops every new run until it is reconnected.
 
 ## Microsoft Entra ID setup
 
-The Microsoft Entra ID connector reads one tenant through an app registration and records eleven checks: **Administrator MFA**, **Backup role assignments restricted**, **Directory device operating systems vendor-supported** (`ISM-1501`), **Directory device operating systems on latest or previous release** (`ISM-1407`), **Microsoft 365 Backup policies and retention**, **Microsoft 365 Backup restore sessions verified**, **SharePoint and OneDrive external sharing restricted** (`microsoft-entra-id-m365-sharepoint-external-sharing`), **Microsoft 365 security alerts resolved within SLA** (`microsoft-entra-id-m365-security-alerts-triage`), **Microsoft 365 Secure Score controls implemented** (`microsoft-entra-id-m365-secure-score-controls`), **Microsoft Purview Unified Audit Log activity observed** (`microsoft-entra-id-m365-audit-log-activity`), and **Entra ID Protection risk detections triaged within SLA** (`microsoft-entra-id-risk-detections-triaged`). It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), reads for each selected account whether it is enabled, MFA capable, and subject to security defaults or Conditional Access MFA, and reads directory devices, Microsoft 365 Backup status, policies, and restore sessions, SharePoint and OneDrive tenant external sharing settings, Defender XDR security alerts, Microsoft Secure Score snapshots and control profiles, Purview Unified Audit Log search queries and records, and Microsoft Entra ID Protection risk detections where permitted. Every request is a Microsoft Graph `v1.0` HTTP `GET` request; the connector writes nothing to the tenant and requests **no write-capable permission by default**. Like the GitHub, Google Workspace, AWS and Azure connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and is not available in the public demo: the server refuses to start without sign-in and in the public demo, and the error names a setting it cannot accept.
+The Microsoft Entra ID connector reads one tenant through an app registration and records eleven checks: **Administrator MFA**, **Backup role assignments restricted**, **Directory device operating systems vendor-supported** (`ISM-1501`), **Directory device operating systems on latest or previous release** (`ISM-1407`), **Microsoft 365 Backup policies and retention**, **Microsoft 365 Backup restore sessions verified**, **SharePoint and OneDrive external sharing restricted** (`microsoft-entra-id-m365-sharepoint-external-sharing`), **Microsoft 365 security alerts resolved within SLA** (`microsoft-entra-id-m365-security-alerts-triage`), **Microsoft 365 Secure Score controls implemented** (`microsoft-entra-id-m365-secure-score-controls`), **Microsoft Purview Unified Audit Log activity observed** (`microsoft-entra-id-m365-audit-log-activity`), and **Entra ID Protection risk detections triaged within SLA** (`microsoft-entra-id-risk-detections-triaged`). It lists who holds a privileged directory role (active, eligible through Privileged Identity Management, or through a group), reads for each selected account whether it is enabled, MFA capable, and subject to security defaults or Conditional Access MFA, and reads directory devices, Microsoft 365 Backup status, policies, and restore sessions, SharePoint and OneDrive tenant external sharing settings, Defender XDR security alerts, Microsoft Secure Score snapshots and control profiles, Purview Unified Audit Log search queries and records, and Microsoft Entra ID Protection risk detections where permitted. Every request is a Microsoft Graph `v1.0` HTTP `GET` request; the connector writes nothing to the tenant and requests **no write-capable permission by default**. Like the GitHub, Google Workspace, AWS and Azure connectors it needs [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) and is not available in the public demo: without sign-in and in the public demo the connector stays off, and the startup log names a setting it cannot accept.
 
 ### Create the app registration
 
@@ -1582,7 +1586,7 @@ Put only the JumpCloud administrator API key in a private file on the server rea
 | Setting | Value |
 | --- | --- |
 | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` | The private workspace that owns the JumpCloud connection (`demo` is refused). |
-| `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` | Path to the server-side file containing the JumpCloud administrator API key, read at connect time and sealed at rest. |
+| `OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE` | Path to the server-side file containing the JumpCloud administrator API key, read at connect time and sealed at rest. With Docker Compose, add `compose.jumpcloud.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/jumpcloud_api_key`. |
 | `OPEN_COMPLIANCE_JUMPCLOUD_REGION` | Optional API region: `us` (default, Console `https://console.jumpcloud.com`, Directory Insights `https://api.jumpcloud.com`), `eu` (Console `https://console.eu.jumpcloud.com`, Directory Insights `https://api.eu.jumpcloud.com`), or `in` (Console `https://console.in.jumpcloud.com`, Directory Insights `https://api.in.jumpcloud.com`). |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Required server encryption secret used to seal the JumpCloud API key at rest. |
 
@@ -1627,7 +1631,7 @@ JumpCloud's API exposes no documented endpoint for a single-organisation tenant 
 
 The Supabase connector reads one Supabase organization over HTTPS (`https://api.supabase.com`) using a read-only **Scoped Personal Access Token** (`sbp_fc...`) and runs 11 security checks: **Organization Owners and Administrators MFA**, **Organization members MFA**, **Organization leavers removed**, **Database network restrictions applied**, **Postgres SSL/TLS enforcement enabled**, **Automated database backups enabled**, **Security Advisor RLS and Data API protection**, **Security Advisor no critical findings**, **Storage buckets not public**, **Point-in-Time Recovery (PITR) enabled**, and **Project Auth MFA enabled**.
 
-It issues strictly HTTP `GET` requests, never follows HTTP redirects (so the `Authorization` header cannot leak across origins), and writes nothing to Supabase. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the server refuses to start without shared OIDC sign-in or in public demo mode, and refuses invalid settings with an error naming the setting.
+It issues strictly HTTP `GET` requests, never follows HTTP redirects (so the `Authorization` header cannot leak across origins), and writes nothing to Supabase. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: without shared OIDC sign-in or in public demo mode the connector stays off, and an invalid setting keeps it off with a startup log line naming the setting.
 
 ### Create a read-only Scoped Personal Access Token
 
@@ -1649,7 +1653,7 @@ Use a **Scoped Personal Access Token** (`sbp_fc...`), which is strictly narrower
 | --- | --- |
 | `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | The workspace that owns the connector and receives its checks (cannot be `demo`) |
 | `OPEN_COMPLIANCE_SUPABASE_ORG_SLUG` | The target Supabase organization slug (1–128 ASCII letters, digits, `-`, or `_`) |
-| `OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE` | Path to the server-side file holding the read-only Scoped PAT (`sbp_fc...`) |
+| `OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE` | Path to the server-side file holding the read-only Scoped PAT (`sbp_fc...`). With Docker Compose and `compose.supabase.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/supabase_token` |
 
 ### Supabase permissions
 
@@ -1726,7 +1730,7 @@ The Vercel connector reads one Vercel team through a read-only Team-scoped Acces
 | --- | --- |
 | `OPEN_COMPLIANCE_VERCEL_WORKSPACE` | The workspace that owns the connector (cannot be `demo`) |
 | `OPEN_COMPLIANCE_VERCEL_TEAM_ID` | The Vercel Team ID (`ASCII` letters, digits, `-` or `_`, up to 128 characters) |
-| `OPEN_COMPLIANCE_VERCEL_TOKEN_FILE` | Path to a server-side file holding the Team-scoped Access Token. Read in memory per run and never stored, logged or returned |
+| `OPEN_COMPLIANCE_VERCEL_TOKEN_FILE` | Path to a server-side file holding the Team-scoped Access Token. Read in memory per run and never stored, logged or returned. With Docker Compose and `compose.vercel.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/vercel_token` |
 
 Configure operator parameters for the six parameterized tests (**Allowed team Owners** on `vercel-team-owner-count`, **Leaver grace days** on `vercel-leavers-removed`, **Public preview projects** on `vercel-preview-deployment-protection`, **Minimum certificate days remaining** on `vercel-tls-certificates-valid`, and **Exempt environment variable keys** on `vercel-env-no-readable-secrets` and `vercel-production-secrets-separated`) on each test's **Settings** page under **Tests**. None carries an invented default: `exempt_env_keys` starts empty (`vercel-env-no-readable-secrets` allows non-sensitive `type: "plain"` variables when `visibility: "config"` or when using a browser-public prefix (`NEXT_PUBLIC_`, `VITE_`, or `PUBLIC_`) without `readable-secret` in `securityIssues`, while sensitive-named keys, `readable-secret` findings, and `type: "plain"` variables lacking both Config visibility and a browser-public prefix still fail), and unset required parameters stay `insufficient_evidence` whenever the verdict depends on them. To evaluate `vercel-leavers-removed`, connect at least one HR connector so the shared people roster (`hr_rosters`) is populated.
 
@@ -1801,7 +1805,7 @@ Use an **Account API Token** (owned by the Cloudflare account, `cfat_...` prefix
 | --- | --- |
 | `OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE` | The workspace that owns the connector (cannot be `demo`) |
 | `OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID` | The Cloudflare Account ID (32-character hex ID, or ASCII letters, digits, `-` and `_`, up to 64 characters) |
-| `OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE` | Path to a server-side file holding the custom Account API Token (`cfat_...`). Read in memory per run and never stored, logged or returned |
+| `OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE` | Path to a server-side file holding the custom Account API Token (`cfat_...`). Read in memory per run and never stored, logged or returned. With Docker Compose and `compose.cloudflare.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/cloudflare_token` |
 
 Configure operator parameters for the seven parameterized tests on each test's **Settings** page under **Tests**:
 
@@ -1876,7 +1880,7 @@ The Netlify connector reads one Netlify team (`account_slug`) over the public Ne
 | --- | --- |
 | `OPEN_COMPLIANCE_NETLIFY_WORKSPACE` | The workspace ID that owns the connector (cannot be `demo`) |
 | `OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG` | The target Netlify team slug (1–128 ASCII letters, digits, `-`, or `_`; configure one token per `account_slug`) |
-| `OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE` | Path to the server-side file holding the Netlify Personal Access Token (`nfp_...`); read at run time, never stored in PostgreSQL, logged, or returned in responses |
+| `OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE` | Path to the server-side file holding the Netlify Personal Access Token (`nfp_...`); read at run time, never stored in PostgreSQL, logged, or returned in responses. With Docker Compose and `compose.netlify.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/netlify_token` |
 
 ### Roles, permissions, and graceful degradation
 
@@ -2071,10 +2075,9 @@ server encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, which seals 
 using HKDF-SHA256 + AES-256-GCM under `Purpose::RenderToken`), and server-side token files
 validated at startup as readable regular files within 4 KiB (never passed in HTTP request
 bodies). With Docker Compose, layer `compose.render.yaml` alongside `compose.encryption-secret.yaml`
-(to mount the optional Scale/Enterprise Organization Audit log API key, uncomment the
-`OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` environment variable and `render_org_audit_token`
-secret lines in `compose.render.yaml` and point host `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`
-at your token file):
+(to mount the optional Scale/Enterprise Organization Audit log API key, also layer
+`compose.render-org-audit.yaml`, point host `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE` at your
+key file, and set `OPEN_COMPLIANCE_RENDER_ORG_ID`):
 
 | Variable | Required | Purpose |
 |---|---|---|
@@ -2414,7 +2417,7 @@ Store only the client secret in a file on the server readable by the app contain
 | `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE` | The workspace that owns the connector (never `demo`). |
 | `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL` | One of the official CrowdStrike Falcon HTTPS cloud origins, with no path: `https://api.crowdstrike.com` (`us-1`), `https://api.us-2.crowdstrike.com` (`us-2`), `https://api.eu-1.crowdstrike.com` (`eu-1`), or `https://api.laggar.gcw.crowdstrike.com` (`us-gov-1`). |
 | `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID` | The Falcon API client ID. |
-| `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE` | The container path of the file holding the Falcon API client secret. |
+| `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE` | The container path of the file holding the Falcon API client secret. With Docker Compose and `compose.crowdstrike-falcon.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/crowdstrike_falcon_client_secret`. |
 
 An operator starts a manual run with `POST /api/connectors/crowdstrike-falcon/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/crowdstrike-falcon/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `crowdstrike_falcon` in the connector inventory (`POST /api/connectors/inventory/crowdstrike_falcon/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/crowdstrike_falcon/reconnect` allows runs again.
 
@@ -2503,7 +2506,7 @@ Store either the client secret or a PEM file holding both the X.509 certificate 
 | `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE` | The workspace that owns the connector (never `demo`). |
 | `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID` | The Microsoft Entra directory (tenant) ID, a GUID. |
 | `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID` | The Defender app registration's application (client) ID, a GUID. |
-| `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE` | Exactly one (setting both is refused at startup): the container path of the client secret file, or a PEM file containing the X.509 certificate and its RSA private key. |
+| `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE` or `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE` | Exactly one (setting both is refused at startup): the container path of the client secret file, or a PEM file containing the X.509 certificate and its RSA private key. With Docker Compose, set it in `.env` to the host file path and add `compose.microsoft-defender-endpoint.yaml` (mounts it read-only inside the container at `/run/secrets/microsoft_defender_endpoint_client_secret`) or `compose.microsoft-defender-endpoint-certificate.yaml` (mounts it read-only inside the container at `/run/secrets/microsoft_defender_endpoint_client_certificate`). |
 
 An operator starts a manual run with `POST /api/connectors/microsoft-defender-endpoint/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/microsoft-defender-endpoint/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `microsoft_defender_endpoint` in the connector inventory (`POST /api/connectors/inventory/microsoft_defender_endpoint/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/microsoft_defender_endpoint/reconnect` allows runs again.
 
@@ -2551,10 +2554,10 @@ Azure DevOps OAuth is deprecated (Microsoft stopped new OAuth app registrations 
 | --- | --- |
 | `OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE` | Private workspace ID that owns the Azure DevOps Services connector (required whenever any `OPEN_COMPLIANCE_AZURE_DEVOPS_*` setting is set) |
 | `OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY` | Set to `true` (or `1`) on Azure hosts to authenticate via Azure IMDS (`499b84ac-1321-427f-aa17-267ca6975798`) with no stored secret. **`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is not required** in this mode. Optionally set `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID` (GUID) for a user-assigned managed identity; omit it for the system-assigned identity. A workspace cannot request managed identity in a `connect` payload |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a PEM-encoded RSA private key and X.509 certificate for Microsoft Entra service principal `PS256` client assertions (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a Microsoft Entra service principal client secret (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a single-organization custom-defined read-only PAT (never a global / "All accessible organizations" PAT — Microsoft retires all global PATs on January 27, 2027). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
-| `OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a read-only delegated Microsoft Entra bearer token. Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a PEM-encoded RSA private key and X.509 certificate for Microsoft Entra service principal `PS256` client assertions (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `compose.azure-devops-certificate.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_client_certificate` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a Microsoft Entra service principal client secret (`https://app.vssps.visualstudio.com/.default`). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `compose.azure-devops.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_client_secret` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a single-organization custom-defined read-only PAT (never a global / "All accessible organizations" PAT — Microsoft retires all global PATs on January 27, 2027). Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `compose.azure-devops-pat.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_pat` |
+| `OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding a read-only delegated Microsoft Entra bearer token. Requires `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`. With Docker Compose, add `compose.azure-devops-delegated-token.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/azure_devops_delegated_token` |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Required for all file-based modes above (readable file with at least 32 bytes) so the credential read at connect time is sealed at rest in PostgreSQL; wiped on disconnect |
 
 Add a service principal or managed identity to the Azure DevOps organisation with at least the **Basic** access level (**Stakeholder** does not include Azure Repos). Then connect the workspace via `POST /api/connectors/azure-devops/connect` supplying the organisation name (plus `tenantId` and `clientId` for Entra service-principal modes); the server reads the configured secret file or uses the configured managed identity. To switch organisations, disconnect first (either on **Connectors** or via `POST /api/connectors/azure-devops/disconnect`), then connect the new organisation.
@@ -2593,7 +2596,7 @@ Atlassian ended app password creation on 9 September 2025 and app passwords were
 | Setting | Purpose |
 | --- | --- |
 | `OPEN_COMPLIANCE_BITBUCKET_WORKSPACE` | Private workspace ID that owns the Bitbucket Cloud connector |
-| `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the scoped API token (validated at startup and read when connecting) |
+| `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the scoped API token (validated at startup and read when connecting). With Docker Compose, add `compose.bitbucket.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/bitbucket_token` |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Readable file with at least 32 bytes used to seal the API token at rest in PostgreSQL; wiped on disconnect |
 
 Connect the workspace via `POST /api/connectors/bitbucket/connect` with the Bitbucket Cloud workspace slug (`bbWorkspace`) and optional Atlassian account email (`accountEmail`) for HTTP Basic authentication. To switch Bitbucket workspaces, disconnect first (on **Connectors** or via `POST /api/connectors/bitbucket/disconnect`), then connect the new workspace.
@@ -2627,7 +2630,7 @@ Create a **project access token** or **group access token** scoped to the in-sco
 | Setting | Purpose |
 | --- | --- |
 | `OPEN_COMPLIANCE_GITLAB_WORKSPACE` | Private workspace ID that owns the GitLab connector |
-| `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the `read_api`-only access token (validated at startup and read when connecting) |
+| `OPEN_COMPLIANCE_GITLAB_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the `read_api`-only access token (validated at startup and read when connecting). With Docker Compose, add `compose.gitlab.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/gitlab_token` |
 | `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Readable file with at least 32 bytes used to seal the token at rest in PostgreSQL; wiped on disconnect |
 
 Open Compliance inspects token scopes via `GET /api/v4/personal_access_tokens/self` and refuses any token whose scope list is not strictly `["read_api"]` (rejecting both write scopes such as `api` / `write_repository` and extra read scopes such as `read_user` or `read_repository`). To switch GitLab instances (`baseUrl`), disconnect first (on **Connectors** or via `POST /api/connectors/gitlab/disconnect`), then connect the new instance.
@@ -2726,7 +2729,7 @@ Create an **Organization API token** in Deel Developer Center using the **`Read-
 | Scope | Status | What it lets the connector read |
 | --- | --- | --- |
 | `people:read` | Required today | Lists every person in the organization with status, start and completion dates, work email, manager, department, and job title (`GET /rest/people`). |
-| `worker:read` | Required today | Required alongside `people:read` by `GET /rest/people` to read worker records. |
+| `worker:read` | Included in `Read-only` preset | Deel's API reference lists it next to `people:read` for `GET /rest/people`, while its other pages list `people:read` alone. Keep it, as the `Read-only` preset does. |
 | `contracts:read` | Included in `Read-only` preset (future) | Signed worker and client contracts; not read by the people roster check today. |
 | `screenings:read` | Included in `Read-only` preset (future) | Identity verification (KYC) and AML screening records; not read by the people roster check today. |
 
@@ -2776,7 +2779,7 @@ The Datadog connector reads one Datadog organization over HTTPS using an Organiz
 | --- | --- |
 | `OPEN_COMPLIANCE_DATADOG_WORKSPACE` | The private workspace that owns the Datadog connector (`demo` is refused). |
 | `OPEN_COMPLIANCE_DATADOG_SITE` | One of Datadog's nine official site parameters (see table below); Open Compliance maps it deterministically to `https://api.<site>`. |
-| `OPEN_COMPLIANCE_DATADOG_API_KEY_FILE` | Server-side path to a regular file holding only the Datadog Organization API Key (`DD-API-KEY`). |
+| `OPEN_COMPLIANCE_DATADOG_API_KEY_FILE` | Server-side path to a regular file holding only the Datadog Organization API Key (`DD-API-KEY`). With Docker Compose and `compose.datadog.yaml`, set both key variables in `.env` to their host file paths; the overlay mounts them read-only inside the container at `/run/secrets/datadog_api_key` and `/run/secrets/datadog_app_key`. |
 | `OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE` | Server-side path to a regular file holding only the Datadog service-account Application Key (`DD-APPLICATION-KEY`). |
 
 ### Supported Datadog sites
@@ -2839,7 +2842,7 @@ Store only the Reporting API Bearer token in a file on the server readable by th
 | --- | --- |
 | `OPEN_COMPLIANCE_KNOWBE4_WORKSPACE` | The workspace that owns the connector (never `demo`). |
 | `OPEN_COMPLIANCE_KNOWBE4_BASE_URL` | One of the five official KnowBe4 HTTPS regional Reporting API origins with no path, query, fragment, port, or userinfo: `https://us.api.knowbe4.com` (US), `https://eu.api.knowbe4.com` (EU), `https://ca.api.knowbe4.com` (CA), `https://uk.api.knowbe4.com` (UK), or `https://de.api.knowbe4.com` (DE). |
-| `OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE` | The container path of the file holding the KnowBe4 Reporting API Bearer token. |
+| `OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE` | The container path of the file holding the KnowBe4 Reporting API Bearer token. With Docker Compose and `compose.knowbe4.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/knowbe4_api_key`. |
 
 An operator starts a manual run with `POST /api/connectors/knowbe4/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/knowbe4/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `knowbe4` in the connector inventory (`POST /api/connectors/inventory/knowbe4/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/knowbe4/reconnect` allows runs again.
 
@@ -2892,7 +2895,7 @@ Store only the client secret in a file on the server readable by the app contain
 | `OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL` | One of the four official 1Password regional HTTPS origins, with no path: `https://api.1password.com` (`1Password.com (US)`), `https://api.1password.ca` (`1Password.ca (CA)`), `https://api.1password.eu` (`1Password.eu (EU)`), or `https://api.ent.1password.com` (`ent.1password.com (Enterprise)`). |
 | `OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID` | Your 26-character uppercase alphanumeric 1Password Account ID (`A-Z0-9`). |
 | `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID` | The 1Password OAuth client ID (no whitespace or `:`). |
-| `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE` | The container path of the file holding the 1Password OAuth client secret. |
+| `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE` | The container path of the file holding the 1Password OAuth client secret. With Docker Compose and `compose.onepassword.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/onepassword_client_secret`. |
 
 An operator starts a manual run with `POST /api/connectors/onepassword/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/onepassword/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `onepassword` in the connector inventory (`POST /api/connectors/inventory/onepassword/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/onepassword/reconnect` allows runs again.
 
@@ -2939,9 +2942,9 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 | `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE` | Both | Private workspace ID that owns the PagerDuty connector (required; never `demo`). |
 | `OPEN_COMPLIANCE_PAGERDUTY_REGION` | Both | Optional PagerDuty service region: `us` (default, `https://api.pagerduty.com`) or `eu` (`https://api.eu.pagerduty.com`). See [PagerDuty Service Regions](https://docs.pagerduty.com/get-started/service-regions). |
 | `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN` | Required for OAuth; optional label for API key | PagerDuty account subdomain (`[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`, forming `https://<subdomain>.pagerduty.com` in US or `https://<subdomain>.eu.pagerduty.com` in EU). |
-| `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE` | Mode A: Read-only General Access API key | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding a **Read-only** General Access REST API key (`Authorization: Token token=<key>`). Never use a full-access write key. |
+| `OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE` | Mode A: Read-only General Access API key | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding a **Read-only** General Access REST API key (`Authorization: Token token=<key>`). Never use a full-access write key. With Docker Compose and `compose.pagerduty.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/pagerduty_api_key`. |
 | `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID` | Mode B: Scoped OAuth 2.0 Private App | Client ID of a PagerDuty Scoped OAuth (`client_credentials`) Private App. |
-| `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE` | Mode B: Scoped OAuth 2.0 Private App | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding the OAuth app client secret. |
+| `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE` | Mode B: Scoped OAuth 2.0 Private App | Container path of an operator-managed regular file (readable only by UID 10001, mode `0400` or `0600`) holding the OAuth app client secret. With Docker Compose and `compose.pagerduty-oauth.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/pagerduty_client_secret`. |
 
 #### Mode A — Read-only General Access REST API key
 
@@ -3012,7 +3015,7 @@ Two read-only Atlassian token modes work against the same `https://api.atlassian
 | --- | --- | --- |
 | `OPEN_COMPLIANCE_JIRA_WORKSPACE` | Yes (when enabled) | Private workspace ID that owns the Jira Cloud connector |
 | `OPEN_COMPLIANCE_JIRA_CLOUD_ID` | Yes (when enabled) | Atlassian Cloud ID UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`); all API calls route exclusively to `https://api.atlassian.com/ex/jira/{cloudId}` |
-| `OPEN_COMPLIANCE_JIRA_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Atlassian Scoped API Token or OAuth 2.0 access token |
+| `OPEN_COMPLIANCE_JIRA_TOKEN_FILE` | Yes (when enabled) | Path to an operator-managed regular file (at most 64 KiB) holding the read-only Atlassian Scoped API Token or OAuth 2.0 access token. With Docker Compose and `compose.jira.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/jira_token` |
 | `OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL` | Optional | Atlassian account email for HTTP Basic authentication with a Scoped API Token; omit for OAuth 2.0 Bearer authentication |
 | `OPEN_COMPLIANCE_JIRA_SITE_URL` | Optional | Display-only Jira Cloud site origin (`https://<subdomain>.atlassian.net` with no path, query, or fragment) used for human-readable target labels; never used as an API target |
 
@@ -3093,8 +3096,8 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 | `OPEN_COMPLIANCE_LINEAR_WORKSPACE` | Both | Private workspace ID that owns the Linear connector |
 | `OPEN_COMPLIANCE_LINEAR_ORGANIZATION` | Both | Linear workspace `urlKey` slug (lowercase ASCII letters, digits, and hyphens, max 64 chars); verified case-insensitively against `organization.urlKey` on every run so a misdirected token never reads another organization |
 | `OPEN_COMPLIANCE_LINEAR_CLIENT_ID` | Mode A: OAuth 2.0 `client_credentials` app | Client ID of a read-only Linear OAuth application with `client_credentials` enabled |
-| `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` | Mode A: OAuth 2.0 `client_credentials` app | Path to an operator-managed regular file (at most 64 KiB) holding the Linear OAuth app client secret; exchanged per run at `POST https://api.linear.app/oauth/token` for an in-memory `read`-scope app token |
-| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Mode B: OAuth 2.0 bearer token file | Path to an operator-managed regular file (at most 64 KiB) holding a pre-minted read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused) |
+| `OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE` | Mode A: OAuth 2.0 `client_credentials` app | Path to an operator-managed regular file (at most 64 KiB) holding the Linear OAuth app client secret; exchanged per run at `POST https://api.linear.app/oauth/token` for an in-memory `read`-scope app token. With Docker Compose and `compose.linear.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_client_secret` |
+| `OPEN_COMPLIANCE_LINEAR_TOKEN_FILE` | Mode B: OAuth 2.0 bearer token file | Path to an operator-managed regular file (at most 64 KiB) holding a pre-minted read-only Linear OAuth 2.0 (`read` scope) bearer access token (`lin_api_` keys are refused). With Docker Compose and `compose.linear-token.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/linear_token` |
 
 ### Required scope, workflow model, and plan notes
 
@@ -3169,6 +3172,61 @@ The Snyk connector reads accessible Snyk organizations, imported repository targ
 
 With Docker Compose, `compose.yaml` forwards all four variables and `compose.snyk.yaml` mounts the token file read-only at `/run/secrets/snyk_api_token`. Open Compliance stores test settings independently per rule, so configure `scan_window_days` (and optional `in_scope_repositories`, if overriding automatic discovery) on **both** `snyk.repositories-monitored` and `snyk.critical-high-within-sla`, plus `critical_days` and `high_days` on `snyk.critical-high-within-sla`, under **Tests** > **Settings** (all start unset; when `in_scope_repositories` is unset, Open Compliance discovers selected repositories from connected GitHub, Azure DevOps, Bitbucket Cloud, and GitLab connectors, or falls back to all discovered Snyk targets). Operators run checks on demand (`POST /api/connectors/snyk/runs`), configure the 1–168 hour schedule (`POST /api/connectors/snyk/schedule`), inspect runs and triage trails (`GET /api/connectors/snyk`), verify `snyk_connection` and `snyk_workspace` in **Setup check**, and disconnect or reconnect via **Connectors**.
 
+## Sophos Central setup
+
+The Sophos Central connector connects to one Sophos Central tenant through a read-only OAuth2 client-credentials service principal and runs one read-only check:
+
+- **Sophos Central endpoint protection coverage of managed computers** (`sophos-central-sensor-coverage@1`, `CC6.8`, `A.8.1`, `A.8.7`, `3.1.5.1`) — lists every endpoint in the tenant (`GET /endpoint/v1/endpoints`), joins them against the workspace's composed fleet device roster, and checks that each managed computer matches a healthy endpoint (`health.overall == "good"`) whose `lastSeenAt` timestamp falls within the operator's window.
+
+It calls only read endpoints (`POST https://id.sophos.com/api/v2/oauth2/token`, `GET https://api.central.sophos.com/whoami/v1`, and `GET <dataRegion>/endpoint/v1/endpoints`) and writes nothing to Sophos Central. Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) first: the connector refuses to start without shared sign-in and is unavailable in public demo mode.
+
+### Create API credentials (read-only role)
+
+1. In Sophos Central, go to **Global Settings** > **Access Control** (API Credentials Management).
+2. Create credentials using the narrowest built-in read-only role: **`Service Principal Read-Only`** (sufficient to call `/whoami/v1` and `/endpoint/v1/endpoints`). Do not grant `Service Principal Admin` or `Service Principal Super Admin` (a narrower `Service Principal Audit Log` role exists for audit logs only and cannot list endpoints).
+3. Copy the **Client ID** and **Client Secret**.
+
+> **Credential expiry:** Sophos Central removes expired API credentials without alert, so rotate credentials proactively and monitor Setup check and connector health.
+
+Each run exchanges the client ID and secret (`scope=token`, `grant_type=client_credentials`) at `https://id.sophos.com/api/v2/oauth2/token`, discovers the tenant ID and official regional API host (`apiHosts.dataRegion`, matching `https://api-<region>.central.sophos.com`) from `https://api.central.sophos.com/whoami/v1`, and pages through `<dataRegion>/endpoint/v1/endpoints?pageSize=500` with `X-Tenant-ID`. Neither the client secret nor the bearer token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
+
+### Connect the server
+
+Store only the client secret in a regular file on the server readable by UID 10001 (mode `0400` or `0600`) and mount it read-only. The file is read fresh at the start of each run, so rotating the secret needs no restart.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE` | The workspace that owns the connector (never `demo`). |
+| `OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID` | The Sophos Central API client ID (no whitespace). |
+| `OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE` | The server file holding the Sophos Central API client secret. |
+
+An operator starts a manual run with `POST /api/connectors/sophos-central/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/sophos-central/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `sophos_central` in connector inventory stops runs immediately while keeping historical runs, checks, and receipts readable and replayable.
+
+### Device roster prerequisite and test settings
+
+This connector reads no device management system directly. Each run reads the composed fleet device roster across every active device connector recorded for the workspace (Rippling, Microsoft Intune, Jamf Pro, Kandji, JumpCloud). If no device connector is connected or any active device roster is incomplete, `sophos-central-sensor-coverage@1` records `insufficient_evidence`.
+
+Configure parameters on the test's **Settings** page under **Tests**:
+
+| Setting | Parameter name | Meaning | Default |
+| --- | --- | --- | --- |
+| Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Sophos Central endpoint's `lastSeenAt` timestamp for its sensor to count as reporting. | None (unset until an operator sets it) |
+| Computers without a serial number allowed | `maxComputersWithoutSerial` (`max_computers_without_serial`) | Maximum number of managed computers lacking a serial number before the join stays undecided (`0` allows none). | None (unset until an operator sets it) |
+| Excluded serial numbers | `excludedSerialNumbers` (`excluded_serial_numbers`) | Serial numbers of managed computers approved as out of scope or exempt. | None (unset until an operator sets it or confirms none) |
+
+### Errors, health and replay
+
+- HTTP `403` (missing `Service Principal Read-Only` role or non-tenant credential) records `insufficient_evidence`, names `Service Principal Read-Only`, and marks connection health degraded (`missing_permission`).
+- Invalid or expired credentials (`401` on token exchange or `/endpoint/v1/endpoints`, or unreadable secret file) mark connection health revoked (`reason: None`).
+- Failed pages, pagination gaps, rate limits beyond retry budget, or untrusted `dataRegion` hosts record `insufficient_evidence` (never a pass).
+- Every run stores a full receipt and portable check (`sophos-central-sensor-coverage@1`, mapped to `malware-protection`) that replay offline to the same outcome.
+
+Sources: [Sophos Central Getting Started (Tenant)](https://developer.sophos.com/getting-started-tenant/) and [Sophos Central API Credentials](https://docs.sophos.com/central/customer/help/en-us/ManageYourProducts/GlobalSettings/AccessControl/APICredentials/index.html).
+
+## Snowflake setup
+
+The Snowflake connector authenticates via key-pair JWT (`KEYPAIR_JWT`) against Snowflake SQL API v2, checks `IS_DATABASE_ROLE_IN_SESSION(...)`, and reads only `SNOWFLAKE.ACCOUNT_USAGE` views (`USERS`, `GRANTS_TO_USERS`, `LOGIN_HISTORY`) without reading customer tables. Each run evaluates **Every active Snowflake user has MFA or single sign-on** (`snowflake.users-mfa-or-sso@1`) and **Snowflake accounts of people who left are disabled** (`snowflake.leavers-disabled@1`). With Docker Compose, `compose.yaml` forwards all six `OPEN_COMPLIANCE_SNOWFLAKE_*` variables and `compose.snowflake.yaml` mounts the RSA private key PEM file read-only at `/run/secrets/snowflake_private_key`. See [Snowflake setup](snowflake-setup.md) for the narrowest read-only SQL grants (`SNOWFLAKE.SECURITY_VIEWER`, `SNOWFLAKE.GOVERNANCE_VIEWER`, `SNOWFLAKE.OBJECT_VIEWER`, and warehouse `USAGE`), edition notes, and Compose secret overlay (`compose.snowflake.yaml`).
+
 ## People joins setup
 
 People joins combines the workspace's shared HR people roster (`hr_rosters`, composed across one or more connected HR connectors such as Rippling, BambooHR, and Deel) with operator-uploaded structured pre-employment screening records and security awareness training completion records to run three automated checks:
@@ -3177,7 +3235,13 @@ People joins combines the workspace's shared HR people roster (`hr_rosters`, com
 - **Every joiner completed security awareness training within the onboarding window** (`people-joins-training-completed-on-hire@1`, pinned to starter control `awareness-training`)
 - **Every tenured active person completed recurring security awareness training** (`people-joins-training-completed-annually@1`, pinned to starter control `awareness-training`)
 
-> **No direct pre-employment screening connector exists until a vendor confirms a read-only credential.** Open Compliance does not connect to Checkr, Sterling, Certn, Zinc, or any other background-check API using write-capable keys. Instead, upload a structured screening CSV export or HRIS screening fields export (`sourceKind: "hris_fields"`), and upload a KnowBe4 / HR training completion CSV export or connect the read-only [KnowBe4 Reporting API](#knowbe4-setup) for recurring annual training.
+> **No direct pre-employment screening connector exists until a vendor confirms a read-only credential.** Open Compliance never connects to background-check APIs using write-capable keys. For security awareness training, upload a KnowBe4 / HR training completion CSV export or connect the read-only [KnowBe4 Reporting API](#knowbe4-setup) for recurring annual training.
+
+Pre-employment screening provider status:
+
+- **Supported today:** Structured CSV import (`screening_csv` / `text/csv`, covering Checkr and every other vendor without write-capable keys) and HRIS screening fields (`hris_fields` / HR roster fields).
+- **Direct connectors only after written vendor confirmation of a read-only credential:** Rippling Background Checks (`GET /background-check-reports`, no read-only scope listed yet), Certn (CertnCentric API; legacy API retired 5 Aug 2026), Sterling (First Advantage), HireRight, Accurate, and KarmaCheck.
+- **Not offered as direct connectors:** Checkr (full-access keys only; customer MCP adds a write tool), Zinc (full-access keys only), and GoodHire (documentation returns 404).
 
 People joins has no external credential or connection of its own; it reads only local PostgreSQL records for the operator's workspace and never marks connection health `degraded` or `revoked` when an HR roster or upload is missing (those runs record `insufficient_evidence` with `source_unavailable` while keeping people-joins health `verified`).
 
@@ -3187,12 +3251,13 @@ Every upload is parsed strictly in memory (up to `3 MiB` / `BODY_LIMIT_3M`) and 
 
 - **Pre-employment screening imports (`POST /api/people-joins/screening-imports`, `application/json` or `text/csv`):**
   - **Accepted whitelisted columns:** at least one match key (`work_email` / `email`, `candidate_id`, or `person_id` / `employee_id`), `status` (required: `completed`, `pending`, etc.), optional opaque `record_id` / `check_id` / `report_id` (URLs such as `http://` or `https://` are refused), optional normalized `outcome_category` / `outcome` / `adjudication` / `result`, and optional `completed_on` / `completion_date` / `completed_at` (`YYYY-MM-DD` or RFC3339 date).
+  - **One column per whitelisted slot:** Each whitelisted slot accepts at most one column per CSV file. For example, Checkr CSV exports that include both `result` and `adjudication` must keep one outcome column rather than both so Open Compliance never guesses which column wins; repeated identical or duplicate synonym whitelisted headers are rejected (`duplicate_header`).
   - **Personal email policy:** Personal email columns (such as `personal_email` or `home_email`) are discarded immediately during decoding and never stored, matching Open Compliance's HR roster zero-personal-PII policy. Accordingly, `match_key` accepts `work_email`, `candidate_id`, or `person_id`.
   - **HRIS fields ingestion:** Pass `sourceKind: "hris_fields"` with structured `records` (or populate HRIS screening fields on the workspace HR roster) to ingest screening metadata exported from your HRIS without using a direct screening vendor API.
 - **Training completion imports (`POST /api/people-joins/training-imports`, `application/json` or `text/csv`):**
   - **Accepted whitelisted columns:** `work_email` / `email` / `user_email` (required), optional `record_id` / `enrollment_id`, optional `content_name` / `campaign_name` / `course_name` / `module_name`, `status` (required: `completed` / `passed`, `past_due` / `overdue`, `not_started` / `in_progress` / `enrolled`, `cancelled` / `canceled`), and optional `completed_on` / `completion_date` / `completed_at`.
   - **API training snapshots:** `people-joins-training-completed-on-hire@1` joins against uploaded KnowBe4 or HR training exports, while `people-joins-training-completed-annually@1` combines uploaded training exports with any active [KnowBe4 Reporting API](#knowbe4-setup) completion snapshots recorded in `training_completion_snapshots`. If KnowBe4's latest run failed or was anonymized, its snapshot is marked incomplete and annual training fails closed (`insufficient_evidence`) rather than trusting stale completions.
-- **Bad-file handling:** Unparseable CSVs, missing required headers, ragged rows, invalid dates, URL-bearing `record_id` values, or control characters return HTTP `400` (`people_joins_import_invalid`) with only a structural reason code and 1-based row number — never echoing cell contents and never overwriting an earlier valid import.
+- **Bad-file handling:** Unsupported media types (such as `application/pdf`) return HTTP `415` (`unsupported_media_type`). Unparseable CSVs, missing required headers, repeated identical or duplicate synonym whitelisted headers (`duplicate_header`), ragged rows, invalid dates, URL-bearing `record_id` values, or control characters return HTTP `400` (`people_joins_import_invalid`) with only a structural `detail.reason` for file/header-level errors (`empty`, `invalid_utf8`, `missing_required_headers`, `duplicate_header`) and a `detail.reason` plus 1-based `detail.row` for row-level errors — never echoing cell contents and never overwriting an earlier valid import.
 
 ### API endpoints and operator access
 

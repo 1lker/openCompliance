@@ -36,7 +36,7 @@ use crate::{
     netlify::rules as netlify,
     okta_connector, onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling,
     slack_connector::rules as slack,
-    snyk,
+    snowflake, snyk, sophos_central,
     supabase::rules as supabase,
     tenable_vm,
     test_settings::{Parameter, ParameterInput, RuleParameterInput, RuleParameters},
@@ -646,6 +646,9 @@ pub const SHIPPED: &[CatalogRule] = &[
     linear::ACCESS_CATALOG,
     snyk::rules::CATALOG[0],
     snyk::rules::CATALOG[1],
+    sophos_central::CATALOG,
+    snowflake::CATALOG[0],
+    snowflake::CATALOG[1],
     people_joins::CATALOG[0],
     people_joins::CATALOG[1],
     people_joins::CATALOG[2],
@@ -742,7 +745,9 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(gitlab::RULES)
     .chain(gitlab::V1_RULES)
     .chain(snyk::rules::RULES)
+    .chain([sophos_central::RULE])
     .chain(people_joins::RULES)
+    .chain(snowflake::RULES)
     .chain(tenable_vm::rules::RULES)
     .chain(qualys_vmdr::rules::RULES)
 }
@@ -788,9 +793,11 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(gitlab::PARAMETERS)
         .chain(pagerduty_connector::PARAMETERS)
         .chain(snyk::rules::PARAMETERS)
+        .chain([sophos_central::PARAMETERS])
         .chain(crate::onepassword::ALL_PARAMETERS)
         .chain(crate::crowdstrike_falcon::ALL_PARAMETERS)
         .chain(people_joins::PARAMETERS)
+        .chain([snowflake::rules::LEAVERS_PARAMETERS])
         .chain(tenable_vm::rules::PARAMETERS)
         .chain(qualys_vmdr::rules::PARAMETERS)
 }
@@ -821,6 +828,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(crate::jira::PARAMETER_INPUTS)
         .chain(crate::linear::PARAMETER_INPUTS)
         .chain(snyk::rules::PARAMETER_INPUTS)
+        .chain(sophos_central::PARAMETER_INPUTS)
         .chain(okta_connector::log_streams::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::alerts_triaged::PARAMETER_INPUTS)
         .chain(microsoft_defender_endpoint::asset_discovery::PARAMETER_INPUTS)
@@ -830,6 +838,7 @@ pub fn rule_parameter_inputs() -> impl Iterator<Item = RuleParameterInput> {
         .chain(crate::crowdstrike_falcon::PARAMETER_INPUTS)
         .chain(ado::PARAMETER_INPUTS)
         .chain(people_joins::PARAMETER_INPUTS)
+        .chain(snowflake::rules::PARAMETER_INPUTS)
         .chain(tenable_vm::rules::PARAMETER_INPUTS)
         .chain(qualys_vmdr::rules::PARAMETER_INPUTS)
         .copied()
@@ -892,9 +901,11 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(gitlab::JUDGES)
         .chain(pagerduty_connector::JUDGES)
         .chain(snyk::rules::JUDGES)
+        .chain([sophos_central::JUDGE])
         .chain(crate::onepassword::JUDGES)
         .chain(crate::crowdstrike_falcon::JUDGES)
         .chain(people_joins::JUDGES)
+        .chain(snowflake::JUDGES)
         .chain(tenable_vm::rules::JUDGES)
         .chain(qualys_vmdr::rules::JUDGES)
         .collect()

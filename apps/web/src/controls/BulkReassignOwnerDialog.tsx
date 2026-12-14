@@ -4,6 +4,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { sessionScopeKey } from "../data/queryClient";
+import { BULK_SELECTION_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -30,7 +31,7 @@ function failureMessage(failure: unknown, { one, many }: RecordNoun): string {
       return `One of the selected ${many} has reached its revision limit.`;
     }
     if (failure.status === 400) {
-      return `Select up to 30 ${many} and an active owner.`;
+      return `Select up to ${BULK_SELECTION_MAX} ${many} and an active owner.`;
     }
   }
   return `Could not reassign ${one} owners. Nothing was changed; try again.`;

@@ -11,6 +11,7 @@ import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/d
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { recordsInWordsViolations } from "./support/recordsInWords";
+import { expectGroupUnanswered } from "./support/submitReason";
 
 const priya = person("priya-shah", "Priya Shah");
 const omar = person("omar-haddad", "Omar Haddad");
@@ -437,7 +438,7 @@ test(
     expect(recordsInWordsViolations(await page.locator("body").innerText(), "dsr-detail")).toEqual([]);
 
     // Step 1: pause and resume for identity-verification wait while identity is pending
-    await openHeaderAction(page, "Pause clock for ID wait");
+    await openHeaderAction(page, "Pause clock for identity verification");
     const pauseDialog = page.getByRole("dialog", { name: "Pause clock for identity verification" });
     await pauseDialog.getByLabel(/^Paused on/).fill("2026-02-03");
     await pauseDialog.getByRole("textbox", { name: /^Wait note/ }).fill("Awaiting account email reply.");
@@ -459,6 +460,11 @@ test(
     // Step 2: verify identity from the header primary action; pause action disappears once verified
     await page.getByRole("button", { name: "Verify identity", exact: true }).click();
     const verifyDialog = page.getByRole("dialog", { name: "Update identity verification" });
+    // It opens on the request's current status, never on Verified
+    await expect(verifyDialog.getByRole("combobox", { name: /^Verification status/ })).toContainText("Pending");
+    await expect(verifyDialog.getByLabel(/^Verified on/)).toHaveCount(0);
+    await verifyDialog.getByRole("combobox", { name: /^Verification status/ }).click();
+    await page.getByRole("option", { name: "Verified", exact: true }).click();
     await verifyDialog.getByRole("textbox", { name: /^Verification method/ }).fill("Authenticated account session");
     await verifyDialog.getByLabel(/^Verified on/).fill("2026-02-07");
     await verifyDialog.getByRole("button", { name: "Save verification", exact: true }).click();
@@ -469,7 +475,7 @@ test(
       verifiedOn: "2026-02-07",
     });
     await page.getByRole("button", { name: /^More actions for DSR-/ }).click();
-    await expect(page.getByRole("menuitem", { name: "Pause clock for ID wait", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Pause clock for identity verification", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     // Step 3: update workflow steps
@@ -483,6 +489,12 @@ test(
     // Step 4: record an on-time response
     await page.getByRole("button", { name: "Record response", exact: true }).first().click();
     const responseDialog = page.getByRole("dialog", { name: "Record response and close request" });
+    // It opens with no outcome chosen, and recording without one sends nothing
+    await expect(responseDialog.getByRole("radio", { checked: true })).toHaveCount(0);
+    await responseDialog.getByRole("button", { name: "Record response", exact: true }).click();
+    await expectGroupUnanswered(responseDialog.getByRole("radiogroup", { name: /^Outcome/ }));
+    expect(calls.filter((call) => call.name === "response")).toHaveLength(0);
+    await responseDialog.getByRole("radio", { name: /^Fulfilled/ }).check();
     await responseDialog.getByLabel(/^Response date/).fill("2026-02-20");
     await responseDialog.getByRole("textbox", { name: /^Evidence reference/ }).fill("TICKET-8841");
     await responseDialog.getByRole("button", { name: "Record response", exact: true }).click();
@@ -533,15 +545,18 @@ test(
     await openHeaderAction(page, "Extend deadline");
     const dialog = page.getByRole("dialog", { name: "Extend statutory deadline" });
 
-    // Refused when both notification date and reason are blank
+    // It opens with no number of months chosen; refused when months, notification date and reason are all blank
+    await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
     expect(extensionBodies).toHaveLength(0);
+    await expectGroupUnanswered(dialog.getByRole("radiogroup", { name: /^Additional months/ }));
     await expect(dialog.getByLabel(/^Requester notified on/)).toHaveAttribute("aria-invalid", "true");
     await expect(dialog.getByRole("textbox", { name: /^Extension reason/ })).toHaveAttribute("aria-invalid", "true");
     await expect(dialog.locator("form").getByText(/date the requester was notified/i).last()).toBeVisible();
     await expect(dialog.locator("form").getByText(/reason for extending/i).last()).toBeVisible();
 
     // Refused when notification date is after the initial one-month due date
+    await dialog.getByRole("radio", { name: "2 further calendar months" }).check();
     await dialog.getByLabel(/^Requester notified on/).fill("2026-03-05");
     await dialog.getByRole("textbox", { name: /^Extension reason/ }).fill("Multiple archived stores require manual review.");
     await dialog.getByRole("button", { name: "Extend deadline", exact: true }).click();
@@ -564,6 +579,77 @@ test(
     ]);
     await expect(page.getByText("30 Apr 2026").first()).toBeVisible();
     await expect(page.getByText("Multiple archived stores require manual review.")).toBeVisible();
+  },
+);
+
+test(
+  "fulfilling a request whose identity is unverified warns before the save, still saves, and the closed record shows identity as not verified",
+  async ({ page }) => {
+    await routeBaseSession(page, privacyOperator);
+    let current = makeDetail(
+      makeSummary({ id: "204", requesterRef: "DSR-2026-004", identityVerificationStatus: "pending" }),
+    );
+    const responses: Array<Record<string, unknown>> = [];
+    await page.route("**/api/data-subject-requests/204", (route) =>
+      route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+    );
+    await page.route("**/api/data-subject-requests/204/response", (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      responses.push(body);
+      current = {
+        ...current,
+        outcome: body.outcome as DataSubjectRequestDetail["outcome"],
+        respondedOn: String(body.respondedOn),
+        queueState: "closed_on_time",
+        closedAt: "2026-02-20T12:00:00Z",
+        closedBy: priya,
+        effectiveDueOnAtClose: current.effectiveDueOn,
+      };
+      return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+    });
+
+    await page.goto("/data-subject-requests?request=204");
+    const facts = page.getByLabel("Request summary facts");
+    await expect(facts).toContainText("Pending");
+    await openHeaderAction(page, "Record response");
+    const dialog = page.getByRole("dialog", { name: "Record response and close request" });
+    const warning = dialog.getByRole("status").filter({ hasText: "identity is not verified" });
+    await expect(warning).toHaveCount(0);
+    await dialog.getByRole("radio", { name: /^Refused/ }).check();
+    await expect(warning).toHaveCount(0);
+    await dialog.getByRole("radio", { name: /^Partially fulfilled/ }).check();
+    await expect(warning).toBeVisible();
+    await dialog.getByRole("radio", { name: /^Fulfilled/ }).check();
+    await expect(warning).toBeVisible();
+    // The warning does not block the save.
+    const submit = dialog.getByRole("button", { name: "Record response", exact: true });
+    await expect(submit).toBeEnabled();
+    await dialog.getByLabel(/^Response date/).fill("2026-02-20");
+    await submit.click();
+    await expect(notifications(page).getByText("Response recorded and request closed.")).toBeVisible();
+    expect(responses).toHaveLength(1);
+    expect(responses[0]).toMatchObject({ outcome: "fulfilled", respondedOn: "2026-02-20" });
+    await expect(facts).toContainText("Not verified");
+    await expect(facts).not.toContainText("Pending");
+  },
+);
+
+test(
+  "fulfilling a request whose identity is verified shows no identity warning",
+  async ({ page }) => {
+    await routeBaseSession(page, privacyOperator);
+    const current = makeDetail(
+      makeSummary({ id: "205", requesterRef: "DSR-2026-005", identityVerificationStatus: "verified" }),
+    );
+    await page.route("**/api/data-subject-requests/205", (route) =>
+      route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+    );
+    await page.goto("/data-subject-requests?request=205");
+    await page.getByRole("button", { name: "Record response", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Record response and close request" });
+    await dialog.getByRole("radio", { name: /^Fulfilled/ }).check();
+    await expect(dialog.getByRole("radio", { name: /^Fulfilled/ })).toBeChecked();
+    await expect(dialog.getByRole("status").filter({ hasText: "identity is not verified" })).toHaveCount(0);
   },
 );
 
@@ -626,6 +712,7 @@ test(
     await page.goto("/data-subject-requests?request=203");
     await page.getByRole("button", { name: "Record response", exact: true }).first().click();
     const responseDialog = page.getByRole("dialog", { name: "Record response and close request" });
+    await responseDialog.getByRole("radio", { name: /^Fulfilled/ }).check();
     await responseDialog.getByLabel(/^Response date/).fill("2026-03-10");
     await expect(responseDialog.getByText(/permanently marked as answered late/i)).toBeVisible();
     await responseDialog.getByRole("button", { name: "Record response", exact: true }).click();
@@ -997,11 +1084,13 @@ test("allows Art. 12(3) extension notification within pause-adjusted initial mon
   await openHeaderAction(page, "Extend deadline");
   const overlay = page.getByRole("dialog", { name: /Extend statutory deadline/i });
   await expect(overlay).toBeVisible();
+  await overlay.getByRole("radio", { name: "2 further calendar months" }).check();
   await overlay.getByLabel(/^Requester notified on/).fill("2026-03-03");
   await overlay.getByRole("textbox", { name: /^Extension reason/ }).fill("Multi-system legal archive review.");
   await overlay.getByRole("button", { name: "Extend deadline", exact: true }).click();
 
   await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]?.additionalMonths).toBe(2);
   expect(posted[0]?.extensionNotifiedOn).toBe("2026-03-03");
 });
 
@@ -1102,6 +1191,103 @@ test("shows retention rule as Not set when unconfigured and pages older audit ev
 
   await pagination.getByRole("button", { name: /Previous/i }).click();
   await expect(retentionSection).toContainText("Workflow progress updated");
+});
+
+test("after a change on page 2 of the audit timeline, page 2 shows the new count and the event that moved onto it", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  const event = (id: string, kind: DsrEventKind, occurredAt: string) => ({ id, kind, actor: priya, occurredAt, detail: null });
+  const workflow = event("ev-3", "workflow_updated", "2026-02-10T10:00:00Z");
+  const edited = event("ev-2", "edited", "2026-02-05T10:00:00Z");
+  const created = event("ev-1", "created", "2026-01-31T09:00:00Z");
+  const ownerChanged = event("ev-4", "owner_changed", "2026-02-12T10:00:00Z");
+  // The first page holds two events here; the API's page size does not matter to the timeline.
+  let current = makeDetail(makeSummary({ id: "211", requesterRef: "DSR-2026-011" }), {
+    events: [workflow, edited],
+    eventsTotal: 3,
+    eventsNextBefore: "ev-2",
+  });
+  const pages: Record<string, { events: unknown[]; total: number; nextBefore: string | null }> = {
+    "ev-2": { events: [created], total: 3, nextBefore: null },
+    "ev-3": { events: [edited, created], total: 4, nextBefore: null },
+  };
+  const eventQueries: string[] = [];
+  await page.route("**/api/data-subject-requests/211", (route) =>
+    route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+  );
+  await page.route(/\/api\/data-subject-requests\/211\/events(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before") ?? "";
+    eventQueries.push(before);
+    return route.fulfill({ json: { access: privacyOperator, ...pages[before]! } });
+  });
+  await page.route("**/api/data-subject-requests/211/owner", (route) => {
+    current = { ...current, ownerMemberId: omar.id, owner: omar, events: [ownerChanged, workflow], eventsTotal: 4, eventsNextBefore: "ev-3" };
+    return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+  });
+
+  await page.goto("/data-subject-requests?request=211");
+  const retention = page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: /Retention and audit trail/i }),
+  });
+  const timeline = retention.getByRole("list", { name: "Request audit trail" });
+  const pagination = retention.getByRole("navigation", { name: "Audit trail pages" });
+  await pagination.getByRole("button", { name: /Next/i }).click();
+  await expect(timeline).toContainText("Request logged");
+  await expect(retention).toContainText("3 events");
+
+  await page.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
+  await page.getByRole("dialog", { name: "Owner" }).getByRole("combobox").fill("Omar");
+  await page.getByRole("option", { name: /Omar Haddad/ }).click();
+  await expect(notifications(page).getByText("Owner updated.")).toBeVisible();
+
+  // Still page 2, now counted from the new first page: the edit event moved onto it.
+  await expect(retention).toContainText("4 events");
+  await expect(timeline).toContainText("Request details edited");
+  await expect(timeline).toContainText("Request logged");
+  await expect(timeline).not.toContainText("Owner changed");
+  expect(eventQueries).toEqual(["ev-2", "ev-3"]);
+
+  await pagination.getByRole("button", { name: /Previous/i }).click();
+  await expect(timeline).toContainText("Owner changed");
+  await expect(timeline).toContainText("Workflow progress updated");
+});
+
+test("a later audit timeline page that fails shows its error and Retry, never the first page's events", async ({ page }) => {
+  await routeBaseSession(page, privacyOperator);
+  const record = makeDetail(makeSummary({ id: "212", requesterRef: "DSR-2026-012" }), {
+    events: [{ id: "ev-20", kind: "workflow_updated", actor: priya, occurredAt: "2026-02-10T10:00:00Z", detail: null }],
+    eventsTotal: 2,
+    eventsNextBefore: "ev-20",
+  });
+  let failing = true;
+  await page.route("**/api/data-subject-requests/212", (route) =>
+    route.fulfill({ json: detailEnvelope(privacyOperator, record, true, true) }),
+  );
+  await page.route(/\/api\/data-subject-requests\/212\/events(?:\?|$)/, (route) => (failing
+    ? route.fulfill({ status: 500, json: { error: "database_unavailable" } })
+    : route.fulfill({
+      json: {
+        access: privacyOperator,
+        events: [{ id: "ev-10", kind: "created", actor: priya, occurredAt: "2026-01-31T09:00:00Z", detail: null }],
+        total: 2,
+        nextBefore: null,
+      },
+    })));
+
+  await page.goto("/data-subject-requests?request=212");
+  const retention = page.locator("section").filter({
+    has: page.getByRole("heading", { level: 2, name: /Retention and audit trail/i }),
+  });
+  await expect(retention).toContainText("Workflow progress updated");
+  await retention.getByRole("navigation", { name: "Audit trail pages" }).getByRole("button", { name: /Next/i }).click();
+
+  const failure = retention.getByText("Could not load older audit events");
+  await expect(failure).toBeVisible();
+  await expect(retention).not.toContainText("Workflow progress updated");
+
+  failing = false;
+  await retention.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(retention.getByRole("list", { name: "Request audit trail" })).toContainText("Request logged");
+  await expect(failure).toHaveCount(0);
 });
 
 test("scope picker follows nextBefore pages, retries on error, and formats off-page kinds", async ({ page }) => {
@@ -1658,6 +1844,7 @@ test(
     await expect(recordResponse).toBeVisible();
     await recordResponse.click();
     const closeDialog = page.getByRole("dialog", { name: "Record response and close request" });
+    await closeDialog.getByRole("radio", { name: /^Fulfilled/ }).check();
     await closeDialog.getByLabel(/^Response date/).fill("2026-02-12");
     await closeDialog.getByRole("button", { name: "Record response", exact: true }).click();
     await expect(notifications(page).getByText("Response recorded and request closed.")).toBeVisible();
@@ -2507,22 +2694,18 @@ test(
     returnForeignDocuments = false;
 
     // 6. Compliance manager without workspace_administration makes zero activity browse calls,
-    // gets the denied state without a Retry button, and can still execute manual activity-log erasure.
+    // is not offered unreadable classes (People records, Activity log), and can still erase readable classes.
     activityGetCount = 0;
     await erasureRegion.getByRole("button", { name: "Execute erasure", exact: true }).click();
     await expect(drawer).toBeVisible();
     await drawer.getByRole("combobox", { name: "Evidence class" }).click();
-    await page.getByRole("option", { name: "Activity log", exact: true }).click();
-    await expect(drawer.getByRole("searchbox", { name: "Search activity log" })).toHaveCount(0);
-    await expect(drawer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-    await expect(drawer.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
-    await drawer.getByLabel("Record ID").fill("701");
-    await drawer.getByRole("button", { name: "Execute erasure", exact: true }).click();
-    await expect(drawer).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Connector receipts", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Uploaded documents", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "People records", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Activity log", exact: true })).toHaveCount(0);
+    await page.getByRole("option", { name: "Uploaded documents", exact: true }).click();
     expect(activityGetCount).toBe(0);
-    expect(erasurePosts).toHaveLength(5);
-    expect(erasurePosts[4]).toMatchObject({
-      targets: [{ evidenceClass: "activity_log", recordId: "701" }],
-    });
+    await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(drawer).toHaveCount(0);
   },
 );

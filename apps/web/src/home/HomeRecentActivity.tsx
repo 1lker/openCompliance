@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +10,7 @@ import {
   namedTargets,
   type NamedTarget,
 } from "../activity/eventLabels";
-import { DEFAULT_ACTIVITY_FILTERS, type ActivityRecordType } from "../activity/filters";
+import { DEFAULT_ACTIVITY_FILTERS, type ActivityQueryFilters, type ActivityRecordType } from "../activity/filters";
 import { recordLinkFor } from "../activity/recordLinks";
 import {
   ActivityScopeError,
@@ -27,10 +26,10 @@ import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { DividerRows, ItemLines, MachineText, Region } from "../ui/layout";
+import { EmptyState, ListRow, MachineText, Region, RowGroup, RowGroups, Rows } from "../ui/layout";
+import { formatDate } from "../ui/format";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
-import { WrittenText } from "../ui/WrittenText";
 import { views } from "../workspace-nav";
 import { reachesSection, type Section } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -38,6 +37,9 @@ import type { WorkspaceView } from "../workspace-session/types";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 
 const HEADING_ID = "recent-activity-heading";
+
+/** Home lists what changed; people signing in is routine and stays in the Activity log. */
+const HOME_ACTIVITY_FILTERS: ActivityQueryFilters = { ...DEFAULT_ACTIVITY_FILTERS, leaveOutKinds: ["signed_in"] };
 
 const RECORD_TYPE_VIEW: Partial<Record<ActivityRecordType, WorkspaceView>> = {
   control: "controls",
@@ -356,10 +358,36 @@ function ActivitySentence({
   return <>{actorNode} {fallback}</>;
 }
 
+/** The UTC day of a recorded moment ("2026-12-12"), the key of its day group. */
+function utcDay(value: string): string {
+  return new Date(value).toISOString().slice(0, 10);
+}
+
+/** Events in their order, grouped by the UTC day they were recorded on. */
+function byDay(events: ActivityEvent[]): Array<{ key: string; events: ActivityEvent[] }> {
+  const days: Array<{ key: string; events: ActivityEvent[] }> = [];
+  for (const event of events) {
+    const key = utcDay(event.recordedAt);
+    const last = days.at(-1);
+    if (last && last.key === key) last.events.push(event);
+    else days.push({ key, events: [event] });
+  }
+  return days;
+}
+
+/** "Today", "Yesterday" or the date, by the UTC calendar the times are written in. */
+function dayLabel(day: string): string {
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  if (day === today) return "Today";
+  if (day === yesterday) return "Yesterday";
+  return formatDate(day);
+}
+
 /**
  * Five recent workspace activity sentences on Operator Home (DESIGN.md pattern 4), each starting
- * with the actor's display name, with `View all` linking to Activity. Shares the Activity query
- * cache and feeds the page's single `HomeReadsBanner` on failure while keeping its earlier list.
+ * with the actor's display name, with `View all` linking to Activity. Reads the Activity list without
+ * sign-ins, and feeds the page's single `HomeReadsBanner` on failure while keeping its earlier list.
  */
 export default function HomeRecentActivity({
   access,
@@ -369,8 +397,8 @@ export default function HomeRecentActivity({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const query = useQuery({
-    queryKey: activityKeys.page(access, null, DEFAULT_ACTIVITY_FILTERS),
-    queryFn: ({ signal }) => listActivity(access, null, withRequestTimeout(signal), DEFAULT_ACTIVITY_FILTERS),
+    queryKey: activityKeys.page(access, null, HOME_ACTIVITY_FILTERS),
+    queryFn: ({ signal }) => listActivity(access, null, withRequestTimeout(signal), HOME_ACTIVITY_FILTERS),
   });
   const { state: rosterState } = useExampleRoster(true);
 
@@ -427,30 +455,27 @@ export default function HomeRecentActivity({
           )
         )
       ) : recent.length === 0 ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No recent activity yet"
-          description="Workspace changes appear here."
-        />
+        <EmptyState variant="first-use" placement="region">No recent activity yet.</EmptyState>
       ) : (
-        <DividerRows as="ul" kind="log" aria-labelledby={HEADING_ID}>
-          {recent.map((event) => (
-            <ItemLines
-              key={event.id}
-              lead={(
-                <WrittenText>
-                  <ActivitySentence event={event} access={access} roster={roster} />
-                </WrittenText>
-              )}
-              supporting={(
-                <Text type="supporting" color="secondary" hasTabularNumbers>
-                  <DateText value={event.recordedAt} withTime />
-                </Text>
-              )}
-            />
+        <RowGroups>
+          {byDay(recent).map((day) => (
+            <RowGroup key={day.key} label={dayLabel(day.key)}>
+              <Rows aria-label={dayLabel(day.key)}>
+                {day.events.map((event) => (
+                  <ListRow
+                    key={event.id}
+                    title={<Text><ActivitySentence event={event} access={access} roster={roster} /></Text>}
+                    status={(
+                      <Text type="supporting" color="secondary" hasTabularNumbers>
+                        <DateText value={event.recordedAt} timeOnly />
+                      </Text>
+                    )}
+                  />
+                ))}
+              </Rows>
+            </RowGroup>
           ))}
-        </DividerRows>
+        </RowGroups>
       )}
     </Region>
   );

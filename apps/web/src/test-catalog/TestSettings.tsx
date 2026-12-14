@@ -190,7 +190,7 @@ function formValue(setting: TestSetting, form: SettingForm): ParameterValue | st
     }
     case "label": {
       const label = form.label.trim();
-      return label.length === 0 ? "Enter a label." : { kind: "label", label };
+      return label.length === 0 ? `Enter the ${labelInPhrase(setting.label)}.` : { kind: "label", label };
     }
   }
 }
@@ -208,10 +208,13 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
   const [form, setForm] = useState<SettingForm>(() => initial(setting));
   const value = formValue(setting, form);
   const valid = value !== null && typeof value !== "string";
+  // What is missing shows once the member has changed something, never on a dialog they have only opened.
+  const [edited, setEdited] = useState(false);
   const close = () => { if (!busy) onClose(); };
   const fieldStatus = fieldError ? { type: "error" as const, message: fieldError } : undefined;
   const editText = (field: TextField) => (text: string) => {
     onClearFieldError();
+    setEdited(true);
     setForm((previous) => ({ ...previous, [field]: text }));
   };
 
@@ -229,7 +232,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
       submitLabel="Save setting"
       isSubmitting={busy}
       isSubmitDisabled={!valid}
-      disabledReason={typeof value === "string" ? value : undefined}
+      disabledReason={edited && typeof value === "string" ? value : undefined}
       error={error || undefined}
     >
       {setting.control === "days" && (
@@ -346,7 +349,7 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
       )}
       {setting.control === "label" && (
         <TextInput
-          label="Label"
+          label={setting.label}
           type="text"
           description={setting.nameHint.trim() || undefined}
           value={form.label}

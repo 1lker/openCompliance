@@ -86,6 +86,8 @@ const customEntry: CustomEntry = {
     cadenceHours: 24,
     createdBy: priya,
     createdAt: "2026-12-01T09:00:00Z",
+    version: 1,
+    retirement: null,
   },
   state: "reported",
   latestReportedAt: "2026-12-06T04:00:00Z",

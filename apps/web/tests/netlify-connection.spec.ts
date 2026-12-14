@@ -5,6 +5,7 @@ import type { NetlifyCheckSummary, NetlifyConnection, NetlifyRun } from "../src/
 import { scanAccessibility } from "./support/accessibility";
 import { expectNotSetUp } from "./support/notSetUp";
 import { notifications } from "./support/toast";
+import { connectorPeekSecret, coverageNaming, mockConnectorCoverage } from "./support/connectorCoverage";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 
@@ -535,14 +536,13 @@ for (const [label, member, url] of [
 
 test("Connectors lists Netlify, links to /netlify, and shows its token file reference", async ({ page }) => {
   await mockSession(page, operator);
+  await mockConnectorCoverage(page, coverageNaming(["netlify"]));
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({
     json: { access: operator, connectors: [inventoryItem("connected")] },
   }));
   await page.goto("/connectors");
   const netlifyRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Netlify" });
   await expect(netlifyRow.getByRole("link", { name: "Netlify", exact: true })).toHaveAttribute("href", "/netlify");
-  if ((page.viewportSize()?.width ?? 1440) >= 640) {
-    await expect(netlifyRow).toContainText("netlify_token");
-  }
+  await expect(await connectorPeekSecret(page, "Netlify")).toContainText("netlify_token");
   await expectNoHorizontalOverflow(page);
 });

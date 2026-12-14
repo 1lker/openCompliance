@@ -4,6 +4,7 @@ import {
 } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
+import { continueToEvidence } from "./support/engagementPicker";
 import { notifications } from "./support/toast";
 import { viewPaths } from "../src/routes/paths";
 
@@ -14,7 +15,10 @@ test("operator creates an engagement in a drawer with an access window and a lea
 
   const list = page.getByRole("table", { name: "Engagements" });
   await expect(list.getByText("2 reviewers")).toBeVisible();
-  await expect(list.getByText("1 reviewer · 1 removed")).toBeVisible();
+  // The removals are a fact of their own, so the line copies and reads without a separator.
+  const removedRow = list.getByRole("row").filter({ hasText: "1 removed" });
+  await expect(removedRow.getByText("1 reviewer", { exact: true })).toBeVisible();
+  await expect(removedRow.getByText("1 removed", { exact: true })).toBeVisible();
 
   const create = page.getByRole("button", { name: "New engagement" });
   await create.click();
@@ -29,6 +33,7 @@ test("operator creates an engagement in a drawer with an access window and a lea
   await drawer.getByLabel("Access ends").fill("2027-03-31");
   await drawer.getByRole("combobox", { name: /Lead reviewer/ }).click();
   await page.getByRole("option", { name: /Priya Shah/ }).click();
+  await continueToEvidence(drawer);
   await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 

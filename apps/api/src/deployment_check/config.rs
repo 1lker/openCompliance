@@ -300,6 +300,32 @@ impl OptionalConfiguration {
         }
     }
 
+    pub(super) async fn sophos_central(
+        result: io::Result<Option<Arc<crate::sophos_central::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::sophos_central::secret_readable(Path::new(&config.client_secret_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
+    pub(super) async fn snowflake(
+        result: io::Result<Option<Arc<crate::snowflake::Config>>>,
+    ) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::snowflake::key_readable(Path::new(&config.private_key_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     pub(super) async fn tenable_vm(
         result: io::Result<Option<Arc<crate::tenable_vm::Config>>>,
     ) -> Self {

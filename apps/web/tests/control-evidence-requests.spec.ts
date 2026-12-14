@@ -142,14 +142,16 @@ test("requests evidence with exact actor, revision and stable retry, after a rec
   await mockWorkspace(page, () => requester);
   let reads = 0;
   const writes: components["schemas"]["CreateEvidenceRequest"][] = [];
+  const sent: EvidenceRequest[] = [];
   await page.route(requests, (route) => {
     if (route.request().method() === "GET") return ++reads === 1
       ? route.fulfill({ status: 503, json: { error: "access_unavailable" } })
-      : route.fulfill({ json: { access: requester, requests: [], nextBefore: null } });
+      : route.fulfill({ json: { access: requester, requests: sent, nextBefore: null } });
     writes.push(route.request().postDataJSON());
     if (writes.length === 1) return route.fulfill({ status: 400, json: { error: "invalid_due_date" } });
     if (writes.length === 2) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
-    return route.fulfill({ status: 200, json: { access: requester, request: { ...open, dueOn: "2026-12-08" } } });
+    sent.push({ ...open, dueOn: "2026-12-08" });
+    return route.fulfill({ status: 200, json: { access: requester, request: sent[0] } });
   });
   const panel = await openRequests(page);
   await expect(panel.getByRole("alert")).toContainText("Could not load evidence requests");
@@ -175,6 +177,47 @@ test("requests evidence with exact actor, revision and stable retry, after a rec
     prompt: open.prompt, dueOn: "2026-12-08" });
   expect(writes[2]).toEqual(writes[1]);
   expect(writes[0]?.requestId).not.toBe(writes[1]?.requestId);
+});
+
+test("evidence requests page by number, and a request sent from a later page shows on the first page without an extra row", async ({ page }) => {
+  await mockWorkspace(page, () => requester);
+  const listed: EvidenceRequest[] = [
+    { ...open, id: "30", prompt: "Export the December access review." },
+    { ...open, id: "29", prompt: "Attach the firewall change ticket." },
+    { ...open, id: "20", prompt: "Record the backup restore drill." },
+  ];
+  await page.route(requests, (route) => {
+    if (route.request().method() === "POST") {
+      listed.unshift({ ...open, id: "40" });
+      return route.fulfill({ status: 201, json: { access: requester, request: listed[0] } });
+    }
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const rest = listed.filter(({ id }) => before === null || BigInt(id) < BigInt(before));
+    const shown = rest.slice(0, 2);
+    return route.fulfill({ json: { access: requester, requests: shown, nextBefore: rest.length > 2 ? shown[1]!.id : null } });
+  });
+  const panel = await openRequests(page);
+  const next = panel.getByRole("button", { name: "Go to next page" });
+  const previous = panel.getByRole("button", { name: "Go to previous page" });
+  await expect(panel).toContainText(listed[0]!.prompt);
+  await next.click();
+  await expect(panel).toContainText(listed[2]!.prompt);
+  await expect(panel).not.toContainText(listed[0]!.prompt);
+  await previous.click();
+  await expect(panel).toContainText(listed[1]!.prompt);
+  await expect(panel).not.toContainText(listed[2]!.prompt);
+  await next.click();
+  await expect(panel).toContainText(listed[2]!.prompt);
+
+  // The list reads newest first, so the new request is on the first page, which is read again rather than given a row.
+  const form = await fillRequest(page, panel);
+  await form.getByRole("button", { name: "Send request", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(panel).toContainText(open.prompt);
+  await expect(panel).toContainText("Export the December access review.");
+  await expect(panel).not.toContainText("Attach the firewall change ticket.");
+  await expect(panel).not.toContainText("Record the backup restore drill.");
+  await expect(previous).toBeDisabled();
 });
 
 test("submits a past request with an exact historical custody record and recognizes the original recorder", async ({ page }) => {
@@ -868,7 +911,7 @@ test("the focused evidence request page retries a load failure and renders revie
 test("focused evidence request keeps the submission drawer and entered input when submit returns 400 validation errors", async ({ page }) => {
   const periodic: EvidenceRequest = {
     ...open,
-    period: { start: "2026-12-01", end: "2026-12-31", reassignedFromMemberId: null },
+    period: { start: "2026-12-01", end: "2026-12-31", reassignedFromMemberId: null, covered: false },
   };
   await mockWorkspace(page, () => assignee);
   await page.route("**/api/controls/17/revisions", (route) =>

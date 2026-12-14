@@ -2163,6 +2163,7 @@ async fn snyk_active_scm_scope_excludes_abandoned_github_installations_and_decon
         azure_devops_workspace: None,
         bitbucket_workspace: Some("other-workspace".to_owned()),
         gitlab_workspace: None,
+        refused: Vec::new(),
     });
     let deployment = app(&pool, None)
         .layer(Extension(config.clone()))

@@ -22,7 +22,9 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     control_register::{
-        ControlQuery, PAGE_SIZE, invalid, not_found, positive_id,
+        ControlQuery, PAGE_SIZE,
+        handover::{self, HandedOver, HandoverNote},
+        invalid, not_found, positive_id,
         revisions::{
             OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
         },
@@ -97,6 +99,11 @@ pub struct PolicyGovernanceRevision {
     #[sqlx(json)]
     changed_by: PersonRef,
     changed_at: DateTime<Utc>,
+    /// Why the policy was handed to its new owner, on the revision a member handover wrote.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    handover: Option<HandoverNote>,
 }
 
 impl NamesPeople for PolicyGovernanceRevision {
@@ -197,6 +204,49 @@ async fn record_governance_revision(
     .await
     .map_err(errors::database_input)?;
     Ok(next)
+}
+
+/// Hands policy `id` to `owner_member_id` for a member handover, with the owner change's own
+/// records: the governance revision, carrying `request_id` so the policy's history names the
+/// handover, and the `policy_owner_changed` event. `false` when the policy is retired or already
+/// owned by them. The caller decided that the new owner may own a policy.
+pub async fn hand_over_policy(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    owner_member_id: &str,
+    request_id: &str,
+) -> Result<bool, AppError> {
+    let (current_owner, current_interval, retired) =
+        lock_policy_governance(connection, member, id).await?;
+    if retired || current_owner == owner_member_id {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE program_policies SET owner_member_id = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(owner_member_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_input)?;
+    let digest = owner_change_digest(id, owner_member_id)?;
+    record_governance_revision(
+        connection,
+        member,
+        id,
+        &current_owner,
+        owner_member_id,
+        current_interval,
+        current_interval,
+        Some((request_id, &digest)),
+    )
+    .await?;
+    let revision = head_revision(connection, member, id).await?;
+    record_event(connection, member, id, revision, "policy_owner_changed").await?;
+    Ok(true)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -522,6 +572,18 @@ pub async fn list_revisions(
     } else {
         None
     };
+    let numbers: Vec<i32> = revisions.iter().map(|item| item.revision).collect();
+    let mut notes = handover::revision_notes(
+        &mut tx,
+        &member.workspace_id,
+        HandedOver::Policy,
+        id,
+        &numbers,
+    )
+    .await?;
+    for item in &mut revisions {
+        item.handover = notes.remove(&item.revision);
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut revisions);
     Ok(Json(PolicyGovernanceRevisionPage {
@@ -755,8 +817,9 @@ pub async fn review_due(
         &PolicyListFilters::default(),
     )
     .await?;
+    let acknowledgements = page.acknowledgements(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(page.into_page(member)))
+    Ok(Json(page.into_page(member, acknowledgements)))
 }
 
 #[derive(Deserialize, ToSchema)]

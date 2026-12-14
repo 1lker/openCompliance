@@ -586,6 +586,7 @@ test("remediation task drawer omits Open request on that request's detail page a
     asked: ["remediation_task"],
     groups: {
       overdue: emptyGroup,
+      dueToday: emptyGroup,
       dueSoon: emptyGroup,
       upcoming: { total: 1, items: [dsrWorkItem], nextCursor: null },
       waiting: emptyGroup,
@@ -606,7 +607,7 @@ test("remediation task drawer omits Open request on that request's detail page a
 
   // 2. Opened from My work: keep Open request and navigate in-app without reloading.
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: dsrWorkItem.title })
+  await page.getByRole("listitem").filter({ hasText: dsrWorkItem.title })
     .getByRole("link", { name: dsrWorkItem.title, exact: true }).click();
   await expect(taskDrawer).toBeVisible();
   const openRequest = taskDrawer.getByRole("link", { name: "Open request", exact: true });

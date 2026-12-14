@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE: /run/secrets/jumpcloud_api_key
+    secrets:
+      - jumpcloud_api_key
+
+secrets:
+  jumpcloud_api_key:
+    file: "${OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE:?Set the host path to the JumpCloud administrator API key}"

@@ -17,6 +17,7 @@ import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
+import { notePageBehindNavigation } from "../settings/pageBehind";
 import { firstAllowedSettingsHref } from "../settings/sections";
 import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
 import { PageFailure } from "../ui/layout";
@@ -37,6 +38,7 @@ import {
 import { usePublicAppearanceMenu } from "./publicAppearance";
 import { installWorkspaceScrollRestoration } from "./scrollRestoration";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
+import { START_SCREEN_LOADERS } from "./startScreens";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
 /** The verified session access the routes check before they load; the workspace shell keeps it current. */
@@ -119,7 +121,7 @@ function PublicTrustCenterRouteError() {
   );
 }
 
-const loadOverview = () => import("./screens/OverviewScreen");
+const loadOverview = START_SCREEN_LOADERS.overview;
 const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
 
 function hashSuffix(hash: string): string {
@@ -203,7 +205,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "afterDueOn", "afterControlId", "followUp", "result", "q", "provider", "repository", "peek"),
+      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
@@ -216,19 +218,25 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.engagements,
     validateSearch: searchParams("engagement", "section", "peek", "item", "check", "revision", "finding", "report", "followUp", "after"),
-    ...screenOptions("engagements", () => import("./screens/EngagementsScreen")),
+    ...screenOptions("engagements", START_SCREEN_LOADERS["engagements"]),
   });
   const findingsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.findings,
     validateSearch: searchParams("finding", "peek", "tab", "q", "status", "after"),
-    ...screenOptions("findings", () => import("./screens/FindingsScreen")),
+    ...screenOptions("findings", START_SCREEN_LOADERS["findings"]),
   });
   const internalAuditsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["internal-audits"],
     validateSearch: searchParams("section", "audit", "review", "nonconformity", "peek", "tab", "status", "source", "q", "before", "page", "revision", "engagementId", "new"),
     ...screenOptions("internal-audits", () => import("./screens/InternalAuditsScreen")),
+  });
+  const accessReviewsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["access-reviews"],
+    validateSearch: searchParams("review", "status"),
+    ...screenOptions("access-reviews", () => import("./screens/AccessReviewsScreen")),
   });
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -254,13 +262,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.incidents,
-    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "before", "peek", "new"),
+    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "before", "page", "peek", "new"),
     ...screenOptions("incidents", () => import("./screens/IncidentsScreen")),
   });
   const incidentDetailRoute = createRoute({
@@ -291,7 +299,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths["assigned-policies"],
     validateSearch: searchParams("assignment"),
-    ...screenOptions("assigned-policies", () => import("./screens/AssignedPoliciesScreen")),
+    ...screenOptions("assigned-policies", START_SCREEN_LOADERS["assigned-policies"]),
   });
   const membersRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -302,7 +310,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const apiTokensRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["api-tokens"],
-    validateSearch: searchParams(),
+    validateSearch: searchParams("create", "rule"),
     ...screenOptions("api-tokens", () => import("./screens/ApiTokensScreen")),
   });
   const activityRoute = createRoute({
@@ -320,25 +328,25 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const myWorkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["my-work"],
-    validateSearch: searchParams("scope", "kind", "urgency", "peek"),
-    ...screenOptions("my-work", () => import("./screens/MyWorkScreen")),
+    validateSearch: searchParams("scope", "kind", "urgency", "pages", "peek"),
+    ...screenOptions("my-work", START_SCREEN_LOADERS["my-work"]),
   });
   const vendorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.vendors,
-    validateSearch: searchParams("list", "q", "status", "tier", "owner", "before", "peek", "vendor", "tab", "item"),
+    validateSearch: searchParams("list", "q", "status", "tier", "owner", "sort", "before", "page", "peek", "vendor", "tab", "item"),
     ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
   });
   const changesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.changes,
-    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "after", "page", "peek"),
+    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "sort", "after", "page", "peek"),
     ...screenOptions("changes", () => import("./screens/ChangeRecordsScreen")),
   });
   const changeDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: `${viewPaths.changes}/$changeId`,
-    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "after", "page"),
+    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "sort", "after", "page"),
     ...screenOptions("changes", () => import("./screens/ChangeRecordDetailScreen")),
   });
   const frameworksRoute = createRoute({
@@ -579,6 +587,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("snyk", () => import("./screens/SnykScreen")),
   });
+  const peopleJoinsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["people-joins"],
+    validateSearch: searchParams(),
+    ...screenOptions("people-joins", () => import("./screens/PeopleJoinsScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -594,7 +608,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const connectorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.connectors,
-    validateSearch: searchParams("q"),
+    validateSearch: searchParams("q", "status"),
     ...screenOptions("connectors", () => import("./screens/ConnectorsScreen")),
   });
   const notificationsRoute = createRoute({
@@ -612,7 +626,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const prowlerScansRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["prowler-scans"],
-    validateSearch: searchParams("after", "page"),
+    validateSearch: searchParams("after", "page", "tab"),
     ...screenOptions("prowler-scans", () => import("./screens/ProwlerScansScreen")),
   });
   const prowlerScanRecordRoute = createRoute({
@@ -694,6 +708,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       "ownerMemberId",
       "foundFrom",
       "foundTo",
+      "sort",
       "before",
       "page",
       "peek",
@@ -790,6 +805,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       engagementsRoute,
       findingsRoute,
       internalAuditsRoute,
+      accessReviewsRoute,
       controlsRoute,
       controlRecordRoute,
       programScopeRoute,
@@ -845,6 +861,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       jiraRoute,
       linearRoute,
       snykRoute,
+      peopleJoinsRoute,
       setupCheckRoute,
       migrationsRoute,
       connectorsRoute,
@@ -899,6 +916,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     }
   });
   installWorkspaceScrollRestoration(router);
+  // Settings opens over the page the person was on: note that page before the router leaves it.
+  router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+    notePageBehindNavigation(fromLocation, toLocation);
+  });
   return router;
 }
 

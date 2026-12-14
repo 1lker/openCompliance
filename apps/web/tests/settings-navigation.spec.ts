@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
-import { chooseSectionPicker, escapeRegExp } from "./support/sectionPicker";
+import { escapeRegExp } from "./support/regExp";
 
 type RetentionOverviewResponse = components["schemas"]["RetentionOverviewResponse"];
 
@@ -43,15 +43,20 @@ async function mockSettingsWorkspace(page: Page, access: WorkspaceAccess = opera
   );
 }
 
-const ALL_SETTINGS_SECTIONS = [
+/** The sections that open in the Settings dialog, in list order. */
+const DIALOG_SECTIONS = [
   { label: "Workspace", path: "/settings/workspace", heading: "Workspace" },
   { label: "Members", path: "/settings/members", heading: "Members" },
-  { label: "API tokens", path: "/settings/api-tokens", heading: "API tokens" },
-  { label: "Notifications", path: "/settings/notifications", heading: "Notifications" },
   { label: "Program scope", path: "/settings/program-scope", heading: "Program scope" },
+  { label: "Notifications", path: "/settings/notifications", heading: "Notifications" },
   { label: "Evidence retention", path: "/settings/evidence-retention", heading: "Evidence retention" },
-  { label: "Activity log", path: "/settings/activity", heading: "Activity log" },
+  { label: "API tokens", path: "/settings/api-tokens", heading: "API tokens" },
+] as const;
+
+/** The sections that open as their own page, from the foot of the list. */
+const PAGE_SECTIONS = [
   { label: "Import", path: "/settings/import", heading: "Import" },
+  { label: "Activity log", path: "/settings/activity", heading: "Activity log" },
 ] as const;
 
 test("/settings redirects to the first allowed section by capability for operator and compliance manager", async ({ page }) => {
@@ -78,38 +83,50 @@ test("/settings redirects to the first allowed section by capability for operato
   await expect(innerNav.getByRole("link", { name: "API tokens", exact: true })).toHaveCount(0);
 });
 
-test("all 8 Settings sections render at their own URLs with Settings breadcrumbs, selected nav states, and Back/Forward", async ({ page }) => {
+test("six Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, false);
 
   await page.goto("/settings/workspace");
   const outerNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  const innerNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+  const innerNav = dialog.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(innerNav).toBeVisible();
   await expect(page.getByText("Access codes", { exact: true })).toBeVisible();
 
-  // Exact 8-section order and count in the Settings inner sidebar.
+  // The list's order: the dialog's sections, then the two pages at its foot.
   const sectionLabels = (await innerNav.getByRole("link").allInnerTexts())
     .map((text) => text.trim())
     .filter(Boolean);
-  expect(sectionLabels).toEqual(ALL_SETTINGS_SECTIONS.map((section) => section.label));
-  expect(sectionLabels).toHaveLength(8);
+  expect(sectionLabels).toEqual([...DIALOG_SECTIONS, ...PAGE_SECTIONS].map((section) => section.label));
 
-  // Verify every section via inner sidebar click, breadcrumb, heading, and outer Settings selection.
-  for (const section of ALL_SETTINGS_SECTIONS) {
+  // Every dialog section via the list: its address, its heading in the dialog, and the rail's Settings item selected.
+  for (const section of DIALOG_SECTIONS) {
     const link = innerNav.getByRole("link", { name: section.label, exact: true });
     await expect(link).toBeVisible();
     if (new URL(page.url()).pathname !== section.path) {
       await link.click();
     }
     await expect(page).toHaveURL(new RegExp(`${escapeRegExp(section.path)}$`));
-    await expect(page.getByRole("heading", { level: 1, name: section.heading, exact: true })).toBeVisible();
+    await expect(dialog.getByRole("heading", { level: 1, name: section.heading, exact: true })).toBeVisible();
     await expect(link).toHaveAttribute("aria-current", "page");
     await expect(outerNav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("aria-current", "page");
+    // The dialog names Settings and the list names the section, so the pane carries no breadcrumb.
+    await expect(page.getByRole("navigation", { name: "Page location", exact: true })).toHaveCount(0);
+  }
 
-    const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
-    await expect(breadcrumb).toBeVisible();
-    await expect(breadcrumb).toContainText("Settings");
-    await expect(breadcrumb).toContainText(section.label);
+  // Each page section leaves the dialog for its own page, whose Settings breadcrumb opens the dialog over it.
+  for (const section of PAGE_SECTIONS) {
+    await page.goto("/settings/workspace");
+    await innerNav.getByRole("link", { name: section.label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(section.path)}$`));
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: section.heading, exact: true })).toBeVisible();
+    const location = page.getByRole("navigation", { name: "Page location", exact: true });
+    await expect(location.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
+    await location.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(dialog.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close settings", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(section.path)}$`));
   }
 
   // Deep link + Browser Back/Forward across sections.
@@ -129,28 +146,24 @@ test("all 8 Settings sections render at their own URLs with Settings breadcrumbs
 });
 
 test(
-  "Settings inner sidebar becomes a below-header section picker below 1024 px and switches sections without horizontal overflow",
+  "Settings is a full-screen sheet below 640 px: a section loaded directly has a back row to the list, and the list switches sections without horizontal overflow",
   { tag: "@narrow" },
   async ({ page }) => {
     const width = page.viewportSize()?.width ?? 1440;
-    test.skip(width >= 1024, "Compact picker only applies below 1024 px.");
+    test.skip(width >= 640, "The sheet only applies below 640 px.");
 
     await mockSettingsWorkspace(page, operator, false);
     await page.goto("/settings/workspace");
-    await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
-    const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
-    await expect(breadcrumb).toBeVisible();
-    await expect(breadcrumb).toContainText("Settings");
-    await expect(breadcrumb).toContainText("Workspace");
+    const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+    await expect(dialog.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+    const sections = dialog.getByRole("navigation", { name: "Settings sections", exact: true });
+    await expect(sections).toHaveCount(0);
 
-    const innerSidebar = page.getByRole("navigation", { name: "Settings sections", exact: true });
-    await expect(innerSidebar).toHaveCount(0);
-    await chooseSectionPicker(page, "Settings sections", "Members");
+    await dialog.getByRole("button", { name: "Settings", exact: true }).click();
+    await sections.getByRole("link", { name: "Members", exact: true }).click();
 
     await expect(page).toHaveURL(/\/settings\/members$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
-    await expect(breadcrumb).toContainText("Settings");
-    await expect(breadcrumb).toContainText("Members");
+    await expect(dialog.getByRole("heading", { level: 1, name: "Members", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add member", exact: true })).toBeVisible();
 
     const overflow = await page.evaluate(() => ({
@@ -184,7 +197,7 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   await page.goto("/settings/workspace");
   const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
   await expect(identity).toBeVisible();
-  // The name and sign-in method have no edit control: the muted line says who sets them, while loading, on failure and when read.
+  // The sign-in method has no edit control: the muted line under it says who sets it, while loading, on failure and when read.
   const serverNote = identity.getByText("Set by your server administrator.", { exact: true });
   await expect(serverNote).toBeVisible();
   await expect(identity.getByRole("status", { name: "Loading sign-in method", exact: true })).toBeVisible();
@@ -206,21 +219,21 @@ test("Workspace identity shows a single-line skeleton while authentication loads
   expect(retryReads).toBeGreaterThanOrEqual(1);
 });
 
-test("an inner sidebar row follows its link when clicked in the row's padding, outside the link text", async ({ page }) => {
+test("a Settings section row follows its link when clicked in the row's padding, outside the label text", async ({ page }) => {
   await mockSettingsWorkspace(page);
   await page.goto("/settings/workspace");
   const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(settingsNav.getByRole("link", { name: "Workspace", exact: true })).toHaveAttribute("aria-current", "page");
 
   const clickRowPadding = async (name: string, edge: "end" | "top") => {
-    const link = settingsNav.getByRole("link", { name, exact: true });
-    const row = settingsNav.getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
+    const row = settingsNav.getByRole("link", { name, exact: true });
+    const label = row.getByText(name, { exact: true });
     const rowBox = (await row.boundingBox())!;
-    const linkBox = (await link.boundingBox())!;
+    const labelBox = (await label.boundingBox())!;
     const point = edge === "end"
       ? { x: rowBox.x + rowBox.width - 2, y: rowBox.y + rowBox.height / 2 }
       : { x: rowBox.x + rowBox.width / 2, y: rowBox.y + 2 };
-    expect(point.x > linkBox.x + linkBox.width || point.y < linkBox.y).toBe(true);
+    expect(point.x > labelBox.x + labelBox.width || point.y < labelBox.y).toBe(true);
     await page.mouse.click(point.x, point.y);
   };
 

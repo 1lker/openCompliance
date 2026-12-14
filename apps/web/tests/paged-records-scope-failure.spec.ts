@@ -4,6 +4,7 @@ import type { Iso27001SoaHeader } from "../src/iso27001-isms/transport";
 import type { Risk as DecodedRisk, RiskException } from "../src/risk-register/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { routeContinuity, scopeRegisterEntry } from "./support/engagementAssurance";
+import { fillEngagement } from "./support/engagementPicker";
 import { policyCandidate } from "./support/evidenceCandidates";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
@@ -541,6 +542,7 @@ test("remounting evidence candidates picker on the same session with a cached 40
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Create audit engagement", exact: true });
   await expect(dialog).toBeVisible();
+  await fillEngagement(page);
 
   const pickerRegion = dialog.getByRole("region", { name: "Choose evidence records", exact: true });
   await expect(pickerRegion.getByRole("checkbox", { name: firstCandidate.title, exact: true })).toBeVisible();
@@ -555,10 +557,11 @@ test("remounting evidence candidates picker on the same session with a cached 40
   await nav.getByRole("link", { name: "Risks", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Risks", exact: true })).toBeVisible();
   await nav.getByRole("link", { name: "Audits", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Audit engagements", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   await expect(dialog).toBeVisible();
+  await fillEngagement(page);
   await expect(pickerRegion.getByRole("alert")).toBeVisible();
   await expect(pickerRegion.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect(pickerRegion.getByRole("table")).toHaveCount(0);

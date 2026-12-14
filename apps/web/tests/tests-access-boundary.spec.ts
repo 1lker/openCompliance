@@ -94,6 +94,8 @@ function customRuleDetail(access: WorkspaceAccess): CustomDetail {
         cadenceHours: 168,
         createdBy: { id: "priya-shah", displayName: "Priya Shah" },
         createdAt: "2026-12-01T09:00:00Z",
+        version: 1,
+        retirement: null,
       },
       state: "not_reported",
       latestReportedAt: null,

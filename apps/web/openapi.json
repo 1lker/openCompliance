@@ -10,6 +10,574 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/access-reviews": {
+      "get": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "listAccessReviews",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only reviews in this status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AccessReviewStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 access reviews, newest first: every review for program management, otherwise the reviews assigned to the viewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Internal member required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Access reviews could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      },
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "startAccessReview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartAccessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The review this requestId already started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Review started with its list of accounts frozen now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid review, a pasted list with no accounts or a repeated account, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId was already used for a different review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Access review could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/access-reviews/{id}": {
+      "get": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "readAccessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The review with its frozen list of accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid access review ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Internal member required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Access review could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/decisions": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "decideAccessReviewAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded; the review as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision, or a revoke without a reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or account unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is signed off (access_review_completed), or the account's removal is already recorded (access_review_removal_recorded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/removals": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "recordAccessReviewRemoval",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Removal recorded, or the same removal was already recorded; the review as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid removal, or a removal day before the review started or after today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or account unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is signed off (access_review_completed), the account is not revoked (access_review_account_not_revoked), or another removal is recorded (access_review_removal_recorded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Removal could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/sign-off": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "signOffAccessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOffAccessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Review signed off and locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required, the signer is the review's reviewer (access_review_signer_is_reviewer) or decided one of its accounts (access_review_signer_decided), or the session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already signed off (access_review_completed), or an account is undecided or a removal is not recorded (access_review_not_ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Sign-off could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/api-tokens": {
       "get": {
         "tags": [
@@ -206,6 +774,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the control's current title contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -220,7 +797,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search text",
             "content": {
               "application/json": {
                 "schema": {
@@ -288,6 +865,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Text the request's prompt or its control's current title contains, ignoring case; at most 160 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -302,7 +888,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or search text",
             "content": {
               "application/json": {
                 "schema": {
@@ -989,6 +1575,97 @@
           },
           "500": {
             "description": "Preview could not be computed, for example when selected evidence could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/reviewers": {
+      "get": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "listAuditReviewers",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the display name or contact email contains, ignoring case; at most 254 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active reviewers in the workspace in member ID order, with the workspace's sign-in method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditReviewerDirectory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management capability required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Reviewers unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Reviewers could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -5355,7 +6032,33 @@
           {
             "name": "after",
             "in": "query",
-            "description": "Copy nextAfter from the preceding page.",
+            "description": "Copy nextAfter from the preceding page (default newest order only; cannot be combined with\npage).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the change register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "date_desc",
+                "date_asc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with after.",
             "required": false,
             "schema": {
               "type": "string"
@@ -5364,7 +6067,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 non-code change records matching the period and filters, newest first, with source metadata and workspace emergency-approval settings",
+            "description": "Up to 30 non-code change records matching the period and filters, ordered by sort (newest first by default), with source metadata and workspace emergency-approval settings",
             "content": {
               "application/json": {
                 "schema": {
@@ -5374,7 +6077,7 @@
             }
           },
           "400": {
-            "description": "Invalid period, filter or cursor",
+            "description": "Invalid period, filter, cursor, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -16418,7 +17121,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -16490,7 +17193,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -16562,7 +17265,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -16654,7 +17357,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -16756,7 +17459,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm or qualys_vmdr",
+            "description": "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr",
             "required": true,
             "schema": {
               "type": "string"
@@ -21571,6 +22274,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/snowflake": {
+      "get": {
+        "tags": [
+          "snowflake::routes"
+        ],
+        "operationId": "readSnowflakeConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Snowflake connection, required read-only roles with reasons, current test parameters, and latest run evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnowflakeConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/snowflake/runs": {
+      "post": {
+        "tags": [
+          "snowflake::routes"
+        ],
+        "operationId": "runSnowflakeCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnowflakeOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnowflakeConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Snowflake connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (snowflake_run_in_progress), the connector is disconnected in the inventory (connector_disconnected), or collection is paused (collection_paused); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/snowflake/schedule": {
+      "post": {
+        "tags": [
+          "snowflake::routes"
+        ],
+        "operationId": "scheduleSnowflakeCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnowflakeScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnowflakeConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Snowflake connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/snyk": {
       "get": {
         "tags": [
@@ -21772,6 +22708,239 @@
           },
           "404": {
             "description": "No Snyk connection is configured for this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/sophos-central": {
+      "get": {
+        "tags": [
+          "sophos_central::routes"
+        ],
+        "operationId": "readSophosCentralConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's Sophos Central connection, required role, current parameters and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SophosCentralConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/sophos-central/runs": {
+      "post": {
+        "tags": [
+          "sophos_central::routes"
+        ],
+        "operationId": "runSophosCentralNow",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SophosCentralOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SophosCentralConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Sophos Central tenant is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (sophos_central_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/sophos-central/schedule": {
+      "post": {
+        "tags": [
+          "sophos_central::routes"
+        ],
+        "operationId": "configureSophosCentralSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SophosCentralScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; returns the updated connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SophosCentralConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No Sophos Central tenant is connected to this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -22601,9 +23770,10 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "The time state of a control's next review, as the controls register filters and reports it.",
+              "description": "The time state the register filters a control's next review by, as My work groups reviews: a review due today is `due_today` whatever the due-soon window, so `due_soon` and `upcoming` leave it out.",
               "enum": [
                 "overdue",
+                "due_today",
                 "due_soon",
                 "upcoming"
               ]
@@ -23200,6 +24370,16 @@
           },
           "409": {
             "description": "Expected control revision is stale or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The evidence date is later than the upload (evidence_date_after_upload)",
             "content": {
               "application/json": {
                 "schema": {
@@ -23835,6 +25015,16 @@
           },
           "409": {
             "description": "The item was retired or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The evidence date is later than the upload (evidence_date_after_upload)",
             "content": {
               "application/json": {
                 "schema": {
@@ -27424,7 +28614,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The workspace's custom rules by identifier, a page at a time",
+            "description": "The workspace's custom rules in use by identifier, a page at a time; retired rules are left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -27665,6 +28855,210 @@
           }
         },
         "x-required-capability": "contribution:own_controls | test_settings:workspace | reviewer"
+      }
+    },
+    "/api/custom-rules/{ruleId}/retire": {
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "retireCustomRule",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireCustomRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rule retired and recorded in Activity: it accepts no result, is no longer expected and leaves the default lists; its results stay. Repeating the request ID returns the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCustomRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown rule, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "custom_rule_retired: the rule was already retired by another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rule could not be retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/custom-rules/{ruleId}/versions": {
+      "post": {
+        "tags": [
+          "custom_rules"
+        ],
+        "operationId": "reviseCustomRule",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseCustomRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "A new version of the rule's definition, recorded in Activity. The identifier does not change, and a result keeps the wording of the version it was reported under. Repeating the request ID with the same request returns the rule",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedCustomRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid text, cadence, version or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown rule, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "custom_rule_retired: the rule is retired; revision_changed: the rule has a newer version than the one edited; custom_rule_unchanged: the definition is the current one; request_id_reused: the request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rule could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/data-subject-requests": {
@@ -32045,6 +33439,96 @@
           }
         },
         "x-required-capability": "program_management:workspace | tester"
+      },
+      "put": {
+        "tags": [
+          "external_findings"
+        ],
+        "operationId": "updateExternalFinding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFinding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Finding as edited, or as it stands for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, no field to change, or one member as both tester and remediation owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed, request origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Finding or members unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Title or scope changed after the original report, or request ID already used for different inputs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/external-findings/{id}/report-files": {
@@ -33933,7 +35417,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Cursor from nextBefore on the preceding page",
+            "description": "Cursor from nextBefore on the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
@@ -34010,11 +35494,36 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc or deadline_asc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the incident register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "deadline_asc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 incidents newest first with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements",
+            "description": "Up to 30 incidents ordered by sort (newest first by default) with real-incident summary counts and workspace settings; reviewers see only incidents pinned to their open engagements",
             "content": {
               "application/json": {
                 "schema": {
@@ -34024,7 +35533,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter or page cursor",
+            "description": "Invalid filter, page cursor, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -37343,7 +38852,7 @@
             }
           },
           "400": {
-            "description": "Incomplete SoA, excluded control missing justification, or invalid singleOperator flag",
+            "description": "Incomplete SoA, no decided Annex A control, excluded control missing justification, or invalid singleOperator flag",
             "content": {
               "application/json": {
                 "schema": {
@@ -38751,6 +40260,345 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/members/{memberId}/handover": {
+      "post": {
+        "tags": [
+          "member_handover"
+        ],
+        "operationId": "handOverMemberWork",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Active or deactivated member whose work is handed over",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberHandover"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberHandoverOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each chosen item the member still owns moved to its new owner, with a handover record and the owner change its register records; an item the new owner may not own, that is no longer open work of the member, or whose new owner was deactivated, is listed as skipped. The membership change the request named was made when nothing was skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberHandoverOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid reason, request ID, owner, assignment list or membership change, or the member named as their own new owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The member, an item or a new owner is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused, a record reached the revision limit, the membership change was refused (role unchanged, the workspace would have no administrator, or an example roster member), or another request held the member when the change was due (member_busy: send the same request again); nothing was handed over",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The handover could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/members/{memberId}/handover-owners": {
+      "get": {
+        "tags": [
+          "member_handover"
+        ],
+        "operationId": "listHandoverOwners",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Active or deactivated member whose work is handed over",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "The kind of work the members may own",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/OwnedKind"
+            }
+          },
+          {
+            "name": "prefix",
+            "in": "query",
+            "description": "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page of the same kind and prefix",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active members who may own this kind of work, with their display names, role and contact email, in ascending member ID order; the member whose work is handed over is listed when they may own it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoverOwnerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, prefix or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who manage members may read who can take over work; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Members could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/members/{memberId}/owned-work": {
+      "get": {
+        "tags": [
+          "member_handover"
+        ],
+        "operationId": "listMemberOwnedWork",
+        "parameters": [
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Active or deactivated member of the workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only this kind of work; required with after",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OwnedKind"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Copy nextAfter from the preceding page of the same kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Say whether the member may own each kind with this role instead of their current membership",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          {
+            "name": "presets",
+            "in": "query",
+            "description": "With role=operator: comma-separated presets the member would hold; absent keeps an operator's presets",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedWork"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, cursor, role or presets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who manage members may read owned work; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Owned work could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/members/{memberId}/role": {
       "post": {
         "tags": [
@@ -39864,7 +41712,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "description": "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
             "content": {
               "application/json": {
                 "schema": {
@@ -57649,11 +59497,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "true reads only retired rules; omitted or false only the rules in use",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The workspace's custom rules by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them",
+            "description": "The workspace's custom rules in use, or with archived=true its retired ones, by identifier, a page at a time, each with whether it is reported and its subjects' latest self-reported results counted by outcome. A reviewer gets only the rules with a result selected for them",
             "content": {
               "application/json": {
                 "schema": {
@@ -58798,7 +60655,7 @@
             }
           },
           "409": {
-            "description": "The idempotency key was sent before with a different request",
+            "description": "idempotency_key_reused: the idempotency key was sent before with a different request; custom_rule_retired: the rule is retired and takes no new result",
             "content": {
               "application/json": {
                 "schema": {
@@ -59006,7 +60863,7 @@
             }
           },
           "409": {
-            "description": "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted)",
+            "description": "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when evidence for its period came first)",
             "content": {
               "application/json": {
                 "schema": {
@@ -59170,7 +61027,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page (default newest order only; cannot be combined with page)",
             "required": false,
             "schema": {
               "type": "string"
@@ -59229,11 +61086,37 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), name_asc, name_desc, next_review_asc or next_review_desc",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vendor register page.",
+              "enum": [
+                "newest",
+                "name_asc",
+                "name_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements",
+            "description": "Up to 30 vendors, ordered by sort (newest first by default); a reviewer sees only vendors selected in their open engagements",
             "content": {
               "application/json": {
                 "schema": {
@@ -59243,7 +61126,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor, view, filter or catalog vendor ID",
+            "description": "Invalid page cursor, view, filter, catalog vendor ID, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -59587,7 +61470,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared without a data processing agreement reference or recorded reason",
+            "description": "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -60609,7 +62492,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required)",
+            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -60906,7 +62789,7 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use `nextBefore` from the preceding page.",
+            "description": "Use `nextBefore` from the preceding page (default newest order only; cannot be combined\nwith page).",
             "required": false,
             "schema": {
               "type": "string"
@@ -61017,11 +62900,37 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vulnerability register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "due_asc",
+                "due_desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page number; cannot be combined with before.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 vulnerabilities visible to this member, newest first, with summary counts",
+            "description": "Up to 30 vulnerabilities visible to this member, ordered by sort (newest first by default), with summary counts",
             "content": {
               "application/json": {
                 "schema": {
@@ -61031,7 +62940,7 @@
             }
           },
           "400": {
-            "description": "Invalid cursor, filter or date range",
+            "description": "Invalid cursor, filter, date range, sort or page",
             "content": {
               "application/json": {
                 "schema": {
@@ -61161,6 +63070,107 @@
           },
           "500": {
             "description": "Vulnerability could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/change-status": {
+      "post": {
+        "tags": [
+          "vulnerabilities::bulk"
+        ],
+        "operationId": "changeVulnerabilityStatuses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkChangeVulnerabilityStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVulnerabilityOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each vulnerability with a different work status moved to open or in progress and recorded in its history and Activity; vulnerabilities that are closed or already have that status are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVulnerabilityOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status, request ID or vulnerability list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A vulnerability is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The status change could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -61493,6 +63503,107 @@
           },
           "500": {
             "description": "Policy could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/reassign-owner": {
+      "post": {
+        "tags": [
+          "vulnerabilities::bulk"
+        ],
+        "operationId": "reassignVulnerabilityOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignVulnerabilityOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVulnerabilityOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each open or in-progress vulnerability with a different owner moved to the new owner and recorded in its history and Activity; vulnerabilities that are closed or already owned by that member are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVulnerabilityOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or vulnerability list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A vulnerability or the requested owner is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -62786,6 +64897,15 @@
             }
           },
           {
+            "name": "excludeKind",
+            "in": "query",
+            "description": "Comma-separated event kinds to leave out (e.g. `signed_in`), for a list that should not show routine events.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "description": "Inclusive UTC start date (`YYYY-MM-DD`).",
@@ -63151,6 +65271,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number from 1, 30 requests a page; not with a cursor",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -63165,7 +65296,7 @@
             }
           },
           "400": {
-            "description": "Invalid filter or cursor",
+            "description": "Invalid filter, cursor or page, or a page with a cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -63236,7 +65367,7 @@
             }
           },
           "201": {
-            "description": "Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped",
+            "description": "Each request that waits for a submission moved to the new due date, with the earlier date and the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain",
             "content": {
               "application/json": {
                 "schema": {
@@ -63246,7 +65377,7 @@
             }
           },
           "400": {
-            "description": "Invalid reason, due date or request list, or a due date before today in UTC (invalid_due_date)",
+            "description": "Invalid reason, due date, request list or filters, both a list and filters, or a due date before today in UTC (invalid_due_date)",
             "content": {
               "application/json": {
                 "schema": {
@@ -63286,7 +65417,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused",
+            "description": "Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -63337,7 +65468,7 @@
             }
           },
           "201": {
-            "description": "Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped",
+            "description": "Each request that waits for a submission moved to the new assignee, with the reason kept and recorded in Activity; the others are listed as skipped. With matching, at most a page of the matching requests, and how many remain",
             "content": {
               "application/json": {
                 "schema": {
@@ -63347,7 +65478,7 @@
             }
           },
           "400": {
-            "description": "Invalid reason, assignee or request list",
+            "description": "Invalid reason, assignee, request list or filters, or both a list and filters",
             "content": {
               "application/json": {
                 "schema": {
@@ -63387,7 +65518,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused",
+            "description": "Request ID reused, or the requests the filters match changed since the register or the previous call counted them, so nothing was changed (evidence_requests_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -63554,6 +65685,87 @@
           }
         },
         "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/workspace/name": {
+      "put": {
+        "tags": [
+          "workspace_name"
+        ],
+        "operationId": "renameWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameWorkspace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The workspace's name saved. Saving the name it already has changes nothing and records no activity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceName"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is empty, longer than 160 characters or on more than one line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators rename the workspace, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The name could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/readiness/control-evidence": {
@@ -64156,6 +66368,14 @@
           "lapsed"
         ]
       },
+      "AccessDecision": {
+        "type": "string",
+        "description": "The reviewer's decision on one account.",
+        "enum": [
+          "keep",
+          "revoke"
+        ]
+      },
       "AccessEndReason": {
         "type": "string",
         "enum": [
@@ -64215,6 +66435,305 @@
             "description": "Always `access_ended`."
           }
         }
+      },
+      "AccessReview": {
+        "type": "object",
+        "description": "One access review with its progress.",
+        "required": [
+          "id",
+          "systemName",
+          "source",
+          "sourceNote",
+          "asOf",
+          "dueOn",
+          "reviewer",
+          "startedBy",
+          "status",
+          "signedOffBy",
+          "signedOffAt",
+          "accountCount",
+          "decidedCount",
+          "revokedCount",
+          "openRemovalCount",
+          "overdue"
+        ],
+        "properties": {
+          "accountCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the review started and its list of accounts was frozen."
+          },
+          "decidedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "openRemovalCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Revoked accounts whose removal is not recorded yet."
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Still in review after its due date (UTC)."
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revokedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "signedOffAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "signedOffBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/AccessReviewSource"
+          },
+          "sourceNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which export a pasted list came from; null for workspace members."
+          },
+          "startedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccessReviewStatus"
+          },
+          "systemName": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessReviewAccount": {
+        "type": "object",
+        "description": "One account of a review's frozen list, with its decision and removal.",
+        "required": [
+          "id",
+          "account",
+          "displayName",
+          "role",
+          "isMember",
+          "state",
+          "decision",
+          "reason",
+          "decidedBy",
+          "decidedAt",
+          "removedOn",
+          "removalReference",
+          "removalRecordedBy",
+          "removalRecordedAt",
+          "own"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The account's identifier in the system: a member ID, a login or an email."
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccessDecision"
+              }
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "isMember": {
+            "type": "boolean",
+            "description": "Whether the account belongs to a member of this workspace."
+          },
+          "own": {
+            "type": "boolean",
+            "description": "The viewer's own account, which they may not decide."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "removalRecordedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "removalRecordedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          },
+          "removalReference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ticket or change that removed it."
+          },
+          "removedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the access was removed in the system."
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccessReviewAccountState"
+          }
+        }
+      },
+      "AccessReviewAccountState": {
+        "type": "string",
+        "description": "Where one account stands: not decided yet, kept, revoked with its removal still to record, or\nrevoked and removed.",
+        "enum": [
+          "to_decide",
+          "kept",
+          "removal_open",
+          "removed"
+        ]
+      },
+      "AccessReviewDetail": {
+        "type": "object",
+        "description": "One access review with its frozen list and what the viewer may do with it.",
+        "required": [
+          "access",
+          "review",
+          "accounts",
+          "canDecide",
+          "canSignOff"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewAccount"
+            }
+          },
+          "canDecide": {
+            "type": "boolean",
+            "description": "Whether the viewer may decide accounts (other than their own) and record removals."
+          },
+          "canSignOff": {
+            "type": "boolean",
+            "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\nthe reviewer and decided none of its accounts."
+          },
+          "review": {
+            "$ref": "#/components/schemas/AccessReview"
+          }
+        }
+      },
+      "AccessReviewPage": {
+        "type": "object",
+        "description": "A page of access reviews, newest first.",
+        "required": [
+          "access",
+          "reviews",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReview"
+            }
+          }
+        }
+      },
+      "AccessReviewSource": {
+        "type": "string",
+        "description": "Where a review's frozen list of accounts came from.",
+        "enum": [
+          "workspace_members",
+          "pasted_list"
+        ]
+      },
+      "AccessReviewStatus": {
+        "type": "string",
+        "description": "Whether a review is still being worked on or signed off.",
+        "enum": [
+          "in_review",
+          "completed"
+        ]
       },
       "AcknowledgePolicy": {
         "type": "object",
@@ -66400,7 +68919,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Required when the vendor receives personal data and has no data processing agreement reference."
+                "description": "Required when the vendor receives personal data and has no data processing agreement reference or link."
               }
             }
           }
@@ -66916,9 +69435,7 @@
           "vendorCertificatesExpiring",
           "vendorCertificatesExpired",
           "overdueManagementReviews",
-          "overdueInternalAudits",
-          "overduePolicyAcknowledgements",
-          "policyAcknowledgementRenewalsDue"
+          "overdueInternalAudits"
         ],
         "properties": {
           "auditorFollowUps": {
@@ -66945,10 +69462,6 @@
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Overdue draft management reviews, or the workspace's overdue management review cadence when no draft exists."
           },
-          "overduePolicyAcknowledgements": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies with at least one overdue recipient."
-          },
           "overdueRemediations": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Open remediation tasks whose due date is before today in UTC."
@@ -66956,10 +69469,6 @@
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls whose next review date is before today in UTC."
-          },
-          "policyAcknowledgementRenewalsDue": {
-            "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Open distribution rounds of in-force policies whose periodic renewal date has arrived."
           },
           "policyReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -66995,7 +69504,6 @@
           "remediation",
           "exception",
           "policy",
-          "policy_acknowledgement",
           "follow_up",
           "vendor",
           "evidence_request",
@@ -68070,6 +70578,35 @@
           },
           "report": {
             "$ref": "#/components/schemas/Report"
+          }
+        }
+      },
+      "AuditReviewerDirectory": {
+        "type": "object",
+        "required": [
+          "access",
+          "signInMethod",
+          "reviewers",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReviewer"
+            }
+          },
+          "signInMethod": {
+            "$ref": "#/components/schemas/SignInMethod"
           }
         }
       },
@@ -69809,6 +72346,13 @@
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
           },
+          "identity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Azure identity used for this verification (signed-in CLI user or service principal ID)."
+          },
           "requiredPermissions": {
             "type": "array",
             "items": {
@@ -71388,6 +73932,44 @@
         },
         "additionalProperties": false
       },
+      "BulkChangeVulnerabilityStatus": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/change-status`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "vulnerabilityIds",
+          "status"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EditableVulnerabilityStatus"
+          },
+          "vulnerabilityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 30 distinct vulnerability IDs.",
+            "maxItems": 30,
+            "minItems": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkControlOwnerOutcome": {
         "type": "object",
         "required": [
@@ -71461,7 +74043,6 @@
           "workspaceId",
           "memberId",
           "requestId",
-          "requests",
           "dueOn",
           "reason"
         ],
@@ -71469,6 +74050,17 @@
           "dueOn": {
             "type": "string",
             "format": "date"
+          },
+          "matching": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MatchingRequests",
+                "description": "The requests the register's filters match that wait for a submission, a page at a time;\ninstead of `requests`."
+              }
+            ]
           },
           "memberId": {
             "type": "string"
@@ -71484,7 +74076,7 @@
             "items": {
               "$ref": "#/components/schemas/RegisterRequestKey"
             },
-            "description": "One to 30 distinct requests."
+            "description": "One to 30 distinct requests; leave empty with `matching`."
           },
           "workspaceId": {
             "type": "string"
@@ -71552,11 +74144,32 @@
         "required": [
           "access",
           "updated",
-          "skipped"
+          "skipped",
+          "remaining",
+          "nextAfter"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegisterRequestKey",
+                "description": "With `matching` while `remaining` is above zero: the last request this call reached. Null\notherwise."
+              }
+            ]
+          },
+          "remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "With `matching`: the matching requests after this call's, still to act on. While it is above\nzero, the next call sends it as `count` with `nextAfter` as `after`. Null for a list."
           },
           "skipped": {
             "type": "array",
@@ -71603,7 +74216,6 @@
           "workspaceId",
           "memberId",
           "requestId",
-          "requests",
           "assigneeMemberId",
           "reason"
         ],
@@ -71611,6 +74223,17 @@
           "assigneeMemberId": {
             "type": "string",
             "description": "An active operator or participant."
+          },
+          "matching": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MatchingRequests",
+                "description": "The requests the register's filters match that wait for a submission, a page at a time;\ninstead of `requests`."
+              }
+            ]
           },
           "memberId": {
             "type": "string"
@@ -71626,7 +74249,7 @@
             "items": {
               "$ref": "#/components/schemas/RegisterRequestKey"
             },
-            "description": "One to 30 distinct requests."
+            "description": "One to 30 distinct requests; leave empty with `matching`."
           },
           "workspaceId": {
             "type": "string"
@@ -71740,6 +74363,45 @@
         },
         "additionalProperties": false
       },
+      "BulkReassignVulnerabilityOwner": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/reassign-owner`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "vulnerabilityIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An active operator in the same workspace."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "vulnerabilityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 30 distinct vulnerability IDs.",
+            "maxItems": 30,
+            "minItems": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkRiskOwnerOutcome": {
         "type": "object",
         "required": [
@@ -71773,6 +74435,34 @@
           "unchanged",
           "not_movable"
         ]
+      },
+      "BulkVulnerabilityOutcome": {
+        "type": "object",
+        "description": "The answer of a bulk change.",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedVulnerability"
+            },
+            "description": "The vulnerabilities left as they were, in the order they were sent."
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vulnerability"
+            },
+            "description": "The vulnerabilities that changed, as they are now, in the order they were sent."
+          }
+        }
       },
       "BulkWorkOutcome": {
         "type": "object",
@@ -72945,6 +75635,7 @@
           "changes",
           "total",
           "nextAfter",
+          "hasMore",
           "settings"
         ],
         "properties": {
@@ -72956,6 +75647,10 @@
             "items": {
               "$ref": "#/components/schemas/ChangeRecord"
             }
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active period, filters and sort."
           },
           "nextAfter": {
             "type": [
@@ -73408,6 +76103,16 @@
                 "$ref": "#/components/schemas/Member"
               }
             ]
+          },
+          "blockers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RetentionBlocker"
+            },
+            "description": "Active holders blocking deletion of this check's receipts; present only for members who\nmay read record retention status."
           },
           "check": {
             "$ref": "#/components/schemas/Check"
@@ -75522,6 +78227,8 @@
           "linear",
           "snyk",
           "people_joins",
+          "sophos_central",
+          "snowflake",
           "tenable_vm",
           "qualys_vmdr"
         ]
@@ -75794,6 +78501,13 @@
               "ownerActive": {
                 "type": "boolean",
                 "description": "Whether the owner may still own controls: an operator of this workspace."
+              },
+              "requirementRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Identifiers of the active framework requirements mapped to the current revision, ordered by\nframework then requirement position (`CC6.1`); empty on older revisions."
               },
               "retirement": {
                 "oneOf": [
@@ -77270,6 +79984,17 @@
                   "$ref": "#/components/schemas/ControlFieldChange"
                 },
                 "description": "Fields that changed from the preceding revision, in display order; empty on revision 1."
+              },
+              "handover": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HandoverNote",
+                    "description": "Why the control was handed to its new owner, on the revision a member handover wrote."
+                  }
+                ]
               }
             }
           }
@@ -80726,7 +83451,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "How many rules match the search, of those this viewer may see."
+            "description": "How many rules match the search and the archived filter, of those this viewer may see."
           }
         }
       },
@@ -80834,7 +83559,9 @@
           "failsWhen",
           "cadenceHours",
           "createdBy",
-          "createdAt"
+          "createdAt",
+          "version",
+          "retirement"
         ],
         "properties": {
           "cadenceHours": {
@@ -80863,8 +83590,24 @@
           "passesWhen": {
             "type": "string"
           },
+          "retirement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomRuleRetirement",
+                "description": "Who retired the rule and when; null while it is in use. A retired rule accepts no result\nand is no longer expected."
+              }
+            ]
+          },
           "title": {
             "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The definition's version: 1 as defined, one more with each edit. A result keeps the\nwording of the version it was reported under."
           }
         }
       },
@@ -80930,7 +83673,7 @@
             "items": {
               "$ref": "#/components/schemas/CustomRuleDefinition"
             },
-            "description": "The workspace's custom rules by identifier, a page at a time."
+            "description": "The workspace's custom rules in use by identifier, a page at a time; retired rules are left\nout."
           }
         }
       },
@@ -80982,12 +83725,30 @@
           }
         }
       },
+      "CustomRuleRetirement": {
+        "type": "object",
+        "description": "Who retired a custom rule and when.",
+        "required": [
+          "retiredAt",
+          "retiredBy"
+        ],
+        "properties": {
+          "retiredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retiredBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
       "CustomRuleState": {
         "type": "string",
         "description": "Whether a custom rule has a result within its cadence.",
         "enum": [
           "reported",
-          "not_reported"
+          "not_reported",
+          "retired"
         ]
       },
       "DataDisposition": {
@@ -87795,7 +90556,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Why the vendor receives personal data without a data processing agreement, up to 2,000\ncharacters. Replaces the recorded reason. An approved or in-use vendor that shares personal\ndata needs either this or a data processing agreement reference."
+                "description": "Why the vendor receives personal data without a data processing agreement, up to 2,000\ncharacters. Replaces the recorded reason. An approved or in-use vendor that shares personal\ndata needs either this, a data processing agreement reference, or a link to one."
               }
             }
           }
@@ -89491,6 +92252,14 @@
           "acceptance_pending",
           "acceptance_withdrawn",
           "access_ended",
+          "access_review_account_not_revoked",
+          "access_review_completed",
+          "access_review_not_ready",
+          "access_review_own_account",
+          "access_review_removal_recorded",
+          "access_review_reviewer_not_eligible",
+          "access_review_signer_decided",
+          "access_review_signer_is_reviewer",
           "access_unavailable",
           "access_window_too_long",
           "already_accepted",
@@ -89573,6 +92342,8 @@
           "crowdstrike_falcon_run_in_progress",
           "csv_has_invalid_rows",
           "custom_endpoint_not_allowed",
+          "custom_rule_retired",
+          "custom_rule_unchanged",
           "datadog_run_in_progress",
           "decision_reasoning_required",
           "deel_run_in_progress",
@@ -89651,8 +92422,10 @@
           "evidence_request_already_submitted",
           "evidence_request_assignee_required",
           "evidence_request_assignee_role_not_allowed",
+          "evidence_request_covered",
           "evidence_request_not_open",
           "evidence_request_not_submitted",
+          "evidence_requests_changed",
           "evidence_review_not_independent",
           "evidence_revision_changed",
           "evidence_schedule_missing",
@@ -89852,6 +92625,7 @@
           "iso27001_soa_draft_already_exists",
           "iso27001_soa_incomplete",
           "iso27001_soa_justification_required",
+          "iso27001_soa_no_decisions",
           "iso27001_soa_not_approved",
           "iso27001_soa_not_draft",
           "item_already_cancelled",
@@ -89880,6 +92654,7 @@
           "management_review_attendees_required",
           "management_review_completed",
           "management_review_inputs_incomplete",
+          "member_busy",
           "member_exists",
           "metrics_token_invalid",
           "metrics_token_required",
@@ -90065,7 +92840,9 @@
           "slack_team_mismatch",
           "slack_token_refused",
           "slack_unavailable",
+          "snowflake_run_in_progress",
           "snyk_run_in_progress",
+          "sophos_central_run_in_progress",
           "source_authentication_failed",
           "source_coverage_incomplete",
           "source_page_limit",
@@ -91729,6 +94506,7 @@
           "asOf",
           "counts",
           "matching",
+          "awaitingMatching",
           "requests",
           "nextAfter",
           "owners",
@@ -91742,6 +94520,11 @@
           "asOf": {
             "type": "string",
             "format": "date"
+          },
+          "awaitingMatching": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The matching requests that wait for a submission: the ones a bulk action over every matching\nrequest changes, and the count it confirms."
           },
           "controls": {
             "type": "array",
@@ -95877,6 +98660,7 @@
         "type": "string",
         "enum": [
           "application_default",
+          "host_identity",
           "key_file"
         ]
       },
@@ -96124,6 +98908,13 @@
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
           },
+          "identity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Google Cloud identity (service account email) used for this verification."
+          },
           "projects": {
             "type": "array",
             "items": {
@@ -96140,6 +98931,13 @@
               "type": "string"
             },
             "description": "Every permission the shipped tests read with."
+          },
+          "sourceIdentity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When impersonating a service account, the source identity that requested the token."
           }
         }
       },
@@ -97036,6 +99834,32 @@
           }
         }
       },
+      "HandedOverItem": {
+        "type": "object",
+        "description": "One item handed over to its new owner.",
+        "required": [
+          "kind",
+          "id",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnedKind"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Handoff": {
         "type": "object",
         "required": [
@@ -97703,6 +100527,118 @@
           {
             "$ref": "#/components/schemas/WithdrawnHandoffReport"
           }
+        ]
+      },
+      "HandoverAssignment": {
+        "type": "object",
+        "description": "Hands items of a member to a new owner: every open item of `kind` the member owns, or, with\n`id`, that one item (`parentId` names an evidence request's control). An item assignment wins\nover its kind's group assignment.",
+        "required": [
+          "kind",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnedKind"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "HandoverNote": {
+        "type": "object",
+        "description": "Why an administrator handed a record over to a new owner, shown on the history entry the\nhandover wrote.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "The reason the administrator gave when handing the record over."
+          }
+        }
+      },
+      "HandoverOwner": {
+        "type": "object",
+        "description": "A member who may take over a kind of work, by display name (empty when the member has not set\none), with their role and the contact email that tells two members of the same name apart.",
+        "required": [
+          "memberId",
+          "displayName",
+          "role",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
+      "HandoverOwnerPage": {
+        "type": "object",
+        "description": "One page of the members who may take over a kind of work.",
+        "required": [
+          "access",
+          "memberIds",
+          "members",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoverOwner"
+            },
+            "description": "The same members in the same order, with their display names, roles and contact emails."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "HandoverSkipReason": {
+        "type": "string",
+        "description": "Why one item was not handed over.",
+        "enum": [
+          "owner_not_allowed",
+          "not_owned",
+          "owner_deactivated"
         ]
       },
       "Health": {
@@ -99542,6 +102478,7 @@
           "asOf",
           "total",
           "nextBefore",
+          "hasMore",
           "summary",
           "settings",
           "incidents"
@@ -99553,6 +102490,10 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active search, filters and sort."
           },
           "incidents": {
             "type": "array",
@@ -109238,6 +112179,63 @@
         },
         "additionalProperties": false
       },
+      "MatchingRequests": {
+        "type": "object",
+        "description": "The requests of the register that match its filters and wait for a submission, on any page: the\nfilters as the list takes them, and how many the person confirmed. One call acts on at most a\npage of them, the first by control and request ID after `after`, and its answer's `remaining`\nand `nextAfter` name the next call.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegisterRequestKey",
+                "description": "The previous answer's `nextAfter`; left out on the first call."
+              }
+            ]
+          },
+          "control": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The matching requests after `after` still to act on: on the first call the register's\n`awaitingMatching` under these filters, as the person confirmed it, and on each later call\nthe previous answer's `remaining`. The server reads the filters again in the action's\ntransaction and refuses with `evidence_requests_changed`, changing nothing, when it counts\nanother number, so the action never changes more requests than the person was told.",
+            "minimum": 1
+          },
+          "framework": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "Member": {
         "type": "object",
         "description": "The member as the API answers with it: the presets with the capabilities they grant, read\nfrom the matrix, so the web app hides what the member may not do without a list of its own.",
@@ -109254,6 +112252,10 @@
             },
             "description": "What the presets grant, each capability at its widest reach. Left out for an external\nmember."
           },
+          "displayName": {
+            "type": "string",
+            "description": "The member's display name, else their contact email; left out when they have neither."
+          },
           "memberId": {
             "type": "string"
           },
@@ -109269,6 +112271,10 @@
           },
           "workspaceId": {
             "type": "string"
+          },
+          "workspaceName": {
+            "type": "string",
+            "description": "The workspace's display name; left out until an administrator sets it."
           }
         }
       },
@@ -109298,6 +112304,51 @@
           }
         }
       },
+      "MemberChangeAfterHandover": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Deactivates the member.",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "deactivate"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes the member's role, or an internal member's presets; no presets keep an internal\nmember's presets.",
+            "required": [
+              "role",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "change_role"
+                ]
+              },
+              "presets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Preset"
+                }
+              },
+              "role": {
+                "$ref": "#/components/schemas/Role"
+              }
+            }
+          }
+        ],
+        "description": "The membership change a handover leads to, made in the handover's transaction once every\nchosen item was handed over. It is refused for the same reasons as the change's own route, and\na refused change moves no work."
+      },
       "MemberDirectory": {
         "type": "object",
         "required": [
@@ -109324,6 +112375,88 @@
           },
           "signInMethod": {
             "$ref": "#/components/schemas/SignInMethod"
+          }
+        }
+      },
+      "MemberHandover": {
+        "type": "object",
+        "description": "Hands a member's owned work to new owners in one transaction.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "reason",
+          "assignments"
+        ],
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoverAssignment"
+            }
+          },
+          "memberChange": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberChangeAfterHandover",
+                "description": "The deactivation or role change to make once every chosen item was handed over."
+              }
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Recorded on every item handed over (1 to 2000 characters)."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MemberHandoverOutcome": {
+        "type": "object",
+        "description": "What a handover moved and what it left.",
+        "required": [
+          "access",
+          "handedOver",
+          "skipped",
+          "member"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "handedOver": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandedOverItem"
+            }
+          },
+          "member": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberRow",
+                "description": "The member after the membership change the handover named; null when it named none, or\nwhen an item was skipped and the change was not made."
+              }
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedHandoverItem"
+            }
           }
         }
       },
@@ -114344,6 +117477,30 @@
           }
         }
       },
+      "NonconformityRevision": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NonconformitySummary"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "handover": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HandoverNote",
+                    "description": "Why the corrective action was handed to its new owner, on the revision a member handover\nwrote."
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "A nonconformity as one of its revisions recorded it."
+      },
       "NonconformityRevisionPage": {
         "type": "object",
         "required": [
@@ -114364,7 +117521,7 @@
           "revisions": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NonconformitySummary"
+              "$ref": "#/components/schemas/NonconformityRevision"
             }
           }
         }
@@ -117204,6 +120361,107 @@
           }
         }
       },
+      "OwnedKind": {
+        "type": "string",
+        "description": "A kind of work a member owns.",
+        "enum": [
+          "control",
+          "risk",
+          "evidence_request",
+          "remediation_task",
+          "corrective_action",
+          "policy"
+        ]
+      },
+      "OwnedWork": {
+        "type": "object",
+        "description": "The work a member owns, one group per kind.",
+        "required": [
+          "access",
+          "memberId",
+          "groups"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedWorkGroup"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
+      "OwnedWorkGroup": {
+        "type": "object",
+        "description": "The items of one kind a member owns: how many, whether the member may own this kind (with\ntheir current membership, or with the role and presets the request names), and one page.",
+        "required": [
+          "kind",
+          "total",
+          "memberMayOwn",
+          "items",
+          "nextAfter"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedWorkItem"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnedKind"
+          },
+          "memberMayOwn": {
+            "type": "boolean"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OwnedWorkItem": {
+        "type": "object",
+        "description": "One item a member owns.",
+        "required": [
+          "id",
+          "title",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What an evidence request asks for, or the vendor of a remediation task."
+          },
+          "id": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence request belongs to."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PackList": {
         "type": "object",
         "required": [
@@ -118550,6 +121808,31 @@
           "acknowledged"
         ]
       },
+      "PastedAccount": {
+        "type": "object",
+        "description": "One account of a pasted list.",
+        "required": [
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "PauseDsrClock": {
         "type": "object",
         "required": [
@@ -119758,7 +123041,7 @@
           },
           "assigneeActive": {
             "type": "boolean",
-            "description": "Whether the assignee may still be asked for evidence, as an operator of the workspace."
+            "description": "Whether the assignee may still answer the request: an active member whose role may be\nasked for evidence, as on every other list of requests."
           },
           "dueOn": {
             "type": "string",
@@ -119769,7 +123052,7 @@
           },
           "overdue": {
             "type": "boolean",
-            "description": "Not submitted and past its due date, by the same rule as every other overdue list."
+            "description": "Still waiting for a submission, so evidence does not cover the period yet, and past its\ndue date, by the same rule as every other overdue list."
           },
           "reassignedFrom": {
             "oneOf": [
@@ -120322,6 +123605,33 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "PolicyAcknowledgementCount": {
+        "type": "object",
+        "description": "Acknowledgements of one listed policy's revision in force.",
+        "required": [
+          "policyId",
+          "revision",
+          "assigned",
+          "acknowledged"
+        ],
+        "properties": {
+          "acknowledged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assigned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -121922,6 +125232,17 @@
           "changedByMemberId": {
             "type": "string"
           },
+          "handover": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HandoverNote",
+                "description": "Why the policy was handed to its new owner, on the revision a member handover wrote."
+              }
+            ]
+          },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
           },
@@ -122017,11 +125338,19 @@
         "required": [
           "access",
           "policies",
-          "nextBefore"
+          "nextBefore",
+          "acknowledgements"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "acknowledgements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAcknowledgementCount"
+            },
+            "description": "Acknowledgements of the revision in force of each listed policy that has one: who it is assigned to now and\nhow many of them acknowledged it. The same counts as the policy's row in Required policies."
           },
           "nextBefore": {
             "type": [
@@ -123227,6 +126556,10 @@
           "linear_workspace",
           "snyk_connection",
           "snyk_workspace",
+          "sophos_central_connection",
+          "sophos_central_workspace",
+          "snowflake_connection",
+          "snowflake_workspace",
           "tenable_vm_connection",
           "tenable_vm_workspace",
           "qualys_vmdr_connection",
@@ -124077,11 +127410,19 @@
           "access",
           "revisions",
           "nextBefore",
-          "lifecycleEvents"
+          "lifecycleEvents",
+          "handovers"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "handovers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskRevisionHandover"
+            },
+            "description": "Why the risk was handed to its new owner, for each revision in this page a member handover\nwrote, newest first."
           },
           "lifecycleEvents": {
             "type": "array",
@@ -127058,6 +130399,69 @@
           }
         }
       },
+      "RecordAccessDecision": {
+        "type": "object",
+        "description": "Keeps or revokes one account. A revoke needs a reason.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId",
+          "decision"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AccessDecision"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordAccessRemoval": {
+        "type": "object",
+        "description": "Records the removal of one revoked account.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId",
+          "removedOn",
+          "reference"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "description": "The ticket or change that removed it."
+          },
+          "removedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the access was removed in the system (UTC), between the review's start and today."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordActivityReview": {
         "type": "object",
         "required": [
@@ -128524,7 +131928,7 @@
       },
       "RegisterState": {
         "type": "string",
-        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence and that evidence is fresh. Any other request,\nwhether it still waits, waits for review or was rejected, is due soon while its control is due\nsoon and never provided otherwise.",
+        "description": "Where a request stands, by the evidence-freshness rule of its control (the rule readiness\nuses). A request still waiting for a submission past its due date is overdue. Otherwise it is\nstale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted\nits latest submission as control evidence, or evidence covers the period it asks for before\nanyone answered it, and that evidence is fresh. Any other request, whether it still waits,\nwaits for review or was rejected, is due soon while its control is due soon and never provided\notherwise.",
         "enum": [
           "collected",
           "due_soon",
@@ -128635,6 +132039,24 @@
           }
         }
       },
+      "RemediationHandover": {
+        "type": "object",
+        "description": "A member handover as a task's history shows it.",
+        "required": [
+          "reason",
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/RemediationPerson",
+            "description": "The member who owned the task before the handover."
+          },
+          "reason": {
+            "type": "string",
+            "description": "The reason the administrator gave when handing the task over."
+          }
+        }
+      },
       "RemediationHistoryEntry": {
         "type": "object",
         "required": [
@@ -128680,6 +132102,17 @@
               {
                 "$ref": "#/components/schemas/FixDocument",
                 "description": "On a recorded, returned or verified fix: the evidence document named on that step."
+              }
+            ]
+          },
+          "handover": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationHandover",
+                "description": "On an assignment a member handover wrote: who held the task before and the reason given."
               }
             ]
           },
@@ -129171,6 +132604,21 @@
             "type": "string"
           }
         }
+      },
+      "RenameWorkspace": {
+        "type": "object",
+        "required": [
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "description": "What people call the workspace: one line of 1 to 160 characters, surrounding spaces dropped.",
+            "maxLength": 160,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
       },
       "RenderAuditLogEntry": {
         "type": "object",
@@ -131484,9 +134932,14 @@
         "required": [
           "start",
           "end",
-          "reassignedFromMemberId"
+          "reassignedFromMemberId",
+          "covered"
         ],
         "properties": {
+          "covered": {
+            "type": "boolean",
+            "description": "Whether evidence on the control covers the period, by the rule the period list uses. The\nrequest then no longer waits for a submission, whoever added that evidence."
+          },
           "end": {
             "type": "string",
             "format": "date",
@@ -132863,6 +136316,18 @@
         },
         "additionalProperties": false
       },
+      "RetireCustomRule": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RetirePolicy": {
         "type": "object",
         "required": [
@@ -133540,6 +137005,46 @@
             }
           }
         ]
+      },
+      "ReviseCustomRule": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "version",
+          "title",
+          "description",
+          "passesWhen",
+          "failsWhen",
+          "cadenceHours"
+        ],
+        "properties": {
+          "cadenceHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How often, in hours, a result is expected: a whole number above zero."
+          },
+          "description": {
+            "type": "string"
+          },
+          "failsWhen": {
+            "type": "string"
+          },
+          "passesWhen": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version the edit was made from, which must still be the rule's current version."
+          }
+        },
+        "additionalProperties": false
       },
       "ReviseEvidenceItem": {
         "allOf": [
@@ -135194,6 +138699,25 @@
           "closed"
         ]
       },
+      "RiskRevisionHandover": {
+        "type": "object",
+        "description": "The reason a member handover gave for the owner change a risk revision records.",
+        "required": [
+          "revision",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "The reason the administrator gave when handing the risk over."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision the handover wrote."
+          }
+        }
+      },
       "RiskScaleCriteria": {
         "type": "object",
         "required": [
@@ -135637,6 +139161,21 @@
           }
         },
         "additionalProperties": false
+      },
+      "SavedCustomRule": {
+        "type": "object",
+        "required": [
+          "access",
+          "rule"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/CustomRuleDefinition"
+          }
+        }
       },
       "ScheduleCadence": {
         "type": "object",
@@ -138261,6 +141800,23 @@
           "oidc"
         ]
       },
+      "SignOffAccessReview": {
+        "type": "object",
+        "description": "Signs a review off.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SigningKey": {
         "type": "object",
         "description": "A signing key as operators see it: never the private part.",
@@ -138372,6 +141928,36 @@
           }
         }
       },
+      "SkippedHandoverItem": {
+        "type": "object",
+        "description": "One item left with its owner, and why.",
+        "required": [
+          "kind",
+          "id",
+          "ownerMemberId",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OwnedKind"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/HandoverSkipReason"
+          }
+        }
+      },
       "SkippedPolicyOwner": {
         "type": "object",
         "required": [
@@ -138418,6 +142004,21 @@
           },
           "reason": {
             "$ref": "#/components/schemas/RiskOwnerSkipReason"
+          }
+        }
+      },
+      "SkippedVulnerability": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/VulnerabilityBatchSkipReason"
           }
         }
       },
@@ -138712,6 +142313,584 @@
             "type": "string"
           }
         }
+      },
+      "SnowflakeAdminHolder": {
+        "type": "object",
+        "required": [
+          "userName",
+          "active",
+          "adminRoles"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "adminRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "userName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnowflakeConnection": {
+        "type": "object",
+        "description": "Full connection response for `GET /api/connectors/snowflake` and POST mutations.",
+        "required": [
+          "access",
+          "configured",
+          "account",
+          "user",
+          "role",
+          "warehouse",
+          "credentialSource",
+          "setupGuide",
+          "health",
+          "healthReason",
+          "healthCoverageReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "credentialSource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disconnected": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthCoverageReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason"
+              }
+            ]
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnowflakeRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/SnowflakeParametersView"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnowflakePermission"
+            }
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnowflakeSchedule"
+              }
+            ]
+          },
+          "setupGuide": {
+            "type": "string"
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warehouse": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SnowflakeEvaluatedUser": {
+        "type": "object",
+        "required": [
+          "userId",
+          "name",
+          "loginName",
+          "userType",
+          "active",
+          "hasMfa",
+          "extAuthnDuo",
+          "hasPassword",
+          "hasSsoLogin",
+          "roles",
+          "adminRoles",
+          "standing"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "adminRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bypassMfaUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extAuthnDuo": {
+            "type": "boolean"
+          },
+          "hasMfa": {
+            "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "hasSsoLogin": {
+            "type": "boolean"
+          },
+          "lastLoginAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "loginName": {
+            "type": "string"
+          },
+          "matchedRosterPersonId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "matchedRosterStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SnowflakeUserMfaStanding"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "userType": {
+            "$ref": "#/components/schemas/SnowflakeUserType"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnowflakeOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnowflakeOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence",
+          "not_applicable"
+        ]
+      },
+      "SnowflakeParametersView": {
+        "type": "object",
+        "description": "Current operator test parameters for Snowflake checks.",
+        "required": [
+          "leaverGraceDays",
+          "maxRosterAgeDays"
+        ],
+        "properties": {
+          "leaverGraceDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "maxRosterAgeDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "SnowflakePermission": {
+        "type": "object",
+        "description": "Required Snowflake database role or privilege, why it is needed, and whether the latest run held it.",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "SnowflakeRun": {
+        "type": "object",
+        "description": "Latest recorded Snowflake collection run, evidence per user, admin role holders, and checks.",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "complete",
+          "failure",
+          "mfaCheckId",
+          "leaversCheckId",
+          "totalUsers",
+          "activeHumanUsers",
+          "mfaOrSsoUsers",
+          "failingUsers",
+          "adminHolders",
+          "users",
+          "missingRoles",
+          "unreadableViews",
+          "planLimitedViews",
+          "tests"
+        ],
+        "properties": {
+          "activeHumanUsers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "adminHolders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnowflakeAdminHolder"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "failingUsers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnowflakeRunFailure"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "leaversCheckId": {
+            "type": "string"
+          },
+          "mfaCheckId": {
+            "type": "string"
+          },
+          "mfaOrSsoUsers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missingRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnowflakeOutcome"
+          },
+          "planLimitedViews": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnowflakeTestSummary"
+            }
+          },
+          "totalUsers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SnowflakeRunTrigger"
+          },
+          "unreadableViews": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SnowflakeEvaluatedUser"
+            }
+          }
+        }
+      },
+      "SnowflakeRunFailure": {
+        "type": "string",
+        "enum": [
+          "key_unreadable",
+          "authentication_failed",
+          "rate_limited",
+          "unavailable"
+        ]
+      },
+      "SnowflakeRunTrigger": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "SnowflakeSchedule": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SnowflakeScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SnowflakeTestSummary": {
+        "type": "object",
+        "description": "Per-rule summary shown in the latest run's Tests table.",
+        "required": [
+          "ruleId",
+          "title",
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SnowflakeOutcome"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SnowflakeUserMfaStanding": {
+        "type": "string",
+        "enum": [
+          "mfa_on",
+          "sso_verified",
+          "mfa_and_sso_off",
+          "mfa_bypassed",
+          "service_account",
+          "disabled_or_deleted"
+        ]
+      },
+      "SnowflakeUserType": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "person"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "service"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "legacy_service"
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "unset"
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "other"
+            ],
+            "properties": {
+              "other": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Value of `SNOWFLAKE.ACCOUNT_USAGE.USERS.TYPE`."
       },
       "SnykConnection": {
         "type": "object",
@@ -139703,6 +143882,583 @@
           }
         }
       },
+      "SophosCentralAssessment": {
+        "type": "object",
+        "description": "Full assessment stored in the receipt and returned on the connection view.",
+        "required": [
+          "outcome",
+          "coverage",
+          "coverageReasons",
+          "missingParameters",
+          "rosterSource",
+          "rosterComplete",
+          "inScope",
+          "covered",
+          "unhealthy",
+          "stale",
+          "unmatched",
+          "undecided",
+          "excluded",
+          "withoutSerial",
+          "computers",
+          "unmatchedComputers",
+          "unmatchedEndpoints"
+        ],
+        "properties": {
+          "computers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SophosCentralComputerResult"
+            }
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "covered": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missingParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Research names of unset parameters that block deciding."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SophosCentralOutcome"
+          },
+          "rosterComplete": {
+            "type": "boolean",
+            "description": "Whether the latest device roster was complete."
+          },
+          "rosterSource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable name of the device connector that supplied the roster, if any."
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unhealthy": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatched": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unmatchedComputers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Device IDs of in-scope computers that matched no Sophos Central endpoint."
+          },
+          "unmatchedEndpoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SophosCentralUnmatchedEndpoint"
+            },
+            "description": "Sophos Central endpoints that matched no in-scope computer."
+          },
+          "withoutSerial": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralComputerResult": {
+        "type": "object",
+        "description": "Per-computer result stored in the full DB receipt.",
+        "required": [
+          "deviceId",
+          "serialNumber",
+          "hostname",
+          "platform",
+          "matchedEndpointId",
+          "matchedBy",
+          "healthOverall",
+          "lastSeenAt",
+          "standing",
+          "reason"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "healthOverall": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "matchedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SophosCentralMatchedBy"
+              }
+            ]
+          },
+          "matchedEndpointId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DeviceRosterPlatform"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servicesStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "$ref": "#/components/schemas/SophosCentralComputerStanding"
+          },
+          "tamperProtectionEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "threatsStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralComputerStanding": {
+        "type": "string",
+        "description": "What the rule established for one device on the roster.",
+        "enum": [
+          "covered",
+          "unhealthy",
+          "stale",
+          "unmatched",
+          "ambiguous",
+          "health_unknown",
+          "last_seen_unknown",
+          "no_match_key",
+          "platform_unknown",
+          "excluded",
+          "out_of_scope",
+          "not_decided"
+        ]
+      },
+      "SophosCentralConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "clientId",
+          "tenantId",
+          "dataRegion",
+          "health",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "roles",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "clientId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Non-secret Sophos API client ID when configured; null otherwise."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a Sophos Central credential configured in deployment settings."
+          },
+          "dataRegion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Discovered Sophos Central regional data host (such as `https://api-us03.central.sophos.com`),\nif known."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SophosCentralRun"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/SophosCentralParameters",
+            "description": "Current operator parameters resolved from the test's settings; null where unset."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SophosCentralRoleScope"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run currently holds the schedule lease."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SophosCentralSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator enables\nit."
+              }
+            ]
+          },
+          "tenantId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Discovered Sophos Central tenant ID from the latest run's `/whoami/v1` response, if known."
+          }
+        }
+      },
+      "SophosCentralMatchedBy": {
+        "type": "string",
+        "description": "How a roster computer was matched to a Sophos Central endpoint.",
+        "enum": [
+          "serial",
+          "hostname"
+        ]
+      },
+      "SophosCentralOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "SophosCentralParameters": {
+        "type": "object",
+        "description": "Operator settings resolved for [`PARAMETERS`]. All parameters start unset (`None`).",
+        "required": [
+          "maxDaysSinceLastSeen",
+          "maxComputersWithoutSerial",
+          "excludedSerialNumbers"
+        ],
+        "properties": {
+          "excludedSerialNumbers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Normalized excluded serial numbers (`None` while unset; `Some([])` when confirmed none)."
+          },
+          "maxComputersWithoutSerial": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Maximum allowed computers without a serial number; null while unset.",
+            "minimum": 0
+          },
+          "maxDaysSinceLastSeen": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Longest whole number of days since `lastSeenAt`; null while unset.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralRoleScope": {
+        "type": "object",
+        "required": [
+          "role",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run's endpoint listing was allowed under this role; null before the\nfirst run or when token issuance failed before Sophos Central answered on roles."
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "SophosCentralRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/SophosCentralAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SophosCentralRunFailure",
+                "description": "Why no token was obtained; null when a token was issued."
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SophosCentralOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/SophosCentralRunTrigger"
+          }
+        }
+      },
+      "SophosCentralRunFailure": {
+        "type": "string",
+        "description": "Why a run failed before reading endpoints.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "rate_limited",
+          "token_unavailable"
+        ]
+      },
+      "SophosCentralRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "SophosCentralSchedule": {
+        "type": "object",
+        "description": "The workspace's Sophos Central schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "SophosCentralScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SophosCentralUnmatchedEndpoint": {
+        "type": "object",
+        "description": "A Sophos Central endpoint that matched no in-scope managed computer on the roster.",
+        "required": [
+          "id",
+          "hostname",
+          "osPlatform",
+          "healthOverall",
+          "lastSeenAt"
+        ],
+        "properties": {
+          "endpointType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "healthOverall": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "osPlatform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "SourceCoverage": {
         "type": "string",
         "enum": [
@@ -139722,6 +144478,61 @@
           "nonconformity",
           "data_subject_request"
         ]
+      },
+      "StartAccessReview": {
+        "type": "object",
+        "description": "Starts a review: freezes the list of accounts now.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "systemName",
+          "source",
+          "reviewerMemberId",
+          "dueOn"
+        ],
+        "properties": {
+          "accounts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PastedAccount"
+            },
+            "description": "The pasted list; required for a pasted list, absent otherwise."
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "reviewerMemberId": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/AccessReviewSource"
+          },
+          "sourceNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which export the pasted list came from; required for a pasted list, absent otherwise."
+          },
+          "systemName": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "StartLogin": {
         "type": "object",
@@ -144183,6 +148994,45 @@
           "scope"
         ]
       },
+      "UpdateFinding": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "remediationOwnerMemberId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "An operator who owns the finding's remediation."
+              },
+              "scope": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "testerMemberId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A member with the tester role. The finding leaves the previous tester's assignments."
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The fields of a finding that change; a field left out keeps its value. Title and scope change only until the\nfirst report is recorded, because that report was written against them. The tester and the remediation owner\nchange at any time. A recorded report revision never changes."
+      },
       "UpdateGovernanceCadence": {
         "type": "object",
         "required": [
@@ -145867,11 +150717,16 @@
           "vendors",
           "total",
           "nextBefore",
+          "hasMore",
           "owners"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active view, search, filters and sort."
           },
           "nextBefore": {
             "type": [
@@ -147065,6 +151920,14 @@
           }
         }
       },
+      "VulnerabilityBatchSkipReason": {
+        "type": "string",
+        "description": "Why a selected vulnerability was left as it was.",
+        "enum": [
+          "unchanged",
+          "closed"
+        ]
+      },
       "VulnerabilityDetail": {
         "type": "object",
         "required": [
@@ -147498,11 +152361,16 @@
           "access",
           "vulnerabilities",
           "nextBefore",
+          "hasMore",
           "summary"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows under the active search, filters and sort."
           },
           "nextBefore": {
             "type": [
@@ -148171,13 +153039,16 @@
           "open_vulnerability",
           "open_change_record",
           "open_incident",
-          "open_incident_follow_up"
+          "open_incident_follow_up",
+          "send_reminders",
+          "start_renewal"
         ]
       },
       "WorkGroup": {
         "type": "object",
         "required": [
           "total",
+          "records",
           "items",
           "nextCursor"
         ],
@@ -148196,10 +153067,15 @@
             ],
             "description": "Pass to `/api/my-work/{group}` for the next page; null on the last page."
           },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records the group's rows stand for at asOf: a grouped row counts every record it stands for,\nso this equals `total` when no row is grouped."
+          },
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Every item in the group at asOf."
+            "description": "Rows in the group at asOf; a row of a grouped kind counts once, however many records it stands for."
           }
         }
       },
@@ -148207,6 +153083,7 @@
         "type": "object",
         "required": [
           "overdue",
+          "dueToday",
           "dueSoon",
           "upcoming",
           "waiting",
@@ -148215,7 +153092,11 @@
         "properties": {
           "dueSoon": {
             "$ref": "#/components/schemas/WorkGroup",
-            "description": "Dated work due within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies."
+            "description": "Dated work due after today within the configured due-soon window (deployment days window, or workspace breach warning hours for personal data breaches), soonest first. Empty when neither window applies."
+          },
+          "dueToday": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Date-based work due today in UTC, whether or not the deployment sets a due-soon window, soonest first."
           },
           "noDate": {
             "$ref": "#/components/schemas/WorkGroup",
@@ -148424,7 +153305,9 @@
           "vulnerability",
           "change_record",
           "security_incident",
-          "incident_follow_up"
+          "incident_follow_up",
+          "policy_acknowledgements_overdue",
+          "policy_acknowledgement_renewal"
         ]
       },
       "WorkScope": {
@@ -148441,11 +153324,28 @@
         "description": "The groups of the queue, by the time state of their work.",
         "enum": [
           "overdue",
+          "due_today",
           "due_soon",
           "upcoming",
           "waiting",
           "no_date"
         ]
+      },
+      "WorkspaceName": {
+        "type": "object",
+        "required": [
+          "access",
+          "displayName"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name saved, as stored."
+          }
+        }
       },
       "WorkspaceNotificationSettings": {
         "type": "object",
@@ -148514,6 +153414,32 @@
           },
           "settings": {
             "$ref": "#/components/schemas/WorkspaceNotificationSettings"
+          }
+        }
+      },
+      "WorkspaceReviewer": {
+        "type": "object",
+        "description": "An active reviewer member available to invite to an audit engagement.",
+        "required": [
+          "memberId",
+          "displayName",
+          "contactEmail"
+        ],
+        "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
           }
         }
       },

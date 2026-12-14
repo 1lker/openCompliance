@@ -19,6 +19,7 @@ import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   Facts,
+  MachineText,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -218,7 +219,7 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
     <Region
       level={3}
       title={subscription.subscriptionName}
-      description={<Identifier value={subscription.subscriptionId} label="subscription ID" />}
+      meta={<MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
       <RegisterTable
         kind="log"
@@ -247,7 +248,7 @@ function NotConfigured({ connection, access, headingId }: {
       />
       <Region title="Tests that run once Azure is connected" meta={`${connection.tests.length} tests`}>
         <Rows aria-label="Azure tests">
-          {connection.tests.map((test) => <ListItem key={test.ruleId} label={test.title} />)}
+          {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
         </Rows>
       </Region>
     </Page>

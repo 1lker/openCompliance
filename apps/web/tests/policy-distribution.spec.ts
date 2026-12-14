@@ -469,7 +469,7 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
   );
 
   await page.goto(`/policies?policy=${POLICY_ID}`);
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
 
   const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
   await expect(ackRegion.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
@@ -488,7 +488,7 @@ test("operator sees acknowledgements immediately, distributes to a group and mul
     page.getByRole("table", { name: "Round history" }),
   ).toContainText("Issued round 1");
 
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(drawer).toBeVisible();
 
@@ -827,7 +827,7 @@ test("policy distribution overlays restore keyboard focus to their invoking trig
     const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
     await expect(recipientsTable).toContainText("Elena Rostova");
 
-    const assignButton = page.getByRole("button", { name: "Assign", exact: true });
+    const assignButton = page.getByRole("button", { name: "Assign policy", exact: true });
     await assignButton.click();
     const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
     await expect(assignDrawer).toBeVisible();
@@ -960,7 +960,7 @@ test("policy library handles 404 and page-2 deep links and closes cleanly via br
 
   await page.goBack();
   await expect(page).toHaveURL(/\/policies$/);
-  await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
 
   // Direct deep-link to a page-2 policy loads that record immediately.
   await page.goto(`/policies?policy=${POLICY_ID}`);
@@ -972,7 +972,7 @@ test("policy library handles 404 and page-2 deep links and closes cleanly via br
     .getByRole("link", { name: "Policies", exact: true })
     .click();
   await expect(page).toHaveURL(/\/policies$/);
-  await expect(page.getByRole("heading", { level: 2, name: "All policies", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Policies", exact: true })).toBeVisible();
 });
 
 test("starting a renewal round after assign stays on round 2 and switching to a failing round clears stale rows until retry", async ({
@@ -1113,7 +1113,7 @@ test("starting a renewal round after assign stays on round 2 and switching to a 
   await expect(page.getByRole("heading", { name: "No distribution rounds yet" })).toBeVisible();
 
   // Assign Round 1 via header button (sets preferredRoundId="801").
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
   await assignDrawer.getByRole("button", { name: /^Audience groups/ }).click();
   await page.getByRole("option", { name: /Engineering/ }).click();
@@ -1721,7 +1721,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await page.goto("/policies");
   await page.getByRole("table", { name: "Policies" }).getByRole("link", { name: POLICY_TITLE, exact: true }).click();
   await page.getByRole("dialog", { name: POLICY_TITLE }).getByRole("link", { name: "Open full record", exact: true }).click();
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
   const ackRegion = page.getByRole("region", { name: "Acknowledgements", exact: true });
   const recipientsTable = ackRegion.getByRole("table", { name: "Policy acknowledgement recipients" });
   await expect(recipientsTable).toContainText("Elena Rostova");
@@ -1805,7 +1805,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(dirDrawer).toHaveCount(0);
 
   // 2. PolicyAssignDrawer: seeded page-2 group never shows 0 people, loads page 2 groups, searches active people, preserves page-1 selection.
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(assignDrawer).toBeVisible();
   await expect(assignDrawer).toContainText("Group: Security");
@@ -1889,7 +1889,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(page).toHaveURL(new RegExp(`/policies/${POLICY_ID}$`));
 
   holdAssignSubmit = true;
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   await expect(assignDrawer).toBeVisible();
   const assignSubmitBtn = assignDrawer.getByRole("button", { name: "Assign policy", exact: true });
   await expect(assignSubmitBtn).toBeEnabled();

@@ -66,7 +66,7 @@ test.describe("About", () => {
   test("opens from the account area with Open Compliance and Astryx license links, and returns focus on close", async ({ page }) => {
     await openNotificationsAsOperator(page);
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    const opener = nav.getByRole("button", { name: "Operator", exact: true });
+    const opener = nav.getByRole("button", { name: "Operator" });
     await opener.focus();
     await opener.press("Enter");
     await page.getByRole("menuitem", { name: "About", exact: true }).click();

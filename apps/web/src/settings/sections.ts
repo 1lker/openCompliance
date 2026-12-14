@@ -1,4 +1,6 @@
+import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
+import type { OcIconName } from "../ui/icons";
 import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -25,29 +27,60 @@ export type SettingsSectionView = Extract<
   | "migrations"
 >;
 
+/**
+ * The three groups of the Settings dialog's list, split by short dividers: the workspace and who is in it, what the
+ * program covers and who hears about it, and the records it keeps and the access tools have to it. Sections that open
+ * as their own page sit apart at the foot of the list.
+ */
+export type SettingsSectionGroup = "workspace" | "program" | "data";
+
+/** The groups in list order, with the name a screen reader announces for each (the list shows no group titles). */
+export const SETTINGS_GROUPS: readonly { readonly id: SettingsSectionGroup; readonly label: string }[] = [
+  { id: "workspace", label: "Workspace and members" },
+  { id: "program", label: "Program" },
+  { id: "data", label: "Records and access" },
+];
+
 export type SettingsSection = {
   readonly id: SettingsSectionId;
   readonly label: string;
   readonly view: SettingsSectionView;
+  readonly group: SettingsSectionGroup;
+  /** The section's icon in the dialog's list. */
+  readonly icon: IconName | OcIconName;
+  /**
+   * The section is a working register or a multi-step flow, not a setting: it opens as its own page, and the dialog
+   * lists it at the foot of the section list as a link that leaves the dialog. The Activity log (filters, a pager, and
+   * a peek that steps through events) and Import (a multi-step form and wide report tables) need the page's full width.
+   */
+  readonly opensAsPage?: true;
   readonly href: string;
 };
 
 const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
-  { id: "workspace", label: "Workspace", view: "setup-check" },
-  { id: "members", label: "Members", view: "members" },
-  { id: "api-tokens", label: "API tokens", view: "api-tokens" },
-  { id: "notifications", label: "Notifications", view: "notifications" },
-  { id: "program-scope", label: "Program scope", view: "program-scope" },
-  { id: "evidence-retention", label: "Evidence retention", view: "evidence-retention" },
-  { id: "activity", label: "Activity log", view: "activity" },
-  { id: "import", label: "Import", view: "migrations" },
+  { id: "workspace", label: "Workspace", view: "setup-check", group: "workspace", icon: "oc:workspace" },
+  { id: "members", label: "Members", view: "members", group: "workspace", icon: "oc:members" },
+  { id: "program-scope", label: "Program scope", view: "program-scope", group: "program", icon: "oc:programScope" },
+  { id: "notifications", label: "Notifications", view: "notifications", group: "program", icon: "oc:notifications" },
+  {
+    id: "evidence-retention",
+    label: "Evidence retention",
+    view: "evidence-retention",
+    group: "data",
+    icon: "oc:evidenceRetention",
+  },
+  { id: "api-tokens", label: "API tokens", view: "api-tokens", group: "data", icon: "oc:apiTokens" },
+  { id: "import", label: "Import", view: "migrations", group: "data", icon: "upload", opensAsPage: true },
+  { id: "activity", label: "Activity log", view: "activity", group: "data", icon: "oc:activityLog", opensAsPage: true },
 ];
 
-/** Canonical Settings sections in IAN-601 order, resolving paths through `workspaceHref`. */
+/** Canonical Settings sections in the dialog's list order, resolving paths through `workspaceHref`. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = SECTION_DEFINITIONS.map((section) => ({
   ...section,
   href: workspaceHref(section.view),
 }));
+
+const SETTINGS_PATH = workspaceHref("settings");
 
 const SECTION_BY_VIEW: ReadonlyMap<string, SettingsSection> = new Map(
   SETTINGS_SECTIONS.map((section) => [section.view, section]),
@@ -82,11 +115,25 @@ export function firstAllowedSettingsHref(access: WorkspaceAccess): string | unde
   return firstAllowedSettingsSection(access)?.href;
 }
 
-/** True when this desktop Settings route renders the multi-section Settings inner sidebar. */
-export function settingsRouteShowsInnerSidebar(
-  view: SettingsSectionView | "settings",
-  access: WorkspaceAccess | undefined,
-): boolean {
-  if (!access || isRoleRestricted(access, view)) return false;
-  return visibleSettingsSections(access).length > 1;
+const PAGE_SECTION_PATHS: ReadonlySet<string> = new Set(
+  SETTINGS_SECTIONS.filter((section) => section.opensAsPage).map((section) => section.href),
+);
+
+/** True when `view` is `/settings` or a section that opens in the Settings dialog (not one that opens as a page). */
+export function isSettingsDialogView(view: string | undefined): view is SettingsSectionView | "settings" {
+  if (view === "settings") return true;
+  return isSettingsView(view) && !settingsSectionForView(view).opensAsPage;
+}
+
+/** True when `pathname` is `/settings` or a section that opens in the Settings dialog. */
+export function isSettingsDialogPath(pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (PAGE_SECTION_PATHS.has(path)) return false;
+  return path === SETTINGS_PATH || path.startsWith(`${SETTINGS_PATH}/`);
+}
+
+/** Whether a path is Settings' own address, which names no section (the Settings item links there). */
+export function isSettingsRootPath(pathname: string): boolean {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return path === SETTINGS_PATH;
 }

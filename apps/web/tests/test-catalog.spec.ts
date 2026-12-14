@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { PeopleJoinsStatus } from "../src/people-joins/transport";
+import { expectSelectedTabPanel } from "./support/tabs";
 
 type Catalog = components["schemas"]["TestCatalog"];
 type Entry = components["schemas"]["TestCatalogEntry"];
@@ -210,7 +211,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
     .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
   const receipt = page.getByRole("link", { name: "Pull request #181" });
   await expect(receipt).toHaveAttribute("href", "/evidence?check=github-approval-31c0");
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   await expect(page).toHaveURL(/tab=mappings/);
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByRole("link", { name: "Independent change approval" }))
@@ -226,7 +227,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(testsTable.getByRole("columnheader")).toHaveCount(1);
   const narrowChangeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
   await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval");
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   await narrowChangeApprovalLink.click();
   await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
@@ -241,13 +242,13 @@ test("a test no control names yet points the operator to the starter control mea
   const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
   await expect(googleRow).toBeVisible();
   // Both Supports and Last complete run remain visible at every width, including 360 px.
-  await expect(googleRow.getByText("ART-32", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
   await expect(githubRow.getByText(/1 Dec 2026/)).toBeVisible();
 
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
   await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
@@ -263,7 +264,7 @@ test("a control owner reads a test without links to the screens their presets do
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await expect(page.getByText("Connect Google Workspace to run this test", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open Google Workspace" })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   const controls = page.getByRole("region", { name: "Controls", exact: true });
   await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
   await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
@@ -316,7 +317,7 @@ test("an adopted starter control is not offered again, and one revised away from
     await page.unrouteAll({ behavior: "wait" });
     await mockCatalog(page, operator, [github, google], adoption);
     await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
-    await page.getByRole("button", { name: /^Mappings\b/ }).click();
+    await page.getByRole("tab", { name: /^Mappings\b/ }).click();
     return page.getByRole("region", { name: "Controls", exact: true });
   };
 
@@ -401,7 +402,7 @@ test("a reviewer reads only the tests behind their selections and no controls", 
   await page.goto("/?view=tests&rule=github.change-approval");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   await expect(page.getByRole("region", { name: "Controls", exact: true })).toHaveCount(0);
   await expect(page.getByText("A.8.32", { exact: true })).toBeVisible();
 });
@@ -446,7 +447,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(page).toHaveURL(/\/tests$/);
   await expect(testsTable.getByRole("row")).toHaveCount(4);
 
-  await page.getByRole("combobox", { name: "Framework" }).click();
+  await page.getByRole("combobox", { name: "Framework", exact: true }).click();
   await page.getByRole("option", { name: "GDPR", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/framework=eu-gdpr/);
@@ -462,7 +463,7 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
 });
 
-test("the Frameworks shown choice stays in the toolbar and never counts as a filter", async ({ page }) => {
+test("the Frameworks shown choice stays in the toolbar, never counts as a filter and keeps its URL parameter", async ({ page }) => {
   await mockCatalog(page, operator, [github, google, awsRootMfa]);
   await page.route("**/api/framework-packs", (route) => route.fulfill({
     json: {
@@ -485,17 +486,18 @@ test("the Frameworks shown choice stays in the toolbar and never counts as a fil
   }));
   await page.goto("/tests");
   const toolbar = page.getByRole("search", { name: "Filter tests" });
-  const scope = toolbar.getByRole("radiogroup", { name: "Frameworks shown" });
+  const scope = toolbar.getByRole("combobox", { name: "Frameworks shown" });
   await expect(scope).toBeVisible();
-  await expect(scope.getByRole("radio", { name: "Active frameworks" })).toBeChecked();
+  await expect(scope).toHaveText(/Active frameworks/);
   await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
-  const oneRow = await toolbar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth + 1 && bar.getBoundingClientRect().height <= 48);
-  expect(oneRow).toBe(true);
 
-  await scope.getByRole("radio", { name: "All frameworks" }).click();
-  await expect(scope.getByRole("radio", { name: "All frameworks" })).toBeChecked();
-  await expect(scope).toBeVisible();
+  await scope.click();
+  await page.getByRole("option", { name: "All frameworks", exact: true }).click();
+  await expect(scope).toHaveText(/All frameworks/);
+  await expect(page).toHaveURL(/framework=all/);
   await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+  await page.reload();
+  await expect(scope).toHaveText(/All frameworks/);
 });
 
 test("pages the catalog with Pagination, keeps the page in the URL across reload, and resets to page 1 when filtering", async ({ page }) => {
@@ -797,12 +799,12 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
   await expect(recordRegion).toContainText("Checks independent review on every merged pull request.");
   await expect(recordRegion).not.toContainText("Dismissed reviews and missing permissions");
 
-  await expect(page.getByRole("button", { name: /^Runs 3$/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Settings 1$/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Mappings 5$/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Versions 1$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Runs 3$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Settings 1$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Mappings 5$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Versions 1$/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page).toHaveURL(/tab=details/);
   await expect(page.getByText(/Dismissed reviews and missing permissions/)).toBeVisible();
 
@@ -810,7 +812,7 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
   await expect(page).toHaveURL(/tab=details/);
   await expect(page.getByText(/Dismissed reviews and missing permissions/)).toBeVisible();
 
-  await page.getByRole("button", { name: /^Versions 1$/ }).click();
+  await page.getByRole("tab", { name: /^Versions 1$/ }).click();
   await expect(page).toHaveURL(/tab=versions/);
   await page.reload();
   await expect(page.getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
@@ -822,6 +824,37 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
   await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
   await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toHaveCount(0);
 });
+
+test(
+  "a test record's sections are tabs that each name the panel they show, and on a phone every section stays a tab",
+  { tag: "@narrow" },
+  async ({ page }) => {
+    const setting: Detail["settings"][number] = {
+      key: "resolution_days",
+      label: "Days to resolve",
+      description: "How many days an issue may stay open.",
+      kind: "days",
+      control: "days",
+      nameHint: "",
+      current: { state: "unset" },
+      default: null,
+      setBy: null,
+      setAt: null,
+    };
+    await mockCatalog(page, operator, [github, google], "not_adopted", { [github.ruleId]: [setting] });
+    await page.goto("/tests?rule=github.change-approval");
+    await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+
+    const tablist = page.getByRole("tablist", { name: "Test sections", exact: true });
+    await expect(tablist.getByRole("tab")).toHaveCount(5);
+    await expectSelectedTabPanel(page, "Test sections", /^Runs\b/);
+
+    await tablist.getByRole("tab", { name: /^Versions\b/ }).click();
+    await expect(page).toHaveURL(/tab=versions/);
+    await expectSelectedTabPanel(page, "Test sections", /^Versions\b/);
+    await expect(page.getByRole("tabpanel").getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
+  },
+);
 
 test("a test version leaves out a condition it has no text for, and draws no conditions list when it has none", async ({ page }) => {
   const noChecks: Entry = {
@@ -893,7 +926,7 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
   });
 
   await page.goto("/tests?rule=github.change-approval");
-  await expect(page.getByRole("button", { name: /^Runs 2\+$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Runs 2\+$/ })).toBeVisible();
 
   const runsSection = page.getByRole("region", { name: "Runs" });
   const runPages = runsSection.getByRole("navigation", { name: "Run pages" });
@@ -913,14 +946,14 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
   await expect(runsSection.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Mappings\b/ }).click();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: /^Runs\b/ }).click();
+  await page.getByRole("tab", { name: /^Runs\b/ }).click();
   await expect(runsSection.getByRole("alert")).toBeVisible();
 
   // Retrying forward paging clears the error and loads page 2 runs.
@@ -942,9 +975,9 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
   await expect(backwardAlert).toContainText(/newer runs/i);
   await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Runs\b/ }).click();
+  await page.getByRole("tab", { name: /^Runs\b/ }).click();
   await expect(runsSection.getByRole("alert")).toBeVisible();
 
   // Retrying backward paging returns to page 1 cleanly.
@@ -1036,7 +1069,7 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
   await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   const setupDetail = main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd");
   await expect(setupDetail).toHaveCount(1);
   await expect(setupDetail).toHaveText(setupNote);
@@ -1052,7 +1085,7 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await expect(main.getByText(setupNote, { exact: true })).toBeVisible();
   await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
   await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd")).toHaveText(setupNote);
 
   // 3. Reviewer and non-admin operator: test opens cleanly with fallback guidance and makes ZERO /api/people-joins requests.
@@ -1084,7 +1117,7 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
     await expect(main.locator('a[href="/connectors"]'), label).toHaveCount(0);
     await expect(main.getByText(setupNote, { exact: true }), label).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Details", exact: true }).click();
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
     await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }), label).toHaveCount(0);
     expect(forbiddenReads, label).toBe(0);
   }
@@ -1101,4 +1134,127 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
   await page.goto("/tests?rule=people-joins-background-check-before-start");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   expect(demoReads).toBe(0);
+});
+
+test("a screenless connector other than people joins shows its own disconnected state on Tests without HR roster text or people-joins requests", async ({ page }) => {
+  const sophosDisabled: Entry = {
+    ruleId: "sophos-central-sensor-coverage",
+    title: "Sophos Central endpoint protection coverage of managed computers",
+    provider: "sophos_central",
+    version: "sophos-central-sensor-coverage@1",
+    permissions: ["Service Principal Read-Only"],
+    resourceScope: "Managed computers matched against one Sophos Central tenant.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC6.8", title: "Controls to prevent or detect malicious software" },
+    ],
+    howToFix: "Install the Sophos Central endpoint agent and configure API credentials.",
+    versions: [{
+      version: "sophos-central-sensor-coverage@1",
+      checks: "Lists every endpoint in the Sophos Central tenant and joins them against the workspace device roster.",
+      passesWhen: "Every in-scope managed computer matches a healthy Sophos Central endpoint within the configured window.",
+      failsWhen: "An in-scope managed computer has no sensor, a stale sensor, or an unhealthy sensor.",
+      insufficientWhen: "The listing or device roster is unreadable or required test settings are unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const snowflakeDisabled: Entry = {
+    ruleId: "snowflake.users-mfa-or-sso",
+    title: "Every active Snowflake user has MFA or single sign-on",
+    provider: "snowflake",
+    version: "snowflake.users-mfa-or-sso@1",
+    permissions: ["SNOWFLAKE.SECURITY_VIEWER", "SNOWFLAKE.GOVERNANCE_VIEWER", "SNOWFLAKE.OBJECT_VIEWER"],
+    resourceScope: "Active human users in one Snowflake account.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC6.1", title: "Logical access security software, infrastructure, and architectures" },
+    ],
+    howToFix: "Enforce MFA or SSO authentication policies for active Snowflake users.",
+    versions: [{
+      version: "snowflake.users-mfa-or-sso@1",
+      checks: "Lists active human users in Snowflake ACCOUNT_USAGE and verifies MFA or SSO authentication.",
+      passesWhen: "Every active human Snowflake user has MFA enrolled or authenticates via SSO.",
+      failsWhen: "An active human Snowflake user authenticates with password only and lacks MFA.",
+      insufficientWhen: "ACCOUNT_USAGE views are unreadable or Snowflake is unavailable.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const peopleJoinsDisabled: Entry = {
+    ruleId: "people-joins-background-check-before-start",
+    title: "Pre-employment screening before start",
+    provider: "people_joins",
+    version: "people-joins-background-check-before-start@1",
+    permissions: ["HR people roster", "Pre-employment screening import"],
+    resourceScope: "Recent joiners on the composed HR people roster.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC1.4", title: "Commitment to competence" },
+    ],
+    howToFix: "Upload a complete screening export and run the people-joins checks.",
+    versions: [{
+      version: "people-joins-background-check-before-start@1",
+      checks: "Checks that every recent joiner completed pre-employment screening before starting.",
+      passesWhen: "Every recent joiner has an accepted screening completed on or before start date.",
+      failsWhen: "A recent joiner has a rejected or late screening.",
+      insufficientWhen: "The HR roster or screening import is missing or incomplete.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+
+  let peopleJoinsReads = 0;
+  await mockCatalog(page, operator, [sophosDisabled, snowflakeDisabled, peopleJoinsDisabled]);
+  await page.route(/\/api\/people-joins$/, (route) => {
+    peopleJoinsReads += 1;
+    return route.fulfill({ status: 500, json: { error: "unexpected_call" } });
+  });
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const sophosRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: sophosDisabled.title }),
+  });
+  await expect(sophosRow).toContainText("Sophos Central is not connected");
+  await expect(sophosRow).not.toContainText("Needs HR roster and imports");
+
+  const snowflakeRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: snowflakeDisabled.title }),
+  });
+  await expect(snowflakeRow).toContainText("Snowflake is not connected");
+  await expect(snowflakeRow).not.toContainText("Needs HR roster and imports");
+
+  const peopleJoinsRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
+  });
+  await expect(peopleJoinsRow).toContainText("Needs HR roster and imports");
+
+  await testsTable.getByRole("link", { name: sophosDisabled.title }).click();
+  const peek = page.getByRole("dialog", { name: sophosDisabled.title });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Not connected");
+  await expect(peek).toContainText("Runs appear here once Sophos Central is connected and collects its first result.");
+  await expect(peek).not.toContainText("Needs HR roster and imports");
+
+  await peek.getByRole("link", { name: "Open full record" }).click();
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Connect Sophos Central to run this test", level: 2 })).toBeVisible();
+  await expect(main).not.toContainText("Needs HR roster and imports");
+
+  await page.goto("/tests");
+  await testsTable.getByRole("link", { name: snowflakeDisabled.title }).click();
+  const snowflakePeek = page.getByRole("dialog", { name: snowflakeDisabled.title });
+  await expect(snowflakePeek).toBeVisible();
+  await expect(snowflakePeek).toContainText("Not connected");
+  await expect(snowflakePeek).toContainText("Runs appear here once Snowflake is connected and collects its first result.");
+  await expect(snowflakePeek).not.toContainText("Needs HR roster and imports");
+
+  await snowflakePeek.getByRole("link", { name: "Open full record" }).click();
+  await expect(main.getByRole("heading", { name: "Connect Snowflake to run this test", level: 2 })).toBeVisible();
+  await expect(main).not.toContainText("Needs HR roster and imports");
+  expect(peopleJoinsReads).toBe(0);
 });

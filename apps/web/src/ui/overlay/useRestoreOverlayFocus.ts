@@ -70,7 +70,7 @@ export function findRegionActionTarget(container: HTMLElement | null): HTMLEleme
   if (!isUsableFallbackTarget(container)) return null;
   for (const candidate of container.querySelectorAll<HTMLElement>(REGION_ACTION_SELECTOR)) {
     if (!isUsableFallbackTarget(candidate)) continue;
-    if (candidate.closest(".oc-filter-bar, .oc-region-header")) continue;
+    if (candidate.closest(".oc-filter-bar, .oc-view-tabs, .oc-region-header")) continue;
     return candidate;
   }
   return null;

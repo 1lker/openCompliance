@@ -3,7 +3,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
@@ -14,27 +14,30 @@ import { EngagementLifecycleState } from "./EngagementStates";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
 
-/** The audit team as people counts, with removals kept visible: `2 reviewers · 1 removed`. */
-export function teamSummary({ activeReviewers, removedReviewers }: AuditEngagement): string {
+/** The audit team as people counts, with removals kept visible as their own fact: `2 reviewers`, `1 removed`. */
+export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement): string[] {
   const current = activeReviewers === 0
     ? "No reviewers"
     : `${activeReviewers} ${activeReviewers === 1 ? "reviewer" : "reviewers"}`;
-  return removedReviewers > 0 ? `${current} · ${removedReviewers} removed` : current;
+  return removedReviewers > 0 ? [current, `${removedReviewers} removed`] : [current];
 }
 
-/** When the audit team's access ends, that it is closed, or that the engagement has no access window. */
-export function AccessEndText({ engagement }: { engagement: AuditEngagement }) {
-  if (engagement.revokedAt) return <>Access closed · revoked <DateText value={engagement.revokedAt} /></>;
-  if (engagement.completedAt) return <>Access closed · completed <DateText value={engagement.completedAt} /></>;
-  if (engagement.state === "completed") return <>Access closed</>;
+/**
+ * When the audit team's access ends, that it is closed, or that the engagement has no access window, as facts for a
+ * line: a closed access and how it closed are two facts (`Access closed`, `revoked 3 Dec 2026`).
+ */
+export function accessEndFacts(engagement: AuditEngagement): ReactNode[] {
+  if (engagement.revokedAt) return ["Access closed", <>revoked <DateText value={engagement.revokedAt} /></>];
+  if (engagement.completedAt) return ["Access closed", <>completed <DateText value={engagement.completedAt} /></>];
+  if (engagement.state === "completed") return ["Access closed"];
   if (engagement.state === "access_ended") {
     return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-      ? <>Access closed · ended <DateText value={engagement.accessEndsOn} /></>
-      : <>Access closed</>;
+      ? ["Access closed", <>ended <DateText value={engagement.accessEndsOn} /></>]
+      : ["Access closed"];
   }
-  if (!engagement.accessEndsOn) return <>No access end date</>;
-  if (isOpenEnded(engagement.accessEndsOn)) return <>{NO_END_DATE}</>;
-  return <>Access ends <DateText value={engagement.accessEndsOn} /></>;
+  if (!engagement.accessEndsOn) return ["No access end date"];
+  if (isOpenEnded(engagement.accessEndsOn)) return [NO_END_DATE];
+  return [<>Access ends <DateText value={engagement.accessEndsOn} /></>];
 }
 
 /** The engagement's access window as one concise line, or its closed access state. */
@@ -66,9 +69,13 @@ function reviewProgressPrimary(engagement: AuditEngagement): string {
   const total = engagement.reviewedItems !== undefined
     ? reviewed + engagement.itemsToReview
     : engagement.reviewItems;
+  return `${reviewed} of ${total} reviewed`;
+}
+
+function reviewProgressFlagged(engagement: AuditEngagement): string | null {
+  if (engagement.reviewItems === 0) return null;
   const flagged = engagement.flaggedItems ?? 0;
-  const base = `${reviewed} of ${total} reviewed`;
-  return flagged > 0 ? `${base} · ${flagged} flagged` : base;
+  return flagged > 0 ? `${flagged} flagged` : null;
 }
 
 function reviewProgressFollowUps(engagement: AuditEngagement): string | null {
@@ -130,14 +137,15 @@ export function EngagementList({
               items={[
                 isAuditTypeStated(engagement.assuranceType) && assuranceLabel(engagement.assuranceType),
                 <EngagementPeriodText engagement={engagement} />,
-                operator && teamSummary(engagement),
+                ...(operator ? teamFacts(engagement) : []),
                 reviewProgressPrimary(engagement),
+                reviewProgressFlagged(engagement),
                 reviewProgressFollowUps(engagement),
               ]}
             />
             <InlineRow>
               <EngagementLifecycleState engagement={engagement} />
-              <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
+              <InlineFacts items={accessEndFacts(engagement)} />
             </InlineRow>
           </TightStack>
         );
@@ -185,7 +193,7 @@ export function EngagementList({
       header: "Audit team",
       width: proportional(1),
       renderCell: (engagement: AuditEngagement) => (
-        <Text hasTabularNumbers>{teamSummary(engagement)}</Text>
+        <InlineFacts tone="body" items={teamFacts(engagement)} />
       ),
     }] : []),
     {
@@ -193,13 +201,12 @@ export function EngagementList({
       header: "Review progress",
       width: proportional(1.4),
       renderCell: (engagement: AuditEngagement) => {
-        const followUpsLine = reviewProgressFollowUps(engagement);
+        const flagged = reviewProgressFlagged(engagement);
+        const followUps = reviewProgressFollowUps(engagement);
         return (
           <TightStack>
             <Text hasTabularNumbers>{reviewProgressPrimary(engagement)}</Text>
-            {followUpsLine && (
-              <Text type="supporting" color="secondary" hasTabularNumbers>{followUpsLine}</Text>
-            )}
+            {(flagged || followUps) && <InlineFacts items={[flagged, followUps]} />}
           </TightStack>
         );
       },
@@ -211,7 +218,7 @@ export function EngagementList({
       renderCell: (engagement) => (
         <TightStack>
           <EngagementLifecycleState engagement={engagement} />
-          <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
+          <InlineFacts items={accessEndFacts(engagement)} />
         </TightStack>
       ),
     },

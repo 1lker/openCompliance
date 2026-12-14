@@ -189,7 +189,7 @@ impl ActivityRecordType {
                 "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')"
             }
             Self::Connector => {
-                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%')"
+                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%')"
             }
             Self::Test => "a.test_rule_id IS NOT NULL",
             Self::RestoreDrill => "a.restore_drill_id IS NOT NULL",
@@ -212,6 +212,8 @@ pub struct ActivityQuery {
     pub record_id: Option<String>,
     /// Comma-separated event kinds (e.g. `control_revised,sign_in_throttled`).
     pub kind: Option<String>,
+    /// Comma-separated event kinds to leave out (e.g. `signed_in`), for a list that should not show routine events.
+    pub exclude_kind: Option<String>,
     /// Inclusive UTC start date (`YYYY-MM-DD`).
     pub from: Option<String>,
     /// Inclusive UTC end date (`YYYY-MM-DD`).
@@ -263,6 +265,7 @@ pub struct ParsedActivityFilters {
     pub record_types: Vec<ActivityRecordType>,
     pub record_id: Option<(ActivityRecordType, RecordIdFilter)>,
     pub kinds: Vec<String>,
+    pub excluded_kinds: Vec<String>,
     pub from_date: Option<NaiveDate>,
     pub from_start: Option<DateTime<Utc>>,
     pub to_date: Option<NaiveDate>,
@@ -278,6 +281,7 @@ pub struct RawActivityFilterParams<'a> {
     pub record_type: Option<&'a str>,
     pub record_id: Option<&'a str>,
     pub kind: Option<&'a str>,
+    pub exclude_kind: Option<&'a str>,
     pub from: Option<&'a str>,
     pub to: Option<&'a str>,
     pub reads: Option<ActivityReadFilter>,
@@ -291,6 +295,7 @@ impl ParsedActivityFilters {
             record_type,
             record_id,
             kind,
+            exclude_kind,
             from,
             to,
             reads,
@@ -307,6 +312,14 @@ impl ParsedActivityFilters {
             ActivityRecordType::parse(token).ok_or_else(invalid)
         })?;
         let kinds = parse_csv_tokens(kind, |token| {
+            if is_known_kind(token) {
+                Ok(token.to_owned())
+            } else {
+                Err(invalid())
+            }
+        })?;
+
+        let excluded_kinds = parse_csv_tokens(exclude_kind, |token| {
             if is_known_kind(token) {
                 Ok(token.to_owned())
             } else {
@@ -369,6 +382,7 @@ impl ParsedActivityFilters {
             record_types,
             record_id: parsed_record_id,
             kinds,
+            excluded_kinds,
             from_date,
             from_start,
             to_date,
@@ -421,6 +435,12 @@ impl ParsedActivityFilters {
             qb.push(" AND a.kind = ANY(");
             qb.push_bind(&self.kinds);
             qb.push(")");
+        }
+
+        if !self.excluded_kinds.is_empty() {
+            qb.push(" AND NOT (a.kind = ANY(");
+            qb.push_bind(&self.excluded_kinds);
+            qb.push("))");
         }
 
         if !self.record_types.is_empty() {
@@ -881,6 +901,7 @@ mod tests {
             to: Some("2026-12-31"),
             reads: Some(ActivityReadFilter::Include),
             q: Some("access"),
+            ..Default::default()
         })
         .expect("valid filters");
         assert_eq!(parsed.actors, vec!["priya", "system"]);
@@ -1040,6 +1061,43 @@ mod tests {
         assert!(
             !exclude_with_kind_sql.contains("a.kind <> 'example_role_switched'"),
             "reads=exclude with explicit kind must keep example_role_switched: {exclude_with_kind_sql}"
+        );
+    }
+
+    #[test]
+    fn excluded_kinds_leave_those_events_out_and_must_be_known_kinds() {
+        let sql_for = |params: RawActivityFilterParams<'_>| {
+            let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
+            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            qb.push_bind("ws-1");
+            parsed.push_where(&mut qb);
+            qb.sql().to_owned()
+        };
+
+        let default_sql = sql_for(RawActivityFilterParams::default());
+        let without_sign_ins_sql = sql_for(RawActivityFilterParams {
+            exclude_kind: Some("signed_in"),
+            ..Default::default()
+        });
+        assert_eq!(
+            without_sign_ins_sql.matches("a.kind = ANY(").count(),
+            default_sql.matches("a.kind = ANY(").count() + 1,
+            "an excluded kind adds one NOT (kind = ANY) predicate: {without_sign_ins_sql}"
+        );
+
+        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
+            exclude_kind: Some("signed_in,signed_out"),
+            ..Default::default()
+        })
+        .expect("known kinds");
+        assert_eq!(parsed.excluded_kinds, ["signed_in", "signed_out"]);
+        assert!(
+            ParsedActivityFilters::parse(RawActivityFilterParams {
+                exclude_kind: Some("not_a_real_event_kind"),
+                ..Default::default()
+            })
+            .is_err(),
+            "an excluded kind that is not a known kind is rejected like `kind`"
         );
     }
 

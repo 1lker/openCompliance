@@ -9,6 +9,7 @@ import { catalogMark, parentName, searchCatalog, vendorMark } from "../src/vendo
 import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
+import { expectBlockedWithReason } from "./support/submitReason";
 import { notifications } from "./support/toast";
 import { catalogResponse, catalogVendor, legalEntity, statedCertification, type CatalogVendor } from "./support/vendorCatalog";
 
@@ -187,8 +188,11 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
   await expect(field(drawer, "Website")).toHaveValue("https://paperlane.example");
   await expect(field(drawer, "Trust page")).toHaveValue("https://trust.paperlane.example/");
   await expect(field(drawer, "Security page")).toHaveValue("https://paperlane.example/security");
-  await expect(field(drawer, "Data processing agreement link")).toHaveValue("https://paperlane.example/legal/dpa");
   await expect(field(drawer, "Subprocessor list")).toHaveValue("https://paperlane.example/legal/subprocessors");
+  // The catalog's agreement is offered under its field and not filled in: it counts only once the operator uses it.
+  await expect(field(drawer, "Data processing agreement link")).toHaveValue("");
+  await expect(drawer.getByRole("link", { name: /^https:\/\/paperlane\.example\/legal\/dpa/ })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Use this link", exact: true })).toBeVisible();
   // Data shared and the processing role are the operator's own answers: nothing saves until both are given.
   await expect(add).toBeDisabled();
 
@@ -212,9 +216,70 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
     contractReference: null, contractSignedOn: null, dpaReference: null, dpaSignedOn: null,
     legalEntity: "Paperlane Inc.", website: "https://paperlane.example", trustPageUrl: "https://paperlane.example/trust",
     securityPageUrl: "https://paperlane.example/security",
-    dpaUrl: "https://paperlane.example/legal/dpa", subprocessorsUrl: "https://paperlane.example/legal/subprocessors",
+    dpaUrl: null, subprocessorsUrl: "https://paperlane.example/legal/subprocessors",
     catalogVendorId: "paperlane",
   });
+});
+
+test("the agreement a catalog vendor publishes counts only once the operator uses it: without it approval asks why there is none, with it approval asks nothing", async ({ page }) => {
+  const { writes } = await openRegister(page);
+  // The register keeps what the form sent and refuses an approval as the server does: personal data with no agreement and no reason.
+  let kept: Vendor | null = null;
+  const approvals: Written[] = [];
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.fallback();
+    const body = request.postDataJSON() as Written;
+    writes.push(body);
+    kept = registered({
+      id: "31", name: "Paperlane", status: "proposed", change: "created", lastReviewedOn: "2026-11-05",
+      dataShared: body.dataShared as Vendor["dataShared"], dpaUrl: body.dpaUrl as string | null,
+    });
+    return route.fulfill({ status: 201, json: { access: manager, vendor: kept } });
+  });
+  await page.route("**/api/vendors/31", (route) => route.fulfill({
+    json: { access: manager, tiering, vendor: kept, reviews: [], revisions: [kept], revisionsNextBefore: null },
+  }));
+  await page.route("**/api/vendors/31/approval", (route) => {
+    const body = route.request().postDataJSON() as Written;
+    approvals.push(body);
+    if (!kept?.dpaUrl && !body.dpaExemptionReason) return route.fulfill({ status: 400, json: { error: "dpa_reference_required" } });
+    return route.fulfill({ status: 201, json: { access: manager, vendor: { ...kept, status: "approved", revision: 2 } } });
+  });
+
+  /** Adds Paperlane from the catalog as a vendor that shares personal data, optionally using the catalog's agreement, then opens its approval. */
+  async function addAndApprove(useCatalogLink: boolean) {
+    await page.goto("/?view=vendors");
+    const drawer = await openAddDrawer(page);
+    await pickVendor(page, drawer, "Paperlane");
+    await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
+    await page.getByRole("option", { name: "Personal data", exact: true }).click();
+    await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
+    await page.getByRole("option", { name: "Processor", exact: true }).click();
+    if (useCatalogLink) await drawer.getByRole("button", { name: "Use this link", exact: true }).click();
+    await drawer.getByRole("button", { name: "Add vendor", exact: true }).click();
+    await expect(page).toHaveURL(/peek=vendor(?:%3A|:)31/);
+    await page.getByRole("dialog", { name: "Paperlane", exact: true }).getByRole("button", { name: "Approve", exact: true }).click();
+    return page.getByRole("dialog", { name: "Approve vendor", exact: true });
+  }
+
+  // The link was offered and not used: no agreement is recorded, so approval asks why there is none and stays shut until it is told.
+  const without = await addAndApprove(false);
+  expect(writes[0]).toMatchObject({ dpaUrl: null, catalogVendorId: "paperlane" });
+  await expect(without.getByRole("textbox", { name: /^Reason there is no data processing agreement/ })).toBeVisible();
+  await expectBlockedWithReason(without, without.getByRole("button", { name: "Approve", exact: true }));
+  expect(approvals).toHaveLength(0);
+
+  // The operator used the catalog's link: that is their confirmation, so the agreement counts and approval asks for no reason.
+  const withLink = await addAndApprove(true);
+  expect(writes[1]).toMatchObject({ dpaUrl: "https://paperlane.example/legal/dpa", catalogVendorId: "paperlane" });
+  await expect(withLink.getByRole("textbox", { name: /^Reason there is no data processing agreement/ })).toHaveCount(0);
+  const approve = withLink.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeEnabled();
+  await approve.click();
+  await expect(notifications(page).getByText("Paperlane approved.")).toBeVisible();
+  expect(approvals).toHaveLength(1);
+  expect(approvals[0]).toMatchObject({ dpaExemptionReason: null });
 });
 
 test("the country follows the chosen legal entity and updates when switching contracting entities", async ({ page }) => {
@@ -430,7 +495,7 @@ test("the catalog's certifications are the vendor's own statements, each with it
 
 test("a catalog link that is not https is neither filled in nor offered", async ({ page }) => {
   const plainhost = catalogVendor({
-    id: "plainhost", name: "Plainhost", website: "http://plainhost.example",
+    id: "plainhost", name: "Plainhost", website: "http://plainhost.example", dpaUrl: "http://plainhost.example/legal/dpa",
     trustPageUrl: "https://someone:secret@plainhost.example/trust", securityPageUrl: "data:text/html,<p>trust</p>",
     legalEntities: [{ ...legalEntity("Plainhost Ltd", "GB"), sourceUrl: "javascript:alert(1)" }, legalEntity("Plainhost Inc.", "GB")],
     certifications: [statedCertification("SOC 2 Type II", "http://plainhost.example/soc2", "2026-12-03")],
@@ -442,6 +507,8 @@ test("a catalog link that is not https is neither filled in nor offered", async 
   await expect(field(drawer, "Website")).toHaveValue("");
   await expect(field(drawer, "Trust page")).toHaveValue("");
   await expect(field(drawer, "Security page")).toHaveValue("");
+  await expect(field(drawer, "Data processing agreement link")).toHaveValue("");
+  await expect(drawer.getByRole("button", { name: "Use this link", exact: true })).toHaveCount(0);
   await expandCatalogDetails(drawer);
   const reference = drawer.getByRole("region", { name: "Plainhost", exact: true });
   await expect(reference.getByRole("listitem").filter({ hasText: "SOC 2 Type II" })).toBeVisible();
@@ -1366,8 +1433,12 @@ test("switching from a populated catalog vendor to a sparse one clears optional 
   await expect(field(drawer, "Legal entity")).toHaveValue("Paperlane GmbH");
   await expect(field(drawer, "Trust page")).toHaveValue("https://trust.paperlane.example/");
   await expect(field(drawer, "Security page")).toHaveValue("https://paperlane.example/security");
-  await expect(field(drawer, "Data processing agreement link")).toHaveValue("https://paperlane.example/legal/dpa");
+  await expect(field(drawer, "Data processing agreement link")).toHaveValue("");
   await expect(field(drawer, "Subprocessor list")).toHaveValue("https://paperlane.example/legal/subprocessors");
+  // A link the operator used belongs to the vendor it was offered for: the next pick starts the field empty again.
+  await drawer.getByRole("button", { name: "Use this link", exact: true }).click();
+  await expect(field(drawer, "Data processing agreement link")).toHaveValue("https://paperlane.example/legal/dpa");
+  await expect(drawer.getByRole("button", { name: "Use this link", exact: true })).toHaveCount(0);
 
   await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
   await page.getByRole("option", { name: "Personal data", exact: true }).click();
@@ -1632,6 +1703,8 @@ test("catalogMark maps every shipped catalog vendor to its connector or vendor m
     atlassian: "jira",
     linear: "linear",
     snyk: "snyk",
+    sophos: "sophos_central",
+    snowflake: "snowflake",
     tenable: "tenable_vm",
     qualys: "qualys_vmdr",
   };

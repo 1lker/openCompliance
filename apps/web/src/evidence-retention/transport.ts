@@ -60,6 +60,21 @@ export class RetentionScopeError extends Error {
   }
 }
 
+/**
+ * Per-class read-scope refusal (`403 role_not_allowed`) returned when configuring or running
+ * retention on a class the member cannot read. Intentionally does not extend `ApiError` so
+ * `useQuerySessionScope` does not mistake a per-class refusal for a full-view session loss.
+ */
+export class RetentionClassDeniedError extends Error {
+  readonly status = 403;
+  readonly code = "role_not_allowed" as const;
+
+  constructor() {
+    super("You do not have permission to perform this action.");
+    this.name = "RetentionClassDeniedError";
+  }
+}
+
 export function isRetentionScopeFailure(error: unknown): boolean {
   return error instanceof RetentionScopeError || isAuthError(error);
 }
@@ -67,6 +82,9 @@ export function isRetentionScopeFailure(error: unknown): boolean {
 export function retentionErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof RetentionScopeError) {
     return "Your workspace session changed. Refresh and try again.";
+  }
+  if (error instanceof RetentionClassDeniedError) {
+    return "You do not have permission to perform this action.";
   }
   if (error instanceof ApiError) {
     switch (error.code) {
@@ -118,7 +136,7 @@ function decodeTrigger(value: unknown): DeletionTrigger {
   return value as DeletionTrigger;
 }
 
-function decodeBlocker(value: unknown): RetentionBlocker {
+export function decodeBlocker(value: unknown): RetentionBlocker {
   if (
     !isRecord(value)
     || typeof value.kind !== "string"
@@ -371,16 +389,25 @@ export async function updateRetentionRule(
     retentionDays: input.retentionDays,
     ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
   };
-  const { access: responseAccess, payload } = await requestRetentionJson(
-    `/api/retention/rules/${encodeURIComponent(evidenceClass)}`,
-    access,
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal,
-    },
-  );
+  let responseAccess: WorkspaceAccess;
+  let payload: Record<string, unknown>;
+  try {
+    ({ access: responseAccess, payload } = await requestRetentionJson(
+      `/api/retention/rules/${encodeURIComponent(evidenceClass)}`,
+      access,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal,
+      },
+    ));
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 403 && failure.code === "role_not_allowed") {
+      throw new RetentionClassDeniedError();
+    }
+    throw failure;
+  }
   if (!isNonNegativeSafeInteger(payload.updatedRecordCount)) {
     throw new Error("Invalid retention rule update payload");
   }
@@ -440,16 +467,25 @@ export async function runRetention(
     ...(input.evidenceClass && input.evidenceClass !== "all" ? { evidenceClass: input.evidenceClass } : {}),
     ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
   };
-  const { access: responseAccess, payload } = await requestRetentionJson(
-    "/api/retention/run",
-    access,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal,
-    },
-  );
+  let responseAccess: WorkspaceAccess;
+  let payload: Record<string, unknown>;
+  try {
+    ({ access: responseAccess, payload } = await requestRetentionJson(
+      "/api/retention/run",
+      access,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal,
+      },
+    ));
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 403 && failure.code === "role_not_allowed") {
+      throw new RetentionClassDeniedError();
+    }
+    throw failure;
+  }
   if (
     !isNonNegativeSafeInteger(payload.deletedCount)
     || !isNonNegativeSafeInteger(payload.heldCount)

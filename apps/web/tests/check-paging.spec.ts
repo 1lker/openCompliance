@@ -2,7 +2,8 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { engagementRecord } from "./support/auditTeamMocks";
 import { MOCK_PAGE_SIZE, routeChecks, unrouteChecks } from "./support/checkRoutes";
 import {
-  checkCandidate, openCheckPicker, operator, routeEvidenceCandidates, showTrayItems,
+  checkCandidate, continueToEvidence, fillEngagementScope, openEngagementDrawer, operator, prepareCheckPicker,
+  routeEvidenceCandidates, showTrayItems,
 } from "./support/engagementPicker";
 
 const SEEDED_CHECKS = 1_000;
@@ -47,7 +48,7 @@ async function openWorkspace(page: Page) {
   return requests;
 }
 
-const checkRows = (page: Page) => page.getByRole("table", { name: "Checks", exact: true }).getByRole("link");
+const checkRows = (page: Page) => page.getByRole("list", { name: "Checks", exact: true }).getByRole("link");
 
 /**
  * Holds the answer to the next request that matches until the test releases it. `reached` resolves
@@ -139,7 +140,7 @@ test("pages Evidence, opens off-page checks by URL, and falls back to the newest
   await expect(page.getByText("Pull request 900 was approved before it merged.")).toBeVisible();
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   await expect(checkRows(page).first()).toContainText("Change approval 0001");
-  await expect(page.getByRole("table", { name: "Checks", exact: true }).locator('[aria-current="true"]')).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Checks", exact: true }).locator('[aria-current="true"]')).toHaveCount(0);
   expect(requests.some((url) => url.pathname === `/api/checks/${farId}`)).toBe(true);
   expect(requests.some((url) => url.pathname === "/api/checks")).toBe(false);
 
@@ -234,10 +235,15 @@ test("reads only detail when switching checks, shows unavailable only on 404, an
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 });
 
-async function openPicker(page: Page) {
+/** Opens the create drawer on its evidence step; `onScopeStep` runs on the first step before Continue. */
+async function openPicker(page: Page, onScopeStep?: () => Promise<void>) {
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: seeded } }));
   await routeEvidenceCandidates(page, operator, seeded.map(checkCandidate));
-  await openCheckPicker(page, seeded.map((check) => check.id));
+  await prepareCheckPicker(page, seeded.map((check) => check.id));
+  await openEngagementDrawer(page);
+  await fillEngagementScope(page);
+  await onScopeStep?.();
+  await continueToEvidence(page);
 }
 
 const pickerTable = (page: Page) => page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("table");
@@ -266,10 +272,10 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
       evidence: seeded[776],
     },
   }));
-  await openPicker(page);
-  const reviewer = page.getByRole("combobox", { name: /Lead reviewer/ });
-  await reviewer.click();
-  await page.getByRole("option", { name: /Daniel Okafor/ }).click();
+  await openPicker(page, async () => {
+    await page.getByRole("combobox", { name: /Lead reviewer/ }).click();
+    await page.getByRole("option", { name: /Daniel Okafor/ }).click();
+  });
   await page.route("**/api/audit-engagements", (route) => {
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON() as Record<string, unknown>;

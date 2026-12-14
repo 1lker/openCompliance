@@ -98,6 +98,57 @@ pub struct CreateFinding {
     remediation_owner_member_id: String,
 }
 
+/// The fields of a finding that change; a field left out keeps its value. Title and scope change only until the
+/// first report is recorded, because that report was written against them. The tester and the remediation owner
+/// change at any time. A recorded report revision never changes.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateFinding {
+    #[serde(flatten)]
+    binding: FindingRequestBinding,
+    title: Option<String>,
+    scope: Option<String>,
+    /// A member with the tester role. The finding leaves the previous tester's assignments.
+    tester_member_id: Option<String>,
+    /// An operator who owns the finding's remediation.
+    remediation_owner_member_id: Option<String>,
+}
+
+/// One edit of a finding: its fields before and after.
+#[derive(sqlx::FromRow)]
+struct FindingEdit {
+    title_before: String,
+    title_after: String,
+    scope_before: String,
+    scope_after: String,
+    tester_before: String,
+    tester_after: String,
+    remediation_owner_before: String,
+    remediation_owner_after: String,
+}
+
+impl FindingEdit {
+    /// True when `input` asks for exactly this edit: each field it names has the value the edit left, and each field
+    /// it leaves out was not changed by it.
+    fn matches(&self, input: &UpdateFinding) -> bool {
+        fn same(asked: Option<&String>, before: &str, after: &str) -> bool {
+            asked.map_or(before == after, |value| value == after)
+        }
+        same(input.title.as_ref(), &self.title_before, &self.title_after)
+            && same(input.scope.as_ref(), &self.scope_before, &self.scope_after)
+            && same(
+                input.tester_member_id.as_ref(),
+                &self.tester_before,
+                &self.tester_after,
+            )
+            && same(
+                input.remediation_owner_member_id.as_ref(),
+                &self.remediation_owner_before,
+                &self.remediation_owner_after,
+            )
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "external_report_outcome", rename_all = "snake_case")]
@@ -575,6 +626,163 @@ pub async fn read(
         next_before_revision,
         report_file_limits,
     }))
+}
+
+#[utoipa::path(
+    put, path = "/api/external-findings/{id}", operation_id = "updateExternalFinding",
+    params(("id" = String, Path, description = "External finding ID")),
+    request_body = UpdateFinding,
+    responses(
+        (status = 200, description = "Finding as edited, or as it stands for an identical retry", body = Finding),
+        (status = 400, description = "Invalid input, no field to change, or one member as both tester and remediation owner", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role not allowed, request origin or session binding refused", body = ApiError),
+        (status = 404, description = "Finding or members unavailable in this scope", body = ApiError),
+        (status = 409, description = "Title or scope changed after the original report, or request ID already used for different inputs", body = ApiError)
+    )
+)]
+pub async fn update(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<UpdateFinding>, JsonRejection>,
+) -> Result<Json<Finding>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.binding.authorize(&member)?;
+    input.title = input
+        .title
+        .as_deref()
+        .map(|title| text(title, TITLE_MAX))
+        .transpose()?;
+    input.scope = input
+        .scope
+        .as_deref()
+        .map(|scope| text(scope, TEXT_MAX))
+        .transpose()?;
+    let named = [&input.tester_member_id, &input.remediation_owner_member_id];
+    if named
+        .iter()
+        .any(|person| person.as_deref().is_some_and(|person| !valid_id(person)))
+    {
+        return Err(invalid());
+    }
+    if input.title.is_none() && input.scope.is_none() && named.iter().all(|person| person.is_none())
+    {
+        return Err(invalid());
+    }
+    // Serialize edits with report appends, so title and scope never change after a report written against them.
+    let mut finding = scoped_finding(&mut tx, &member, &id, true).await?;
+    let replay = sqlx::query_as::<_, FindingEdit>(
+        "SELECT title_before, title_after, scope_before, scope_after, tester_before, tester_after,
+                remediation_owner_before, remediation_owner_after
+         FROM external_finding_edits
+         WHERE workspace_id = $1 AND finding_id = $2 AND edited_by_member_id = $3 AND request_id = $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(&input.binding.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    if let Some(edit) = replay {
+        if !edit.matches(&input) {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        people::as_seen_by(member.role, [&mut finding]);
+        return Ok(Json(finding));
+    }
+
+    let title = input.title.take().unwrap_or_else(|| finding.title.clone());
+    let scope = input.scope.take().unwrap_or_else(|| finding.scope.clone());
+    let tester = input
+        .tester_member_id
+        .take()
+        .unwrap_or_else(|| finding.tester_member_id.clone());
+    let owner = input
+        .remediation_owner_member_id
+        .take()
+        .unwrap_or_else(|| finding.remediation_owner_member_id.clone());
+    let wording_changes = title != finding.title || scope != finding.scope;
+    let tester_changes = tester != finding.tester_member_id;
+    let owner_changes = owner != finding.remediation_owner_member_id;
+    if !wording_changes && !tester_changes && !owner_changes {
+        tx.commit().await.map_err(database_unavailable)?;
+        people::as_seen_by(member.role, [&mut finding]);
+        return Ok(Json(finding));
+    }
+    if wording_changes && finding.latest_outcome.is_some() {
+        return Err(conflict(ErrorCode::OriginalReportAlreadyRecorded));
+    }
+    if tester == owner || tester == finding.created_by_member_id {
+        return Err(invalid());
+    }
+    // A member named before keeps the finding even after their role changed; a newly named one must hold the role.
+    if tester_changes {
+        access::require_workspace_role(&mut tx, &member.workspace_id, &tester, Role::Tester)
+            .await?;
+    }
+    if owner_changes {
+        access::require_workspace_role(&mut tx, &member.workspace_id, &owner, Role::Operator)
+            .await?;
+    }
+    let mut edited = sqlx::query_as::<_, Finding>(&format!(
+        "UPDATE external_findings AS f
+         SET title = $3, scope = $4, tester_member_id = $5, remediation_owner_member_id = $6
+         WHERE f.workspace_id = $1 AND f.id = $2
+         RETURNING f.*, {FINDING_PEOPLE}, {LATEST_OUTCOME}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&title)
+    .bind(&scope)
+    .bind(&tester)
+    .bind(&owner)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_input)?;
+    if tester_changes {
+        // The finding is in exactly one tester's assignments; a tester who left the workspace took theirs along.
+        sqlx::query(
+            "INSERT INTO external_finding_assignments (workspace_id, finding_id, member_id)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (workspace_id, finding_id) DO UPDATE SET member_id = EXCLUDED.member_id",
+        )
+        .bind(&member.workspace_id)
+        .bind(&id)
+        .bind(&tester)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_input)?;
+    }
+    sqlx::query(
+        "INSERT INTO external_finding_edits
+             (workspace_id, finding_id, edited_by_member_id, request_id, title_before, title_after,
+              scope_before, scope_after, tester_before, tester_after,
+              remediation_owner_before, remediation_owner_after)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(&input.binding.request_id)
+    .bind(&finding.title)
+    .bind(&title)
+    .bind(&finding.scope)
+    .bind(&scope)
+    .bind(&finding.tester_member_id)
+    .bind(&tester)
+    .bind(&finding.remediation_owner_member_id)
+    .bind(&owner)
+    .execute(&mut *tx)
+    .await
+    .map_err(database_input)?;
+    event(&mut tx, &member, "external_finding_updated", Some(&id)).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    people::as_seen_by(member.role, [&mut edited]);
+    Ok(Json(edited))
 }
 
 #[utoipa::path(

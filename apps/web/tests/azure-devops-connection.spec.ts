@@ -984,3 +984,129 @@ test("retrospective approval row omits raw member ID when Azure DevOps approver 
   await expect(prTable).not.toContainText(/none recorded/i);
   await expect(prTable).not.toContainText("internal-member-id-8842");
 });
+
+test("the connect, decision, approval and setting forms open without a complaint and name what is missing once submitted", async ({ page }) => {
+  await mockSession(page, administrator);
+  const writes: string[] = [];
+  const view = makeView(administrator, { connection: null, health: "not_configured", repositories: [], notCovered: [], latestRun: null });
+  await page.route(API_PATH, (route) => route.fulfill({ json: view }));
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
+  await page.route(`${API_PATH}/**`, (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    writes.push(route.request().method());
+    return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  });
+  await page.route(`${RULE_PATH}/settings/*`, (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    writes.push(route.request().method());
+    return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  });
+
+  await page.goto("/azure-devops");
+  await page.getByRole("button", { name: "Connect Azure DevOps" }).click();
+  const connect = page.getByRole("dialog", { name: "Connect Azure DevOps" });
+  const connectButton = connect.getByRole("button", { name: "Connect and verify" });
+  await expect(connectButton).toBeEnabled();
+  await expect(connect.locator('[aria-invalid="true"]')).toHaveCount(0);
+
+  // A field is judged when the person leaves it, not while it is typed in or before it is reached.
+  const organisation = connect.getByLabel("Organisation", { exact: true });
+  await organisation.fill("-northwind");
+  await expect(organisation).not.toHaveAttribute("aria-invalid", "true");
+  await organisation.press("Tab");
+  await expect(organisation).toHaveAttribute("aria-invalid", "true");
+  await expect(connect.getByLabel("Microsoft Entra tenant ID")).not.toHaveAttribute("aria-invalid", "true");
+  await organisation.fill("");
+
+  await connectButton.click();
+  await expect(connect.getByLabel("Organisation", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toEqual([]);
+  await connect.getByLabel("Organisation", { exact: true }).fill("northwind");
+  await connect.getByLabel("Microsoft Entra tenant ID").fill(TENANT_GUID);
+  await expect(connect.getByLabel("Organisation", { exact: true })).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("the repository decision, retrospective approval and emergency setting forms hold back an incomplete submit", async ({ page }) => {
+  await mockSession(page, administrator);
+  const writes: string[] = [];
+  await page.route(API_PATH, (route) => route.fulfill({ json: makeView() }));
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
+  await page.route(`${API_PATH}/repositories/*`, (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    writes.push(route.request().method());
+    return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  });
+  await page.route(`${API_PATH}/retrospective-approvals`, (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    writes.push(route.request().method());
+    return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  });
+  await page.route(`${RULE_PATH}/settings/*`, (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    writes.push(route.request().method());
+    return route.fulfill({ status: 500, json: { error: "unavailable" } });
+  });
+
+  await page.goto("/azure-devops");
+  await page.getByRole("button", { name: "Repository actions for Labs/scratchpad" }).click();
+  await page.getByRole("menuitem", { name: "Decide repository" }).click();
+  const decide = page.getByRole("dialog", { name: "Decide repository" });
+  await expect(decide.getByRole("button", { name: "Save decision" })).toBeEnabled();
+  await expect(decide.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await decide.getByRole("radio", { name: /Mark out of scope/i }).check();
+  await decide.getByRole("button", { name: "Mark out of scope" }).click();
+  await expect(decide.getByLabel("Reason")).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toEqual([]);
+  await decide.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes" }).click();
+  await expect(decide).toBeHidden();
+
+  await page.getByRole("button", { name: "Retrospective approval actions for pull request #42" }).click();
+  await page.getByRole("menuitem", { name: "Record retrospective approval" }).click();
+  const approval = page.getByRole("dialog", { name: "Record retrospective approval" });
+  await expect(approval.getByRole("button", { name: "Record approval" })).toBeEnabled();
+  await expect(approval.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await approval.getByRole("button", { name: "Record approval" }).click();
+  await expect(approval.getByLabel("Azure DevOps identity (GUID or email)")).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toEqual([]);
+  await approval.getByRole("button", { name: "Cancel" }).click();
+  await expect(approval).toBeHidden();
+
+  const daysRow = page.getByRole("table", { name: "Emergency change settings" }).getByRole("row")
+    .filter({ hasText: "Days for retrospective approval" });
+  await daysRow.getByRole("button", { name: "More actions for days for retrospective approval" }).click();
+  await page.getByRole("menuitem", { name: "Change days for retrospective approval" }).click();
+  const setting = page.getByRole("dialog", { name: "Change days for retrospective approval" });
+  await expect(setting.getByRole("button", { name: "Save setting" })).toBeEnabled();
+  await expect(setting.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await setting.getByLabel("Days").fill("abc");
+  await expect(setting.getByLabel("Days")).not.toHaveAttribute("aria-invalid", "true");
+  await setting.getByLabel("Days").press("Tab");
+  await expect(setting.getByLabel("Days")).toHaveAttribute("aria-invalid", "true");
+  await setting.getByRole("button", { name: "Save setting" }).click();
+  await expect(setting.getByLabel("Days")).toHaveAttribute("aria-invalid", "true");
+  await expect(setting.getByLabel("Days")).toBeFocused();
+  expect(writes).toEqual([]);
+});
+
+test("the connection form opens as wide as the repository decision form", async ({ page }) => {
+  await mockSession(page, administrator);
+  await page.route(API_PATH, (route) => route.fulfill({ json: makeView(administrator) }));
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
+  const width = (dialog: ReturnType<Page["getByRole"]>) => dialog.evaluate((node) => Math.round(node.getBoundingClientRect().width));
+
+  await page.goto("/azure-devops");
+  await page.getByRole("button", { name: "Repository actions for Labs/scratchpad" }).click();
+  await page.getByRole("menuitem", { name: "Decide repository" }).click();
+  const decide = page.getByRole("dialog", { name: "Decide repository" });
+  await expect(decide).toBeVisible();
+  const siblingWidth = await width(decide);
+  await decide.getByRole("button", { name: "Cancel" }).click();
+  await expect(decide).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Azure DevOps connection actions" }).click();
+  await page.getByRole("menuitem", { name: "Verify or change connection" }).click();
+  const connect = page.getByRole("dialog", { name: "Verify or change connection" });
+  await expect(connect).toBeVisible();
+  await expect.poll(() => width(connect)).toBe(siblingWidth);
+});

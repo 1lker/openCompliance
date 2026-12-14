@@ -211,7 +211,7 @@ test("lists imported scans newest-first, wires Monitoring & evidence nav after T
 
   await page.goto("/prowler-scans");
 
-  await expect(page.getByRole("heading", { level: 1, name: "Prowler scans" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Connectors" })).toBeVisible();
   // Nav placement: Connectors sits right after Tests in Evidence, and Prowler scans sits in Connectors tabs.
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   const navLinks = await nav.getByRole("link").evaluateAll((links) =>
@@ -292,7 +292,7 @@ test("uploads raw JSON-OCSF report bytes to POST /api/prowler-imports and handle
   });
 
   await page.goto("/prowler-scans");
-  await expect(page.getByRole("heading", { level: 1, name: "Prowler scans" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Connectors" })).toBeVisible();
 
   const reportPayload = JSON.stringify([{ class_uid: 2004, type_uid: 200401 }]);
 
@@ -534,6 +534,9 @@ test("reads and updates Prowler import settings and respects account lock and 40
     expectedRegions: ["eu-west-1"],
     expectedServices: ["s3"],
   });
+  // With an account set the page links to its Import settings; the saved scope reads there.
+  await page.getByRole("main").getByRole("link", { name: "Import settings", exact: true }).click();
+  await expect(page).toHaveURL(/tab=settings/);
   await expect(page.getByText("222233334444").first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Import settings" }).getByText("eu-west-1")).toBeVisible();
 
@@ -648,7 +651,7 @@ test("offers write actions only to roles the API admits and restricts external o
     return route.fulfill({ json: { access: activeAccess, imports: [makeScan()], nextAfter: null } });
   });
 
-  await page.goto("/prowler-scans");
+  await page.goto("/prowler-scans?tab=settings");
   await expect(page.getByRole("button", { name: "Import scan" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit settings" })).toBeVisible();
 
@@ -657,6 +660,8 @@ test("offers write actions only to roles the API admits and restricts external o
   await page.goto("/prowler-scans");
   await expect(page.getByRole("link", { name: "prod-2026-12-07.ocsf.json" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Import scan" })).toHaveCount(0);
+  await page.goto("/prowler-scans?tab=settings");
+  await expect(page.getByRole("region", { name: "Import settings" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Edit settings" })).toHaveCount(0);
 
   // Control Owner on an unconfigured workspace sees no setup actions or CLI export instructions.
@@ -744,6 +749,7 @@ test("combines simultaneous scan and settings load failures into one page banner
 
   await expect(alerts).toHaveCount(0);
   await expect(page.getByRole("link", { name: "prod-2026-12-07.ocsf.json" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Import settings", exact: true }).click();
   await expect(page.getByRole("region", { name: "Import settings" }).getByText("111122223333")).toBeVisible();
   expect(scanRequests).toBeGreaterThan(scansBeforeRetry);
   expect(settingsRequests).toBeGreaterThan(settingsBeforeRetry);
@@ -767,7 +773,7 @@ test("surfaces settings refresh failures on the page banner while keeping loaded
     route.fulfill({ json: { access: OPERATOR, imports: [makeScan()], nextAfter: null } }),
   );
 
-  await page.goto("/prowler-scans");
+  await page.goto("/prowler-scans?tab=settings");
   const main = page.getByRole("main");
   const settingsRegion = page.getByRole("region", { name: "Import settings" });
   await expect(settingsRegion.getByText("111122223333")).toBeVisible();

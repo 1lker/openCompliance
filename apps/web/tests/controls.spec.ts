@@ -47,11 +47,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-async function workspaceNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    return page.getByRole("dialog", { name: "Navigation" });
-  }
+function workspaceNavigation(page: Page) {
   return page.getByRole("navigation", { name: "Workspace navigation" });
 }
 
@@ -75,9 +71,8 @@ test("browses controls by keyboard, shows inactive owners and retries older page
 
   await page.goto("/?view=controls");
   await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
-  const navigation = await workspaceNavigation(page);
+  const navigation = workspaceNavigation(page);
   await expect(navigation.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/controls");
-  if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
   firstPageUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   const firstLink = page.getByRole("link", { name: first.title });
@@ -182,7 +177,7 @@ test("keeps Controls out of public, reviewer and tester navigation and never fet
     access = { ...operator, role, memberId: `alpha-${role}` };
     await page.reload();
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    const navigation = await workspaceNavigation(page);
+    const navigation = workspaceNavigation(page);
     await expect(navigation.getByRole("link", { name: "Controls" })).toHaveCount(0);
   }
   expect(controlCalls).toBe(0);

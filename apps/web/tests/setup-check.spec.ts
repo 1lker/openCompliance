@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
@@ -107,7 +108,10 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
 
   await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
   const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
-  await expect(identity.locator("dl").first().locator("dt")).toHaveText(["Name", "Sign-in method"]);
+  const identityRows = identity.getByRole("list", { name: "Workspace identity", exact: true }).getByRole("listitem");
+  await expect(identityRows).toHaveCount(2);
+  await expect(identityRows.nth(0)).toContainText("Name");
+  await expect(identityRows.nth(1)).toContainText("Sign-in method");
   const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });
   const facts = setupCheck.locator("dl").first();
   await expect(facts.locator("dt")).toHaveText(["Tested live", "Result", "Storage", "Connectors"]);
@@ -202,7 +206,7 @@ test("lists Settings last in the operator navigation", { tag: "@narrow" }, async
   await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
 
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+    await navigationToggle(page).press("Enter");
   }
   const navigation = page.getByRole("navigation", { name: "Workspace navigation" }).or(page.getByRole("dialog", { name: "Navigation" }));
   const links = navigation.getByRole("link");

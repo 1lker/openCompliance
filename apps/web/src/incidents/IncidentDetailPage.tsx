@@ -23,6 +23,7 @@ import {
   Facts,
   type FactItem,
   IndentedRow,
+  InlineFacts,
   InlineRow,
   ItemLines,
   MachineText,
@@ -38,6 +39,7 @@ import {
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -188,20 +190,19 @@ function CompleteFollowUpDialog({
 }
 
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
-  const supportingKind = entry.csfFunction
-    ? `${TIMELINE_KIND_LABELS[entry.entryKind]} (${CSF_FUNCTION_LABELS[entry.csfFunction]})`
-    : TIMELINE_KIND_LABELS[entry.entryKind];
   return (
     <ListItem
       label={<Text weight="semibold">{entry.summary}</Text>}
       description={(
         <ItemLines>
-          <InlineRow>
-            <Person person={entry.author} inline />
-            <Text type="supporting" color="secondary">
-              · <DateText value={entry.occurredAt} withTime /> · {supportingKind}
-            </Text>
-          </InlineRow>
+          <InlineFacts
+            items={[
+              <Person key="author" person={entry.author} inline />,
+              <DateText key="at" value={entry.occurredAt} withTime />,
+              TIMELINE_KIND_LABELS[entry.entryKind],
+              entry.csfFunction ? `${CSF_FUNCTION_LABELS[entry.csfFunction]} phase` : false,
+            ]}
+          />
           {entry.redacted ? (
             <Text color="secondary">Redacted for audit review.</Text>
           ) : entry.body ? (
@@ -1234,7 +1235,7 @@ export default function IncidentDetailPage({
         />
       )}
 
-      {canManage && drawer === "edit" && (
+      <OverlayPresence value={canManage && drawer === "edit"}>
         <IncidentFormDrawer
           access={access}
           isOpen
@@ -1244,9 +1245,9 @@ export default function IncidentDetailPage({
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer === "links" && (
+      <OverlayPresence value={canManage && drawer === "links"}>
         <IncidentLinksDrawer
           access={access}
           isOpen
@@ -1255,9 +1256,9 @@ export default function IncidentDetailPage({
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer === "timeline" && (
+      <OverlayPresence value={canManage && drawer === "timeline"}>
         <TimelineEntryDrawer
           access={access}
           isOpen
@@ -1271,9 +1272,9 @@ export default function IncidentDetailPage({
           }}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer === "breach" && (
+      <OverlayPresence value={canManage && drawer === "breach"}>
         <BreachAssessmentDrawer
           access={access}
           isOpen
@@ -1283,9 +1284,9 @@ export default function IncidentDetailPage({
           onSaved={handleSaved}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
-      {canManage && drawer === "close" && (
+      <OverlayPresence value={canManage && drawer === "close"}>
         <CloseIncidentDrawer
           access={access}
           isOpen
@@ -1295,7 +1296,7 @@ export default function IncidentDetailPage({
           onOpenBreachAssessment={() => setDrawer("breach")}
           onAccessChange={onAccessChange}
         />
-      )}
+      </OverlayPresence>
 
       {canManage && (
         <SingleFactDialogs
@@ -1309,20 +1310,22 @@ export default function IncidentDetailPage({
         />
       )}
 
-      {canManage && completingFollowUp && (
-        <CompleteFollowUpDialog
-          access={access}
-          incidentId={incident.id}
-          followUp={completingFollowUp}
-          onClose={() => setCompletingFollowUp(null)}
-          onCompleted={() => {
-            setCompletingFollowUp(null);
-            syncAfterFollowUpChange(incident.id);
-            toast.done("Follow-up item completed.");
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <OverlayPresence value={canManage ? completingFollowUp : null}>
+        {(followUp) => (
+          <CompleteFollowUpDialog
+            access={access}
+            incidentId={incident.id}
+            followUp={followUp}
+            onClose={() => setCompletingFollowUp(null)}
+            onCompleted={() => {
+              setCompletingFollowUp(null);
+              syncAfterFollowUpChange(incident.id);
+              toast.done("Follow-up item completed.");
+            }}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
     </>
   );
 

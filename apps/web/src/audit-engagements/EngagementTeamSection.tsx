@@ -24,7 +24,7 @@ function reviewerSupport(reviewer: EngagementReviewer) {
   return [
     reviewer.lead ? "Lead" : null,
     reviewer.signedIn ? "Signed in" : "Invited, not signed in yet",
-  ].filter(Boolean).join(" · ");
+  ];
 }
 
 function teamAccessDescription(engagement: AuditEngagement) {

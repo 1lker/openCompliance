@@ -846,6 +846,7 @@ async fn a_required_row_counts_acknowledgements_of_the_revision_in_force() {
     assert_eq!(status, StatusCode::CREATED, "{linked}");
     let draft = row(&setup.required().await, "Access control rules")["policies"][0].clone();
     assert!(draft["acknowledgements"].is_null(), "{draft}");
+    assert_eq!(listed_acknowledgements(&setup, &policy).await, Value::Null);
 
     setup.approve(&policy, 1, "approve").await;
     let mut sessions = Vec::new();
@@ -895,6 +896,11 @@ async fn a_required_row_counts_acknowledgements_of_the_revision_in_force() {
         json!({"assigned":2,"acknowledged":1}),
         "{in_force}"
     );
+    assert_eq!(
+        listed_acknowledgements(&setup, &policy).await,
+        json!({"policyId":policy,"revision":1,"assigned":2,"acknowledged":1}),
+        "the register's list carries the same counts as the required row"
+    );
 
     let mut body = setup.actor("operator", "revise");
     body["expectedRevision"] = json!(1);
@@ -935,6 +941,23 @@ async fn a_required_row_counts_acknowledgements_of_the_revision_in_force() {
         json!({"assigned":1,"acknowledged":0}),
         "{in_force}"
     );
+    assert_eq!(
+        listed_acknowledgements(&setup, &policy).await,
+        json!({"policyId":policy,"revision":2,"assigned":1,"acknowledged":0}),
+    );
+}
+
+/// The policy's entry in the register list's `acknowledgements`, or null when it has none.
+async fn listed_acknowledgements(setup: &Setup, policy: &str) -> Value {
+    let (status, page) = call(&setup.app, POLICIES, Some(&setup.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    page["acknowledgements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["policyId"] == policy)
+        .cloned()
+        .unwrap_or(Value::Null)
 }
 
 #[tokio::test]

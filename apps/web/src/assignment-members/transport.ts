@@ -4,8 +4,11 @@ import { isNonEmptyString, isRecord, isValidId } from "../shared/decoders";
 
 export type AssignmentRole = components["schemas"]["Role"];
 export type Member = components["schemas"]["Member"];
-/** A member the picker can offer, by display name (empty when the member set none), with a contact email when recorded. */
-export type AssignmentMember = { memberId: string; displayName: string; contactEmail?: string | null };
+/**
+ * A member the picker can offer, by display name (empty when the member set none), with a contact email when recorded,
+ * and the member's role when a page lists more than one role.
+ */
+export type AssignmentMember = { memberId: string; displayName: string; contactEmail?: string | null; role?: AssignmentRole };
 export type MemberPage = Omit<components["schemas"]["MemberPage"], "members"> & { members?: AssignmentMember[] };
 export type ListAssignmentMembersQuery =
   operations["listAssignmentMembers"]["parameters"]["query"];
@@ -24,12 +27,18 @@ function isMember(value: unknown): value is Member {
     && isRole(value.role);
 }
 
-function isAssignmentMember(value: unknown): value is AssignmentMember {
-  return isRecord(value) && isValidId(value.memberId) && typeof value.displayName === "string"
-    && (value.contactEmail === undefined || value.contactEmail === null || typeof value.contactEmail === "string");
+function isMemberRole(value: unknown): value is AssignmentRole {
+  return isRole(value) || value === "participant";
 }
 
-function decodeMemberPage(value: unknown): MemberPage | null {
+function isAssignmentMember(value: unknown): value is AssignmentMember {
+  return isRecord(value) && isValidId(value.memberId) && typeof value.displayName === "string"
+    && (value.contactEmail === undefined || value.contactEmail === null || typeof value.contactEmail === "string")
+    && (value.role === undefined || isMemberRole(value.role));
+}
+
+/** A page of members as the member routes answer: the IDs in order and, for the same members, who they are. */
+export function decodeMemberPage(value: unknown): MemberPage | null {
   if (!isRecord(value)
     || !isMember(value.access)
     || !Array.isArray(value.memberIds)

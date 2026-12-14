@@ -687,18 +687,20 @@ async fn upload_fix_document(
 async fn my_work_task_items(app: &Router, cookie: &str, task_id: &str) -> Vec<(String, Value)> {
     let (status, work) = call(app, "/api/my-work", Some(cookie), None).await;
     assert_eq!(status, StatusCode::OK, "{work}");
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            work["groups"][group]["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|item| item["kind"] == "remediation_task" && item["id"] == task_id)
-                .map(|item| (group.to_owned(), item.clone()))
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        work["groups"][group]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "remediation_task" && item["id"] == task_id)
+            .map(|item| (group.to_owned(), item.clone()))
+            .collect::<Vec<_>>()
+    })
+    .collect()
 }
 
 #[tokio::test]

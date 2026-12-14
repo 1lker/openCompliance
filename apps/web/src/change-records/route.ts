@@ -1,10 +1,18 @@
 import { hrefForViewSearch } from "../routes/paths";
 import { CHANGE_CATEGORIES, CHANGE_SOURCES, CHANGE_STATES, CHANGE_TYPES } from "./constants";
-import type { ChangeCategory, ChangeSource, ChangeState, ChangeType } from "./types";
+import type { ChangeCategory, ChangeSort, ChangeSource, ChangeState, ChangeType } from "./types";
 
 export type ChangeRecordTab = "overview" | "implementation" | "history";
 
 export const CHANGE_RECORD_TABS: readonly ChangeRecordTab[] = ["overview", "implementation", "history"];
+
+export const CHANGE_SORT_OPTIONS: { value: ChangeSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "title_asc", label: "Title (A–Z)" },
+  { value: "title_desc", label: "Title (Z–A)" },
+  { value: "date_desc", label: "Latest date" },
+  { value: "date_asc", label: "Earliest date" },
+];
 
 export interface ChangeRegisterRoute {
   q: string;
@@ -14,6 +22,8 @@ export interface ChangeRegisterRoute {
   type: ChangeType | null;
   category: ChangeCategory | null;
   source: ChangeSource | null;
+  sort: ChangeSort;
+  /** Cursor of the newest order; every other order pages by `page` alone. */
   after: string | null;
   page: number;
   peekId: string | null;
@@ -48,6 +58,15 @@ function parsePeekId(value: string | null): string | null {
   return isValidChangeId(id) ? id : null;
 }
 
+function parseSort(value: string | null): ChangeSort {
+  return CHANGE_SORT_OPTIONS.find((option) => option.value === value)?.value ?? "newest";
+}
+
+function parseSortedPage(value: string | null): number {
+  if (!value || !/^[1-9][0-9]{0,6}$/.test(value)) return 1;
+  return Number(value);
+}
+
 function parsePageNumber(value: string | null, hasAfter: boolean): number {
   if (!hasAfter) return 1;
   if (!value || !/^[1-9][0-9]*$/.test(value)) return 2;
@@ -57,7 +76,8 @@ function parsePageNumber(value: string | null, hasAfter: boolean): number {
 
 export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
   const params = new URLSearchParams(search);
-  const afterRaw = params.get("after");
+  const sort = parseSort(params.get("sort"));
+  const afterRaw = sort === "newest" ? params.get("after") : null;
   const after = afterRaw && isValidChangeId(afterRaw) ? afterRaw : null;
   return {
     q: params.get("q") ?? "",
@@ -67,10 +87,22 @@ export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
     type: validEnum(params.get("type"), CHANGE_TYPES),
     category: validEnum(params.get("category"), CHANGE_CATEGORIES),
     source: validEnum(params.get("source"), CHANGE_SOURCES),
+    sort,
     after,
-    page: parsePageNumber(params.get("page"), after !== null),
+    page: sort === "newest" ? parsePageNumber(params.get("page"), after !== null) : parseSortedPage(params.get("page")),
     peekId: parsePeekId(params.get("peek")),
   };
+}
+
+/** Sets the order and page of a register route on search params: the cursor in newest order, a page number otherwise. */
+function setPaging(params: URLSearchParams, route: Pick<ChangeRegisterRoute, "sort" | "after" | "page">) {
+  if (route.sort !== "newest") {
+    params.set("sort", route.sort);
+    if (route.page >= 2) params.set("page", String(route.page));
+  } else if (route.after) {
+    params.set("after", route.after);
+    if (route.page >= 2) params.set("page", String(route.page));
+  }
 }
 
 export function buildChangeRegisterSearch(route: ChangeRegisterRoute): string {
@@ -82,10 +114,7 @@ export function buildChangeRegisterSearch(route: ChangeRegisterRoute): string {
   if (route.type) params.set("type", route.type);
   if (route.category) params.set("category", route.category);
   if (route.source) params.set("source", route.source);
-  if (route.after) {
-    params.set("after", route.after);
-    if (route.page >= 2) params.set("page", String(route.page));
-  }
+  setPaging(params, route);
   if (route.peekId) params.set("peek", `change:${route.peekId}`);
   return `?${params}`;
 }
@@ -119,10 +148,7 @@ export function buildChangeRecordSearch(
   if (register.type) params.set("type", register.type);
   if (register.category) params.set("category", register.category);
   if (register.source) params.set("source", register.source);
-  if (register.after) {
-    params.set("after", register.after);
-    if (register.page >= 2) params.set("page", String(register.page));
-  }
+  setPaging(params, register);
   return `?${params}`;
 }
 
@@ -139,6 +165,7 @@ export function changeRecordHref(
     type: null,
     category: null,
     source: null,
+    sort: "newest",
     after: null,
     page: 1,
   };

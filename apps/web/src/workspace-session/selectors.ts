@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import type { RetentionBlocker } from "../evidence-retention/types";
 import {
   canonicalOrLegacyViewForPath,
   hrefForViewSearch,
@@ -35,6 +36,7 @@ export const PRIVACY_AREA_VIEWS = [
 export const AUDITS_AREA_VIEWS = [
   "engagements",
   "internal-audits",
+  "access-reviews",
   "findings",
 ] as const satisfies readonly WorkspaceView[];
 
@@ -45,6 +47,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "engagements"
     || requestedView === "findings"
     || requestedView === "internal-audits"
+    || requestedView === "access-reviews"
     || requestedView === "controls"
     || requestedView === "program-scope"
     || requestedView === "risk-register"
@@ -96,6 +99,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "jira"
     || requestedView === "linear"
     || requestedView === "snyk"
+    || requestedView === "people-joins"
     || requestedView === "setup-check"
     || requestedView === "migrations"
     || requestedView === "connectors"
@@ -119,13 +123,13 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
+  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
     || view === "program-scope" || view === "risk-register" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
-    || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk"
+    || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins"
     || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
     || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
     || view === "settings" || view === "privacy" || view === "audits";
@@ -182,12 +186,13 @@ export function isRoleRestricted(
   if (view === "slack") return access.role !== "operator" || access.workspaceId === "demo";
   if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "internal-audits") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
+  if (view === "access-reviews") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "incidents") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "data-subject-requests") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "email-domains" || view === "notifications" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -293,6 +298,8 @@ export function selectWorkspaceChecks(
   requested: Check | undefined;
   selected: Check | undefined;
   selectedRetentionDueAt: string | null;
+  /** Active holders of `selected` from its detail read; absent when that read carried none. */
+  selectedBlockers: RetentionBlocker[] | undefined;
   /** The check the URL names while its detail is still being read; the list stays and the detail loads. */
   openingId: string | null;
   /** The detail read for the check in the URL answered 404. */
@@ -319,6 +326,7 @@ export function selectWorkspaceChecks(
   const selectedRetentionDueAt = selected
     ? (evidence?.selectedRetentionDueAt ?? checks.find((entry) => entry.id === selected.id)?.retentionDueAt ?? null)
     : null;
+  const selectedBlockers = selected && evidence?.selected?.id === selected.id ? evidence.selectedBlockers : undefined;
   const unavailable = requestedId !== null && detailRead && opened === undefined && !detailFailed;
   const openingId = requestedId !== null && ready !== undefined && !detailRead && !readFailed ? requestedId : null;
   const failedCheckId = detailFailed ? evidence.openedId : null;
@@ -328,6 +336,7 @@ export function selectWorkspaceChecks(
     requested,
     selected,
     selectedRetentionDueAt,
+    selectedBlockers,
     openingId,
     unavailable,
     detailFailed,

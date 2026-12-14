@@ -190,6 +190,7 @@ export default function RisksSection({
   riskSummary,
   canManageRisk,
   freezeRequested,
+  documentMethodRequested,
   onClearExternalRequests,
   onNavigate,
   onAccessChange,
@@ -199,6 +200,7 @@ export default function RisksSection({
   riskSummary: Iso27001RiskSummary;
   canManageRisk: boolean;
   freezeRequested: boolean;
+  documentMethodRequested: boolean;
   onClearExternalRequests: () => void;
   onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -230,6 +232,13 @@ export default function RisksSection({
       onClearExternalRequests();
     }
   }, [freezeRequested, onClearExternalRequests]);
+
+  useEffect(() => {
+    if (documentMethodRequested) {
+      setMethodDrawerOpen(true);
+      onClearExternalRequests();
+    }
+  }, [documentMethodRequested, onClearExternalRequests]);
 
   const method = methodQuery.data?.method ?? null;
   const snapshots = snapshotsQuery.data ?? [];
@@ -472,9 +481,9 @@ export default function RisksSection({
       <Region
         title="Risk assessment method"
         description="Documented Clause 6.1.2 likelihood scale, impact scale, rating criteria, risk acceptance criteria, and review cadence."
-        actions={canManageRisk ? (
+        actions={canManageRisk && method ? (
           <Button
-            label={method ? "Edit method" : "Document method"}
+            label="Edit method"
             variant="secondary"
             onClick={(event) => {
               event.currentTarget.focus();
@@ -497,16 +506,6 @@ export default function RisksSection({
             headingLevel={3}
             title="No risk assessment method documented yet"
             description="Document your likelihood scale, impact scale, rating matrix, and acceptance criteria so every risk assessment follows consistent criteria."
-            actions={canManageRisk ? (
-              <Button
-                label="Document method"
-                variant="secondary"
-                onClick={(event) => {
-                  event.currentTarget.focus();
-                  setMethodDrawerOpen(true);
-                }}
-              />
-            ) : undefined}
           />
         ) : (
           <>

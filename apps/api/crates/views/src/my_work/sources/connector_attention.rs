@@ -54,6 +54,8 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("jira", "Jira Cloud"),
     ("linear", "Linear"),
     ("snyk", "Snyk"),
+    ("sophos_central", "Sophos Central"),
+    ("snowflake", "Snowflake"),
     ("people_joins", "People joins"),
     ("tenable_vm", "Tenable Vulnerability Management"),
     ("qualys_vmdr", "Qualys VMDR"),

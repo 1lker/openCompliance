@@ -87,11 +87,13 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
   ) {
     throw new Error("Invalid workspace session payload");
   }
-  const { presets, capabilities } = value;
+  const { presets, capabilities, displayName, workspaceName } = value;
   if (
     (presets !== undefined
       && (!Array.isArray(presets) || !presets.every((preset) => typeof preset === "string" && validPresets.has(preset))))
     || (capabilities !== undefined && (!Array.isArray(capabilities) || !capabilities.every(isGrant)))
+    || (displayName !== undefined && typeof displayName !== "string")
+    || (workspaceName !== undefined && typeof workspaceName !== "string")
   ) {
     throw new Error("Invalid workspace session payload");
   }
@@ -103,6 +105,9 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
     // An internal member's presets and what they grant, so views hide what they may not do.
     ...(presets !== undefined && { presets: presets as WorkspaceAccess["presets"] }),
     ...(capabilities !== undefined && { capabilities: capabilities as Grant[] }),
+    // The names the account row shows: the member's own, and the workspace's once an administrator has set it.
+    ...(displayName !== undefined && { displayName }),
+    ...(workspaceName !== undefined && { workspaceName }),
   };
 }
 
@@ -414,6 +419,7 @@ function decodeCheckDetail(value: unknown): CheckDetail {
     || (value.retentionDueAt !== undefined
       && value.retentionDueAt !== null
       && !isTimestamp(value.retentionDueAt))
+    || (value.blockers !== undefined && value.blockers !== null && !Array.isArray(value.blockers))
   ) {
     throw new Error("Invalid check detail payload");
   }
@@ -424,6 +430,7 @@ function decodeCheckDetail(value: unknown): CheckDetail {
     check: decodeCheck(value.check),
     ...(access !== undefined ? { access } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
+    ...(Array.isArray(value.blockers) ? { blockers: value.blockers as NonNullable<CheckDetail["blockers"]> } : {}),
   };
 }
 

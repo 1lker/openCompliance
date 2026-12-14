@@ -1,5 +1,5 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useState, type ComponentProps } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { isControlDate } from "../controls/transport";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
@@ -10,13 +10,16 @@ type DateValue = ComponentProps<typeof DateField>["value"];
 
 /**
  * Gives the selected requests one new due date, today or later in UTC; the earlier date and the reason are kept with each
- * request and in Activity.
+ * request and in Activity. A run over many requests shows its `progress`; once it stopped part of the way (`resume`), the
+ * fields keep what it ran with and the button continues it.
  */
-export default function DueDateDialog({ subtitle, count, busy, error, onCancel, onConfirm }: {
+export default function DueDateDialog({ subtitle, count, busy, error, progress, resume = false, onCancel, onConfirm }: {
   subtitle: string;
   count: number;
   busy: boolean;
   error: string;
+  progress?: ReactNode;
+  resume?: boolean;
   onCancel: () => void;
   onConfirm: (input: { dueOn: string; reason: string }) => void;
 }) {
@@ -42,14 +45,15 @@ export default function DueDateDialog({ subtitle, count, busy, error, onCancel, 
       subtitle={subtitle}
       onClose={onCancel}
       onSubmit={submit}
-      submitLabel={count > 1 ? `Change ${count} due dates` : "Change due date"}
+      submitLabel={resume ? "Continue" : count > 1 ? `Change ${count} due dates` : "Change due date"}
       isSubmitting={busy}
       error={error || undefined}
     >
-      <DateField label="New due date (UTC)" value={dueOn} onChange={setDueOn} isDisabled={busy}
+      <DateField label="New due date (UTC)" value={dueOn} onChange={setDueOn} isDisabled={busy || resume}
         status={submitted && dueError ? { type: "error", message: dueError } : undefined} />
-      <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy}
+      <TextArea label="Reason" value={reason} onChange={setReason} isDisabled={busy || resume}
         status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
+      {progress}
     </FormDialog>
   );
 }

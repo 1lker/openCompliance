@@ -21,6 +21,7 @@ mod single_hr_parity_tests;
 #[cfg(test)]
 mod test_support;
 
+mod access_reviews;
 mod api_tokens;
 mod assignment_members;
 mod audit_engagement;
@@ -70,6 +71,7 @@ mod jumpcloud_connector;
 mod kandji;
 mod knowbe4;
 mod linear;
+mod member_handover;
 pub mod members;
 mod microsoft_defender_endpoint;
 mod mongodb_atlas_connector;
@@ -93,7 +95,9 @@ mod rippling;
 mod setup_checklist;
 mod signin_throttle;
 mod slack_connector;
+mod snowflake;
 mod snyk;
+mod sophos_central;
 mod supabase;
 mod tenable_vm;
 mod test_catalog;
@@ -102,6 +106,7 @@ mod vendors;
 mod vercel;
 mod vulnerabilities;
 mod workspace_activity;
+mod workspace_name;
 
 pub(crate) use crates::*;
 

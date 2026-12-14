@@ -4,7 +4,7 @@ import type { DueDateDefaults, Severity, VendorSource } from "../connector-remed
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { ApiError, readApiError } from "../shared/apiError";
-import { isRecord } from "../shared/decoders";
+import { isHandoverNote, isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 
 export { ApiError as RemediationApiError } from "../shared/apiError";
@@ -32,7 +32,11 @@ export type TaskHistoryEntry = {
   dueReason?: string;
   note: string | null;
   fixDocument: FixDocumentRef | null;
+  /** On an assignment a member handover wrote: who held the task before, and the reason given. */
+  handover?: TaskHandover;
 };
+
+export type TaskHandover = { reason: string; from: PersonRecord };
 
 /**
  * A remediation task with its source, assignment, due date, recorded fix, verification, optional
@@ -252,6 +256,14 @@ function decodeCheck(value: unknown): RemediationTaskRecord["checkDetail"] {
   };
 }
 
+function decodeHandover(value: unknown): TaskHandover | undefined {
+  if (value === undefined || value === null) return undefined;
+  const handover = requireRecord(value);
+  const from = decodePerson(handover.from);
+  if (!isHandoverNote(handover) || from === null) throw new ApiError(500);
+  return { reason: handover.reason, from };
+}
+
 function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
   const entry = requireRecord(value);
   if (!isHistoryKind(entry.kind) || typeof entry.recordedAt !== "string") {
@@ -263,6 +275,7 @@ function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
   if (entry.note !== undefined && entry.note !== null && typeof entry.note !== "string") {
     throw new ApiError(500);
   }
+  const handover = decodeHandover(entry.handover);
   return {
     kind: entry.kind,
     actor: decodePerson(entry.actor),
@@ -274,6 +287,7 @@ function decodeHistoryEntry(value: unknown): TaskHistoryEntry {
     ...(typeof entry.dueReason === "string" ? { dueReason: entry.dueReason } : {}),
     note: optionalText(entry.note),
     fixDocument: decodeFixDocument(entry.fixDocument),
+    ...(handover ? { handover } : {}),
   };
 }
 
@@ -388,38 +402,6 @@ function decodeControlReviewSource(value: unknown): ControlReviewSource | null {
     controlId: source.controlId,
     controlRevision: source.controlRevision,
     reviewId: source.reviewId,
-  };
-}
-
-/** Lists open workspace remediation tasks across every source, newest first. Returns null when unavailable (404 / non-JSON). */
-export async function listWorkspaceRemediationTasks(
-  access: WorkspaceAccess,
-  signal?: AbortSignal,
-): Promise<{ tasks: RemediationTaskRecord[]; hasMore: boolean } | null> {
-  const response = await fetch(`${TASKS_PATH}?status=open`, {
-    cache: "no-store",
-    credentials: "same-origin",
-    mode: "same-origin",
-    signal,
-  });
-  if (response.status === 404) return null;
-  if (!response.ok) {
-    throw await readApiError(response);
-  }
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) return null;
-  const payload: unknown = await response.json();
-  if (
-    !isRecord(payload)
-    || payload.workspaceId !== access.workspaceId
-    || payload.memberId !== access.memberId
-    || !Array.isArray(payload.tasks)
-  ) {
-    throw new ApiError(500);
-  }
-  return {
-    tasks: payload.tasks.map((item) => decodeRemediationTask(item)),
-    hasMore: typeof payload.nextBefore === "string" && payload.nextBefore.length > 0,
   };
 }
 

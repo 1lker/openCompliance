@@ -25,7 +25,8 @@ use crate::{
     knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
     onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    pagerduty_connector, qualys_vmdr, render_connector, rippling, snyk, supabase, tenable_vm,
+    pagerduty_connector, qualys_vmdr, render_connector, rippling, snowflake, snyk, sophos_central,
+    supabase, tenable_vm,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
     vercel,
@@ -74,6 +75,8 @@ pub(crate) type DeelConfig = Option<Extension<Arc<deel::Config>>>;
 pub(crate) type JiraConfig = Option<Extension<Arc<jira::Config>>>;
 pub(crate) type LinearConfig = Option<Extension<Arc<linear::Config>>>;
 pub(crate) type SnykConfig = Option<Extension<Arc<snyk::Config>>>;
+pub(crate) type SophosCentralConfig = Option<Extension<Arc<sophos_central::Config>>>;
+pub(crate) type SnowflakeConfig = Option<Extension<Arc<snowflake::Config>>>;
 pub(crate) type TenableVmConfig = Option<Extension<Arc<tenable_vm::Config>>>;
 pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 
@@ -106,6 +109,8 @@ pub struct PlatformConfigs {
     pub jira: JiraConfig,
     pub linear: LinearConfig,
     pub snyk: SnykConfig,
+    pub sophos_central: SophosCentralConfig,
+    pub snowflake: SnowflakeConfig,
     pub tenable_vm: TenableVmConfig,
     pub qualys_vmdr: QualysVmdrConfig,
 }
@@ -238,6 +243,16 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             snyk: parts
                 .extensions
                 .get::<Arc<snyk::Config>>()
+                .cloned()
+                .map(Extension),
+            sophos_central: parts
+                .extensions
+                .get::<Arc<sophos_central::Config>>()
+                .cloned()
+                .map(Extension),
+            snowflake: parts
+                .extensions
+                .get::<Arc<snowflake::Config>>()
                 .cloned()
                 .map(Extension),
             tenable_vm: parts
@@ -1148,6 +1163,69 @@ pub(crate) async fn sources(
     } else {
         None
     };
+    let (sophos_central, sophos_central_interval_hours) =
+        if sophos_central::routes::configured_for(&platforms.sophos_central, workspace).is_some() {
+            let state = match connector_inventory::collection_state(
+                tx,
+                workspace,
+                Provider::SophosCentral,
+                true,
+            )
+            .await
+            .map_err(errors::database_unavailable)?
+            {
+                CollectionState::Connected => {
+                    match health::current(tx, workspace, Provider::SophosCentral)
+                        .await
+                        .map_err(errors::database_unavailable)?
+                    {
+                        HealthState::NotConfigured => HealthState::Configured,
+                        recorded => recorded,
+                    }
+                }
+                CollectionState::NotConfigured | CollectionState::Disconnected => {
+                    HealthState::NotConfigured
+                }
+            };
+            let interval = if state != HealthState::NotConfigured {
+                sophos_central::interval_hours(tx, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+            } else {
+                None
+            };
+            (state, interval)
+        } else {
+            (HealthState::NotConfigured, None)
+        };
+    let snowflake_configured =
+        crate::snowflake::routes::configured_for(&platforms.snowflake, workspace).is_some();
+    let snowflake = if snowflake_configured {
+        match connector_inventory::collection_state(tx, workspace, Provider::Snowflake, true)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            CollectionState::Connected => match health::current(tx, workspace, Provider::Snowflake)
+                .await
+                .map_err(errors::database_unavailable)?
+            {
+                HealthState::NotConfigured => HealthState::Configured,
+                recorded => recorded,
+            },
+            CollectionState::NotConfigured | CollectionState::Disconnected => {
+                HealthState::NotConfigured
+            }
+        }
+    } else {
+        HealthState::NotConfigured
+    };
+    let snowflake_interval_hours = if snowflake != HealthState::NotConfigured {
+        crate::snowflake::interval_hours(tx, workspace)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        None
+    };
     let people_joins = open_compliance_hr::people_joins::store::health_state(tx, workspace)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1254,6 +1332,8 @@ pub(crate) async fn sources(
             (Provider::Jira, jira),
             (Provider::Linear, linear),
             (Provider::Snyk, snyk),
+            (Provider::SophosCentral, sophos_central),
+            (Provider::Snowflake, snowflake),
             (Provider::PeopleJoins, people_joins),
             (Provider::TenableVm, tenable_vm),
             (Provider::QualysVmdr, qualys_vmdr),
@@ -1293,6 +1373,8 @@ pub(crate) async fn sources(
         jira_interval_hours,
         linear_interval_hours,
         snyk_interval_hours,
+        sophos_central_interval_hours,
+        snowflake_interval_hours,
         tenable_vm_interval_hours,
         qualys_vmdr_interval_hours,
     })

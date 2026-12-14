@@ -88,6 +88,8 @@ const customRuleEntry: CustomCatalogEntry = {
     cadenceHours: 168,
     createdAt: timestamp,
     createdBy: priya,
+    version: 1,
+    retirement: null,
   },
   state: "reported",
   results: { subjects: 1, passed: 1, failed: 0, insufficientEvidence: 0, notApplicable: 0 },
@@ -231,7 +233,7 @@ test("PolicyLibrary keeps navigation breadcrumbs mounted while a policy record l
     await expect(backLink).toBeVisible();
 
     await backLink.click();
-    await expect(page.getByRole("heading", { name: "All policies" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Policies", level: 1, exact: true })).toBeVisible();
     await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
     expect(unexpectedApiUrls).toEqual([]);
   } finally {

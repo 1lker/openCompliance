@@ -9,7 +9,6 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
-import { NoInnerSidebar } from "./ui/layout/RailInnerSidebarContext";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { isStatementRecordRoute } from "./applicability-statements/route";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
@@ -29,11 +28,13 @@ import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicTrustCenterPath } from "./routes/paths";
+import { isSettingsDialogView } from "./settings/sections";
+import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
-import { CREATE_CONTROL_REQUIRES, lacksViewCapability, meets, reachesSection } from "./workspace-session/capabilities";
+import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
 import { isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
@@ -188,44 +189,38 @@ function WorkspaceApp({
     content = <WorkspacePending view={notFound ? undefined : view} />;
   } else if (protectedView && state.kind === "denied") {
     content = (
-      <>
-        <NoInnerSidebar />
-        <Page type="register">
-          <PageFailure
-            kind="denied"
-            headingLevel={2}
-            title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
-            description={(
-              <>
-                {checkView
-                  ? "You do not have permission to view these checks."
-                  : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
-                {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
-              </>
-            )}
-          />
-        </Page>
-      </>
+      <Page type="register">
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
+          description={(
+            <>
+              {checkView
+                ? "You do not have permission to view these checks."
+                : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+              {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+            </>
+          )}
+        />
+      </Page>
     );
   } else if (protectedView && state.kind === "error") {
     const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
     content = (
-      <>
-        <NoInnerSidebar />
-        <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
-          <ContentStack as="section" aria-label={errorTitle}>
-            <PageFailure
-              kind="load"
-              headingLevel={2}
-              title={errorTitle}
-              description={checkView
-                ? "The checks could not be retrieved. Try again."
-                : "Your workspace session could not be verified. Try again."}
-              onRetry={refresh}
-            />
-          </ContentStack>
-        </Page>
-      </>
+      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
+        <ContentStack as="section" aria-label={errorTitle}>
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title={errorTitle}
+            description={checkView
+              ? "The checks could not be retrieved. Try again."
+              : "Your workspace session could not be verified. Try again."}
+            onRetry={refresh}
+          />
+        </ContentStack>
+      </Page>
     );
   } else if (roleRestricted && access) {
     content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
@@ -240,6 +235,7 @@ function WorkspaceApp({
       (!verifyingNavigation && (
         (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "internal-audits" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "access-reviews" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "changes" && (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")
@@ -258,6 +254,16 @@ function WorkspaceApp({
       ))
       || (view === "engagements" && (access?.role === "operator" || access?.role === "reviewer"))
     );
+  }
+
+  // Settings is a dialog over the page the person was on: its sections, and the pending frame while one loads, open in it.
+  const settingsDialogView = !notFound && access && !needsStartRedirect && !roleRestricted
+    && !(protectedView && (state.kind === "denied" || state.kind === "error"))
+    && isSettingsDialogView(view)
+    ? view
+    : undefined;
+  if (settingsDialogView) {
+    content = <SettingsShell view={settingsDialogView}>{content}</SettingsShell>;
   }
 
   const shellBanners = (
@@ -315,9 +321,6 @@ function WorkspaceApp({
         oktaHeaderAction
       ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
         ripplingHeaderAction
-      ) : view === "my-work" && access?.role === "operator" && !roleRestricted
-        && !lacksViewCapability(access, "overview") ? (
-        <Link href={views.overview.href} color="secondary">Program overview</Link>
       ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
         && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
         <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"

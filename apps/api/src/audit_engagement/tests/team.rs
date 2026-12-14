@@ -1520,3 +1520,395 @@ async fn engagement_list_and_detail_count_only_unresolved_follow_ups() {
     assert_eq!(status, StatusCode::CREATED, "{resolved_2}");
     assert_counts(&team, &cookies, &eng_1, 0, 0).await;
 }
+
+async fn sign_in_member_with_presets(
+    app: &Router,
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    presets: &[crate::capabilities::Preset],
+) -> String {
+    let cookie = sign_in(app, pool, workspace, member, Role::Operator, None).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(presets)
+    .execute(pool)
+    .await
+    .unwrap();
+    cookie
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn compliance_manager_lists_active_reviewers_and_invites_without_administrator_preset() {
+    use crate::capabilities::Preset;
+
+    let team = Team::new().await;
+    let cm = sign_in_member_with_presets(
+        &team.app,
+        &team.pool,
+        &team.workspace,
+        "cm-only",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let admin_only = sign_in_member_with_presets(
+        &team.app,
+        &team.pool,
+        &team.workspace,
+        "admin-only",
+        &[Preset::Administrator],
+    )
+    .await;
+    let control_owner = sign_in_member_with_presets(
+        &team.app,
+        &team.pool,
+        &team.workspace,
+        "owner-only",
+        &[Preset::ControlOwner],
+    )
+    .await;
+
+    // Seed 31 active reviewers (rev-00..rev-30) to exercise cursor pagination, plus profiles.
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role)
+         SELECT $1, 'rev-' || lpad(n::text, 2, '0'), 'reviewer'::workspace_role
+         FROM generate_series(0, 30) n
+         UNION ALL SELECT $1, 'tester-1', 'tester'::workspace_role
+         UNION ALL SELECT $1, 'participant-1', 'participant'::workspace_role",
+    )
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
+         VALUES
+             ($1, 'rev-03', 'Alex Rivera', 'alex.rivera@halden.example'),
+             ($1, 'rev-04', 'Dana Kim', 'dana@halden.example'),
+             ($1, 'rev-deactivated', 'Former Reviewer', 'former@halden.example')",
+    )
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE workspace_member_profiles SET deactivated_at = now()
+         WHERE workspace_id = $1 AND member_id = 'rev-deactivated'",
+    )
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+
+    // Another workspace's active reviewer must never leak.
+    let other = Team::on(team.pool.clone()).await;
+    let _other_rev = other.reviewer("foreign-rev", "Foreign Reviewer").await;
+
+    // Compliance manager cannot read full member administration, nor can admin-only / control-owner
+    // read or invite via audit engagements.
+    assert_eq!(
+        call(&team.app, "/api/members", &cm, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    for denied in [&admin_only, &control_owner] {
+        let (status, body) =
+            call(&team.app, &format!("{ENGAGEMENTS}/reviewers"), denied, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["error"], "role_not_allowed");
+    }
+
+    // Compliance manager lists the first page of active reviewers and learns the sign-in method.
+    let (status, page_1) = call(&team.app, &format!("{ENGAGEMENTS}/reviewers"), &cm, None).await;
+    assert_eq!(status, StatusCode::OK, "{page_1}");
+    assert_eq!(page_1["signInMethod"], "accessCode");
+    let rows_1 = page_1["reviewers"].as_array().unwrap();
+    assert_eq!(rows_1.len(), 30, "{page_1}");
+    assert_eq!(rows_1[0]["memberId"], "rev-00");
+    assert_eq!(rows_1[3]["displayName"], "Alex Rivera");
+    assert_eq!(rows_1[3]["contactEmail"], "alex.rivera@halden.example");
+    assert_eq!(page_1["nextAfter"], "rev-29");
+    assert!(
+        !rows_1.iter().any(|r| {
+            matches!(
+                r["memberId"].as_str(),
+                Some("rev-deactivated" | "tester-1" | "participant-1" | "operator" | "foreign-rev")
+            )
+        }),
+        "only active reviewers in this workspace may appear: {page_1}"
+    );
+
+    let (status, page_2) = call(
+        &team.app,
+        &format!("{ENGAGEMENTS}/reviewers?after=rev-29"),
+        &cm,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page_2}");
+    let rows_2 = page_2["reviewers"].as_array().unwrap();
+    assert_eq!(rows_2.len(), 1, "{page_2}");
+    assert_eq!(rows_2[0]["memberId"], "rev-30");
+    assert!(page_2["nextAfter"].is_null(), "{page_2}");
+
+    // Case-insensitive search matches display name and email, and invalid queries return 400.
+    let (status, by_name) = call(
+        &team.app,
+        &format!("{ENGAGEMENTS}/reviewers?search=%20RIVERA%20"),
+        &cm,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_name}");
+    assert_eq!(
+        by_name["reviewers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["memberId"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["rev-03"]
+    );
+    let (status, by_email) = call(
+        &team.app,
+        &format!("{ENGAGEMENTS}/reviewers?search=dana%40halden"),
+        &cm,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_email}");
+    assert_eq!(
+        by_email["reviewers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["memberId"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["rev-04"]
+    );
+    for bad_query in ["after=Bad!", "search=a%00b", "unknown=1"] {
+        let (status, err) = call(
+            &team.app,
+            &format!("{ENGAGEMENTS}/reviewers?{bad_query}"),
+            &cm,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_query}: {err}");
+    }
+
+    // Compliance manager creates an engagement and invites both an existing and a new reviewer.
+    let selection = team.check("cm-invite").await;
+    let create_body = team.body(
+        "cm-only",
+        json!({
+            "requestId": "cm-create",
+            "title": "Compliance manager engagement",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-02-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [selection],
+        }),
+    );
+    let (status, created) = call(&team.app, ENGAGEMENTS, &cm, Some(create_body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let eng_id = created["id"].as_str().unwrap().to_owned();
+
+    let (status, existing_invite) = team
+        .post(
+            &cm,
+            &format!("{ENGAGEMENTS}/{eng_id}/reviewers"),
+            "cm-only",
+            json!({
+                "requestId": "invite-existing",
+                "person": { "kind": "member", "memberId": "rev-03" },
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{existing_invite}");
+    assert_eq!(existing_invite["reviewer"]["memberId"], "rev-03");
+    assert_eq!(existing_invite["reviewer"]["displayName"], "Alex Rivera");
+
+    let (status, new_invite) = team
+        .post(
+            &cm,
+            &format!("{ENGAGEMENTS}/{eng_id}/reviewers"),
+            "cm-only",
+            json!({
+                "requestId": "invite-new",
+                "person": {
+                    "kind": "new",
+                    "newMemberId": "mina-new",
+                    "displayName": "Mina Kaya",
+                    "contactEmail": "mina@halden.example",
+                },
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{new_invite}");
+    assert_eq!(new_invite["reviewer"]["memberId"], "mina-new");
+    assert!(new_invite["accessCode"]["code"].is_string(), "{new_invite}");
+
+    let (status, denied_invite) = team
+        .post(
+            &admin_only,
+            &format!("{ENGAGEMENTS}/{eng_id}/reviewers"),
+            "admin-only",
+            json!({
+                "requestId": "admin-denied",
+                "person": { "kind": "member", "memberId": "rev-04" },
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied_invite}");
+    assert_eq!(denied_invite["error"], "role_not_allowed");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn compliance_manager_reviewer_directory_reports_oidc_and_invites_with_subject() {
+    use crate::{access::OidcSessionPolicy, capabilities::Preset};
+
+    let url = std::env::var(DATABASE).unwrap();
+    ScratchDatabase::run(&url, "engagement_reviewers_oidc", |pool| async move {
+        open_compliance_migrations::MIGRATOR
+            .run(&pool)
+            .await
+            .unwrap();
+        let workspace = access::random_token().unwrap();
+        let issuer = "https://issuer.example.invalid";
+        let acr = "fixture";
+        let generation = crate::oidc_store::activate_policy(&pool, Some(&[7u8; 32]), false)
+            .await
+            .unwrap()
+            .unwrap();
+        let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+        policy.oidc = Some(OidcSessionPolicy {
+            issuer: issuer.to_owned(),
+            acr: acr.to_owned(),
+            generation,
+        });
+        let app = crate::app(
+            AppState {
+                pool: pool.clone(),
+                evidence_store: None,
+                access: policy,
+                oidc: None,
+                github: None,
+            },
+            Path::new("unused"),
+        );
+
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role, presets)
+             VALUES ($1, 'cm-oidc', 'operator', $2)",
+        )
+        .bind(&workspace)
+        .bind(&[Preset::ComplianceManager][..])
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role)
+             VALUES ($1, 'existing-oidc-rev', 'reviewer')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
+             VALUES ($1, 'existing-oidc-rev', 'Priya Shah', 'priya@halden.example')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        crate::oidc_store::link(&mut conn, &workspace, "cm-oidc", issuer, "sub-cm-oidc")
+            .await
+            .unwrap();
+        drop(conn);
+
+        let token = access::random_token().unwrap();
+        let digest = access::digest_token(&token).unwrap();
+        sqlx::query(
+            "INSERT INTO sessions
+                 (digest, workspace_id, member_id, authentication_method, identity_issuer,
+                  identity_subject, identity_acr, oidc_generation)
+             VALUES ($1, $2, 'cm-oidc', 'oidc', $3, 'sub-cm-oidc', $4, $5)",
+        )
+        .bind(digest.as_slice())
+        .bind(&workspace)
+        .bind(issuer)
+        .bind(acr)
+        .bind(generation)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let cm = format!("oc_loopback_session={token}");
+
+        let (status, listed) = call(&app, &format!("{ENGAGEMENTS}/reviewers"), &cm, None).await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        assert_eq!(listed["signInMethod"], "oidc");
+        assert_eq!(listed["reviewers"][0]["memberId"], "existing-oidc-rev");
+
+        sqlx::query(
+            "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             VALUES ($1, 'oidc-chk', 'OIDC check', 'Fixture', 'northwind/payments-api', '2026-01-09T12:00:00Z', 'passed', 'Fixture')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let selection = check_selection(&app, &cm, "oidc-chk").await;
+
+        let create_body = json!({
+            "workspaceId": workspace,
+            "memberId": "cm-oidc",
+            "requestId": "oidc-create",
+            "title": "OIDC engagement",
+            "periodFrom": "2026-01-01",
+            "periodUntil": "2026-02-01",
+            "accessStartsOn": "2026-01-01",
+            "accessEndsOn": "2999-12-31",
+            "selections": [selection],
+        });
+        let (status, created) = call(&app, ENGAGEMENTS, &cm, Some(create_body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let eng_id = created["id"].as_str().unwrap();
+
+        let (status, invited) = call(
+            &app,
+            &format!("{ENGAGEMENTS}/{eng_id}/reviewers"),
+            &cm,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "cm-oidc",
+                "requestId": "oidc-invite-new",
+                "person": {
+                    "kind": "new",
+                    "newMemberId": "new-oidc-rev",
+                    "displayName": "Daniel Okafor",
+                    "contactEmail": "daniel@halden.example",
+                    "oidcSubject": "oidc-sub-daniel",
+                },
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{invited}");
+        assert_eq!(invited["reviewer"]["memberId"], "new-oidc-rev");
+        assert!(invited.get("accessCode").is_none(), "{invited}");
+    })
+    .await;
+}

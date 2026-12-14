@@ -24,7 +24,10 @@ use crate::{
     control_register::{
         ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TODAY_UTC,
         date_overdue,
-        evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::active_in},
+        evidence_requests::{
+            REQUEST_AWAITING_SUBMISSION, REQUEST_UNANSWERED,
+            roles::{ASSIGNEES, active_in},
+        },
         manual_evidence::EvidenceDates,
         record_activity,
         retirement::require_not_retired,
@@ -45,6 +48,19 @@ pub(crate) fn person(member: &str) -> String {
 /// schedule.
 fn active_operator(member: &str) -> String {
     active_in(SCHEDULE_ASSIGNEES, "$1", member)
+}
+
+/// SQL predicate on a requested period row `period` (`control_evidence_request_periods`): evidence
+/// covers the period, by the same answer the period list gives it ([`period_answer`]).
+pub(crate) fn period_covered(period: &str) -> String {
+    format!(
+        "COALESCE({}='covered',FALSE)",
+        period_answer(
+            &format!("{period}.workspace_id"),
+            &format!("{period}.control_id"),
+            &format!("daterange({period}.period_start,{period}.period_end,'[]')"),
+        )
+    )
 }
 
 /// SQL: the current definition of control `$2` in workspace `$1` with its revision and the
@@ -95,10 +111,12 @@ struct OtherRevisionEvidence {
 struct PeriodRequest {
     id: String,
     submitted: bool,
-    /// Not submitted and past its due date, by the same rule as every other overdue list.
+    /// Still waiting for a submission, so evidence does not cover the period yet, and past its
+    /// due date, by the same rule as every other overdue list.
     overdue: bool,
     assignee: PersonRef,
-    /// Whether the assignee may still be asked for evidence, as an operator of the workspace.
+    /// Whether the assignee may still answer the request: an active member whose role may be
+    /// asked for evidence, as on every other list of requests.
     assignee_active: bool,
     /// The named assignee who was no longer an active operator when the request was made.
     #[schema(required = true)]
@@ -212,7 +230,7 @@ pub async fn list(
     require_control(&mut tx, &member, id, false).await?;
     let current = current_definition();
     let assignee = person("request.assignee_member_id");
-    let assignee_active = active_operator("request.assignee_member_id");
+    let assignee_active = active_in(ASSIGNEES, "$1", "request.assignee_member_id");
     let reassigned = person("period.reassigned_from_member_id");
     let overdue = date_overdue("request.due_on");
     let judged = period_revision("$1", "$2", "periods.range");
@@ -246,7 +264,7 @@ pub async fn list(
                           WHERE NOT evidence.own GROUP BY evidence.revision) other) AS other_revision_evidence,
                    (SELECT jsonb_build_object(
                         'id',request.id::text,
-                        'submitted',NOT {REQUEST_AWAITING_SUBMISSION},
+                        'submitted',NOT {REQUEST_UNANSWERED},
                         'overdue',{REQUEST_AWAITING_SUBMISSION} AND {overdue},
                         'assignee',{assignee},'assigneeActive',{assignee_active},
                         'reassignedFrom',{reassigned},'dueOn',request.due_on)
@@ -770,6 +788,15 @@ pub(crate) struct RequestPeriod {
     /// The named assignee who was no longer an active operator, so the control owner was asked.
     #[schema(required = true)]
     reassigned_from_member_id: Option<String>,
+    /// Whether evidence on the control covers the period, by the rule the period list uses. The
+    /// request then no longer waits for a submission, whoever added that evidence.
+    covered: bool,
+}
+
+impl RequestPeriod {
+    pub(crate) fn covered(&self) -> bool {
+        self.covered
+    }
 }
 
 #[cfg(test)]

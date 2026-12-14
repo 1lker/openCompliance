@@ -12,6 +12,8 @@ import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from 
 import EvidenceRequestReviewForm from "../controls/EvidenceRequestReviewForm";
 import {
   awaitsSubmission,
+  closedRequestMessage,
+  coveredBeforeAnswer,
   evidenceRequestKeys,
   readEvidenceRequest,
   readReviewSubject,
@@ -46,6 +48,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import DueDateDialog from "./DueDateDialog";
+import { groupRequirements } from "./requirements";
 import type { RegisterPeekTarget } from "./route";
 import { changeDueDates, type RegisterRequest } from "./transport";
 
@@ -199,12 +202,12 @@ export default function EvidenceRequestPeek({
       toast.done("Evidence submitted.");
     }, (failure) => {
       const code = apiErrorCode(failure);
-      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted") {
+      if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
         setAction(undefined);
         void detail.refetch();
-        toast.failed(code === "evidence_request_already_submitted"
-          ? "Evidence is already submitted."
-          : "Only the assigned member can submit evidence.");
+        toast.failed(code === "evidence_request_assignee_required"
+          ? "Only the assigned member can submit evidence."
+          : closedRequestMessage(code === "evidence_request_covered"));
       } else if (handleScopeFailure(failure)) {
         return;
       } else if (code === "evidence_date_after_upload" || code === "evidence_date_outside_period") {
@@ -232,10 +235,10 @@ export default function EvidenceRequestPeek({
       toast.done("Evidence request reassigned.");
     }, (failure) => {
       const code = apiErrorCode(failure);
-      if (code === "evidence_request_not_open") {
+      if (code === "evidence_request_not_open" || code === "evidence_request_covered") {
         setAction(undefined);
         void detail.refetch();
-        toast.failed("Evidence is already submitted.");
+        toast.failed(closedRequestMessage(code === "evidence_request_covered"));
       } else if (handleScopeFailure(failure)) {
         return;
       } else if (code === "evidence_request_assignee_role_not_allowed") {
@@ -273,7 +276,7 @@ export default function EvidenceRequestPeek({
       setAction(undefined);
       const skipped = outcome.skipped[0];
       if (skipped?.reason === "not_open") {
-        toast.failed("Evidence is already submitted.");
+        toast.failed(closedRequestMessage(coveredBeforeAnswer(refreshed)));
       } else if (skipped?.reason === "unchanged") {
         toast.done("The request already had that due date.");
       } else {
@@ -388,6 +391,10 @@ export default function EvidenceRequestPeek({
   const drawerActive = action?.kind === "submit" || (action?.kind === "review" && Boolean(reviewSubject));
 
   const title = request?.prompt ?? summary?.prompt ?? "Evidence request";
+  // The control's requirements, every code under its framework's name: the register row shows them short.
+  const requirementLines = summary && (!request || summary.controlId === request.controlId)
+    ? groupRequirements(summary.requirements)
+    : [];
   const subtitle = request ? `Revision ${request.controlRevision}` : undefined;
   const hasRelated = Boolean(request?.review?.followUpRequestId || request?.followsUpOn);
 
@@ -474,6 +481,13 @@ export default function EvidenceRequestPeek({
                     <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
                   )}
                 </MetadataListItem>
+                {requirementLines.length > 0 && (
+                  <MetadataListItem label="Requirements">
+                    <TightStack>
+                      {requirementLines.map((line) => <Text key={line}>{line}</Text>)}
+                    </TightStack>
+                  </MetadataListItem>
+                )}
                 {request.period && (
                   <MetadataListItem label="Period">
                     <DateText value={request.period.start} /> – <DateText value={request.period.end} />

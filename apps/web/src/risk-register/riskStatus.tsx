@@ -5,20 +5,23 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { riskLevels, treatmentStrategies, type Risk } from "./transport";
 
-/** Formats a likelihood × impact rating pair for record facts, or null when neither level is set. */
+/**
+ * Formats a likelihood × impact rating pair for record facts, naming each side so "Low × Medium" never leaves the
+ * reader guessing which is which, or null when neither level is set.
+ */
 export function formatRatingPair(
   likelihood: Risk["likelihood"] | undefined,
   impact: Risk["impact"] | undefined,
 ): string | null {
   if (!likelihood && !impact) return null;
-  const left = likelihood ? riskLevels[likelihood] : "Not assessed";
-  const right = impact ? riskLevels[impact] : "Not assessed";
+  const left = likelihood ? `${riskLevels[likelihood]} likelihood` : "Likelihood not assessed";
+  const right = impact ? `${riskLevels[impact]} impact` : "impact not assessed";
   return `${left} × ${right}`;
 }
 
-/** Concise rating phrase without embedded middle dots for single-fact slots. */
+/** Concise rating phrase for single-fact slots, in the peek's `Likelihood × Impact` form. */
 export function riskRatingCompact(risk: Pick<Risk, "likelihood" | "impact">): string | null {
-  if (risk.likelihood && risk.impact) return `${riskLevels[risk.likelihood]} / ${riskLevels[risk.impact]}`;
+  if (risk.likelihood && risk.impact) return `${riskLevels[risk.likelihood]} × ${riskLevels[risk.impact]}`;
   if (risk.likelihood) return `Likelihood ${riskLevels[risk.likelihood]}`;
   if (risk.impact) return `Impact ${riskLevels[risk.impact]}`;
   return null;
@@ -83,8 +86,9 @@ export function isSelfApprovedAcceptance(acceptance: Risk["acceptance"]): boolea
  * shows Closed when closed, the acceptance lifecycle (plus "No independent approver" whenever
  * self-approved, and concise owner sign-off distinction when awaiting or without governance approval)
  * when treated by Accept, and Active otherwise. Full approver/owner dates live on Acceptance and History.
+ * `isOneLine` (a register row's end slot) puts "No independent approver" beside the state instead of under it.
  */
-export function RiskStatusCell({ risk }: { risk: Risk }) {
+export function RiskStatusCell({ risk, isOneLine = false }: { risk: Risk; isOneLine?: boolean }) {
   if (risk.closure) {
     return <LifecycleText kind="remediation" state="closed" />;
   }
@@ -96,6 +100,9 @@ export function RiskStatusCell({ risk }: { risk: Risk }) {
       const detail = ownerAccepted && state !== "approved" && state !== "review_due"
         ? "owner signed off"
         : undefined;
+      if (singleOperator && isOneLine) {
+        return <LifecycleText kind="risk_acceptance" state={state} detail={NO_INDEPENDENT_APPROVER} />;
+      }
       if (singleOperator) {
         return (
           <TightStack>

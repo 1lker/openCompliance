@@ -125,11 +125,8 @@ test("shows the evidence type of every control and, for an automated one, its te
 
   const table = page.getByRole("table", { name: "Control definitions" });
   const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
-  await expect(row(twoStep.title)).toContainText("Automated test");
-  await expect(row(recurring.title)).toContainText("Recurring evidence");
-  await expect(row(policy.title)).toContainText("Policy");
-  await expect(row(record.title)).toContainText("Event record");
-  await expect(row(design.title)).toContainText("Design evidence");
+  // The register row leaves the evidence type to the peek and the record's Details.
+  await expect(row(twoStep.title)).toBeVisible();
   await expect(row(handWritten.title)).not.toContainText("Evidence type:");
 
   const isNarrow = (page.viewportSize()?.width ?? 1440) < 640;
@@ -787,4 +784,220 @@ test("withdraws the register when the list can no longer be read after a save be
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("heading", { name: "Controls unavailable" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "loaded at" })).toHaveCount(0);
+});
+
+test("a control linked to a screenless connector shows standard connection guidance and its setup guide link while people joins keeps HR import guidance and opens its screen", async ({ page }) => {
+  const SOPHOS_RULE = "sophos-central-sensor-coverage@1";
+  const SNOWFLAKE_RULE = "snowflake.users-mfa-or-sso@1";
+  const PEOPLE_JOINS_RULE = "people-joins-background-check-before-start@1";
+  const sophosGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#sophos-central-setup";
+  const snowflakeGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#snowflake-setup";
+
+  const sophosEntry: Entry = {
+    ruleId: "sophos-central-sensor-coverage",
+    title: "Sophos Central endpoint protection coverage of managed computers",
+    provider: "sophos_central",
+    version: SOPHOS_RULE,
+    permissions: ["Service Principal Read-Only"],
+    resourceScope: "Managed computers matched against one Sophos Central tenant.",
+    cadence: { kind: "on_request" },
+    requirements: [],
+    howToFix: "Install Sophos Central and connect the tenant.",
+    versions: [{
+      version: SOPHOS_RULE,
+      checks: "Lists endpoints and joins against the device roster.",
+      passesWhen: "All managed computers have healthy reporting sensors.",
+      failsWhen: "A managed computer lacks a healthy reporting sensor.",
+      insufficientWhen: "Listing or roster is unreadable.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const snowflakeEntry: Entry = {
+    ruleId: "snowflake.users-mfa-or-sso",
+    title: "Every active Snowflake user has MFA or single sign-on",
+    provider: "snowflake",
+    version: SNOWFLAKE_RULE,
+    permissions: ["SNOWFLAKE.SECURITY_VIEWER"],
+    resourceScope: "Active human users in one Snowflake account.",
+    cadence: { kind: "on_request" },
+    requirements: [],
+    howToFix: "Enforce MFA or SSO for active Snowflake users.",
+    versions: [{
+      version: SNOWFLAKE_RULE,
+      checks: "Lists active human Snowflake users and checks MFA or SSO.",
+      passesWhen: "Every active human Snowflake user has MFA or SSO.",
+      failsWhen: "An active human Snowflake user lacks MFA or SSO.",
+      insufficientWhen: "ACCOUNT_USAGE views are unreadable.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const peopleJoinsEntry: Entry = {
+    ruleId: "people-joins-background-check-before-start",
+    title: "Pre-employment screening before start",
+    provider: "people_joins",
+    version: PEOPLE_JOINS_RULE,
+    permissions: ["HR people roster"],
+    resourceScope: "Recent joiners.",
+    cadence: { kind: "on_request" },
+    requirements: [],
+    howToFix: "Connect HR and upload screening records.",
+    versions: [{
+      version: PEOPLE_JOINS_RULE,
+      checks: "Checks pre-employment screening before start.",
+      passesWhen: "All joiners completed screening.",
+      failsWhen: "A joiner has a rejected or late screening.",
+      insufficientWhen: "HR roster or screening import is missing.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+
+  const sophosNoChecks: Control = {
+    ...base,
+    id: "8",
+    title: "Endpoint malware protection",
+    evidenceCadence: "continuous_automated",
+    automatedRule: SOPHOS_RULE,
+  };
+  const sophosWithChecks: Control = {
+    ...base,
+    id: "9",
+    title: "Endpoint malware protection with history",
+    evidenceCadence: "continuous_automated",
+    automatedRule: SOPHOS_RULE,
+    health: {
+      state: "source_disconnected",
+      evidenceDate: "2026-12-01",
+      latestCheckResult: "passed",
+      latestCheckAt: "2026-12-01T10:00:00Z",
+      latestFailedCheckAt: null,
+      failedChecks: 0,
+      insufficientChecks: 0,
+      notReportedChecks: 0,
+      passedChecks: 1,
+      missingRequiredItems: 0,
+      totalRequiredItems: 0,
+      sourceProvider: "sophos_central",
+      sourceDisconnected: true,
+      sourceExplicitlyDisconnected: false,
+      openRemediationCount: 0,
+      openRemediationDueOn: null,
+    },
+  };
+  const peopleJoinsControl: Control = {
+    ...base,
+    id: "10",
+    title: "Pre-employment background screening",
+    evidenceCadence: "continuous_automated",
+    automatedRule: PEOPLE_JOINS_RULE,
+  };
+  const snowflakeNoChecks: Control = {
+    ...base,
+    id: "11",
+    title: "Snowflake MFA enforcement",
+    evidenceCadence: "continuous_automated",
+    automatedRule: SNOWFLAKE_RULE,
+  };
+  const snowflakeWithChecks: Control = {
+    ...base,
+    id: "12",
+    title: "Snowflake MFA enforcement with history",
+    evidenceCadence: "continuous_automated",
+    automatedRule: SNOWFLAKE_RULE,
+    health: {
+      state: "source_disconnected",
+      evidenceDate: "2026-12-01",
+      latestCheckResult: "passed",
+      latestCheckAt: "2026-12-01T10:00:00Z",
+      latestFailedCheckAt: null,
+      failedChecks: 0,
+      insufficientChecks: 0,
+      notReportedChecks: 0,
+      passedChecks: 1,
+      missingRequiredItems: 0,
+      totalRequiredItems: 0,
+      sourceProvider: "snowflake",
+      sourceDisconnected: true,
+      sourceExplicitlyDisconnected: false,
+      openRemediationCount: 0,
+      openRemediationDueOn: null,
+    },
+  };
+  const controls = [sophosNoChecks, sophosWithChecks, peopleJoinsControl, snowflakeNoChecks, snowflakeWithChecks];
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/test-catalog", (route) =>
+    route.fulfill({ json: { access: operator, entries: [sophosEntry, snowflakeEntry, peopleJoinsEntry], unknown: [] } }));
+  await page.route("**/api/controls/*/revisions*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/")[3];
+    const match = controls.find((control) => control.id === id);
+    return match
+      ? route.fulfill({ json: { access: operator, revisions: [match], nextBefore: null } })
+      : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route("**/api/controls/*/reviews", (route) => route.fulfill({
+    json: { access: operator, reviews: [], nextBefore: null, schedule: { intervalMonths: null, dueOn: "2027-03-01", state: null, revision: 1, intervalMonthsMax: 12 } },
+  }));
+  await page.route("**/api/controls/*/evidence-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  await page.route("**/api/controls/*/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: [] } }));
+  await page.route("**/api/controls/*/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }));
+  await page.route("**/api/controls/*/prowler-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], configuredAccountId: null, nextBefore: null } }));
+  await page.route("**/api/controls/*/document-pins*", (route) =>
+    route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
+  await page.route("**/api/remediations?*", (route) => route.fulfill({ json: { tasks: [] } }));
+
+  // 1. Sophos Central with no linked checks shows standard connection guidance + Sophos setup guide link.
+  await page.goto("/controls/8?tab=details");
+  const sophosRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(sophosRegion).toContainText("Sophos Central");
+  await expect(sophosRegion).toContainText("Not connected");
+  await expect(sophosRegion).toContainText("Connect this source to run automated checks.");
+  await expect(sophosRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(sophosRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", sophosGuideHref);
+
+  // 2. Sophos Central with prior linked checks shows past-checks-readable guidance + Sophos setup guide link.
+  await page.goto("/controls/9?tab=details");
+  const sophosHistoryRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(sophosHistoryRegion).toContainText("Past checks stay readable; new checks need a connection.");
+  await expect(sophosHistoryRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(sophosHistoryRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", sophosGuideHref);
+
+  // 3. People joins retains its HR roster and imports prompt, and opens its own screen like any connector that has one.
+  await page.goto("/controls/10?tab=details");
+  const peopleRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(peopleRegion).toContainText("People joins");
+  await expect(peopleRegion).toContainText("Not connected");
+  await expect(peopleRegion).toContainText("Connect an HR system and import records to run this test.");
+  await expect(peopleRegion.getByRole("link", { name: "Open People joins" })).toHaveAttribute("href", "/people-joins");
+  await expect(peopleRegion.getByRole("link", { name: "Open setup guide" })).toHaveCount(0);
+
+  // 4. Snowflake with no linked checks shows standard connection guidance + Snowflake setup guide link.
+  await page.goto("/controls/11?tab=details");
+  const snowflakeRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(snowflakeRegion).toContainText("Snowflake");
+  await expect(snowflakeRegion).toContainText("Not connected");
+  await expect(snowflakeRegion).toContainText("Connect this source to run automated checks.");
+  await expect(snowflakeRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(snowflakeRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", snowflakeGuideHref);
+
+  // 5. Snowflake with prior linked checks shows past-checks-readable guidance + Snowflake setup guide link.
+  await page.goto("/controls/12?tab=details");
+  const snowflakeHistoryRegion = page.getByRole("region", { name: "Automated test", exact: true });
+  await expect(snowflakeHistoryRegion).toContainText("Past checks stay readable; new checks need a connection.");
+  await expect(snowflakeHistoryRegion).not.toContainText("Connect an HR system and import records to run this test.");
+  await expect(snowflakeHistoryRegion.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", snowflakeGuideHref);
 });

@@ -1,4 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -71,6 +72,47 @@ export function IncidentSeverityText({
   const label = severityLabel(severity, settings);
   if (severity === "critical") return <StatusMark form="attention" label={label} />;
   return <Text type={type} color={severity === "low" ? "secondary" : "primary"}>{label}</Text>;
+}
+
+/**
+ * Severity as one fact of a register row's muted meta line: Critical keeps its attention mark, so a critical incident
+ * reads at a glance and is the one badge on its row; High reads in primary ink, Medium and Low stay muted.
+ */
+export function IncidentSeverityFact({ severity, settings }: { severity: IncidentSeverity; settings?: IncidentSettings }) {
+  const label = severityLabel(severity, settings);
+  if (severity === "critical") return <StatusMark form="attention" label={label} />;
+  if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
+  return <>{label}</>;
+}
+
+/**
+ * The server-computed 72-hour notification clock in a register row's date slot, in words ranked by ink instead of a
+ * second status mark: a missed deadline, a late notification and a deadline that is near read in primary ink; the rest
+ * stays muted. Never recomputes lateness on the client (DESIGN.md pattern 8).
+ */
+export function BreachClockFact({
+  breach,
+}: {
+  breach: Pick<IncidentBreachSummary, "clockState" | "notificationDeadlineAt" | "authorityNotifiedAt">;
+}) {
+  const { clockState, notificationDeadlineAt: deadlineAt, authorityNotifiedAt: notifiedAt } = breach;
+  const urgent = (text: ReactNode) => <Text type="supporting" color="primary">{text}</Text>;
+  switch (clockState) {
+    case "past_deadline":
+      return urgent(deadlineAt ? <>Notification was due <DateText value={deadlineAt} withTime /></> : "Notification past deadline");
+    case "notified_late":
+      return urgent(notifiedAt ? <>Notified late on <DateText value={notifiedAt} withTime /></> : "Notified late");
+    case "due_soon":
+      return urgent(deadlineAt ? <>Notification due <DateText value={deadlineAt} withTime /></> : "Notification due soon");
+    case "pending":
+      return deadlineAt ? <>Notification due <DateText value={deadlineAt} withTime /></> : <>Notification clock running</>;
+    case "notified_on_time":
+      return notifiedAt ? <>Notified on <DateText value={notifiedAt} withTime /></> : <>Notified on time</>;
+    case "not_required":
+      return <>Notification not required</>;
+    case "unstarted":
+      return <>Awareness time not set</>;
+  }
 }
 
 /**

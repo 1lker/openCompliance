@@ -114,9 +114,23 @@ export function DsrDeadlineText({
   );
 }
 
-/** Identity verification state (DESIGN.md 2.1/2.2). */
-export function DsrVerificationText({ status, detail }: { status: DsrVerificationStatus; detail?: ReactNode }) {
-  const entry = formOf<MarkEntry, MarkEntry>(VERIFICATION_MARKS, status, { form: "plain", label: "Not available" });
+/**
+ * Identity verification state (DESIGN.md 2.1/2.2). On a closed request, identity that was never verified reads
+ * `Not verified` as Attention: `Pending` would say the check is still to come.
+ */
+export function DsrVerificationText({
+  status,
+  closed = false,
+  detail,
+}: {
+  status: DsrVerificationStatus;
+  closed?: boolean;
+  detail?: ReactNode;
+}) {
+  const neverVerified = closed && (status === "pending" || status === "requested");
+  const entry: MarkEntry = neverVerified
+    ? { form: "attention", label: "Not verified" }
+    : formOf<MarkEntry, MarkEntry>(VERIFICATION_MARKS, status, { form: "plain", label: "Not available" });
   return renderMark(entry, detail);
 }
 
@@ -145,4 +159,42 @@ export function DsrArt19Text({ status, detail }: { status: DsrArt19Status; detai
 export function DsrSystemExecutionText({ status, detail }: { status: DsrSystemExecutionStatus; detail?: ReactNode }) {
   const entry = formOf<MarkEntry, MarkEntry>(SYSTEM_EXECUTION_MARKS, status, { form: "plain", label: "Not available" });
   return renderMark(entry, detail);
+}
+
+const VERIFICATION_FACTS: Partial<Record<DsrVerificationStatus, string>> = {
+  pending: "Verification pending",
+  requested: "Verification requested",
+  unable_to_verify: "Unable to verify",
+};
+
+/**
+ * Identity verification as a row fact in primary ink, only while it still blocks acceptance; a verified request or
+ * one that needs no verification shows nothing. On a closed request, identity that was never verified reads
+ * `Not verified`, as on the peek and the record, which keep `DsrVerificationText`.
+ */
+export function DsrVerificationFact({ status, closed = false }: { status: DsrVerificationStatus; closed?: boolean }) {
+  const neverVerified = closed && (status === "pending" || status === "requested");
+  const label = neverVerified ? "Not verified" : VERIFICATION_FACTS[status];
+  return label ? <Text type="supporting" color="primary">{label}</Text> : null;
+}
+
+/**
+ * The statutory deadline as a row's date fact, always shown: in primary ink only while the server's queue state says
+ * the request is due soon (the workspace's due-soon window) or overdue, muted otherwise, as `ReviewFact` does.
+ */
+export function DsrDeadlineFact({
+  request,
+}: {
+  request: Pick<DataSubjectRequestSummary, "effectiveDueOn" | "queueState" | "extensionApplied">;
+}) {
+  const date = <DateText value={request.effectiveDueOn} />;
+  const open = request.queueState !== "closed_on_time" && request.queueState !== "closed_late";
+  const text = request.queueState === "overdue"
+    ? <>Was due {date}</>
+    : open && request.extensionApplied
+      ? <>Extended to {date}</>
+      : <>Due {date}</>;
+  return request.queueState === "overdue" || request.queueState === "due_soon"
+    ? <Text type="supporting" color="primary">{text}</Text>
+    : text;
 }

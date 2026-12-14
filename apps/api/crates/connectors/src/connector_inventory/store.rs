@@ -659,6 +659,17 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM deel_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::SophosCentral => {
+            "SELECT
+                (SELECT max(finished_at) FROM sophos_central_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM sophos_central_runs
+                 WHERE workspace_id = $1 AND complete) AS last_complete_run_at,
+                (SELECT complete FROM sophos_central_runs
+                 WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM sophos_central_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Jira => {
             "SELECT
                 (SELECT max(finished_at) FROM jira_runs
@@ -708,6 +719,19 @@ pub(crate) async fn run_times(
                  WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 NULL::timestamptz AS next_run_at"
         }
+        Provider::Snowflake => {
+            "SELECT
+                (SELECT max(finished_at) FROM snowflake_runs
+                 WHERE workspace_id = $1 AND account = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM snowflake_runs
+                 WHERE workspace_id = $1 AND account = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM snowflake_runs
+                 WHERE workspace_id = $1 AND account = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM snowflake_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::TenableVm => {
             "SELECT
                 (SELECT max(finished_at) FROM tenable_vm_runs
@@ -756,6 +780,7 @@ pub(crate) async fn run_times(
         | Provider::Jira
         | Provider::Linear
         | Provider::Snyk
+        | Provider::Snowflake
         | Provider::TenableVm
         | Provider::QualysVmdr => query.bind(resources),
         _ => query,

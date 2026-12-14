@@ -103,7 +103,7 @@ test("identifies staff before any legacy route reads and acknowledges only verif
     admission.release();
   }
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
   expect(forbidden).toEqual([]);
   await page.goto(assignedView);
   await expect(page.getByRole("heading", { name: "Assigned policies", exact: true })).toBeVisible();
@@ -430,7 +430,7 @@ test("operators assign the exact published revision and retain active and revoke
   await expect(current.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   expect(legacyReads + distributionReads).toBe(0);
 
-  await page.getByRole("button", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
   const ackSection = page.getByRole("region", { name: "Acknowledgements", exact: true });
   await expect(ackSection.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   const legacyTable = ackSection.getByRole("table", { name: "Direct policy acknowledgement assignments" });
@@ -438,14 +438,14 @@ test("operators assign the exact published revision and retain active and revoke
   await expect(legacyTable).toContainText("Acknowledged");
   expect(legacyReads).toBe(1);
 
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
   await page.getByRole("region", { name: "Revision history", exact: true }).getByRole("button", { name: /^Revision 1\b/ }).press("Enter");
   const historic = page.getByRole("region", { name: "Policy revision 1", exact: true });
   await expect(historic).toBeVisible();
   await expect(historic.getByRole("link")).toHaveCount(0);
   await expect(historic.getByRole("button", { name: "View point-in-time roster", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(drawer).toBeVisible();
   await drawer.getByRole("button", { name: /^People/ }).click();
@@ -547,13 +547,13 @@ test("an authoritative participant session retires a later in-flight legacy view
     await checks;
     sessionGate.release();
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
   } finally {
     sessionGate.release();
     evidenceGate.release();
     if (checksRequests) await evidenceFinished.promise;
   }
   await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
-  await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
   expect(checksRequests).toBe(1);
 });

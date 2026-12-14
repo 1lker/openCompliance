@@ -1,8 +1,8 @@
 //! Short-lived Azure Resource Manager tokens. An app registration authenticates with the
 //! OAuth 2.0 client credentials grant at its tenant's token endpoint, with a client secret
-//! or a client assertion signed by its certificate; without an app registration the token
-//! comes from the Azure CLI login on the server host. Tokens and secrets stay in memory and
-//! are never stored or logged.
+//! or a client assertion signed by its certificate; when `OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI=true`
+//! is set without an app registration, the token comes from the Azure CLI login on the server
+//! host. Tokens and secrets stay in memory and are never stored or logged.
 
 use std::{
     io::Read,
@@ -10,6 +10,10 @@ use std::{
     process::{Command, Stdio},
 };
 
+use base64::{
+    Engine,
+    engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
+};
 use open_compliance_connectors::microsoft_graph::auth as shared;
 use open_compliance_google_workspace::REQUEST_TIMEOUT;
 use rustix::process::{Pid, Signal, kill_process_group};
@@ -112,14 +116,29 @@ pub(crate) fn classify_token_error(
         .unwrap_or(AuthError::Unavailable)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 tokio::task_local! {
     static TEST_TOKEN_ENDPOINT: String;
     static TEST_AZURE_CLI: String;
 }
 
+/// Runs `future` with a local Azure CLI program override for tests.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn scope_azure_cli<F: std::future::Future>(program: String, future: F) -> F::Output {
+    TEST_AZURE_CLI.scope(program, future).await
+}
+
+/// Runs `future` with a local Entra token endpoint override for tests.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn scope_token_endpoint<F: std::future::Future>(
+    endpoint: String,
+    future: F,
+) -> F::Output {
+    TEST_TOKEN_ENDPOINT.scope(endpoint, future).await
+}
+
 fn effective_azure_cli() -> String {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Ok(program) = TEST_AZURE_CLI.try_with(Clone::clone) {
         return program;
     }
@@ -202,7 +221,7 @@ pub async fn token_for_scope(
             return cli_token_for_scope(&program, tenant, scope).await;
         }
     };
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     if let Ok(endpoint) = TEST_TOKEN_ENDPOINT.try_with(Clone::clone) {
         return shared::token_for_scope_at(client, &endpoint, tenant, &app_credentials, scope)
             .await
@@ -211,6 +230,46 @@ pub async fn token_for_scope(
     shared::token_for_scope(client, tenant, &app_credentials, scope)
         .await
         .map_err(AuthError::from)
+}
+
+/// Extracts a safe human-readable identity claim (UPN/email for users, app/object ID for
+/// service principals) from a JWT access token payload without logging or returning the token.
+fn jwt_identity(token: &str) -> Option<String> {
+    let mut parts = token.split('.');
+    let (Some(_header), Some(payload), Some(_sig), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return None;
+    };
+    let bytes = URL_SAFE_NO_PAD
+        .decode(payload)
+        .or_else(|_| URL_SAFE.decode(payload))
+        .ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    for key in [
+        "upn",
+        "preferred_username",
+        "unique_name",
+        "email",
+        "azp",
+        "appid",
+        "oid",
+        "sub",
+    ] {
+        if let Some(value) = claims.get(key).and_then(serde_json::Value::as_str) {
+            let trimmed = value.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// Names the identity a verified Azure token belongs to: the JWT identity claim when present,
+/// falling back to the configured application client ID for app registrations.
+pub fn token_identity(token: &str, credentials: &Credentials) -> Option<String> {
+    jwt_identity(token).or_else(|| credentials.client_id().map(str::to_owned))
 }
 
 /// A fresh Azure Resource Manager token for the configured identity.
@@ -549,5 +608,51 @@ mod tests {
             .map(str::to_owned)
             .collect();
         assert_eq!(cli_args[3], GRAPH_SCOPE);
+    }
+
+    fn fake_jwt(claims: serde_json::Value) -> String {
+        let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256","typ":"JWT"}"#);
+        let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims).unwrap());
+        format!("{header}.{payload}.sig")
+    }
+
+    #[test]
+    fn token_identity_extracts_cli_user_or_app_claims_and_falls_back_to_client_id() {
+        let user_jwt = fake_jwt(serde_json::json!({
+            "upn": "priya@northwind.example",
+            "oid": "11111111-1111-4111-8111-111111111111"
+        }));
+        assert_eq!(
+            token_identity(&user_jwt, &Credentials::AzureCli).as_deref(),
+            Some("priya@northwind.example")
+        );
+
+        let sp_jwt = fake_jwt(serde_json::json!({
+            "appid": TEST_CLIENT_ID,
+            "oid": "22222222-2222-4222-8222-222222222222"
+        }));
+        assert_eq!(
+            token_identity(&sp_jwt, &Credentials::AzureCli).as_deref(),
+            Some(TEST_CLIENT_ID)
+        );
+
+        let mi_jwt = fake_jwt(serde_json::json!({
+            "oid": "33333333-3333-4333-8333-333333333333"
+        }));
+        assert_eq!(
+            token_identity(&mi_jwt, &Credentials::AzureCli).as_deref(),
+            Some("33333333-3333-4333-8333-333333333333")
+        );
+
+        assert_eq!(token_identity("opaque-token", &Credentials::AzureCli), None);
+
+        let secret_creds = Credentials::ClientSecret {
+            client_id: TEST_CLIENT_ID.to_owned(),
+            file: PathBuf::from("/run/secrets/azure-client-secret"),
+        };
+        assert_eq!(
+            token_identity("opaque-token", &secret_creds).as_deref(),
+            Some(TEST_CLIENT_ID)
+        );
     }
 }

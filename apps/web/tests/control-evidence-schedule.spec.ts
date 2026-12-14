@@ -20,6 +20,21 @@ const scope: ScopeEntry = {
   createdByMemberId: actor.memberId,
 };
 
+const registerEntry = {
+  ...scope,
+  createdBy: priya,
+  revision: 1,
+  revisedAt: scope.createdAt,
+  revisedByMemberId: actor.memberId,
+  revisedBy: priya,
+  status: "active",
+  latestPeriodId: "5",
+  inScopeFrom: "2026-01-05",
+  retiredOn: null,
+  linkedControls: 4,
+  linkedRisks: 0,
+};
+
 const accessReview: Control = {
   id: "73",
   title: "Quarterly access review",
@@ -133,7 +148,32 @@ async function mockWorkspace(page: Page, scoped: ControlEvidenceReadiness = read
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
     route.fulfill({ json: { access: actor, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null } }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: actor, entries: [scope], nextBefore: null } }));
+    route.fulfill({ json: { access: actor, entries: [registerEntry], nextBefore: null } }));
+  await page.route(`**/api/program/scope/${scope.id}`, (route) =>
+    route.fulfill({
+      json: {
+        access: actor,
+        entry: registerEntry,
+        periods: [{
+          id: registerEntry.latestPeriodId, inScopeFrom: registerEntry.inScopeFrom, enteredAt: scope.createdAt,
+          enteredByMemberId: actor.memberId, enteredBy: priya, entryReason: null,
+          retiredOn: null, retiredAt: null, retiredByMemberId: null, retiredBy: null, retirementReason: null,
+        }],
+      },
+    }));
+  await page.route(`**/api/program/scope/${scope.id}/revisions`, (route) =>
+    route.fulfill({
+      json: {
+        access: actor,
+        revisions: [{
+          revision: 1, name: scope.name, description: scope.description, revisedAt: scope.createdAt,
+          revisedByMemberId: actor.memberId, revisedBy: priya,
+        }],
+        nextBefore: null,
+      },
+    }));
+  await page.route(`**/api/program/scope/${scope.id}/open-work`, (route) =>
+    route.fulfill({ json: { access: actor, evidenceRequests: [], openEvidenceRequests: 0 } }));
   await page.route(/\/api\/workspace\/readiness\/control-evidence(?:\?|$)/, (route) => route.fulfill({ json: scoped }));
   await page.route("**/api/workspace/members?*", (route) =>
     route.fulfill({ json: { access: actor, memberIds: [actor.memberId], nextAfter: null } }));
@@ -174,15 +214,19 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: `${SCREENSHOTS}/${name}-${width}.png`, fullPage: true });
 }
 
-test("shows stale and due-soon evidence in readiness and on the Overview", async ({ page }) => {
+test("shows stale and due-soon evidence for a scope entry in Program scope", async ({ page }) => {
   await mockWorkspace(page);
-  await page.goto("/");
-  const section = page.getByRole("region", { name: "Control evidence by program scope", exact: true });
-  await expect(section.getByText("Evidenced 2 of 4 · Due soon 1 · Stale 1 · Never provided 1")).toBeVisible();
+  await page.goto(`/program-scope?entry=${scope.id}`);
+  const section = page.getByRole("dialog", { name: scope.name, exact: true })
+    .getByRole("region", { name: "Control evidence", exact: true });
+  await expect(section.getByRole("term").filter({ hasText: /^Evidenced$/ }).locator("+ dd")).toHaveText("2 of 4");
+  await expect(section.getByRole("term").filter({ hasText: /^Due soon$/ }).locator("+ dd")).toHaveText("1");
+  await expect(section.getByRole("term").filter({ hasText: /^Stale$/ }).locator("+ dd")).toHaveText("1");
+  await expect(section.getByRole("term").filter({ hasText: /^Never provided$/ }).locator("+ dd")).toHaveText("1");
   await expect(section.getByText("Stale · collected 30 Sep 2026")).toBeVisible();
   await expect(section.getByText("Due 15 Dec 2026")).toBeVisible();
   await expect(section.getByText("Current · collected 2 Dec 2026")).toBeVisible();
-  await expect(section.getByText("Never provided", { exact: true })).toBeVisible();
+  await expect(section.getByRole("list", { name: "Scoped controls", exact: true }).getByText("Never provided", { exact: true })).toBeVisible();
   await capture(page, "readiness-stale-due-soon-after");
 });
 
@@ -333,4 +377,45 @@ test("failed older evidence periods page retries in place without re-reading pag
   await expect(loadOlder).toHaveCount(0);
   await expect(alert).toHaveCount(0);
   expect(cursors).toEqual([null, "2026-07-01", "2026-07-01", "2026-07-01", "2026-01-01"]);
+});
+
+test("a period that evidence covered before its request was answered reads the request as covered and asks for nothing (IAN-782)", async ({ page }) => {
+  await mockWorkspace(page);
+  const covered: EvidencePeriodPage = {
+    ...periods,
+    periods: [
+      { start: "2026-10-01", end: "2026-12-31", state: "covered", revision: 1, evidenceCount: 1, otherRevisionEvidence: [],
+        request: { ...openRequest, overdue: false } },
+      ...periods.periods.slice(1),
+    ],
+  };
+  await page.route(`**/api/controls/${accessReview.id}/evidence-periods*`, (route) => route.fulfill({ json: covered }));
+  await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
+  const row = page.getByRole("table", { name: "Evidence periods" }).getByRole("row").nth(1);
+  await expect(row).toContainText("1 Oct 2026 – 31 Dec 2026");
+  await expect(row).toContainText("Priya Shah");
+  await expect(row).toContainText("Covered by other evidence");
+  await expect(row).not.toContainText("Due 15 Oct 2026");
+  await expect(row.getByRole("button", { name: /Submit evidence|Upload evidence/ })).toHaveCount(0);
+});
+
+test("Upload evidence is offered on an uncovered period only to a member who may add evidence to the control", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
+  const gap = page.getByRole("table", { name: "Evidence periods" }).getByRole("row").filter({ hasText: "1 Apr 2026 – 30 Jun 2026" });
+  await expect(gap.getByRole("button", { name: "Upload evidence", exact: true })).toBeVisible();
+
+  // A control owner who does not own this control may read it but not add evidence to it.
+  const ownsOthers = {
+    ...actor, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  const omars: Control = { ...accessReview, ownerMemberId: "omar-haddad", owner: { id: "omar-haddad", displayName: "Omar Haddad", active: true } };
+  await page.route("**/api/session", (route) => route.fulfill({ json: ownsOthers }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: ownsOthers, controls: [omars], nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/revisions*`, (route) =>
+    route.fulfill({ json: { access: ownsOthers, revisions: [omars], nextBefore: null } }));
+  await page.reload();
+  await expect(gap).toContainText("Not requested");
+  await expect(gap.getByRole("button", { name: "Upload evidence", exact: true })).toHaveCount(0);
 });

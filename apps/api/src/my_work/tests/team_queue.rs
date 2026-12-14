@@ -170,14 +170,16 @@ fn items_in(body: &Value, group: &str) -> Vec<Value> {
 }
 
 fn all_items(body: &Value) -> Vec<(String, Value)> {
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            items_in(body, group)
-                .into_iter()
-                .map(move |item| (group.to_owned(), item))
-        })
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        items_in(body, group)
+            .into_iter()
+            .map(move |item| (group.to_owned(), item))
+    })
+    .collect()
 }
 
 async fn seed_remediation(
@@ -687,10 +689,12 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
     assert_eq!(undated_departed["canAssignOwner"], true);
     assert!(undated_departed["dueOn"].is_null());
 
-    let no_owner_total: i64 = ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .map(|g| no_owner["groups"][g]["total"].as_i64().unwrap())
-        .sum();
+    let no_owner_total: i64 = [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .map(|g| no_owner["groups"][g]["total"].as_i64().unwrap())
+    .sum();
     assert_eq!(no_owner_total, 8);
 
     // 387-3: Overview `overdueReviews` matches `scope=everyone&kind=control_review`

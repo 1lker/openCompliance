@@ -4,11 +4,12 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -16,19 +17,19 @@ import {
   ContentStack,
   Facts,
   FilterBar,
-  InlineFact,
   InlineFacts,
-  InlineRow,
-  ItemLines,
   Page,
   PageFailure,
   RegisterTable,
+  RowSummary,
 } from "../ui/layout";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { auditsListTabs } from "../audits/AuditsShell";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
-import { NO_OWNER_LABEL, personFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { NO_OWNER_LABEL, PersonFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -45,6 +46,7 @@ import {
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernancePagedList } from "./queries";
 import { governanceHref, nonconformityHref, type GovernanceRoute } from "./route";
+import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
@@ -64,8 +66,8 @@ function ownerLabel(nc: Nonconformity): string {
 }
 
 /** The owner as one fact on a meta line: the name, and "left the workspace" when an operator's view says so. */
-function ownerFact(nc: Nonconformity): string {
-  return nc.owner ? personFact(nc.owner) : ownerLabel(nc);
+function ownerFact(nc: Nonconformity): ReactNode {
+  return nc.ownerMemberId && !nc.owner ? UNKNOWN_MEMBER_LABEL : <PersonFact key="owner" person={nc.owner} />;
 }
 
 function matchesNonconformity(nc: Nonconformity, term: string): boolean {
@@ -301,101 +303,51 @@ export default function NonconformitiesSection({
     }
   }
 
-  const columns: TableColumn<Nonconformity>[] = [
-    {
-      key: "title",
-      header: "Corrective action",
-      width: proportional(2.5, { minWidth: 0 }),
-      renderCell: (nc) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={governanceHref({
-                ...route,
-                section: route.section,
-                auditId: null,
-                reviewId: null,
-                nonconformityId: null,
-                peek: { kind: "nonconformity", id: nc.id },
-              })}
-              aria-current={peekId === nc.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(nc);
-              }}
-            >
-              {nc.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>NC-{nc.id}</InlineFact>
-              <InlineFact>{NONCONFORMITY_SOURCE_LABELS[nc.sourceKind]}</InlineFact>
-              <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
-              <InlineFact>{ownerFact(nc)}</InlineFact>
-            </InlineFacts>
-          )}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (nc) => <NonconformityStatusText status={nc.status} />,
-    },
-    {
-      key: "due",
-      header: "Due date",
-      width: pixel(260),
-      renderCell: (nc) => (
-        nc.status === "closed"
-          ? <DateText value={nc.dueOn} />
-          : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />
-      ),
-    },
-  ];
+  // Wide: the title opens the peek in place; narrow: it opens the record, as before.
+  const titleLink = (nc: Nonconformity) => (
+    <Link
+      href={narrow ? nonconformityHref(nc.id) : governanceHref({
+        ...route,
+        section: route.section,
+        auditId: null,
+        reviewId: null,
+        nonconformityId: null,
+        peek: { kind: "nonconformity", id: nc.id },
+      })}
+      aria-current={peekId === nc.id ? "true" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        openRow(nc);
+      }}
+    >
+      {nc.title}
+    </Link>
+  );
 
-  const narrowColumns: TableColumn<Nonconformity>[] = [
-    {
-      key: "nonconformity",
-      header: "Corrective action",
-      width: proportional(1),
-      renderCell: (nc) => (
-        <ItemLines
-          lead={(
-            <Link
-              href={nonconformityHref(nc.id)}
-              aria-current={peekId === nc.id ? "true" : undefined}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                openRow(nc);
-              }}
-            >
-              {nc.title}
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>NC-{nc.id}</InlineFact>
-              <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
-              <InlineFact>{ownerFact(nc)}</InlineFact>
-            </InlineFacts>
-          )}
-          body={(
-            <InlineRow>
-              <NonconformityStatusText status={nc.status} />
-              {nc.status === "closed"
-                ? <DateText value={nc.dueOn} />
-                : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} prefix="Due" />}
-            </InlineRow>
-          )}
-        />
-      ),
-    },
-  ];
+  // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
+  // line, over reference, severity and owner, with the due date at the end of that line, under the status.
+  const columns: TableColumn<Nonconformity>[] = [{
+    key: "nonconformity",
+    header: "Corrective action",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (nc) => (
+      <RowSummary
+        title={titleLink(nc)}
+        status={<NonconformityStatusText status={nc.status} />}
+        meta={(
+          <InlineFacts
+            items={[
+              `NC-${nc.id}`,
+              <SeverityFact key="severity" severity={nc.severity} />,
+              ownerFact(nc),
+            ]}
+          />
+        )}
+        date={correctiveDueFact(nc)}
+      />
+    ),
+  }];
 
   const hasFilters = route.status.length > 0 || route.source.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
@@ -403,11 +355,11 @@ export default function NonconformitiesSection({
     : list.isDraining
       ? (list.isSearching ? "Searching corrective actions" : "Loading corrective action page")
       : list.totalCount > list.items.length && list.rangeStart > 0
-        ? `Showing ${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} corrective actions · newest first`
-        : `Showing ${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"} · newest first`;
+        ? `${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} corrective actions`
+        : `${list.totalCount} ${list.totalCount === 1 ? "corrective action" : "corrective actions"}`;
 
   const filterBar = (
-    <FilterBar count={statusSummary}>
+    <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
       <TextInput
         label="Search corrective actions"
         isLabelHidden
@@ -419,7 +371,7 @@ export default function NonconformitiesSection({
       <MultiSelector
         label="Status"
         isLabelHidden
-        placeholder="Any status"
+        placeholder="Status"
         hasClear
         options={STATUS_OPTIONS}
         value={route.status}
@@ -428,7 +380,7 @@ export default function NonconformitiesSection({
       <MultiSelector
         label="Source"
         isLabelHidden
-        placeholder="Any source"
+        placeholder="Source"
         hasClear
         options={SOURCE_OPTIONS}
         value={route.source}
@@ -438,126 +390,126 @@ export default function NonconformitiesSection({
   );
 
   return (
-    <Page
-      type="register"
-      title={shell.title}
-      primaryAction={shell.primaryAction}
-      secondaryActions={shell.secondaryActions}
-      toolbar={filterBar}
-      facts={shell.facts}
-      overlays={shell.overlays}
-    >
-      <ContentStack>
+    <PageHostProvider areaTabs={auditsListTabs(access, "internal-audits", filterBar)}>
+      <Page
+        type="register"
+        title={shell.title}
+        primaryAction={shell.primaryAction}
+        secondaryActions={shell.secondaryActions}
+        facts={shell.facts}
+        overlays={shell.overlays}
+      >
+        <ContentStack>
 
-      {list.status === "unavailable" ? (
-        <PageFailure
-          kind="denied"
-          title="Corrective actions are not available in this workspace"
-        />
-      ) : (
-        <>
-          {list.status === "error" && (
-            <PageFailure
-              kind={list.loaded ? "refresh" : "load"}
-              announcement="alert"
-              title="Corrective actions could not be loaded"
-              description={list.loaded ? "Showing the last loaded list." : undefined}
-              onRetry={list.retry}
-            />
-          )}
+        {list.status === "unavailable" ? (
+          <PageFailure
+            kind="denied"
+            title="Corrective actions are not available in this workspace"
+          />
+        ) : (
+          <>
+            {list.status === "error" && (
+              <PageFailure
+                kind={list.loaded ? "refresh" : "load"}
+                announcement="alert"
+                title="Corrective actions could not be loaded"
+                description={list.loaded ? "Showing the last loaded list." : undefined}
+                onRetry={list.retry}
+              />
+            )}
 
-          {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
-            <RegionSkeleton label="Loading corrective actions" rows={3} />
-          ) : list.items.length > 0 ? (
-            <RegisterTable
-              kind="records"
-              aria-label="Corrective actions"
-              aria-busy={list.busy}
-              data={list.items}
-              idKey="id"
-              columns={columns}
-              narrowColumns={narrowColumns}
-              verticalAlign="middle"
-              recentlySavedRowId={recentlySavedRowId}
-              onRecentlySavedEnd={onRecentlySavedEnd}
-              pagination={(route.page > 1 || list.hasMore) ? (
-                <Pagination
-                  label="Corrective action pages"
-                  page={route.page}
-                  totalPages={list.totalPages}
-                  isDisabled={list.busy}
-                  onChange={(target) => onNavigate({ page: target })}
-                />
-              ) : undefined}
-            />
-          ) : list.loaded && route.page > 1 && list.totalCount > 0 ? (
-            <EmptyState
-              isCompact
-              headingLevel={2}
-              title="No corrective actions on this page"
-              description="The register changed since this page was read."
-              actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
-            />
-          ) : list.loaded && hasFilters ? (
-            <EmptyState
-              headingLevel={2}
-              title="No corrective actions match"
-              description="Change or clear the filters to see more corrective actions."
-              actions={
-                <Button
-                  label="Clear filters"
-                  variant="secondary"
-                  onClick={() => onNavigate({ status: [], source: [], q: "", page: 1, before: null }, true)}
-                />
-              }
-            />
-          ) : list.loaded ? (
-            <EmptyState
-              headingLevel={2}
-              title="No corrective actions recorded"
-              description={canManageProgram
-                ? "Record a corrective action from an audit finding, engagement exception, incident, or failed check."
-                : canReadProgramRecords
-                  ? "Corrective actions selected in your audit engagements appear here."
-                  : "Corrective actions assigned to you appear here."}
-              actions={canManageProgram ? <Button label="New corrective action" variant="secondary" onClick={onRecordNonconformity} /> : undefined}
-            />
-          ) : null}
-        </>
-      )}
+            {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
+              <RegionSkeleton label="Loading corrective actions" rows={3} />
+            ) : list.items.length > 0 ? (
+              <RegisterTable
+                kind="records"
+                aria-label="Corrective actions"
+                aria-busy={list.busy}
+                data={list.items}
+                idKey="id"
+                columns={columns}
+                isOneColumnList
+                recentlySavedRowId={recentlySavedRowId}
+                onRecentlySavedEnd={onRecentlySavedEnd}
+                pagination={(route.page > 1 || list.hasMore) ? (
+                  <Pagination
+                    label="Corrective action pages"
+                    page={route.page}
+                    totalPages={list.totalPages}
+                    isDisabled={list.busy}
+                    onChange={(target) => onNavigate({ page: target })}
+                  />
+                ) : undefined}
+              />
+            ) : list.loaded && route.page > 1 && list.totalCount > 0 ? (
+              <EmptyState
+                isCompact
+                headingLevel={2}
+                title="No corrective actions on this page"
+                description="The register changed since this page was read."
+                actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
+              />
+            ) : list.loaded && hasFilters ? (
+              <EmptyState
+                headingLevel={2}
+                title="No corrective actions match"
+                description="Change or clear the filters to see more corrective actions."
+                actions={
+                  <Button
+                    label="Clear filters"
+                    variant="secondary"
+                    onClick={() => onNavigate({ status: [], source: [], q: "", page: 1, before: null }, true)}
+                  />
+                }
+              />
+            ) : list.loaded ? (
+              <EmptyState
+                headingLevel={2}
+                title="No corrective actions recorded"
+                description={canManageProgram
+                  ? "Record a corrective action from an audit finding, engagement exception, incident, or failed check."
+                  : canReadProgramRecords
+                    ? "Corrective actions selected in your audit engagements appear here."
+                    : "Corrective actions assigned to you appear here."}
+                actions={canManageProgram ? <Button label="New corrective action" variant="secondary" onClick={onRecordNonconformity} /> : undefined}
+              />
+            ) : null}
+          </>
+        )}
 
-      <OverlayPresence value={activePeek}>
-        {(active) => {
-          const { previousId, nextId } = active;
-          return (
-            <NonconformityPeek
-              access={access}
-              nonconformityId={active.id}
-              canManageProgram={canManageProgram}
-              canUpdateNonconformity={canUpdateNonconformity}
-              hasNavigation={active.hasNavigation}
-              onPrevious={previousId
-                ? () => onNavigate({ peek: { kind: "nonconformity", id: previousId } }, { replace: true, settled: true })
-                : undefined}
-              onNext={nextId
-                ? () => onNavigate({ peek: { kind: "nonconformity", id: nextId } }, { replace: true, settled: true })
-                : undefined}
-              onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
-              onOpenFull={(id) => onNavigate({ nonconformityId: id, revision: null, engagementId: null, peek: null, tab: null })}
-              onEdit={(id) => {
-                onNavigate({ peek: null }, { unwindPeek: true, settled: true });
-                onEditNonconformity(id);
-              }}
-              onReviewEffectiveness={(id) => {
-                onNavigate({ peek: null }, { unwindPeek: true, settled: true });
-                onReviewEffectiveness(id);
-              }}
-              onAccessChange={onAccessChange}
-            />
-          );
-        }}
-      </OverlayPresence>
-      </ContentStack>
-    </Page>
+        <OverlayPresence value={activePeek}>
+          {(active) => {
+            const { previousId, nextId } = active;
+            return (
+              <NonconformityPeek
+                access={access}
+                nonconformityId={active.id}
+                canManageProgram={canManageProgram}
+                canUpdateNonconformity={canUpdateNonconformity}
+                hasNavigation={active.hasNavigation}
+                onPrevious={previousId
+                  ? () => onNavigate({ peek: { kind: "nonconformity", id: previousId } }, { replace: true, settled: true })
+                  : undefined}
+                onNext={nextId
+                  ? () => onNavigate({ peek: { kind: "nonconformity", id: nextId } }, { replace: true, settled: true })
+                  : undefined}
+                onClose={() => onNavigate({ peek: null }, { unwindPeek: true, settled: true })}
+                onOpenFull={(id) => onNavigate({ nonconformityId: id, revision: null, engagementId: null, peek: null, tab: null })}
+                onEdit={(id) => {
+                  onNavigate({ peek: null }, { unwindPeek: true, settled: true });
+                  onEditNonconformity(id);
+                }}
+                onReviewEffectiveness={(id) => {
+                  onNavigate({ peek: null }, { unwindPeek: true, settled: true });
+                  onReviewEffectiveness(id);
+                }}
+                onAccessChange={onAccessChange}
+              />
+            );
+          }}
+        </OverlayPresence>
+        </ContentStack>
+      </Page>
+    </PageHostProvider>
   );
 }

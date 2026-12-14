@@ -26,7 +26,7 @@ function queue(access: WorkspaceAccess, groups: Partial<MyWork["groups"]>, asked
     asOf: "2026-12-03T09:15:00.123456Z",
     dueSoonDays: 7,
     asked,
-    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup, ...groups },
+    groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup, ...groups },
   };
 }
 
@@ -52,7 +52,7 @@ test("an auditor's follow-up on an engagement waits for the operator in My work 
 
   await page.goto("/my-work");
   const waiting = page.getByRole("region", { name: "Waiting for you" });
-  const row = waiting.getByRole("row").filter({ hasText: "Weak TLS ciphers" });
+  const row = waiting.getByRole("listitem").filter({ hasText: "Weak TLS ciphers" });
   const link = row.getByRole("link", { name: followUp.title, exact: true });
   await expect(link).toBeVisible();
   await link.click();

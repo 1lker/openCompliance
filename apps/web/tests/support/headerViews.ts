@@ -1316,6 +1316,22 @@ export const peopleJoins = {
     latestRun: null,
     setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
   },
+  ran: {
+    access: operator,
+    health: "verified",
+    hrRosterSources: {
+      providers: ["bamboohr"], sourceLabel: "BambooHR", asOf: "2026-12-04T06:00:00Z", complete: true, peopleCount: 3, conflictCount: 0,
+    },
+    latestScreeningImport: null,
+    latestTrainingImport: null,
+    apiTrainingSnapshots: [],
+    latestRun: {
+      id: "run-1", requestedByMemberId: "priya-shah", startedAt: "2026-12-04T06:10:00Z", finishedAt: "2026-12-04T06:10:05Z",
+      complete: true, backgroundCheckId: "check-pj-1", trainingOnHireCheckId: "check-pj-2", trainingAnnualCheckId: "check-pj-3",
+      outcomes: { backgroundCheck: "passed", trainingOnHire: "passed", trainingAnnual: "passed" },
+    },
+    setupNote: "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.",
+  },
 };
 
 const googleConnectedRun = {
@@ -1622,15 +1638,6 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   // Home reads the operator's queue and the GitHub connection beside the overview.
   ok("/api/workspace/readiness/evidence-requests", {
     access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null,
-  });
-  ok("/api/workspace/readiness/needs-attention", {
-    access: operator,
-    asOf: "2026-12-03T09:30:00Z",
-    limitPerGroup: 10,
-    groups: {
-      overduePolicyAcknowledgements: { total: 0, partial: false, rows: [] },
-      policyAcknowledgementRenewalsDue: { total: 0, partial: false, rows: [] },
-    },
   });
   ok("/api/connectors/github/coverage", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, repository: null,

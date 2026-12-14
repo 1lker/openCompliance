@@ -113,6 +113,35 @@ async function mockRegister(page: Page, requests: URLSearchParams[] = []) {
   });
 }
 
+test("All and Yours tabs scope the register to the signed-in owner and keep the scope in the URL", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page);
+  const requests: URLSearchParams[] = [];
+  await mockRegister(page, requests);
+
+  await page.goto("/controls");
+  const scope = page.getByRole("navigation", { name: "Control scope", exact: true });
+  const all = scope.getByRole("link", { name: "All", exact: true });
+  const yours = scope.getByRole("link", { name: "Yours", exact: true });
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await expect(yours).toHaveAttribute("href", /[?&]owner=priya-shah(?:&|$)/);
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
+
+  await yours.click();
+  await expect(page).toHaveURL(/[?&]owner=priya-shah(?:&|$)/);
+  await expect(yours).toHaveAttribute("aria-current", "page");
+  expect(requests.at(-1)?.get("owner")).toBe("priya-shah");
+  await expect(page.getByRole("link", { name: baseControl.title })).toBeVisible();
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toHaveCount(0);
+
+  await page.reload();
+  await expect(yours).toHaveAttribute("aria-current", "page");
+
+  await all.click();
+  await expect(page).not.toHaveURL(/[?&]owner=/);
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
+});
+
 test("keeps search, applicability, owner, review and sort filters in the URL across reload", async ({ page }) => {
   await mockSession(page);
   const requests: URLSearchParams[] = [];
@@ -160,13 +189,15 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page.getByRole("link", { name: dueSoonControl.title })).toBeVisible();
 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Title A–Z", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Title A–Z", exact: true }).click();
   await expect(page).toHaveURL(/[?&]sort=title_asc(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBe("title_asc");
+  // The order stays readable without opening the menu.
+  await expect(page.getByRole("button", { name: "Sort: Title A–Z", exact: true })).toHaveText("Title A–Z");
 
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Newest", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Newest", exact: true }).click();
   await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBeNull();
 
@@ -174,8 +205,8 @@ test("keeps search, applicability, owner, review and sort filters in the URL acr
   await expect(page).toHaveURL(/[?&]sort=newest(?:&|$)/);
   expect(requests.at(-1)?.get("sort")).toBeNull();
 
-  await page.getByRole("combobox", { name: "Sort" }).click();
-  await page.getByRole("option", { name: "Due first", exact: true }).click();
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Due first", exact: true }).click();
   await expect(page).not.toHaveURL(/[?&]sort=/);
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
 });
@@ -188,16 +219,17 @@ test("shows server review time state and current evidence freshness in the regis
   const table = page.getByRole("table", { name: "Control definitions" });
   const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
 
-  await expect(row(baseControl.title)).toContainText("Overdue");
+  await expect(row(baseControl.title)).toContainText("Review overdue");
   await expect(row(baseControl.title).locator('time[datetime="2026-11-20"]')).toBeVisible();
   await expect(row(baseControl.title)).toContainText("Current");
 
-  await expect(row(dueSoonControl.title)).toContainText("Due");
+  await expect(row(dueSoonControl.title)).toContainText("Review due");
   await expect(row(dueSoonControl.title).locator('time[datetime="2026-12-12"]')).toBeVisible();
   await expect(row(dueSoonControl.title)).toContainText("Stale");
 
-  await expect(row(excludedControl.title)).toContainText("No review date");
-  await expect(row(excludedControl.title)).toContainText("Never provided");
+  // An excluded control says so in place of its evidence state; a missing review date is left out.
+  await expect(row(excludedControl.title)).toContainText("Excluded");
+  await expect(row(excludedControl.title)).not.toContainText("Review");
 });
 
 test("pages controls with Pagination, keeps filters, and retries a failed page without dropping rows", async ({ page }) => {
@@ -284,7 +316,9 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await expect(peek).toContainText("Overdue");
   await expect(peek).toContainText("Current");
   await expect(peek).toContainText(baseControl.objective);
-  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
+  // The peek opens each tab of the full record, keeping the register filters for the way back.
+  await expect(peek.getByRole("link", { name: "Mappings", exact: true }))
+    .toHaveAttribute("href", "/controls/12?tab=mappings&from=applicability%3Dapplicable");
 
   const fullRecord = peek.getByRole("link", { name: "Open full record", exact: true });
   await expect(fullRecord).toHaveAttribute("href", "/controls/12?from=applicability%3Dapplicable");
@@ -357,6 +391,28 @@ test("caps Search controls input and query parameter at TITLE_MAX characters", a
 
   await expect(search).toHaveValue(expected);
   await expect.poll(() => requests.at(-1)?.get("q")).toBe(expected);
+});
+
+test("Search controls reads the register once when typing settles, not once per keystroke", async ({ page }) => {
+  await mockSession(page);
+  const requests: URLSearchParams[] = [];
+  await mockRegister(page, requests);
+
+  await page.goto("/controls");
+  const search = page.getByRole("searchbox", { name: "Search controls" });
+  await expect(search).toBeVisible();
+
+  // Six keystrokes in one task, faster than any person types.
+  await search.evaluate((input: HTMLInputElement) => {
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    for (const text of ["a", "ac", "acc", "acce", "acces", "access"]) {
+      setValue.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  await expect(search).toHaveValue("access");
+  await expect.poll(() => requests.at(-1)?.get("q")).toBe("access");
+  expect(requests.filter((request) => request.has("q")).map((request) => request.get("q"))).toEqual(["access"]);
 });
 
 test("a control peek stops growing with the window at the wide-panel cap", async ({ page }) => {

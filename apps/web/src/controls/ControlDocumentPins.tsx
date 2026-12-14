@@ -5,18 +5,18 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useNumberedPages } from "../data/useNumberedPages";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
-import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
-  Actions,
   Facts,
   InlineFacts,
   InlineRow,
   ListRow,
   PageFailure,
+  RecordPages,
   Region,
   Rows,
   TightStack,
@@ -54,6 +54,8 @@ export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
   );
 }
 
+const nextBeforeOf = (page: DocumentPinPage) => page.nextBefore;
+
 function DocumentPinsPending() {
   return <RegionSkeleton label="Loading pinned documents" rows={2} />;
 }
@@ -77,41 +79,22 @@ export default function ControlDocumentPins({
 }) {
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
-  const [page, setPage] = useState<DocumentPinPage>();
-  const [listBusy, setListBusy] = useState(true);
-  const [listError, setListError] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inspected, setInspected] = useState<DocumentPin | null>(null);
-  const listing = useRef<AbortController | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const wasDrawerOpen = useRef(false);
   const handledOpen = useRef(openPinSignal);
   const canChange = !control.retirement && changesControl(access, control);
 
-  const load = useCallback(async (before: string | null = null) => {
-    listing.current?.abort();
-    const controller = new AbortController();
-    listing.current = controller;
-    const { signal } = controller;
-    setListBusy(true);
-    setListError(false);
-    try {
-      const next = await listDocumentPins(access, control.id, before, withRequestTimeout(signal));
-      if (signal.aborted) return;
-      setPage((previous) => before && previous ? { ...next, pins: [...previous.pins, ...next.pins] } : next);
-    } catch (failure) {
-      if (!signal.aborted && !onAccessError(failure)) setListError(true);
-    } finally {
-      if (!signal.aborted) setListBusy(false);
-    }
-  }, [access, control.id, onAccessError]);
+  const read = useCallback(
+    (before: string | null, signal: AbortSignal) => listDocumentPins(access, control.id, before, signal),
+    [access, control.id],
+  );
+  const list = useNumberedPages<DocumentPinPage>(read, nextBeforeOf, onAccessError);
+  const { data: page, busy: listBusy, reload: load } = list;
+  const listError = list.failedPage === 1;
 
   const initialRefresh = useRef(refreshToken);
-
-  useEffect(() => {
-    void load();
-    return () => listing.current?.abort();
-  }, [load]);
 
   useEffect(() => {
     if (refreshToken !== initialRefresh.current) {
@@ -205,7 +188,7 @@ export default function ControlDocumentPins({
         <PageFailure
           kind="load"
           title="Could not load pinned documents."
-          onRetry={() => void load()}
+          onRetry={list.retry}
         />
       )}
       {page?.pins.length ? (
@@ -248,12 +231,11 @@ export default function ControlDocumentPins({
           description="Pin a version from Evidence documents to keep it with this control."
         />
       )}
-      {page?.nextBefore && (
-        <Actions>
-          <Button label="Load older pins" variant="secondary" isDisabled={listBusy}
-            onClick={() => void load(page.nextBefore)} />
-        </Actions>
-      )}
+      <RecordPages label="Pinned document pages" page={list.page} hasMore={list.hasMore}
+        isDisabled={listBusy} onChange={list.goTo}
+        failure={list.failedPage !== null && list.failedPage > 1
+          ? { title: "Could not load more pinned documents.", onRetry: list.retry, isRetrying: listBusy }
+          : undefined} />
     </Region>
   );
 }

@@ -341,6 +341,12 @@ pub struct Verification {
     access: Member,
     checked_at: DateTime<Utc>,
     credential: CredentialState,
+    /// The Google Cloud identity (service account email) used for this verification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identity: Option<String>,
+    /// When impersonating a service account, the source identity that requested the token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_identity: Option<String>,
     health: HealthState,
     /// Every permission the shipped tests read with.
     required_permissions: Vec<&'static str>,
@@ -490,8 +496,28 @@ pub async fn verify(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<Verification>, AppError> {
-    state.access.require_origin(&headers)?;
-    let member = access::current_member(&state, &headers).await?;
+    verify_inner(&state, config, &headers, None).await
+}
+
+/// Runs `verify` against an explicit Google API origin override for tests.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn verify_with_origin(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    headers: &HeaderMap,
+    origin: &str,
+) -> Result<Json<Verification>, AppError> {
+    verify_inner(state, config, headers, Some(origin)).await
+}
+
+async fn verify_inner(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    headers: &HeaderMap,
+    origin_override: Option<&str>,
+) -> Result<Json<Verification>, AppError> {
+    state.access.require_origin(headers)?;
+    let member = access::current_member(state, headers).await?;
     let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
     let e8_settings = {
         let mut conn = state
@@ -505,25 +531,41 @@ pub async fn verify(
     };
     let client =
         schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
-    let (credential, projects, complete) = match auth::tokens(&client, &config.credentials).await {
-        Ok(tokens) => {
-            let google = Google::new(client, tokens);
-            let (projects, complete) =
-                verify_with_parameters(&google, &config.scope, &e8_settings).await;
-            (CredentialState::Accepted, projects, complete)
-        }
-        Err(error) => (
-            match error {
-                AuthError::Unreadable => CredentialState::Unreadable,
-                AuthError::Refused => CredentialState::Refused,
-                AuthError::Unavailable | AuthError::ResponseTooLarge => {
-                    CredentialState::Unavailable
+    let (credential, identity, source_identity, projects, complete) =
+        match auth::tokens_with_identity(&client, &config.credentials).await {
+            Ok(verified) => {
+                #[allow(unused_mut)]
+                let mut google = Google::new(client, verified.tokens);
+                #[cfg(any(test, feature = "test-support"))]
+                if let Some(origin) = origin_override {
+                    google = google.with_origin(origin);
                 }
-            },
-            Vec::new(),
-            false,
-        ),
-    };
+                #[cfg(not(any(test, feature = "test-support")))]
+                let _ = origin_override;
+                let (projects, complete) =
+                    verify_with_parameters(&google, &config.scope, &e8_settings).await;
+                (
+                    CredentialState::Accepted,
+                    verified.identity,
+                    verified.source_identity,
+                    projects,
+                    complete,
+                )
+            }
+            Err(error) => (
+                match error {
+                    AuthError::Unreadable => CredentialState::Unreadable,
+                    AuthError::Refused => CredentialState::Refused,
+                    AuthError::Unavailable | AuthError::ResponseTooLarge => {
+                        CredentialState::Unavailable
+                    }
+                },
+                None,
+                None,
+                Vec::new(),
+                false,
+            ),
+        };
     let change = match credential {
         CredentialState::Accepted => verified_health(&projects, complete),
         CredentialState::Unavailable => HealthChange {
@@ -541,7 +583,7 @@ pub async fn verify(
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
-    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    access::require_same_member(&mut tx, state, headers, &member).await?;
     health::record_change(&mut tx, &member.workspace_id, Provider::GoogleCloud, change)
         .await
         .map_err(errors::database_unavailable)?;
@@ -550,6 +592,8 @@ pub async fn verify(
         access: member,
         checked_at: Utc::now(),
         credential,
+        identity,
+        source_identity,
         health: change.state,
         required_permissions: rules::permissions_for(&config.scope, &e8_settings),
         projects,

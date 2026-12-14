@@ -186,10 +186,13 @@ test("pins an exact check in a FormDrawer, requires reselection after stale evid
 
   const links = await showLinks(page);
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
-  await links.getByRole("button", { name: "Load older links" }).click();
+  await links.getByRole("button", { name: "Go to next page" }).click();
   await expect(links.getByText("October release review")).toBeVisible();
+  await expect(links.getByText(priorLink.checkTitle)).toHaveCount(0);
+  await expect(links.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await links.getByRole("button", { name: "Go to previous page" }).click();
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
-  await expect(links.getByRole("button", { name: "Load older links" })).toHaveCount(0);
+  await expect(links.getByText("October release review")).toHaveCount(0);
 
   const drawer = await openLinkCheckDrawer(page);
   await expect(drawer.getByText(/Step 1 of 2/)).toBeVisible();
@@ -854,4 +857,38 @@ test("cancels stale receipt loads on close or control switch and enforces 401/40
   } finally {
     releaseHeld();
   }
+});
+
+test("linked checks page by number, and a page that fails offers Retry where the pager is", async ({ page }) => {
+  await mockWorkspace(page);
+  const older: Link = { ...priorLink, id: "1", checkId: "check-10", checkTitle: "October release review" };
+  const reads: Array<string | null> = [];
+  let olderFailures = 1;
+  await page.route("**/api/controls/12/evidence-links*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    reads.push(before);
+    if (!before) return route.fulfill({ json: { access: operator, links: [priorLink], nextBefore: priorLink.id } });
+    if (olderFailures-- > 0) return route.fulfill({ status: 500, json: { error: "internal" } });
+    return route.fulfill({ json: { access: operator, links: [older], nextBefore: null } });
+  });
+
+  const links = await showLinks(page);
+  await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
+  await expect(links.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await links.getByRole("button", { name: "Go to next page" }).click();
+  const retry = links.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
+  await expect(links.getByRole("button", { name: "Go to next page" })).toBeVisible();
+
+  await retry.click();
+  await expect(links.getByText(older.checkTitle)).toBeVisible();
+  await expect(links.getByText(priorLink.checkTitle)).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(links.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+
+  await links.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
+  await expect(links.getByText(older.checkTitle)).toHaveCount(0);
+  expect(reads).toEqual([null, priorLink.id, priorLink.id, null]);
 });

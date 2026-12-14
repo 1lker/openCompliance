@@ -484,7 +484,8 @@ pub async fn create(
     }
     let scopes = scope_names(&input.scopes);
     let known_rules = sqlx::query_scalar::<_, i64>(
-        "SELECT count(*) FROM custom_rules WHERE workspace_id = $1 AND id = ANY($2)",
+        "SELECT count(*) FROM custom_rules
+         WHERE workspace_id = $1 AND id = ANY($2) AND retired_at IS NULL",
     )
     .bind(&actor.workspace_id)
     .bind(&input.custom_rules)

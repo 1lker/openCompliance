@@ -6,7 +6,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { truncateMiddle } from "../src/ui/truncate";
-import { chooseEvidenceTypes, manualEvidenceCandidate, trayCount } from "./support/engagementPicker";
+import { chooseEvidenceTypes, manualEvidenceCandidate, trayCount, continueToEvidence } from "./support/engagementPicker";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
@@ -113,6 +113,7 @@ test("operator pins scoped manual evidence with period-preview retry and preserv
   await form.getByLabel("Audit period end").fill("2026-11-30");
   await form.getByLabel("Access starts").fill("2026-12-01");
   await form.getByLabel("Access ends").fill("2027-12-31");
+  await continueToEvidence(form);
   await chooseEvidenceTypes(page, ["Manual evidence"], form);
   const pickerTable = form.getByRole("table", { name: "Evidence records", exact: true });
   const outsideRow = pickerTable.getByRole("row").filter({ hasText: "Outside period register" });

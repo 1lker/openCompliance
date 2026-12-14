@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 
@@ -37,7 +38,7 @@ async function mockWorkspace(page: Page, { access, rosterStatus = 200 }: {
 
 async function accountArea(page: Page) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+    await navigationToggle(page).click();
     return page.getByRole("dialog", { name: "Navigation" });
   }
   return page.getByRole("navigation", { name: "Workspace navigation" });
@@ -93,7 +94,7 @@ test("shows no role switch or example marker outside the example mode", async ({
   await mockWorkspace(page, { access: operator, rosterStatus: 404 });
   await page.goto("/");
   const area = await accountArea(page);
-  const trigger = area.getByRole("button", { name: "Operator", exact: true });
+  const trigger = area.getByRole("button", { name: "Operator" });
   await expect(trigger).toBeVisible();
   await expect(area.getByText("Example workspace", { exact: true })).toHaveCount(0);
   await trigger.click();
@@ -163,7 +164,7 @@ test("a participant entered through the switch can leave from the account area; 
   await page.goto("/?view=assigned-policies");
   await expect(page.getByRole("heading", { name: "Assigned policies", exact: true })).toBeVisible();
   const directArea = await accountArea(page);
-  const directTrigger = directArea.getByRole("button", { name: "Participant", exact: true });
+  const directTrigger = directArea.getByRole("button", { name: "Participant" });
   await expect(directTrigger).toBeVisible();
   await directTrigger.click();
   await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();

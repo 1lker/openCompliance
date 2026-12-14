@@ -50,6 +50,8 @@ export type PageHeaderProps = {
   headingId?: string;
   /** A record view passes a ref so opening the record can move focus to its heading. */
   headingRef?: Ref<HTMLHeadingElement>;
+  /** `"section"` draws the `<h1>` at the section-heading step (D6), for a page hosted in a pane (the Settings dialog). */
+  titleSize?: "page" | "section";
 };
 
 type HeaderAreaRefs = {
@@ -67,6 +69,8 @@ const SMALL_CONTROLS = { "--size-element-md": "var(--size-element-sm)" } as CSSP
 
 /** The actions sit level with the first line of the title: a box as tall as that line, their own height centred in it. */
 const FIRST_LINE = { blockSize: "calc(var(--text-heading-1-size) * var(--text-heading-1-leading))" } as CSSProperties;
+/** The same for a title drawn at the section-heading step, whose first line is a label line. */
+const SECTION_FIRST_LINE = { blockSize: "calc(var(--text-label-size) * var(--text-label-leading))" } as CSSProperties;
 
 function useSmallHeaderControls(): boolean {
   const narrow = useIsNarrow();
@@ -160,6 +164,8 @@ type ArrangedActions = {
   menu: HeaderMenu | undefined;
   /** What goes in the primary place, last: the page's one primary button. */
   primary: ReactNode[];
+  /** Under 640 px, a lone primary button at its own width at the end of the title line. */
+  titlePrimary: ActionButton | undefined;
 };
 
 /**
@@ -225,11 +231,14 @@ function arrangeActions(
       : <PageHeaderMenu key="header-menu" ref={triggerRef} label={`More actions for ${title}`} items={merged} />;
 
   const filled = (button: ActionButton) => (narrow ? cloneElement(button, { width: "100%" }) : button);
+  // Under 640 px a lone primary joins the title line; with anything else left for the line below, it stays there.
+  const besideTitle = narrow && primaryButton !== undefined && lead.length === 0 && visible.length === 0 && tail.length === 0;
   return {
     lead: lead.map((node) => (isButton(node) ? filled(node) : node)),
     secondaries: visible.map(filled),
     menu,
-    primary: [...tail, ...(primaryButton ? [filled(primaryButton)] : [])],
+    primary: [...tail, ...(primaryButton && !besideTitle ? [filled(primaryButton)] : [])],
+    titlePrimary: besideTitle ? primaryButton : undefined,
   };
 }
 
@@ -237,7 +246,8 @@ function arrangeActions(
  * The one header every view opens with (page-header.md; LAYOUT-SPEC §1, §2, §3 and §6): the title at weight 500, and
  * on its row, at the right, one primary, at most one secondary and one "..." holding the rest.
  * From 640 px the row reads, left to right: title, secondary, "...", primary, all level with the title.
- * Below 640 px the title and the "..." share the first line and the primary has the line under it, full width.
+ * Below 640 px the title, the "..." and a lone primary share the first line, and the actions wrap under a title that
+ * does not leave them room; a primary with other buttons has the line under the title with them, full width.
  */
 export function PageHeader({
   title,
@@ -251,6 +261,7 @@ export function PageHeader({
   actions,
   headingId,
   headingRef,
+  titleSize = "page",
   areaRefs,
 }: PageHeaderProps & {
   /** The element screens fill through `PageHeaderActions`. */
@@ -258,7 +269,19 @@ export function PageHeader({
 }) {
   const narrow = useIsNarrow();
   const smallControls = useSmallHeaderControls();
-  const heading = (
+  const heading = titleSize === "section" ? (
+    <Text
+      as="h1"
+      type="label"
+      display="block"
+      id={headingId}
+      ref={headingRef as Ref<HTMLElement> | undefined}
+      tabIndex={headingRef ? -1 : undefined}
+      className="oc-header-heading"
+    >
+      {title}
+    </Text>
+  ) : (
     <Heading
       level={1}
       weight="medium"
@@ -270,6 +293,7 @@ export function PageHeader({
       {title}
     </Heading>
   );
+  const titleLine = titleSize === "section" ? SECTION_FIRST_LINE : FIRST_LINE;
   const markedTitle = mark ? <Mark {...mark} size="lg">{heading}</Mark> : heading;
 
   const nodes: ActionNode[] = [];
@@ -278,6 +302,11 @@ export function PageHeader({
   collectActionNodes(actions, "actions", "a", nodes);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const arranged = arrangeActions(nodes, narrow, title, menuTrigger);
+  // A narrow title line's touch targets hang over the line as everywhere (`ui.css`); the box grows only with a taller
+  // control, a label that wraps onto more lines or large text, so it never spills over what follows.
+  const firstLine = arranged.titlePrimary
+    ? ({ minBlockSize: titleLine.blockSize, "--oc-header-title-line": titleLine.blockSize } as CSSProperties)
+    : titleLine;
   const slot = areaRefs ? <div ref={areaRefs.actions} className="oc-portal-slot" /> : null;
   const hasActions = nodes.length > 0 || areaRefs !== undefined;
 
@@ -291,16 +320,23 @@ export function PageHeader({
     ? <Text color="secondary" className="oc-header-description">{description}</Text>
     : null;
   const actionsBesideTitle = (
-    <HStack gap={narrow ? 2 : 4} justify="between" vAlign="start" wrap="nowrap" className="oc-page-header-row">
+    <HStack
+      gap={narrow ? 2 : 4}
+      justify="between"
+      vAlign="start"
+      wrap={arranged.titlePrimary ? "wrap" : "nowrap"}
+      className="oc-page-header-row"
+      data-title-primary={arranged.titlePrimary ? "true" : undefined}
+    >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
       {hasActions && (
-        <HStack vAlign="center" className="oc-header-actions" style={smallControls ? { ...FIRST_LINE, ...SMALL_CONTROLS } : FIRST_LINE}>
+        <HStack vAlign="center" className="oc-header-actions" style={smallControls ? { ...firstLine, ...SMALL_CONTROLS } : firstLine}>
           <Actions align="end">
             {narrow ? null : arranged.lead}
             {narrow ? null : arranged.secondaries}
             {arranged.menu}
             {slot}
-            {narrow ? null : arranged.primary}
+            {narrow ? arranged.titlePrimary : arranged.primary}
           </Actions>
         </HStack>
       )}

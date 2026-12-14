@@ -7,7 +7,8 @@ import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { apiDocument, documentVersion } from "./support/documents";
 import { chooseAuditType, routeAssuranceChoices } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates } from "./support/engagementPicker";
+import { checkCandidate, routeEvidenceCandidates, continueToEvidence } from "./support/engagementPicker";
+import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
 
@@ -336,6 +337,7 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
       asked: access.role === "operator" ? ["review_follow_up", "control_review"] : ["engagement"],
       groups: {
         overdue: emptyGroup,
+        dueToday: emptyGroup,
         dueSoon: emptyGroup,
         upcoming: emptyGroup,
         waiting: { total: reviewItems.length, items: reviewItems, nextCursor: null },
@@ -577,6 +579,7 @@ test(
       await createDrawer.getByLabel("Audit period end").fill("2026-06-30");
       await createDrawer.getByLabel("Access starts").fill("2026-06-15");
       await createDrawer.getByLabel("Access ends").fill("2026-09-30");
+      await continueToEvidence(createDrawer);
       await createDrawer.getByRole("checkbox", { name: sharedCheck.title, exact: true }).check();
       await createDrawer.getByRole("button", { name: "Create engagement", exact: true }).click();
       await expect(createDrawer).toHaveCount(0);
@@ -612,7 +615,7 @@ test(
       await opPage.getByRole("searchbox", { name: "Search engagements" }).fill("SOC 2");
       await expect(engagementsTable.getByRole("row", { name: /H1 2026 SOC 2 Type II/ })).toBeVisible();
       await expect(engagementsTable.getByRole("row", { name: /FY2025 ISO 27001/ })).toHaveCount(0);
-      await opPage.getByRole("combobox", { name: "Status" }).click();
+      await (await revealFilterCombobox(opPage, "Status")).click();
       await opPage.getByRole("option", { name: "Completed", exact: true }).click();
       await expect(opPage.getByRole("heading", { name: "No matching engagements" })).toBeVisible();
       await opPage.getByRole("button", { name: "Clear filters", exact: true }).first().click();
@@ -638,6 +641,12 @@ test(
       await expect(notifications(revPage).getByText("Follow-up opened.", { exact: true })).toBeVisible();
       await expect(revPage.getByText(/Waiting on operator/)).toBeVisible();
 
+      // The reviewer's list row keeps the engagement, the review state and the open follow-up.
+      const reviewerChecks = revPage.getByRole("region", { name: "Shared checks", exact: true });
+      await expect(reviewerChecks).toContainText("H1 2026 SOC 2 Type II");
+      await expect(reviewerChecks).toContainText("Exception noted");
+      await expect(reviewerChecks).toContainText("1 follow-up awaiting operator");
+
       // 3. Operator sees the reviewer's exception and follow-up on /evidence?check=chk-1 and in My work.
       await opPage.goto(`/evidence?check=${sharedCheck.id}`);
       const reviewRegion = opPage.getByRole("region", { name: "Independent review", exact: true });
@@ -647,7 +656,7 @@ test(
 
       await opPage.goto("/my-work");
       await expect(opPage.getByText("H1 2026 SOC 2 Type II · Production change approval")).toBeVisible();
-      await expect(opPage.getByRole("table").getByText("Auditor follow-up")).toBeVisible();
+      await expect(opPage.getByRole("main").getByRole("listitem").getByText("Auditor follow-up")).toBeVisible();
 
       // Operator opens the engagement's Reviewer feedback ledger, checks Complete engagement warning counts,
       // sees visible View thread + Waiting on operator, and replies with reference + document attachment.
@@ -1167,6 +1176,8 @@ test(
     );
 
     const sharedChecksRegion = page.getByRole("region", { name: "Shared checks", exact: true });
+    await expect(sharedChecksRegion).toContainText("H1 2026 SOC 2 Type II");
+    await expect(sharedChecksRegion).toContainText("Q2 ISO 27001 Surveillance");
     await sharedChecksRegion.getByRole("link", { name: sharedCheck.title }).nth(1).click();
     await expect(page.getByRole("link", { name: "Open in engagement" })).toHaveAttribute(
       "href",

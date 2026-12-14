@@ -1,11 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import {
-  assignTask, closeTask, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
+  assignTask, closeTask, connectorRemediationKeys, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
   type DueDateDefaults, type RemediationTask, type Severity,
 } from "./transport";
 import { useActionToast } from "../ui/feedback";
@@ -43,7 +42,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
 }) {
   const queryClient = useQueryClient();
   const taskKey = useMemo(
-    () => ["connector-remediation", ...sessionScopeKey(access), checkId] as const,
+    () => connectorRemediationKeys.check(access, checkId),
     [access, checkId],
   );
   const taskKeyRef = useRef(taskKey);

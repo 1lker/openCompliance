@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import { person } from "./support/people";
+import { chosenPerson } from "./support/personPicker";
 import { notifications } from "./support/toast";
 
 const contributor: WorkspaceAccess = {
@@ -236,19 +237,19 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
 
   // 1. Assignee records the initial fix from My work.
   await page.goto("/my-work");
-  const assigneeRow = page.getByRole("row").filter({ hasText: TASK_TITLE });
+  const assigneeRow = page.getByRole("listitem").filter({ hasText: TASK_TITLE });
   await assigneeRow.getByRole("link", { name: TASK_TITLE, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Send back", exact: true })).toHaveCount(0);
   await uploadAndSubmitFix(drawer, "ingress-v1.pdf", "Initial ingress config", "Record fix");
   await expect(drawer).toHaveCount(0);
-  await expect(page.getByRole("row").filter({ hasText: TASK_TITLE })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: TASK_TITLE })).toHaveCount(0);
 
   // 2. Program management opens the external finding's fix from My work and sends it back with a reason.
   activeAccess = complianceManager;
   await page.goto("/my-work");
-  const managerRow = page.getByRole("row").filter({ hasText: TASK_TITLE });
+  const managerRow = page.getByRole("listitem").filter({ hasText: TASK_TITLE });
   await managerRow.getByRole("link", { name: TASK_TITLE, exact: true }).click();
   await expect(drawer.getByRole("link", { name: "Open finding", exact: true }))
     .toHaveAttribute("href", `/audits/findings?finding=${FINDING_ID}&tab=remediation`);
@@ -270,13 +271,13 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
   await sendBackDialog.getByRole("button", { name: "Send back", exact: true }).click();
   await expect(sendBackDialog).toHaveCount(0);
   await expect(drawer).toHaveCount(0);
-  await expect(page.getByRole("row").filter({ hasText: TASK_TITLE })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: TASK_TITLE })).toHaveCount(0);
   expect(sendBackRequests).toEqual([{ workspaceId: "northwind", memberId: "mia", reason }]);
 
   // 3. The returned task reappears as open in the assignee's My work with history preserved; assignee records a new fix.
   activeAccess = contributor;
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
   const historyList = drawer.getByRole("list", { name: "Task history" });
   await expect(historyList).toContainText("Fix sent back");
   await expect(historyList).toContainText("Initial ingress config");
@@ -285,7 +286,7 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
 
   await uploadAndSubmitFix(drawer, "ingress-v2.pdf", "Updated ingress config with intermediate CA", "Record fix");
   await expect(drawer).toHaveCount(0);
-  await expect(page.getByRole("row").filter({ hasText: TASK_TITLE })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: TASK_TITLE })).toHaveCount(0);
   expect(fixRequests).toEqual([
     { workspaceId: "northwind", memberId: "cara", documentId: "91", documentVersion: 1 },
     { workspaceId: "northwind", memberId: "cara", documentId: "92", documentVersion: 1 },
@@ -294,7 +295,7 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
   // 4. Program management verifies the replacement fix directly from the external finding's My work row.
   activeAccess = complianceManager;
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
   await expect(drawer.locator("dl").getByRole("link", { name: "Updated ingress config with intermediate CA", exact: true }))
     .toHaveAttribute("href", /document=92/);
   const managerHistory = drawer.getByRole("list", { name: "Task history" });
@@ -305,7 +306,7 @@ test("external finding fix lifecycle: record fix, send back with reason, preserv
 
   await expect(drawer).toHaveCount(0);
   await expect(notifications(page)).toContainText("Fix verified");
-  await expect(page.getByRole("row").filter({ hasText: TASK_TITLE })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: TASK_TITLE })).toHaveCount(0);
   expect(verifyRequests).toEqual([{ workspaceId: "northwind", memberId: "mia" }]);
 });
 
@@ -355,12 +356,12 @@ test("separation of duties, unowned external finding routing, and in-drawer fix 
 
   await page.goto("/my-work");
   // An unowned external finding remediation row links to External findings without opening a drawer.
-  const unownedRow = page.getByRole("row").filter({ hasText: unownedTitle });
+  const unownedRow = page.getByRole("listitem").filter({ hasText: unownedTitle });
   await expect(unownedRow.getByRole("link", { name: unownedTitle, exact: true }))
     .toHaveAttribute("href", "/audits/findings");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  const row = page.getByRole("row").filter({ hasText: TASK_TITLE });
+  const row = page.getByRole("listitem").filter({ hasText: TASK_TITLE });
   await row.getByRole("link", { name: TASK_TITLE, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await expect(drawer.getByRole("link", { name: "Open finding", exact: true }))
@@ -393,7 +394,7 @@ test("separation of duties, unowned external finding routing, and in-drawer fix 
     fixedBy: cara,
   });
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
   await expect(drawer.getByRole("button", { name: "Verify fix", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Send back", exact: true })).toHaveCount(0);
   await expect(drawer.locator('input[type="file"]')).toHaveCount(0);
@@ -442,7 +443,7 @@ test("send-back recovers from server failure, reloads on conflict, and revalidat
   });
 
   await page.goto("/my-work");
-  await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
   await drawer.getByRole("button", { name: "Send back", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Send fix back" });
@@ -463,7 +464,7 @@ test("send-back recovers from server failure, reloads on conflict, and revalidat
     current = { ...current, status: "verified", closedBy: "evidence", verifiedAt: "2026-12-06T11:15:00Z", verifiedBy: mia };
     return route.fulfill({ status: 409, json: { error: "remediation_conflict" } });
   });
-  await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
   await drawer.getByRole("button", { name: "Send back", exact: true }).click();
   await dialog.getByLabel("Reason").fill("Already handled elsewhere.");
   await dialog.getByRole("button", { name: "Send back", exact: true }).click();
@@ -486,9 +487,90 @@ test("send-back recovers from server failure, reloads on conflict, and revalidat
   await page.route(`**/api/remediations/${TASK_ID}/send-back`, (route) =>
     route.fulfill({ status: 403, json: { error: "role_not_allowed" } }));
   const seenSessions = sessions;
-  await page.getByRole("row").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
   await drawer.getByRole("button", { name: "Send back", exact: true }).click();
   await dialog.getByLabel("Reason").fill("Unauthorized retry.");
   await dialog.getByRole("button", { name: "Send back", exact: true }).click();
   await expect.poll(() => sessions).toBeGreaterThan(seenSessions);
+});
+
+test("a confirmed finding waits on its owner in My work and opens Assign remediation over the queue with the owner filled in", async ({ page }) => {
+  const writes: Array<Record<string, unknown>> = [];
+  let assigned = false;
+  const findingRow = {
+    kind: "finding",
+    primaryAction: "assign_remediation",
+    id: FINDING_ID,
+    parentId: null,
+    revision: null,
+    checkId: null,
+    evidenceRevisionDigest: null,
+    title: TASK_TITLE,
+    detail: "Written scope of the penetration test.",
+    dueOn: null,
+    waitingSince: "2026-12-02",
+    count: 1,
+    owner: mia,
+    ownerActive: true,
+  };
+
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: complianceManager }));
+  await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
+    const queue = workQueue(complianceManager, []);
+    return route.fulfill({ json: {
+      ...queue,
+      asked: ["finding", "remediation_task"],
+      groups: { ...queue.groups, waiting: assigned ? emptyGroup : { total: 1, items: [findingRow], nextCursor: null } },
+    } });
+  });
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
+    access: complianceManager,
+    memberIds: ["mia", "cara"],
+    members: [{ memberId: "mia", displayName: "Mia Chen" }, { memberId: "cara", displayName: "Cara Diaz" }],
+    nextAfter: null,
+  } }));
+  await page.route("**/api/remediations/due-dates?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect([query.get("sourceKind"), query.get("sourceId")]).toEqual(["external_finding", FINDING_ID]);
+    return route.fulfill({ json: {
+      discoveredOn: "2026-12-01", today: "2026-12-06",
+      defaults: [
+        { severity: "critical", dueOn: "2026-12-16" }, { severity: "high", dueOn: "2026-12-31" },
+        { severity: "medium", dueOn: "2027-03-01" }, { severity: "low", dueOn: "2027-05-30" },
+      ],
+    } });
+  });
+  await page.route(/\/api\/remediations$/, (route) => {
+    writes.push(route.request().postDataJSON() as Record<string, unknown>);
+    assigned = true;
+    return route.fulfill({ json: externalFindingTask({ owner: mia }) });
+  });
+
+  await page.goto("/my-work");
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const row = waiting.getByRole("listitem").filter({ hasText: TASK_TITLE });
+  // The row names the step the finding asks for, and keeps the scope on the finding's record.
+  await expect(row.getByText("Assign remediation", { exact: true })).toBeVisible();
+  await expect(row.getByText("Waiting since 2 Dec 2026")).toBeVisible();
+  await expect(row.getByText("Written scope of the penetration test.")).toHaveCount(0);
+
+  await row.getByRole("link", { name: TASK_TITLE, exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign remediation" });
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(/\/my-work/);
+  await expect(drawer).toContainText(TASK_TITLE);
+  await expect(chosenPerson(drawer, "Owner")).toHaveAccessibleName(/Mia Chen/);
+
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  await drawer.getByRole("button", { name: "Assign remediation", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    workspaceId: "northwind", memberId: "mia", sourceKind: "external_finding", sourceId: FINDING_ID,
+    ownerMemberId: "mia", severity: "high", dueOn: "2026-12-31",
+  });
+  await expect(notifications(page).getByText("Remediation assigned.")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: TASK_TITLE })).toHaveCount(0);
 });

@@ -6,6 +6,9 @@ import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { SEARCH_DEBOUNCE_MS } from "./shared/limits";
 import { useActionToast } from "./ui/feedback";
 import { ContentStack, FilterBar, FilterSelector, Page, PageFailure } from "./ui/layout";
+import { PageHostProvider } from "./ui/layout/PageHostContext";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
+import { auditsListTabs } from "./audits/AuditsShell";
 import { CreateEngagementDrawer } from "./audit-engagements/CreateEngagementForm";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
@@ -376,20 +379,22 @@ export default function AuditEngagements({
 
   const overlays = (
     <>
-      {requestedPeekId && !creating && (
-        <EngagementPeek
-          access={access}
-          peekId={requestedPeekId}
-          summary={peekSummary}
-          onClose={closePeek}
-          onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
-          onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
-          hasNavigation={peekIndex >= 0 && engagements.length > 1}
-          onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ engagementId: requestedPeekId, section }))}
-          onMissing={removeStaleEngagement}
-          onAuthFailure={handleAuthFailure}
-        />
-      )}
+      <OverlayPresence value={!creating ? requestedPeekId : null}>
+        {(peekId) => (
+          <EngagementPeek
+            access={access}
+            peekId={peekId}
+            summary={peekSummary}
+            onClose={closePeek}
+            onPrevious={previousEngagement ? () => stepPeek(previousEngagement) : undefined}
+            onNext={nextEngagement ? () => stepPeek(nextEngagement) : undefined}
+            hasNavigation={peekIndex >= 0 && engagements.length > 1}
+            onOpenFullRecord={(section) => onNavigateSearch(buildEngagementsSearch({ engagementId: peekId, section }))}
+            onMissing={removeStaleEngagement}
+            onAuthFailure={handleAuthFailure}
+          />
+        )}
+      </OverlayPresence>
       {createDrawer}
     </>
   );
@@ -448,33 +453,34 @@ export default function AuditEngagements({
   );
 
   return (
-    <Page
-      type="register"
-      toolbar={filterBar}
-      notice={notices}
-      overlays={overlays}
-    >
-      {engagements.length === 0 && page === 1 && !hasMore ? (
-        !hasActiveFilters && (loadingPage || filtersPending || searchPending) ? (
-          <EngagementsSkeleton />
-        ) : hasActiveFilters ? (
-          filteredEmptyState
+    <PageHostProvider areaTabs={auditsListTabs(access, "engagements", filterBar)}>
+      <Page
+        type="register"
+        notice={notices}
+        overlays={overlays}
+      >
+        {engagements.length === 0 && page === 1 && !hasMore ? (
+          !hasActiveFilters && (loadingPage || filtersPending || searchPending) ? (
+            <EngagementsSkeleton />
+          ) : hasActiveFilters ? (
+            filteredEmptyState
+          ) : (
+            emptyState
+          )
         ) : (
-          emptyState
-        )
-      ) : (
-        <EngagementList
-          access={access}
-          engagements={engagements}
-          activePeekId={requestedPeekId}
-          after={requestedAfter}
-          page={page}
-          hasMore={hasMore}
-          loadingPage={loadingPage}
-          onPeekEngagement={openPeek}
-          onPageChange={goToPage}
-        />
-      )}
-    </Page>
+          <EngagementList
+            access={access}
+            engagements={engagements}
+            activePeekId={requestedPeekId}
+            after={requestedAfter}
+            page={page}
+            hasMore={hasMore}
+            loadingPage={loadingPage}
+            onPeekEngagement={openPeek}
+            onPageChange={goToPage}
+          />
+        )}
+      </Page>
+    </PageHostProvider>
   );
 }

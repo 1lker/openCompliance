@@ -1,9 +1,13 @@
+import type { MouseEvent, ReactNode } from "react";
+import { isPlainLinkClick } from "../plainLinkClick";
 import "./inner-nav.css";
 
 export type AreaNavItem = {
   id: string;
   label: string;
   href: string;
+  /** After the label, as on a record tab: a small secondary count such as a section's open items. */
+  endContent?: ReactNode;
 };
 
 export type AreaNavProps = {
@@ -13,6 +17,11 @@ export type AreaNavProps = {
   currentId: string;
   /** Draws a bottom hairline divider when rendered outside `LayoutHeader`'s own divider. */
   hasDivider?: boolean;
+  /**
+   * Takes a plain click on a tab in place of routing to its URL, so a view that switches its own data keeps itself and
+   * the focused tab mounted. Modified clicks still open the URL.
+   */
+  onSelect?: (id: string) => void;
 };
 
 /**
@@ -29,6 +38,7 @@ export function AreaNav({
   items,
   currentId,
   hasDivider = false,
+  onSelect,
 }: AreaNavProps) {
   if (items.length <= 1) return null;
 
@@ -47,8 +57,14 @@ export function AreaNav({
                 className="oc-area-nav-link"
                 data-tab-value={item.id}
                 aria-current={isCurrent ? "page" : undefined}
+                onClick={onSelect ? (event: MouseEvent<HTMLAnchorElement>) => {
+                  if (!isPlainLinkClick(event)) return;
+                  event.preventDefault();
+                  onSelect(item.id);
+                } : undefined}
               >
                 {item.label}
+                {item.endContent !== undefined && item.endContent !== null && <>{" "}{item.endContent}</>}
               </a>
             </li>
           );

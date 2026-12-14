@@ -14,7 +14,6 @@ import { presetLabels } from "./members/transport";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
-import { predictsInnerSidebar } from "./routes/innerSidebarRoutes";
 import { workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
@@ -41,6 +40,7 @@ import {
 } from "./workspace-nav";
 import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted } from "./workspace-session/selectors";
+import { useSessionNames } from "./workspace-session/sessionNames";
 
 export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
 
@@ -139,10 +139,12 @@ function WorkspaceRailDock({
 }) {
   const roles = useExampleRoster(false);
   // Until the roster answers, the row keeps the shape this device last saw, so Settings above it does not move.
-  const { isExampleWorkspace, displayName } = identity.settled
+  const { isExampleWorkspace, displayName: rosterName } = identity.settled
     ? identity
     : rememberedAccount ?? identity;
+  const names = useSessionNames(access);
   const { appearance, setAppearance } = useAppearance();
+  const displayName = names.displayName ?? rosterName;
   const person = displayName ? { id: access.memberId, displayName } : null;
   const switchRole =
     isExampleWorkspace && roles.state.kind === "ready" && roles.state.roster.workspaceId === access.workspaceId
@@ -168,6 +170,7 @@ function WorkspaceRailDock({
         <AccountMenu
           person={person}
           role={roleLabel}
+          workspace={names.workspaceName}
           isExampleWorkspace={isExampleWorkspace}
           workspaceTag={isExampleWorkspace ? <ExampleWorkspaceTag /> : undefined}
           layout={compactRail ? "collapsed" : "rail"}
@@ -241,7 +244,7 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
-  const { search, locationHref } = useWorkspaceRoute();
+  const { locationHref } = useWorkspaceRoute();
   notePacksNavigation(locationHref);
   const identity = useExampleIdentity(access);
   const rememberedRail = access ? readRememberedRail(access) : {};
@@ -409,10 +412,6 @@ export default function WorkspaceShell({
     <PublicRailDock onOpenAbout={() => setAboutOpen(true)} />
   );
 
-  // Predict inner-sidebar routes synchronously on render 1 until the mounted screen reports,
-  // so cold loads, redirects, and area sub-navigation hold collapsed state without bouncing.
-  const expectInnerSidebar = predictsInnerSidebar(view, search, locationHref, access);
-
   return (
     <WorkspaceShellFrame
       headingHref={headingHref}
@@ -421,7 +420,6 @@ export default function WorkspaceShell({
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       railPending={railPending}
-      expectInnerSidebar={expectInnerSidebar}
       onNavigate={onNavigate}
       overlays={(
         <OverlayPresence value={aboutOpen}>

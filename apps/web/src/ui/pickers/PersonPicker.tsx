@@ -13,7 +13,9 @@ import {
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
-import { listAssignmentMembers, type AssignmentMember, type AssignmentRole, type ListAssignmentMembersQuery } from "../../assignment-members/transport";
+import {
+  listAssignmentMembers, type AssignmentMember, type AssignmentRole, type ListAssignmentMembersQuery, type MemberPage,
+} from "../../assignment-members/transport";
 import { distinctContactEmail } from "../../people/personRecord";
 import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
@@ -42,7 +44,29 @@ type RoleSource = {
   /** Minimum reach required for `capability` on `role=operator` queries. */
   reach?: ListAssignmentMembersQuery["reach"];
   people?: never;
+  readPage?: never;
+  pageKey?: never;
 } & ({ role: AssignmentRole; roles?: never } | { roles: readonly AssignmentRole[]; role?: never });
+
+/**
+ * People offered from a member route of the caller's, one bounded page per search, such as the members who may take
+ * over a kind of work. Each member on the page carries their role.
+ */
+type PageSource = {
+  access: WorkspaceAccess;
+  onAuthFailure: (error?: ApiError) => void;
+  onReturnedIdsChange?: (returnedIds: ReadonlySet<string>) => void;
+  disabledMemberReason?: (memberId: string) => string | undefined;
+  /** Reads the page of people whose ID or name starts with `prefix` (empty for the first page). */
+  readPage: (prefix: string, signal: AbortSignal) => Promise<MemberPage>;
+  /** Names the route and its scope: a new key forgets every name, every returned ID and the chosen member. */
+  pageKey: string;
+  role?: never;
+  roles?: never;
+  capability?: never;
+  reach?: never;
+  people?: never;
+};
 
 /** People the caller already read from the server, such as the eligible reviewers of the member directory. */
 type ListSource = {
@@ -55,9 +79,11 @@ type ListSource = {
   onAuthFailure?: never;
   onReturnedIdsChange?: never;
   disabledMemberReason?: never;
+  readPage?: never;
+  pageKey?: never;
 };
 
-export type PersonPickerProps = (RoleSource | ListSource) & {
+export type PersonPickerProps = (RoleSource | PageSource | ListSource) & {
   label: string;
   /** The chosen member ID, or an empty string. */
   value: string;
@@ -187,7 +213,9 @@ export function PersonPicker(props: PersonPickerProps) {
   );
   const singleRole = activeRoles.length === 1 ? activeRoles[0] : undefined;
   const scopeKey = access
-    ? JSON.stringify([access.workspaceId, access.memberId, access.role, rolesKey, props.capability ?? "", props.reach ?? ""])
+    ? JSON.stringify([
+      access.workspaceId, access.memberId, access.role, rolesKey, props.capability ?? "", props.reach ?? "", props.pageKey ?? "",
+    ])
     : "";
   // A new scope forgets every name, every returned ID and the chosen member.
   const firstScope = useRef(scopeKey);
@@ -222,15 +250,17 @@ export function PersonPicker(props: PersonPickerProps) {
     const read = async (prefix: string): Promise<PersonItem[]> => {
       const current = latest.current;
       const rolesToRead = current.roles ?? (current.role ? [current.role] : []);
-      if (!current.access || rolesToRead.length === 0) return [];
+      const readPage = current.readPage;
+      if (!current.access || (rolesToRead.length === 0 && !readPage)) return [];
       controller?.abort();
       const own = new AbortController();
       controller = own;
       const search = prefix.trim();
       try {
         const currentAccess = current.access;
-        const pages = await Promise.all(
-          rolesToRead.map(async (targetRole) => ({
+        const pages: Array<{ role: AssignmentRole | undefined; page: MemberPage }> = readPage
+          ? [{ role: undefined, page: await readPage(search, withRequestTimeout(own.signal)) }]
+          : await Promise.all(rolesToRead.map(async (targetRole) => ({
             role: targetRole,
             page: await listAssignmentMembers({
               workspaceId: currentAccess.workspaceId,
@@ -241,8 +271,7 @@ export function PersonPicker(props: PersonPickerProps) {
                 : {}),
               ...(search !== "" ? { prefix: search } : {}),
             }, withRequestTimeout(own.signal)),
-          })),
-        );
+          })));
         if (own.signal.aborted) return [];
         if (pages.some(({ page }) => !sameMemberScope(page.access, currentAccess))) {
           current.onAuthFailure?.();
@@ -254,7 +283,7 @@ export function PersonPicker(props: PersonPickerProps) {
         const merged: Array<{
           memberId: string;
           displayName: string;
-          role: AssignmentRole;
+          role: AssignmentRole | undefined;
           member: AssignmentMember | undefined;
         }> = [];
         for (const { role: pageRole, page } of pages) {
@@ -265,7 +294,7 @@ export function PersonPicker(props: PersonPickerProps) {
             merged.push({
               memberId,
               displayName: pageName(memberId, members),
-              role: pageRole,
+              role: pageRole ?? members.get(memberId)?.role,
               member: members.get(memberId),
             });
           }
@@ -281,7 +310,7 @@ export function PersonPicker(props: PersonPickerProps) {
         for (const entry of merged) returned.current.add(entry.memberId);
         if (returned.current.size !== before) current.onReturnedIdsChange?.(new Set(returned.current));
         return merged.map((entry) => {
-          const roleLabel = roleLabels[entry.role];
+          const roleLabel = entry.role ? roleLabels[entry.role] : "";
           const disabledReason = latest.current.disabledMemberReason?.(entry.memberId);
           return toItem({
             memberId: entry.memberId,
@@ -323,13 +352,15 @@ export function PersonPicker(props: PersonPickerProps) {
   useEffect(() => {
     const current = latest.current;
     const rolesToRead = current.roles ?? (current.role ? [current.role] : []);
-    if (value === "" || nameKnown || lookedUp.has(value) || lookupFailed === value || !current.access || rolesToRead.length === 0) {
+    const readPage = current.readPage;
+    if (value === "" || nameKnown || lookedUp.has(value) || lookupFailed === value || !current.access
+      || (rolesToRead.length === 0 && !readPage)) {
       return undefined;
     }
     const controller = new AbortController();
     const currentAccess = current.access;
     const done = () => setLookedUp((previous) => new Set(previous).add(value));
-    void Promise.all(
+    void Promise.all(readPage ? [readPage(value, withRequestTimeout(controller.signal))] : (
       rolesToRead.map((targetRole) => listAssignmentMembers({
         workspaceId: currentAccess.workspaceId,
         memberId: currentAccess.memberId,
@@ -338,8 +369,7 @@ export function PersonPicker(props: PersonPickerProps) {
           ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
           : {}),
         prefix: value,
-      }, withRequestTimeout(controller.signal))),
-    ).then(
+      }, withRequestTimeout(controller.signal))))).then(
       (pages) => {
         if (controller.signal.aborted) return;
         if (pages.some((page) => !sameMemberScope(page.access, currentAccess))) {

@@ -3,13 +3,14 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -20,7 +21,7 @@ import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { characterCount, countryName, entityCountryName, isHttpsLink } from "./catalog";
+import { catalogAgreementLink, characterCount, countryName, entityCountryName, isHttpsLink } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import {
   DocumentField,
@@ -72,8 +73,6 @@ import {
 } from "../controls/DocumentVersionPicker";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-const OPENING_REVIEW_DECISION: ReviewDecision = "continue";
-const OPENING_DISPOSITION: DataDisposition = "deleted";
 
 /** DateInput takes only a calendar date; anything else shows an empty field. */
 function dateValue(value: string | null | undefined): DateInputProps["value"] {
@@ -114,7 +113,7 @@ function Shell({ task, subtitle, size, busy, waiting = false, error, missing, is
   onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
   return (
-    <FormDrawer title={titles[task]} subtitle={subtitle} size={size} controlSize="lg" onClose={onClose} onSubmit={onSubmit}
+    <FormDrawer title={titles[task]} subtitle={subtitle} size={size} onClose={onClose} onSubmit={onSubmit}
       submitLabel={submitLabels[task]} isSubmitting={busy} isSubmitDisabled={waiting} isDirty={isDirty}
       disabledReason={missing ?? undefined} error={error ?? undefined} formRef={formRef} returnFocusFallbackRef={returnFocusFallbackRef}>
       {children}
@@ -167,8 +166,27 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
 function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChange: (value: string) => void; isDisabled: boolean }) {
   return (
     <TextArea label="Reason there is no data processing agreement"
-      description="This vendor receives personal data and has no agreement reference."
+      description="This vendor receives personal data and has no agreement reference or link."
       value={value} onChange={onChange} rows={3} maxLength={TEXT_MAX} isDisabled={isDisabled} />
+  );
+}
+
+/**
+ * The agreement link the catalog publishes for the picked vendor. It is shown under the agreement link field and
+ * taken only when the operator uses it: a link counts as the vendor's agreement once someone has confirmed it.
+ */
+function CatalogAgreementHint({ vendorName, link, isDisabled, onUse }: {
+  vendorName: string; link: string; isDisabled: boolean; onUse: () => void;
+}) {
+  return (
+    <>
+      <Text type="supporting" color="secondary" wordBreak="break-word">
+        The catalog lists {vendorName}&apos;s agreement at <Link href={link} type="inherit" isExternalLink hasUnderline>{link}</Link>
+      </Text>
+      <Actions>
+        <Button label="Use this link" variant="secondary" isDisabled={isDisabled} onClick={onUse} />
+      </Actions>
+    </>
   );
 }
 
@@ -249,7 +267,8 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     },
     onFill: (fill) => {
       setEntityIndex(0);
-      setFields((previous) => ({ ...previous, ...fill, dataShared: "", processingRole: "" }));
+      // The agreement link starts empty for every pick: the catalog's is offered under the field, not filled in.
+      setFields((previous) => ({ ...previous, ...fill, dpaUrl: "", dataShared: "", processingRole: "" }));
       setShownBadLinks({});
     },
   });
@@ -265,7 +284,14 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const firstShownBadLink = linkFields.find(([key]) => showBadLink(key))?.[0];
   const legalEntityTooLong = characterCount(fields.legalEntity.trim()) > TITLE_MAX;
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
-  const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
+  const hasDpa = Boolean(fields.dpaReference?.trim() || fields.dpaUrl.trim());
+  const agreementLink = pick.chosen ? catalogAgreementLink(pick.chosen) : "";
+  function takeCatalogAgreementLink() {
+    setFields((previous) => ({ ...previous, dpaUrl: agreementLink }));
+    setShownBadLinks((previous) => ({ ...previous, dpaUrl: false }));
+    formRef.current?.querySelector<HTMLInputElement>('input[name="vendor-link-dpaUrl"]')?.focus();
+  }
+  const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !hasDpa;
   const missing = !fields.name.trim() ? "Enter the vendor name."
     : !fields.service.trim() ? "Describe the service."
       : !fields.ownerMemberId ? "Choose the owner."
@@ -306,7 +332,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       subprocessorsUrl: fields.subprocessorsUrl.trim() || null,
     };
     void write.run((requestId, signal) => vendor
-      ? changeVendor(access, vendor, "revisions", requestId, { ...base, dpaExemptionReason: needsReason ? reason.trim() : null }, signal)
+      ? changeVendor(access, vendor, "revisions", requestId, { ...base, dpaExemptionReason: reason.trim() || null }, signal)
       : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),
     () => {
       if (vendor) {
@@ -380,18 +406,29 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           onChange={(value) => set("contractSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       <TextInput label="Data processing agreement" isOptional value={fields.dpaReference ?? ""}
-        description={personal ? "Needed for approval when the vendor receives personal data, unless you record why there is none." : undefined}
+        description={personal ? "Needed for approval when the vendor receives personal data, unless you link it or record why there is none." : undefined}
         onChange={(value) => set("dpaReference")(value)} isDisabled={locked} />
       {fields.dpaReference?.trim() && (
         <DateField label="Agreement signed" value={dateValue(fields.dpaSignedOn)}
           onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={locked} />}
-      {linkFields.map(([key, label]) => (
-        <TextInput key={key} htmlName={`vendor-link-${key}`} label={label} isOptional type="url" value={fields[key]}
-          onChange={setLink(key)} onBlur={blurLink(key)} isDisabled={locked}
-          status={showBadLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
-      ))}
+      {linkFields.map(([key, label]) => {
+        const input = (
+          <TextInput htmlName={`vendor-link-${key}`} label={label} isOptional type="url" value={fields[key]}
+            onChange={setLink(key)} onBlur={blurLink(key)} isDisabled={locked}
+            status={showBadLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
+        );
+        // The stack stays whether or not the hint shows, so typing in the field never remounts it.
+        return key === "dpaUrl" && pick.chosen && agreementLink ? (
+          <TightStack key={key}>
+            {input}
+            {!fields.dpaUrl.trim() && (
+              <CatalogAgreementHint vendorName={pick.chosen.name} link={agreementLink} isDisabled={locked} onUse={takeCatalogAgreementLink} />
+            )}
+          </TightStack>
+        ) : <Fragment key={key}>{input}</Fragment>;
+      })}
       {pick.chosen && <CatalogFacts access={access} vendor={pick.chosen} />}
       <OverlayPresence value={registered}>
         {(existing) => (
@@ -521,7 +558,8 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
   const [conditions, setConditions] = useState("");
   const [reason, setReason] = useState("");
   const write = useWrite(onAccessChange);
-  const needsReason = (vendor.dataShared === "personal" || vendor.dataShared === "special_category") && !vendor.dpaReference;
+  const needsReason = (vendor.dataShared === "personal" || vendor.dataShared === "special_category")
+    && !vendor.dpaReference && !vendor.dpaUrl;
   const missing = !approvedOn ? "Choose the approval date."
     : needsReason && !reason.trim() ? "Record why there is no data processing agreement." : null;
   return (
@@ -530,7 +568,9 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
       onSubmit={() => {
         if (missing) return;
         void write.run((requestId, signal) => changeVendor(access, vendor, "approval", requestId, {
-          approvedOn, conditions: conditions.trim() || null, dpaExemptionReason: needsReason ? reason.trim() : null,
+          approvedOn, conditions: conditions.trim() || null,
+          // A reason recorded earlier stays when the vendor has an agreement now; only a needed one is asked for.
+          dpaExemptionReason: needsReason ? reason.trim() : vendor.dpaExemptionReason,
         }, signal), () => onSaved(`${vendor.name} approved.`));
       }}>
       <DateField label="Approved on" value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
@@ -635,7 +675,7 @@ export function ReviewDrawer({
   const [picker, setPicker] = useState<{ kind: ReviewDocumentKind; mode: DocumentPickerMode } | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
-  const [decision, setDecision] = useState<ReviewDecision>(OPENING_REVIEW_DECISION);
+  const [decision, setDecision] = useState<ReviewDecision | null>(null);
   const [notes, setNotes] = useState("");
   const [prefilledFindings, setPrefilledFindings] = useState<PrefilledFindingItem[]>(() =>
     initialFindings.map((item, index) => ({
@@ -682,13 +722,14 @@ export function ReviewDrawer({
   const missing = !reviewedOn ? "Choose the review date."
     : certificateName.trim() && !certificateExpiresOn ? "Give the certificate's expiry date."
       : required.length > 0 && !required.some((kind) => provided[kind]) ? `Add ${orList.format(nouns)}.`
-        : findingTooLong ? `Keep each finding title to ${TITLE_MAX} characters or fewer.` : null;
+        : !decision ? "Choose the review decision."
+          : findingTooLong ? `Keep each finding title to ${TITLE_MAX} characters or fewer.` : null;
   const evidenceRefused = write.fieldReason === "review_evidence_required";
   const evidenceStatus = (kind: ExaminedKind) => evidenceRefused && required.includes(kind)
     ? { type: "error" as const, message: reasonMessages.review_evidence_required } : undefined;
   const banner = write.error ?? (evidenceRefused && required.length === 0 ? reasonMessages.review_evidence_required ?? null : null);
   function submit() {
-    if (missing) return;
+    if (missing || !decision) return;
     const findingsPayload = [
       ...prefilledFindings
         .filter((item) => item.title.trim() !== "")
@@ -726,7 +767,7 @@ export function ReviewDrawer({
       const initial = initialFindings[index];
       return !initial || item.title !== initial.title || item.riskId !== (initial.riskId ?? "");
     });
-  const isDirty = reviewedOn !== today || decision !== OPENING_REVIEW_DECISION || report !== null || questionnaireChanged
+  const isDirty = reviewedOn !== today || decision !== null || report !== null || questionnaireChanged
     || (effectiveDraftAnswerCount > 0 && !includeDraftAnswers) || certificateName !== ""
     || certificateExpiresOn !== null || certificateDocument !== null || notes !== "" || finding !== "" || riskId !== ""
     || prefilledFindingsChanged;
@@ -762,7 +803,6 @@ export function ReviewDrawer({
       title={pickerTitle}
       subtitle={pickerSubtitle}
       size="wide"
-      controlSize="lg"
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={picker ? () => setPicker(null) : onClose}
@@ -823,7 +863,7 @@ export function ReviewDrawer({
               </>
             )}
           </ContentStack>
-          <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
+          <RadioList label="Decision" value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
           <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
@@ -901,18 +941,20 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
   const [endedOn, setEndedOn] = useState<string | null>(today);
-  const [disposition, setDisposition] = useState<DataDisposition>(OPENING_DISPOSITION);
+  const [disposition, setDisposition] = useState<DataDisposition | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [confirming, setConfirming] = useState(false);
   const write = useWrite(onAccessChange);
-  const missing = !endedOn ? "Choose the end date." : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
+  const missing = !endedOn ? "Choose the end date."
+    : !disposition ? "Choose what happened to your data."
+      : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
   return (
     <>
       <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
-        isDirty={endedOn !== today || disposition !== OPENING_DISPOSITION || confirmation !== ""} onClose={onClose}
+        isDirty={endedOn !== today || disposition !== null || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
         <DateField label="Relationship ended on" value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
-        <RadioList label="Your data" value={disposition} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
+        <RadioList label="Your data" value={disposition ?? ""} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
           {options(dispositionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
         </RadioList>
         <TextArea label="Confirmation" description="How the vendor confirmed it, such as a deletion certificate."
@@ -925,9 +967,12 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
         description="The vendor ends and can no longer change until reopened. Its reviews and history stay."
         actionLabel="Offboard vendor"
         isBusy={write.busy}
-        onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
-          endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
-        }, signal), () => { setConfirming(false); onSaved(`${vendor.name} ended.`); })}
+        onConfirm={() => {
+          if (!disposition) return;
+          void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
+            endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
+          }, signal), () => { setConfirming(false); onSaved(`${vendor.name} ended.`); });
+        }}
       />
     </>
   );

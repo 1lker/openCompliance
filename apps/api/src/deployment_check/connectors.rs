@@ -27,6 +27,8 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) jira: OptionalConfiguration,
     pub(super) linear: OptionalConfiguration,
     pub(super) snyk: OptionalConfiguration,
+    pub(super) sophos_central: OptionalConfiguration,
+    pub(super) snowflake: OptionalConfiguration,
     pub(super) tenable_vm: OptionalConfiguration,
     pub(super) qualys_vmdr: OptionalConfiguration,
 }
@@ -56,6 +58,8 @@ impl AsyncConnectorChecks {
             jira: state,
             linear: state,
             snyk: state,
+            sophos_central: state,
+            snowflake: state,
             tenable_vm: state,
             qualys_vmdr: state,
         }
@@ -93,6 +97,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jira,
                     linear,
                     snyk,
+                    sophos_central,
+                    snowflake,
                     tenable_vm,
                     qualys_vmdr,
                 ) = tokio::join!(
@@ -174,6 +180,14 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         oidc,
                     )),
                     OptionalConfiguration::snyk(crate::snyk::Config::load(&runtime.policy, oidc)),
+                    OptionalConfiguration::sophos_central(crate::sophos_central::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::snowflake(crate::snowflake::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
                     OptionalConfiguration::tenable_vm(crate::tenable_vm::Config::load(
                         &runtime.policy,
                         oidc,
@@ -206,6 +220,8 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     jira,
                     linear,
                     snyk,
+                    sophos_central,
+                    snowflake,
                     tenable_vm,
                     qualys_vmdr,
                 }

@@ -1,5 +1,6 @@
 import type { Check, CheckCursor, CheckSummary, Overview, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+import type { RetentionBlocker } from "../evidence-retention/types";
 
 /** One page of Evidence and the check opened beside it. */
 export type Evidence = {
@@ -15,6 +16,8 @@ export type Evidence = {
   detailFailed?: boolean;
   /** Scheduled deletion date of `selected` under the `connector_receipts` retention rule, when configured. */
   selectedRetentionDueAt?: string | null;
+  /** Active holders of `selected`, read with its detail; absent when the member cannot read record retention status. */
+  selectedBlockers?: RetentionBlocker[];
   access?: WorkspaceAccess | null;
 };
 
@@ -25,6 +28,7 @@ export type WorkspaceView =
   | "engagements"
   | "findings"
   | "internal-audits"
+  | "access-reviews"
   | "controls"
   | "program-scope"
   | "risk-register"
@@ -76,6 +80,7 @@ export type WorkspaceView =
   | "jira"
   | "linear"
   | "snyk"
+  | "people-joins"
   | "setup-check"
   | "migrations"
   | "connectors"

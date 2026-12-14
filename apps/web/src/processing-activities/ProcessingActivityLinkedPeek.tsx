@@ -172,7 +172,9 @@ function LinkedVendorPeek({
       status: [],
       tier: [],
       owner: [],
+      sort: "newest",
       before: null,
+      page: 1,
       peekId: vendorId,
       vendorId: null,
       tab: "reviews",
@@ -277,7 +279,7 @@ function LinkedScopeEntryPeek({
       {missing ? (
         <EmptyState
           isCompact
-          headingLevel={2}
+          headingLevel={3}
           title="Scope entry not found"
           description="It may not exist in this workspace."
         />

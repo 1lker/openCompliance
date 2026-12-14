@@ -24,6 +24,10 @@ export type CustomRuleDetail = components["schemas"]["CustomRuleDetail"];
 export type CustomResultCoverage = components["schemas"]["CustomResultCoverage"];
 type CreateCustomRuleBody = components["schemas"]["CreateCustomRule"];
 export type NewCustomRule = Omit<CreateCustomRuleBody, "requestId">;
+type ReviseCustomRuleBody = components["schemas"]["ReviseCustomRule"];
+/** An edit of a rule's definition: everything but its identifier, which never changes. */
+export type CustomRuleRevision = Omit<ReviseCustomRuleBody, "requestId" | "version">;
+type RetireCustomRuleBody = components["schemas"]["RetireCustomRule"];
 
 /** The largest cadence the API stores: the column is a 32-bit integer. */
 export const CADENCE_MAX_HOURS = 2147483647;
@@ -46,7 +50,16 @@ function isDefinition(value: unknown): value is CustomRuleDefinition {
     && isPositiveSafeInteger(value.cadenceHours)
     && value.cadenceHours <= CADENCE_MAX_HOURS
     && isRecord(value.createdBy) && typeof value.createdBy.id === "string" && isPersonOf(value.createdBy, value.createdBy.id)
-    && isTimestamp(value.createdAt);
+    && isTimestamp(value.createdAt)
+    && isPositiveSafeInteger(value.version)
+    && (value.retirement === null || (isRecord(value.retirement) && isTimestamp(value.retirement.retiredAt)
+      && isRecord(value.retirement.retiredBy) && typeof value.retirement.retiredBy.id === "string"
+      && isPersonOf(value.retirement.retiredBy, value.retirement.retiredBy.id)));
+}
+
+/** Whether a rule is retired: it takes no result and none is expected. */
+export function isRetired(rule: CustomRuleDefinition) {
+  return rule.retirement !== null;
 }
 
 function isCounts(value: unknown): value is CustomResultCounts {
@@ -59,7 +72,7 @@ function isCounts(value: unknown): value is CustomResultCounts {
 
 function isCustomEntry(value: unknown): value is CustomCatalogEntry {
   return isRecord(value) && isDefinition(value.rule)
-    && (value.state === "reported" || value.state === "not_reported")
+    && (value.state === "reported" || value.state === "not_reported" || value.state === "retired")
     && isNullableTimestamp(value.latestReportedAt)
     && isCounts(value.results);
 }
@@ -119,12 +132,44 @@ export async function createCustomRule(access: WorkspaceAccess, input: NewCustom
   return rule;
 }
 
-/** The catalog's custom rules, a page at a time by identifier; `search` keeps the titles or identifiers that contain it. */
-export async function readCustomCatalog(access: WorkspaceAccess, after: string | null, search: string,
+/** Saves a new version of the rule's definition, made from `version`, its current one. */
+export async function reviseCustomRule(access: WorkspaceAccess, ruleId: string, version: number, input: CustomRuleRevision,
+  requestId: string, signal: AbortSignal): Promise<CustomRuleDefinition> {
+  const body: ReviseCustomRuleBody = { ...input, version, requestId };
+  const { rule } = await requestControlPayload(`${rulesPath}/${encodeURIComponent(ruleId)}/versions`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!isDefinition(rule) || rule.id !== ruleId) throw new Error("Invalid custom rule");
+  return rule;
+}
+
+/** Retires the rule: it takes no result from then on, and its results stay. */
+export async function retireCustomRule(access: WorkspaceAccess, ruleId: string, requestId: string,
+  signal: AbortSignal): Promise<CustomRuleDefinition> {
+  const body: RetireCustomRuleBody = { requestId };
+  const { rule } = await requestControlPayload(`${rulesPath}/${encodeURIComponent(ruleId)}/retire`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!isDefinition(rule) || rule.id !== ruleId || !isRetired(rule)) throw new Error("Invalid custom rule");
+  return rule;
+}
+
+/**
+ * The catalog's custom rules, a page at a time by identifier; `search` keeps the titles or identifiers that contain it,
+ * and `archived` reads the retired rules in place of the rules in use.
+ */
+export async function readCustomCatalog(access: WorkspaceAccess, after: string | null, search: string, archived: boolean,
   signal: AbortSignal): Promise<CustomCatalogPage> {
   const params = new URLSearchParams();
   if (after) params.set("after", after);
   if (search) params.set("search", search);
+  if (archived) params.set("archived", "true");
   const query = params.toString();
   const payload = await readAsViewer(query ? `${catalogPath}?${query}` : catalogPath, access, signal);
   if (!Array.isArray(payload.rules) || !payload.rules.every(isCustomEntry) || !isCursor(payload.nextAfter)

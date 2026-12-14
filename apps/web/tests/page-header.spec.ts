@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import { viewPaths } from "../src/routes/paths";
 import { connector, routeInventory } from "./support/connectorInventory";
 import {
-  connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, routeOpenedCheck,
+  connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, peopleJoins, routeOpenedCheck,
 } from "./support/headerViews";
 
 /** DESIGN.md 4.8: the side rail shows from 1024 px. */
@@ -40,7 +41,7 @@ async function signedInAsTester(page: Page) {
  */
 const operatorViews: ViewCase[] = [
   { name: "Home", path: viewPaths.overview, title: "Home" },
-  { name: "My work", path: viewPaths["my-work"], actions: ["Program overview"] },
+  { name: "My work", path: viewPaths["my-work"], actions: [] },
   { name: "Controls", path: viewPaths.controls, primary: "New control" },
   { name: "Risk register", path: viewPaths["risk-register"], title: "Risks", primary: "Add risk" },
   { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["More incident actions", "Record incident"] },
@@ -72,11 +73,11 @@ const operatorViews: ViewCase[] = [
   {
     name: "Policies", path: viewPaths.policies, primary: "New policy", actions: ["Start from template", "New policy"],
   },
-  { name: "Audit engagements", path: viewPaths.engagements, title: "Audit engagements", primary: "New engagement" },
-  { name: "External findings", path: viewPaths.findings, title: "External findings", primary: "New finding" },
+  { name: "Audit engagements", path: viewPaths.engagements, title: "Audits", primary: "New engagement" },
+  { name: "External findings", path: viewPaths.findings, title: "Audits", primary: "New finding" },
   { name: "External findings, as a tester", path: viewPaths.findings, title: "External findings", mock: signedInAsTester },
   {
-    name: "Internal audits", path: viewPaths["internal-audits"], title: "Internal audits", primary: "Plan internal audit",
+    name: "Internal audits", path: viewPaths["internal-audits"], title: "Audits", primary: "Plan internal audit",
     actions: ["More internal audit actions", "Plan internal audit"],
   },
   { name: "Members", path: viewPaths.members, primary: "Add member" },
@@ -147,6 +148,15 @@ const operatorViews: ViewCase[] = [
     name: "Email domains, listed", path: viewPaths["email-domains"], title: "Email domains",
     actions: ["Run again", "Email domains actions"],
     mock: (page) => page.route(/\/api\/email-domains(?:\?|$)/, (route) => route.fulfill({ json: emailDomains.listed })),
+  },
+  {
+    name: "People joins, before its first run", path: viewPaths["people-joins"], title: "People joins",
+    primary: "Run now", actions: ["People joins actions", "Run now"],
+  },
+  {
+    name: "People joins, after a run", path: viewPaths["people-joins"], title: "People joins",
+    actions: ["Run again", "People joins actions"],
+    mock: (page) => page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: peopleJoins.ran })),
   },
   {
     name: "Google Workspace, not connected", path: viewPaths["google-workspace"], title: "Google Workspace",
@@ -360,7 +370,7 @@ function actionLabels(header: Locator) {
 async function openNavigation(page: Page) {
   const nav = (page.viewportSize()?.width ?? 0) >= NAV_RAIL_MIN_WIDTH
     ? page.getByRole("navigation", { name: "Workspace navigation", exact: true })
-    : (await page.getByRole("button", { name: "Open navigation", exact: true }).click(),
+    : (await navigationToggle(page).click(),
       page.getByRole("dialog", { name: "Navigation", exact: true }));
   await expect(nav.getByRole("group").getByRole("link").first()).toBeVisible();
   return nav;
@@ -371,9 +381,10 @@ const PENDING_STATUS = /^(?:Loading (?!the starter set)|Running the setup check)
 async function waitForPageSettled(page: Page) {
   // A loading status is announced by its text; the role has no accessible name to filter by.
   // Restrict aria-busy and spinner checks to visible nodes so hidden loading states inside closed drawers are ignored.
+  // A spinner is a progress bar without a value; a bar with a value (Home's setup progress) is content, not loading.
   await expect(page.getByRole("status").filter({ hasText: PENDING_STATUS })).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
-  await expect(page.getByRole("progressbar").filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator('[role="progressbar"]:not([aria-valuenow])').filter({ visible: true })).toHaveCount(0);
 }
 
 const VIEW_BATCH_SIZE = 10;
@@ -436,18 +447,52 @@ test("the Frameworks header places Import custom pack and Add starter controls l
       .toBeLessThanOrEqual(titleBox!.height);
     return;
   }
-  await expect(menu, "the menu sits beside the title").toBeVisible();
+  // "Frameworks" and "Add starter controls" do not fit one 360 px line: the title keeps its whole word and the "..."
+  // and the primary wrap under it together, at the end of the header, the primary at its own width.
+  await expect(menu, "the menu sits beside the primary").toBeVisible();
   const menuBox = await menu.boundingBox();
-  expect(menuBox!.y, "menu shares the title line").toBeLessThan(titleBox!.y + titleBox!.height);
-  expect(menuBox!.y + menuBox!.height, "menu shares the title line").toBeGreaterThan(titleBox!.y);
-  expect(primaryBox!.y, "primary is under the title line").toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height);
-  expect(primaryBox!.width, `primary fills the header (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
-    .toBeGreaterThanOrEqual(headerBox!.width - 2);
+  expect(titleBox!.height, "the title keeps one line").toBeLessThan(48);
+  expect(menuBox!.y, "menu shares the primary's line").toBeLessThan(primaryBox!.y + primaryBox!.height);
+  expect(menuBox!.y + menuBox!.height, "menu shares the primary's line").toBeGreaterThan(primaryBox!.y);
+  expect(primaryBox!.x, "primary is last in the row").toBeGreaterThan(menuBox!.x);
+  expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), "primary ends at the header's end").toBeLessThanOrEqual(2);
+  expect(primaryBox!.width, `primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
+    .toBeLessThan(headerBox!.width - 40);
   await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item, not a second bar").toHaveCount(0);
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
+});
+
+test("at the default text size a header's primary sits on a line one title line tall, level with the title beside it", { tag: "@narrow" }, async ({ page }) => {
+  const width = page.viewportSize()?.width ?? 1440;
+  await mockOperatorWorkspace(page);
+  // Audits: "New engagement" fits beside the title. Frameworks below 640 px: the "..." and the primary take the line under it.
+  for (const view of [
+    { path: viewPaths.engagements, title: "Audits", primary: "New engagement", besideTitle: true },
+    { path: viewPaths.frameworks, title: "Frameworks", primary: "Add starter controls", besideTitle: width >= 640 },
+  ]) {
+    await page.goto(view.path);
+    const header = pageHeader(page);
+    const title = header.getByRole("heading", { level: 1, name: view.title, exact: true });
+    const primary = header.getByRole("button", { name: view.primary, exact: true });
+    await expect(primary).toBeVisible();
+    await waitForPageSettled(page);
+    const [headerBox, titleBox, primaryBox] = await Promise.all([header.boundingBox(), title.boundingBox(), primary.boundingBox()]);
+    expect(headerBox && titleBox && primaryBox, `${view.title} header boxes`).toBeTruthy();
+    const titleCentre = titleBox!.y + titleBox!.height / 2;
+    const primaryCentre = primaryBox!.y + primaryBox!.height / 2;
+    // The header ends half a title line under the primary's centre: its line is no taller than the title's, so the
+    // content under the header does not move down.
+    expect(Math.abs(headerBox!.y + headerBox!.height - primaryCentre - titleBox!.height / 2), `${view.title} primary's line is one title line tall`)
+      .toBeLessThanOrEqual(1);
+    if (view.besideTitle) {
+      expect(Math.abs(primaryCentre - titleCentre), `${view.title} primary level with the title`).toBeLessThanOrEqual(1);
+    } else {
+      expect(primaryBox!.y, `${view.title} primary under the title`).toBeGreaterThan(titleBox!.y + titleBox!.height);
+    }
+  }
 });
 
 test("each navigation label is the title of the page it opens", async ({ page }) => {

@@ -7,6 +7,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useCustomRulesChanged, type useCustomCatalog } from "./queries";
 import { createCustomRule, type NewCustomRule } from "./transport";
@@ -92,14 +93,19 @@ export function useDefineCustomRule({
       onDefined?.();
     } catch (failure) {
       if (signal.aborted) return;
-      if (failure instanceof ControlScopeError || isAuthError(failure)) {
+      if (isAuthError(failure)) {
+        // The open drawer holds the refusal with what was typed; it closes and the catalog withdraws only when the
+        // session takes the refusal at once.
+        refuseUnlessDeferred(onAccessChange, failure, () => {
+          setIsOpen(false);
+          catalog.withdraw();
+        });
+        return;
+      }
+      if (failure instanceof ControlScopeError) {
         setIsOpen(false);
         catalog.withdraw();
-        if (isAuthError(failure)) {
-          onAccessChange(failure);
-        } else {
-          onWithdrawn?.();
-        }
+        onWithdrawn?.();
         return;
       }
       const code = apiErrorCode(failure);

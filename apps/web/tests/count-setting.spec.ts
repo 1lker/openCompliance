@@ -120,7 +120,7 @@ test("validates, saves 0 and positive counts, clears back to unset, and omits Co
   const api = await mockFalconSettings(page, administrator);
   await page.goto(`/?view=tests&rule=${ruleId}`);
   await expect(page.getByRole("heading", { name: falconRule.title, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: /^Settings\b/ }).click();
+  await page.getByRole("tab", { name: /^Settings\b/ }).click();
 
   const settingsTable = page.getByRole("table", { name: "Settings" });
   const row = settingsTable.getByRole("row").filter({ hasText: settingLabel });
@@ -187,7 +187,7 @@ test("validates, saves 0 and positive counts, clears back to unset, and omits Co
 test("handles 400 validation refusal, 401 session expiry, and read-only access for reviewers on count settings", async ({ page }) => {
   const api = await mockFalconSettings(page, administrator, { state: "operator", value: { kind: "count", count: 3 } });
   await page.goto(`/?view=tests&rule=${ruleId}`);
-  await page.getByRole("button", { name: /^Settings\b/ }).click();
+  await page.getByRole("tab", { name: /^Settings\b/ }).click();
   const row = page.getByRole("table", { name: "Settings" }).getByRole("row").filter({ hasText: settingLabel });
   await expect(row).toContainText("3");
 
@@ -209,7 +209,7 @@ test("handles 400 validation refusal, 401 session expiry, and read-only access f
   await page.unrouteAll();
   await mockFalconSettings(page, reviewer, { state: "operator", value: { kind: "count", count: 4 } });
   await page.goto(`/?view=tests&rule=${ruleId}`);
-  await page.getByRole("button", { name: /^Settings\b/ }).click();
+  await page.getByRole("tab", { name: /^Settings\b/ }).click();
   const reviewerRow = page.getByRole("table", { name: "Settings" }).getByRole("row").filter({ hasText: settingLabel });
   await expect(reviewerRow).toContainText("4");
   await expect(reviewerRow.getByRole("button")).toHaveCount(0);

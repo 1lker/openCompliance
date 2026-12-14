@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
@@ -6,7 +7,9 @@ import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { filterScopeEntries, showTrayItems, trayCount } from "./support/engagementPicker";
 import { person } from "./support/people";
+import { overlaysOverSettings } from "./support/settingsDialog";
 import { notifications } from "./support/toast";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type Entry = ScopeRegisterEntry;
 type Create = components["schemas"]["CreateScopeEntry"];
@@ -42,6 +45,7 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
     return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockEmptyScopeEvidence(page, operator);
 }
 
 async function mockControlRecord(page: Page) {
@@ -110,7 +114,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await page.goto("/?view=program-scope");
   const compact = page.viewportSize()!.width < 1024;
   await expect(page.getByRole("heading", { name: "Program scope", exact: true, level: 1 })).toBeVisible();
-  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  if (compact) await navigationToggle(page).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
   await expect(nav.getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", "/settings");
   if (compact) {
@@ -134,9 +138,9 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await expect(page).toHaveURL(/[?&]entry=24$/);
   const createdPeek = page.getByRole("dialog", { name: "Billing service", exact: true });
   await expect(createdPeek).toBeVisible();
-  await createdPeek.getByRole("button", { name: "Close", exact: true }).click();
+  await createdPeek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(createdPeek).toBeHidden();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(overlaysOverSettings(page)).toHaveCount(0);
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
     kind: "system", name: "Billing service", description: "Processes invoices.", inScopeFrom: writes[0]!.inScopeFrom,
@@ -215,9 +219,9 @@ test("adding an entry states its first day in scope: today unless an earlier day
     await expect(form).toBeHidden();
     const peek = page.getByRole("dialog", { name, exact: true });
     await expect(peek).toBeVisible();
-    await peek.getByRole("button", { name: "Close", exact: true }).click();
+    await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
     await expect(peek).toBeHidden();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(overlaysOverSettings(page)).toHaveCount(0);
   }
 
   await add("Billing service");
@@ -250,30 +254,34 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   });
   const writes: Attach[] = [];
   let assignmentReads = 0;
+  const assigned: Assignment[] = [];
   await page.route(assignmentPath, (route) => {
     if (route.request().method() === "GET") {
       assignmentReads += 1;
       const before = new URL(route.request().url()).searchParams.get("before");
       return route.fulfill({ json: {
-        access: operator, links: before ? [{ ...historical, id: "30", scopeEntry: entity }] : [historical],
+        access: operator, links: before ? [{ ...historical, id: "30", scopeEntry: entity }] : [...assigned, historical],
         nextBefore: before ? null : historical.id,
       } });
     }
     const request: Attach = route.request().postDataJSON();
     writes.push(request);
     if (request.expectedRevision === 2) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
-    return route.fulfill({ status: 201, json: { access: operator, link: {
+    const link = {
       ...historical, id: "40", controlRevision: 3, scopeEntry: system, linkedByMemberId: operator.memberId,
       linkedBy: person(operator.memberId, "Priya Shah"),
-    } } });
+    };
+    assigned.unshift(link);
+    return route.fulfill({ status: 201, json: { access: operator, link } });
   });
 
   const section = await openControl(page);
   const rows = section.getByRole("list", { name: "Control scope assignments" });
   await expect(rows).toContainText(environment.name);
   expect(catalogCursors).toHaveLength(0);
-  await section.getByRole("button", { name: "Load older scope assignments" }).click();
+  await section.getByRole("button", { name: "Go to next page" }).click();
   await expect(rows).toContainText(entity.name);
+  await expect(rows).not.toContainText(environment.name);
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Assign scope entry", exact: true });
   await form.getByRole("button", { name: "Load more scope entries", exact: true }).click();
@@ -303,6 +311,32 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   expect(assignmentReads).toBeGreaterThanOrEqual(4);
   expect(reloads).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("unassigning the last row of a later page moves back to the page before it", async ({ page }) => {
+  await mockSession(page);
+  await mockControlRecord(page);
+  const listed: Assignment[] = [historical, { ...historical, id: "30", scopeEntry: entity }];
+  await page.route(assignmentPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const rest = listed.filter(({ id }) => before === null || BigInt(id) < BigInt(before));
+    return route.fulfill({ json: { access: operator, links: rest.slice(0, 1), nextBefore: rest.length > 1 ? rest[0]!.id : null } });
+  });
+  await page.route("**/api/controls/12/scope-links/30", (route) => {
+    listed.splice(listed.findIndex(({ id }) => id === "30"), 1);
+    return route.fulfill({ json: { access: operator } });
+  });
+
+  const section = await openControl(page);
+  const rows = section.getByRole("list", { name: "Control scope assignments" });
+  await expect(rows).toContainText(environment.name);
+  await section.getByRole("button", { name: "Go to next page" }).click();
+  await expect(rows).toContainText(entity.name);
+  await rows.getByRole("button", { name: `Unassign ${entity.name}`, exact: true }).click();
+  await expect(rows).toContainText(environment.name);
+  await expect(rows).not.toContainText(entity.name);
+  await expect(section.getByRole("button", { name: "Go to previous page" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Go to next page" })).toHaveCount(0);
 });
 
 test("clears program scope on a mismatched or missing actor and blocks anonymous, demo and restricted reads", async ({ page }) => {
@@ -337,7 +371,7 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
     active = restricted;
     await page.goto("/?view=program-scope");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+    if (page.viewportSize()!.width < 1024) await navigationToggle(page).press("Enter");
     await expect(page.getByRole("link", { name: "Program scope", exact: true })).toHaveCount(0);
   }
   expect(reads).toBe(operatorReads);
@@ -504,7 +538,7 @@ test("retires an entry from its detail with a required reason and lists open req
   await expect(notifications(page).getByText(`${environment.name} retires on 31 Dec 2026.`)).toBeVisible();
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Retires on");
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(peek).toBeHidden();
   const retiringRow = table.getByRole("row").filter({ hasText: environment.name });
   await expect(retiringRow).toContainText("Retires on");
@@ -542,7 +576,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
   await page.goto(`/?view=program-scope&show=retired&entry=${retired.id}`);
   const retiredPeek = page.getByRole("dialog", { name: retired.name });
   await expect(retiredPeek).toBeVisible();
-  await retiredPeek.getByRole("button", { name: "Close", exact: true }).click();
+  await retiredPeek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(retiredPeek).toBeHidden();
   await expect(page).toHaveURL(/\/settings\/program-scope\?show=retired$/);
   await expect(page.getByRole("combobox", { name: /^Show/ })).toContainText("Retired");
@@ -567,7 +601,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
 
   await page.goto("/?view=program-scope&entry=99");
   const missingPeek = page.getByRole("dialog", { name: "Scope entry" });
-  await expect(missingPeek.getByRole("heading", { name: "Scope entry not found", level: 2 })).toBeVisible();
+  await expect(missingPeek.getByRole("heading", { name: "Scope entry not found", level: 3 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Program scope unavailable" })).toHaveCount(0);
 });
 
@@ -643,7 +677,7 @@ test("shows a scope entry retired on its first day without an inverted date rang
   await expect(periodsList).toContainText("Out of scope from 5 Dec 2026");
   await expect(periodsList).not.toContainText("4 Dec 2026");
 
-  await detail.getByRole("button", { name: "Close", exact: true }).click();
+  await detail.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(detail).toBeHidden();
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Retired", exact: true }).click();
@@ -735,7 +769,7 @@ test("opens a full-width register without a placeholder, links rows to their pee
   const table = page.getByRole("table", { name: "Scope entries" });
   await expect(table).toBeVisible();
   await expect(page.getByRole("heading", { name: "Select a scope entry" })).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(overlaysOverSettings(page)).toHaveCount(0);
   await expect(table.getByRole("button")).toHaveCount(0);
 
   const prodLink = table.getByRole("link", { name: environment.name, exact: true });
@@ -852,7 +886,7 @@ test("editing from the peek hides the peek, asks before discarding unsaved input
   const editDrawer = page.getByRole("dialog", { name: `Edit ${environment.name}`, exact: true });
   await expect(editDrawer).toBeVisible();
   await expect(peek).toBeHidden();
-  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(overlaysOverSettings(page)).toHaveCount(1);
 
   await editDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -1188,7 +1222,7 @@ test("corrects a scope entry's first in-scope day with a required reason, retrie
   await expect(correctionsList).toContainText("Recorded after FY25 audit period started.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
+  await peek.getByRole("button", { name: "Back to Program scope", exact: true }).click();
   await expect(peek).toBeHidden();
   const updatedRow = page.getByRole("table", { name: "Scope entries", exact: true })
     .getByRole("row")

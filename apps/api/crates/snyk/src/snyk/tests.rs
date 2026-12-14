@@ -845,6 +845,7 @@ fn edge_cases_future_clock_skew_orphan_project_and_scm_expected_repo_missing() {
     let now = Utc::now();
     // Future-skewed timestamps must clamp cleanly to 0 age without panic or false overdue.
     let future_inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -1085,6 +1086,7 @@ async fn replay_rejects_tampering_and_large_fleets_stay_under_64kib_with_failing
         }
     }
     let large_inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -1361,10 +1363,137 @@ async fn empty_orgs_with_scm_or_override_repos_stays_insufficient_evidence_and_r
 }
 
 #[test]
+fn a_refused_scm_connector_leaves_the_scope_incomplete_so_neither_check_passes() {
+    let now = Utc::now();
+    let fresh = now - ChronoDuration::hours(2);
+    let settings = configured_settings(Some(7), Some(14), Some(30), None);
+    let inputs = |expected: bool, refused: &[&str]| Inputs {
+        refused_scms: refused.iter().map(|scm| (*scm).to_owned()).collect(),
+        region: Region::Us01,
+        configured_org_id: None,
+        observed_at: now,
+        parameters: settings.parameters(),
+        expected_repositories: if expected {
+            vec![ExpectedRepository {
+                provider: "github".to_owned(),
+                canonical_slug: "northwind/payments-api".to_owned(),
+                display_name: "Northwind/Payments-API".to_owned(),
+                web_url: Some("https://github.com/Northwind/Payments-API".to_owned()),
+                host: Some("github.com".to_owned()),
+                base_path: None,
+            }]
+        } else {
+            Vec::new()
+        },
+        register_dispositions: Vec::new(),
+        missing_permissions: Vec::new(),
+        orgs_error: None,
+        orgs: vec![minimal_org()],
+        targets: vec![SnykTarget {
+            id: TARGET_PAYMENTS_ID.to_owned(),
+            org_id: ORG_NORTHWIND_ID.to_owned(),
+            display_name: "Northwind/Payments-API".to_owned(),
+            url: Some("https://github.com/Northwind/Payments-API".to_owned()),
+            is_private: true,
+            integration_type: Some("github-cloud-app".to_owned()),
+            created_at: Some(fresh),
+        }],
+        projects: vec![minimal_project(
+            PROJECT_PAYMENTS_NPM_ID,
+            TARGET_PAYMENTS_ID,
+            "Northwind/Payments-API:package.json",
+            "active",
+            Some(fresh),
+        )],
+        issues: Vec::new(),
+        org_errors: Vec::new(),
+    };
+
+    // Healthy: scope from the connected SCM connectors, or from Snyk's own targets.
+    for (expected, source) in [
+        (true, ScopeSource::ScmConnectors),
+        (false, ScopeSource::SnykTargets),
+    ] {
+        let healthy = Receipt::new(inputs(expected, &[]));
+        assert_eq!(healthy.monitored.scope_source, source);
+        assert_eq!(healthy.monitored.outcome, Outcome::Passed, "{source:?}");
+        assert_eq!(healthy.sla.outcome, Outcome::Passed, "{source:?}");
+
+        // A refused connector's repositories are missing from either scope, so neither check may
+        // pass, and the reason names the connector.
+        let refused = Receipt::new(inputs(expected, &["gitlab"]));
+        assert_eq!(refused.monitored.scope_source, source);
+        assert_eq!(
+            refused.monitored.outcome,
+            Outcome::InsufficientEvidence,
+            "{source:?}"
+        );
+        assert_eq!(refused.sla.outcome, Outcome::InsufficientEvidence);
+        for reason in [&refused.monitored.reason, &refused.sla.reason] {
+            assert!(
+                reason.contains("gitlab") && reason.contains("refused"),
+                "{reason}"
+            );
+        }
+        assert_eq!(
+            refused.replay(),
+            Some((Outcome::InsufficientEvidence, Outcome::InsufficientEvidence))
+        );
+        assert_eq!(
+            serde_json::to_value(&refused.inputs).unwrap()["refusedScms"],
+            json!(["gitlab"])
+        );
+        let monitored = monitored_result(
+            "northwind",
+            &refused.inputs,
+            &refused.monitored,
+            &settings.monitored,
+            now,
+        );
+        verify_portable_round_trip(
+            "northwind",
+            &monitored,
+            ContractOutcome::InsufficientEvidence,
+        );
+        let sla = sla_result(
+            "northwind",
+            &refused.inputs,
+            &refused.sla,
+            &settings.sla,
+            now,
+        );
+        verify_portable_round_trip("northwind", &sla, ContractOutcome::InsufficientEvidence);
+    }
+
+    // A decided failure stays a failure.
+    let mut never_scanned = inputs(true, &["gitlab"]);
+    never_scanned.projects.clear();
+    assert_eq!(
+        Receipt::new(never_scanned).monitored.outcome,
+        Outcome::Failed
+    );
+
+    // The operator's own repository list does not depend on the connectors.
+    let override_settings = configured_settings(
+        Some(7),
+        Some(14),
+        Some(30),
+        Some(vec!["northwind/payments-api"]),
+    );
+    let mut listed = inputs(true, &["gitlab"]);
+    listed.parameters = override_settings.parameters();
+    let listed = Receipt::new(listed);
+    assert_eq!(listed.monitored.scope_source, ScopeSource::Parameter);
+    assert_eq!(listed.monitored.outcome, Outcome::Passed);
+    assert_eq!(listed.sla.outcome, Outcome::Passed);
+}
+
+#[test]
 fn multi_org_empty_target_stays_not_decided_when_another_org_targets_or_orgs_failed() {
     let now = Utc::now();
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
     let base_inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -1552,6 +1681,7 @@ fn exact_deadline_and_scan_window_boundaries() {
     let now = Utc::now();
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
     let make_inputs = |scan_age: ChronoDuration, critical_age: ChronoDuration| Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -1767,6 +1897,7 @@ fn snyk_ignore_is_informational_and_only_open_compliance_dispositions_exempt_sla
     let now = Utc::now();
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
     let base_inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -1964,6 +2095,7 @@ fn license_issues_excluded_from_sla_and_register_feed() {
     let now = Utc::now();
     let settings = configured_settings(Some(7), Some(14), Some(30), None);
     let inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -2056,6 +2188,7 @@ fn multi_project_repo_requires_all_active_projects_fresh_and_names_stale_project
         |second_project_name: &str,
          second_project_status: &str,
          second_project_scan: Option<chrono::DateTime<Utc>>| Inputs {
+            refused_scms: Vec::new(),
             region: Region::Us01,
             configured_org_id: None,
             observed_at: now,
@@ -2221,6 +2354,7 @@ fn target_matching_isolates_scm_providers_excludes_container_targets_and_handles
 
     // 1. Container registry target (`github-cr`) and GitLab target MUST NOT satisfy GitHub repo.
     let cr_only_inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -2298,6 +2432,7 @@ fn target_matching_isolates_scm_providers_excludes_container_targets_and_handles
     //    and rejecting `gitlab.com/acme/svc`): disambiguated `canonical_key`s AND accurate
     //    `target.id`-keyed open issue counts per repository!
     let multi_scm_inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -2463,6 +2598,7 @@ fn target_matching_isolates_scm_providers_excludes_container_targets_and_handles
         ]),
     );
     let override_inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -2550,6 +2686,7 @@ fn receipt_json_omits_issue_description_and_replays_offline() {
     issue.description = Some(sentinel_markdown.to_owned());
 
     let inputs = Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -2632,6 +2769,7 @@ fn rule_scope_decided_replays_and_invalidates_on_tightened_settings_and_changed_
 
     // Clean run with 5-day-old scan -> decided for both rules under 7-day window.
     let clean_receipt = Receipt::new(Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -2786,6 +2924,7 @@ fn self_managed_gitlab_url_override_isolates_provider_and_preserves_subpath() {
         Some(vec!["https://git.corp.example/gitlab/platform/web-portal"]),
     );
     let github_spoof = Receipt::new(Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,
@@ -2833,6 +2972,7 @@ fn self_managed_gitlab_url_override_isolates_provider_and_preserves_subpath() {
         Some(vec!["https://git.corp.example/platform/web-portal"]),
     );
     let gitlab_matched = Receipt::new(Inputs {
+        refused_scms: Vec::new(),
         region: Region::Us01,
         configured_org_id: None,
         observed_at: now,

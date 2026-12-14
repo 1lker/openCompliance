@@ -7476,6 +7476,80 @@ mod settings {
             Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_REGIONS"))
         );
     }
+
+    /// The settings that turn the connector on are exactly the ones the loader reads, so a
+    /// setting the loader reads can never be set without the connector being on and checked.
+    #[test]
+    fn the_settings_that_turn_the_connector_on_are_the_ones_the_loader_reads() {
+        let mut values = complete();
+        values.extend([
+            ("OPEN_COMPLIANCE_AWS_PROFILE", "compliance"),
+            ("OPEN_COMPLIANCE_AWS_REGIONS", "eu-west-1"),
+            ("OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH", "14"),
+            ("OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION", "24"),
+            ("OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS", "90"),
+        ]);
+        let read = std::cell::RefCell::new(std::collections::BTreeSet::new());
+        let loaded = Config::from_settings(
+            |key| {
+                read.borrow_mut().insert(key.to_owned());
+                values.get(key).map(|value| (*value).to_owned())
+            },
+            false,
+            true,
+        );
+        assert!(matches!(loaded, Ok(Some(_))));
+        let listed: std::collections::BTreeSet<String> = super::super::SETTINGS
+            .iter()
+            .map(|key| (*key).to_owned())
+            .collect();
+        assert_eq!(read.into_inner(), listed);
+        for key in &listed {
+            let alone = HashMap::from([(key.as_str(), "x")]);
+            let turned_on = Config::from_settings(
+                |name| alone.get(name).map(|value| (*value).to_owned()),
+                false,
+                true,
+            );
+            assert!(turned_on.is_err(), "{key} alone must turn the connector on");
+        }
+    }
+
+    /// A setting set alone turns the connector on, so the settings it lacks are named instead of
+    /// the connector staying away without a word.
+    #[test]
+    fn one_aws_setting_alone_is_refused_for_the_workspace_it_lacks() {
+        for (key, value) in [
+            ("OPEN_COMPLIANCE_AWS_PROFILE", "compliance"),
+            ("OPEN_COMPLIANCE_AWS_REGIONS", "eu-west-1"),
+            ("OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH", "14"),
+            ("OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION", "24"),
+            ("OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS", "90"),
+        ] {
+            let values = HashMap::from([(key, value)]);
+            assert_eq!(
+                load(&values, false, true),
+                Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_WORKSPACE")),
+                "{key}"
+            );
+            assert_eq!(
+                load(&values, false, false),
+                Err(ConfigError::SignInRequired),
+                "{key}"
+            );
+        }
+        let mut values = complete();
+        values.remove("OPEN_COMPLIANCE_AWS_ACCOUNT_ID");
+        let refused = load(&values, false, true).unwrap_err();
+        assert_eq!(
+            refused,
+            ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ACCOUNT_ID")
+        );
+        assert_eq!(
+            refused.to_string(),
+            "OPEN_COMPLIANCE_AWS_ACCOUNT_ID is missing or has the wrong shape"
+        );
+    }
 }
 
 mod migration {

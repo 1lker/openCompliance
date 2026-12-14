@@ -1,6 +1,7 @@
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import {
   useCallback,
   useEffect,
@@ -26,7 +27,7 @@ import { usePageHostContext } from "./PageHostContext";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 import "../ui.css";
 
-const SELECTION_COLUMN_KEY = "__xds_selection";
+export const SELECTION_COLUMN_KEY = "__xds_selection";
 
 /**
  * Wide-table cells never break a word to fit a column (DESIGN.md 4.3). A word that does not fit
@@ -90,6 +91,13 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   "aria-busy"?: boolean;
   /** Optional ref forwarded to the rendered `<table>` with `tabIndex={-1}` for programmatic focus return (DESIGN pattern 10). */
   tableRef?: Ref<HTMLTableElement>;
+  /**
+   * The register is one column of two-line rows (`RowSummary`) at every width, optionally followed by
+   * one figure column (a `ProgressFigure`). Its header row names nothing the rows do not show
+   * (list-row spec): without select-all it takes no height; with select-all it keeps the checkbox and
+   * hides the columns' labels.
+   */
+  isOneColumnList?: boolean;
   /** Optional Pagination rendered directly under the table. */
   pagination?: ReactNode;
   /** Optional row ID that was just saved or added; receives one brief highlight via `src/ui/motion.css`. */
@@ -428,6 +436,8 @@ function wideTableOverflows(container: HTMLElement, checkCells: boolean): boolea
  * Shared register and log table (LAYOUT-SPEC §1, §2, §3 and §5, DESIGN 5.1).
  * Owns `dividers="rows"`, `hasHover`, `density` (by `kind`), and in-row control size via `SizeProvider`.
  * Bleeds to `LayoutContent padding={6}` and returns it to the first and last cells so text sits on the content line.
+ * The row fill for hover, focus and selection is drawn by `ui.css` from `data-oc-kind` and `data-oc-row-hover`
+ * (records rows: rounded, on the cells, no dividers), not by Astryx's row hover.
  */
 export function RegisterTable<T extends Record<string, unknown>>({
   kind = "records",
@@ -448,6 +458,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   "aria-busy": ariaBusy,
   tableRef,
   pagination,
+  isOneColumnList = false,
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
@@ -554,7 +565,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
     );
   }, [narrow, narrowColumns, columns, keepsWholeWords]);
   const stacked = narrow && Boolean(narrowColumns);
-  const hidesHeaderRow = narrow && !plugins && activeColumns.length === 1;
+  // A list column may be followed by one figure column (a readiness bar) whose meaning the rows show in words.
+  const oneColumn = activeColumns.length === 1 ? (narrow || isOneColumnList) : isOneColumnList && activeColumns.length === 2;
+  const hidesHeaderRow = oneColumn && !plugins;
+  const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins);
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   const selectionWidth = kind === "log" ? 52 : 56;
@@ -715,6 +729,14 @@ export function RegisterTable<T extends Record<string, unknown>>({
         }),
       };
     }
+    if (hidesHeaderLabel) {
+      nextPlugins.ocHideHeaderLabel = {
+        rowModel: "flat",
+        transformHeaderCell: (props, column) => (column.key === SELECTION_COLUMN_KEY
+          ? props
+          : { ...props, content: <VisuallyHidden>{props.content}</VisuallyHidden> }),
+      };
+    }
     // R5: The whole register row is the target; clicking non-interactive space activates the row's
     // primary link or trigger without breaking text selection, checkboxes, cell links, or row menus.
     nextPlugins.ocRowClick = {
@@ -738,13 +760,15 @@ export function RegisterTable<T extends Record<string, unknown>>({
       },
     };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, stacked, kind]);
+  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>
       <div
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
+        data-oc-kind={kind}
+        data-oc-row-hover={hasHover ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
       >
         <WideRegisterProvider value={keepsWholeWords}>
@@ -759,7 +783,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             idKey={idKey}
             density={density}
             dividers="rows"
-            hasHover={hasHover}
+            hasHover={false}
             verticalAlign={verticalAlign}
             textOverflow={textOverflow}
             isStriped={isStriped}

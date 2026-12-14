@@ -133,7 +133,7 @@ async function openVendorRecord(page: Page) {
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
   await page.route(listPath, (route) =>
-    route.fulfill({ json: { access: operator, tiering, vendors: [payroll], owners: [], total: 1, nextBefore: null } satisfies VendorPage }));
+    route.fulfill({ json: { access: operator, tiering, vendors: [payroll], owners: [], total: 1, nextBefore: null, hasMore: false } satisfies VendorPage }));
   await page.route("**/api/vendors/9", (route) =>
     route.fulfill({ json: { access: operator, tiering, vendor: payroll, reviews: [], revisions: [payroll], revisionsNextBefore: null } satisfies VendorDetail }));
   await page.goto("/vendors?vendor=9");
@@ -437,6 +437,7 @@ test("finding risk picker queries /api/program/risks?q= to link risks beyond pag
   await reportPicker.getByRole("button", { name: "Use this version", exact: true }).click();
 
   await reviewDrawer.getByRole("textbox", { name: /^Finding/ }).fill("Missing subprocessor notice");
+  await reviewDrawer.getByRole("radio", { name: "Continue", exact: true }).check();
   const riskInput = reviewDrawer.getByRole("combobox", { name: /^Linked risk/ });
   await riskInput.click();
   await riskInput.fill("subproc");
@@ -448,6 +449,7 @@ test("finding risk picker queries /api/program/risks?q= to link risks beyond pag
   await expect(reviewDrawer).toHaveCount(0);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({
+    decision: "continue",
     findings: [{ title: "Missing subprocessor notice", riskId: "42" }],
   });
 });
@@ -656,9 +658,10 @@ test("opening Record review from a Medium-tier VendorRecord surfaces saved in-ap
   await expect(draftCheckbox).toBeChecked();
 
   const submitButton = reviewDrawer.getByRole("button", { name: "Record review", exact: true });
+  await reviewDrawer.getByRole("radio", { name: "Continue", exact: true }).check();
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
   await expect(reviewDrawer).toHaveCount(0);
   expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({ useQuestionnaireDraft: true });
+  expect(writes[0]).toMatchObject({ decision: "continue", useQuestionnaireDraft: true });
 });

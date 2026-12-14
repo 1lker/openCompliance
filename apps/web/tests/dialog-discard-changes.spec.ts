@@ -21,6 +21,7 @@ import {
 import { discardDialog } from "./support/discard";
 import { person } from "./support/people";
 import { chosenPerson, memberPage } from "./support/personPicker";
+import { mockEmptyScopeEvidence } from "./support/scopeEvidence";
 
 type Schemas = components["schemas"];
 
@@ -78,6 +79,7 @@ async function setupRoutes(page: Page) {
     }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, entries: [scopeEntry], nextBefore: null } }));
+  await mockEmptyScopeEvidence(page, operator);
   await page.route("**/api/program/scope/22", (route) =>
     route.fulfill({
       json: {

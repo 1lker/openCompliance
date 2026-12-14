@@ -228,6 +228,14 @@ async fn only_an_operator_reads_the_setup_check_for_its_own_workspace() {
         ("skipped", "not_enabled")
     );
     assert_eq!(
+        status_of(&own, "sophos_central_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
+        status_of(&own, "snowflake_connection"),
+        ("skipped", "not_enabled")
+    );
+    assert_eq!(
         status_of(&own, "tenable_vm_connection"),
         ("skipped", "not_enabled")
     );
@@ -335,16 +343,16 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         .unwrap(),
         GitHubTransport::with_api(api).unwrap(),
     );
-    let target = |github: Setup<Connection>| Target {
+    let target = |github: ConnectorSetup<Connection, live::github::Issue>| Target {
         origin: ORIGIN.to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
         github,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -374,6 +382,8 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -396,7 +406,10 @@ async fn another_workspaces_connector_reads_exactly_like_no_connector() {
             check(&state, &headers, target),
         )
     };
-    let (disabled, ready) = (target(Setup::Disabled), target(Setup::Ready(connector)));
+    let (disabled, ready) = (
+        target(ConnectorSetup::Disabled),
+        target(ConnectorSetup::Ready(connector)),
+    );
     let Ok(without) = serve(&disabled).await else {
         panic!("the operator reads the setup check");
     };
@@ -582,12 +595,12 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: live::entra::load_with(&policy, true, find(&entra_entries)),
             okta: live::okta::load_with(&policy, true, find(&okta_entries)),
             rippling: live::rippling::load_with(&policy, true, find(&rippling_entries)),
@@ -617,6 +630,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -627,12 +642,12 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         origin: ORIGIN.to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -662,6 +677,8 @@ async fn another_workspaces_entra_okta_and_rippling_connectors_read_like_not_ena
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -968,12 +985,12 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -1003,6 +1020,8 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -1013,12 +1032,12 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         origin: ORIGIN.to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -1048,6 +1067,8 @@ async fn another_workspaces_intune_and_jamf_pro_connectors_read_like_not_enabled
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -1205,12 +1226,12 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -1248,6 +1269,8 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -1258,12 +1281,12 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         origin: ORIGIN.to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -1293,6 +1316,8 @@ async fn crowdstrike_falcon_and_defender_probes_are_reported_for_own_workspace_o
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -1412,12 +1437,12 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -1447,6 +1472,8 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -1457,12 +1484,12 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         origin: ORIGIN.to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -1492,6 +1519,8 @@ async fn datadog_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -1609,12 +1638,12 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -1644,6 +1673,8 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -1654,12 +1685,12 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         origin: ORIGIN.to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -1689,6 +1720,8 @@ async fn knowbe4_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -1802,12 +1835,12 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -1837,6 +1870,8 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -1847,12 +1882,12 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         origin: ORIGIN.to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -1882,6 +1917,8 @@ async fn onepassword_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -2010,12 +2047,12 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -2045,6 +2082,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             jira: live::jira::load_with(&policy, true, find(&jira_entries)),
             linear: live::linear::load_with(&policy, true, find(&linear_entries)),
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -2055,12 +2094,12 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         origin: ORIGIN.to_owned(),
         public_demo: false,
         oidc: Setup::Disabled,
-        github: Setup::Disabled,
-        google: Setup::Disabled,
-        google_cloud: Setup::Disabled,
+        github: ConnectorSetup::Disabled,
+        google: ConnectorSetup::Disabled,
+        google_cloud: ConnectorSetup::Disabled,
         aws: Ok(None),
         prowler_workspace: Setup::Disabled,
-        azure: Setup::Disabled,
+        azure: ConnectorSetup::Disabled,
         entra: ConnectorSetup::Disabled,
         okta: ConnectorSetup::Disabled,
         rippling: ConnectorSetup::Disabled,
@@ -2090,6 +2129,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
         jira: ConnectorSetup::Disabled,
         linear: ConnectorSetup::Disabled,
         snyk: ConnectorSetup::Disabled,
+        sophos_central: ConnectorSetup::Disabled,
+        snowflake: ConnectorSetup::Disabled,
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
@@ -2207,12 +2248,12 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -2246,6 +2287,8 @@ async fn jira_and_linear_probes_are_reported_for_own_workspace_only() {
                     .find_map(|(name, value)| (*name == key).then(|| (*value).to_owned()))
             }),
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -2381,12 +2424,12 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -2416,6 +2459,8 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm: ConnectorSetup::Disabled,
             qualys_vmdr: ConnectorSetup::Disabled,
             evidence_directory: None,
@@ -2478,6 +2523,159 @@ async fn snyk_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
     let own_text = own_json.to_string();
     assert!(!own_text.contains(snyk_secret));
     assert!(!own_text.contains(snyk_file.to_str().unwrap()));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn sophos_central_setup_check_probes_scope_to_workspace_and_never_leak_secrets() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: policy.clone(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let _other = sign_in(&pool, &app, &other_workspace, "priya-shah", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, operator.parse().unwrap());
+
+    let dir = tempfile::tempdir().unwrap();
+    let secret_file = dir.path().join("sophos-secret");
+    let secret_sentinel = "sophos-setup-sentinel-secret-never-print";
+    std::fs::write(&secret_file, format!("{secret_sentinel}\n")).unwrap();
+
+    let make_target = |owner_workspace: Option<&str>| {
+        let sophos_central = match owner_workspace {
+            Some(owner) => {
+                let entries = [
+                    ("OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE", owner.to_owned()),
+                    (
+                        "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID",
+                        "client-id-1".to_owned(),
+                    ),
+                    (
+                        "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
+                        secret_file.to_str().unwrap().to_owned(),
+                    ),
+                ];
+                live::sophos_central::load_with(&policy, true, move |key| {
+                    entries
+                        .iter()
+                        .find_map(|(name, value)| (*name == key).then(|| value.clone()))
+                })
+            }
+            None => ConnectorSetup::Disabled,
+        };
+        Target {
+            origin: ORIGIN.to_owned(),
+            public_demo: false,
+            oidc: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
+            aws: Ok(None),
+            prowler_workspace: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
+            entra: ConnectorSetup::Disabled,
+            okta: ConnectorSetup::Disabled,
+            rippling: ConnectorSetup::Disabled,
+            jumpcloud: ConnectorSetup::Disabled,
+            supabase: ConnectorSetup::Disabled,
+            vercel: ConnectorSetup::Disabled,
+            cloudflare: ConnectorSetup::Disabled,
+            netlify: ConnectorSetup::Disabled,
+            heroku: ConnectorSetup::Disabled,
+            render: ConnectorSetup::Disabled,
+            digitalocean: ConnectorSetup::Disabled,
+            mongodb_atlas: ConnectorSetup::Disabled,
+            intune: ConnectorSetup::Disabled,
+            jamf_pro: ConnectorSetup::Disabled,
+            kandji: ConnectorSetup::Disabled,
+            azure_devops: ConnectorSetup::Disabled,
+            bitbucket: ConnectorSetup::Disabled,
+            gitlab: ConnectorSetup::Disabled,
+            crowdstrike_falcon: ConnectorSetup::Disabled,
+            microsoft_defender_endpoint: ConnectorSetup::Disabled,
+            datadog: ConnectorSetup::Disabled,
+            knowbe4: ConnectorSetup::Disabled,
+            onepassword: ConnectorSetup::Disabled,
+            pagerduty: ConnectorSetup::Disabled,
+            bamboohr: ConnectorSetup::Disabled,
+            deel: ConnectorSetup::Disabled,
+            jira: ConnectorSetup::Disabled,
+            linear: ConnectorSetup::Disabled,
+            snyk: ConnectorSetup::Disabled,
+            sophos_central,
+            snowflake: ConnectorSetup::Disabled,
+            tenable_vm: ConnectorSetup::Disabled,
+            qualys_vmdr: ConnectorSetup::Disabled,
+            evidence_directory: None,
+            thresholds: Thresholds::from_environment(),
+        }
+    };
+    let serve = |target| {
+        route_guard_app::serving(
+            &state.access,
+            Method::GET,
+            "/workspace/setup-check",
+            check(&state, &headers, target),
+        )
+    };
+
+    let disabled = make_target(None);
+    let other = make_target(Some(&other_workspace));
+    let Ok(without) = serve(&disabled).await else {
+        panic!("operator reads setup check");
+    };
+    let Ok(with_other) = serve(&other).await else {
+        panic!("operator reads setup check");
+    };
+    let probe = |report: &SetupCheck| {
+        serde_json::to_value(
+            report
+                .probes
+                .iter()
+                .find(|probe| probe.id == ProbeId::SophosCentralConnection)
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(probe(&with_other), probe(&without));
+    assert!(
+        !with_other
+            .probes
+            .iter()
+            .any(|probe| probe.id == ProbeId::SophosCentralWorkspace)
+    );
+    let other_text = serde_json::to_value(&with_other).unwrap().to_string();
+    assert!(!other_text.contains(&other_workspace));
+    assert!(!other_text.contains(secret_sentinel));
+
+    let own = make_target(Some(&workspace));
+    let Ok(with_own) = serve(&own).await else {
+        panic!("operator reads setup check");
+    };
+    let own_json = serde_json::to_value(&with_own).unwrap();
+    assert_eq!(
+        status_of(&own_json, "sophos_central_connection"),
+        ("ok", "configured")
+    );
+    assert_eq!(
+        status_of(&own_json, "sophos_central_workspace"),
+        ("ok", "workspace_exists")
+    );
+    let own_text = own_json.to_string();
+    assert!(!own_text.contains(secret_sentinel));
+    assert!(!own_text.contains(secret_file.to_str().unwrap()));
 }
 
 #[tokio::test]
@@ -2579,12 +2777,12 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
             origin: ORIGIN.to_owned(),
             public_demo: false,
             oidc: Setup::Disabled,
-            github: Setup::Disabled,
-            google: Setup::Disabled,
-            google_cloud: Setup::Disabled,
+            github: ConnectorSetup::Disabled,
+            google: ConnectorSetup::Disabled,
+            google_cloud: ConnectorSetup::Disabled,
             aws: Ok(None),
             prowler_workspace: Setup::Disabled,
-            azure: Setup::Disabled,
+            azure: ConnectorSetup::Disabled,
             entra: ConnectorSetup::Disabled,
             okta: ConnectorSetup::Disabled,
             rippling: ConnectorSetup::Disabled,
@@ -2614,6 +2812,8 @@ async fn tenable_vm_and_qualys_vmdr_setup_check_probes_scope_to_workspace_and_ne
             jira: ConnectorSetup::Disabled,
             linear: ConnectorSetup::Disabled,
             snyk: ConnectorSetup::Disabled,
+            sophos_central: ConnectorSetup::Disabled,
+            snowflake: ConnectorSetup::Disabled,
             tenable_vm,
             qualys_vmdr,
             evidence_directory: None,

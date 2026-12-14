@@ -1150,19 +1150,11 @@ async fn minor_revision_keeps_open_round_completable_consistent_and_manageable()
     assert_eq!(dist_overview["latestOpenCounts"]["acknowledged"], 1);
     assert_eq!(dist_overview["latestOpenCounts"]["overdue"], 1);
 
-    let (status, attention) = call(&f.app, NEEDS_ATTENTION, Some(&f.operator), None).await;
-    assert_eq!(status, StatusCode::OK, "{attention}");
-    let overdue_group = &attention["groups"]["overduePolicyAcknowledgements"];
-    assert_eq!(overdue_group["total"], 1, "{attention}");
-    assert_eq!(overdue_group["rows"][0]["id"], policy_id);
-    assert_eq!(overdue_group["rows"][0]["revision"], 3);
-    assert!(
-        overdue_group["rows"][0]["label"]
-            .as_str()
-            .unwrap()
-            .contains("1 overdue"),
-        "{overdue_group}"
-    );
+    let chase = owner_work(&f, "policy_acknowledgements_overdue").await;
+    assert_eq!(chase.len(), 1, "{chase:?}");
+    assert_eq!(chase[0]["id"], policy_id);
+    assert_eq!(chase[0]["revision"], 3);
+    assert_eq!(chase[0]["detail"], "1 overdue");
 
     let (status, checklist) = call(
         &f.app,

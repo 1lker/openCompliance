@@ -616,10 +616,9 @@ export default function PolicyRosterPicker({
                             items={[
                               <>
                                 Effective <DateText value={version.effectiveFrom} />
-                                {version.supersededOn
-                                  ? <> – <DateText value={version.supersededOn} /></>
-                                  : " · Current"}
+                                {version.supersededOn && <> – <DateText value={version.supersededOn} /></>}
                               </>,
+                              !version.supersededOn && "Current",
                               version.approval
                                 ? `Approved by ${version.approval.reviewedBy.displayName}`
                                 : undefined,
@@ -761,8 +760,9 @@ export default function PolicyRosterPicker({
                       items={[
                         <>
                           Effective <DateText value={item.effectiveFrom} />
-                          {item.supersededOn ? <> – <DateText value={item.supersededOn} /></> : " · Current"}
+                          {item.supersededOn && <> – <DateText value={item.supersededOn} /></>}
                         </>,
+                        !item.supersededOn && "Current",
                         "Frozen at selection",
                       ]}
                     />

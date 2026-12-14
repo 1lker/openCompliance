@@ -239,6 +239,68 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: none;
 }
 
+/* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
+  min-inline-size: min(100%, min-content);
+}
+
+.oc-page-header-row[data-title-primary="true"] .oc-header-heading {
+  --_astryx-text-overflow-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  margin-inline-start: auto;
+}
+
+/* With large text the "..." and the primary can be wider than the row; on their own line they narrow to it, and the
+ * primary's label wraps (below) instead of the pair running off the screen. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/*
+ * The title line's controls are touch targets (`--spacing-11`), taller than the line. As in every header, they hang over
+ * it evenly, so the row stays one title line tall with the primary centred on the title. Only a control taller than the
+ * touch target (a label that wraps onto more lines) makes the box, and the row, grow with it.
+ */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions {
+  margin-block: min(var(--spacing-0), calc((var(--oc-header-title-line) - var(--spacing-11)) / 2));
+}
+
+/*
+ * A header, region or action-row button narrower than its label (large text on a narrow screen) wraps the label onto
+ * another line, between words, instead of cutting it with an ellipsis (WCAG 1.4.4, 1.4.10). At the default text size
+ * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`). Lines of a wrapped
+ * label keep a small inset from the button's edges, shorter than any one-line size leaves, so one line is unchanged.
+ */
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+  white-space: normal;
+  text-align: center;
+  block-size: auto;
+  padding-block: var(--spacing-0-5);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="sm"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-sm), 1lh);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="md"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-md), 1lh);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="lg"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-lg), 1lh);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+    min-block-size: max(var(--spacing-11), 1lh);
+  }
+}
+
 .oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
   display: none;
 }
@@ -583,15 +645,97 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   }
 }
 
-/* Shared current-row state for a register row whose record is open in a peek (IAN-469, DESIGN.md §1.5).
- * Excludes split-view .oc-row-trigger buttons (CheckTable, PolicyRegister), which render their own selected button surface. */
-.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))),
-.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))):hover {
-  background-color: var(--oc-row-current-bg);
+/*
+ * Register row fill (list-row spec, R5). Hover and keyboard focus inside the row take
+ * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
+ * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
+ * buttons (CheckTable, PolicyRegister) render their own selected button surface.
+ * Log rows keep their dividers and fill the whole row. Records rows have no dividers (the header row
+ * keeps its rule) and paint the fill on their cells, so it has rounded ends and reaches `--spacing-3`
+ * past the first and last cell's content; every cell keeps its width, so text stays on the content
+ * line. The edge cell turns the part of Astryx's container edge padding beyond `--spacing-3` into a
+ * transparent border the fill does not paint. As with Astryx's own row hover, the empty-state row
+ * (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
+ */
+@media (hover: hover) {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]))):hover {
+    --oc-row-fill: var(--color-overlay-hover);
+  }
 }
 
-.oc-register-table tbody tr:is([aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) > td:first-child {
-  box-shadow: inset var(--spacing-0-5) 0 0 var(--color-accent);
+.oc-register-table tbody tr:focus-within:has(:focus-visible) {
+  --oc-row-fill: var(--color-overlay-hover);
+}
+
+/* More specific than the hover rule above and after it, so a selected row keeps its fill on hover. */
+.oc-register-table[data-oc-kind] tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
+  --oc-row-fill: var(--color-overlay-pressed);
+}
+
+.oc-register-table[data-oc-kind="log"] tbody tr {
+  background-color: var(--oc-row-fill, transparent);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-kind="records"] table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr {
+  background-color: transparent;
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td {
+  border-block-end-width: 0;
+  background-color: var(--oc-row-fill, transparent);
+  background-clip: padding-box;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:first-child {
+  --oc-row-edge-start: max(var(--container-padding-inline-start, var(--spacing-3)), var(--spacing-2));
+  border-inline-start: max(var(--spacing-0), var(--oc-row-edge-start) - var(--spacing-3)) solid transparent;
+  padding-inline-start: min(var(--oc-row-edge-start), var(--spacing-3));
+  border-start-start-radius: var(--radius-container);
+  border-end-start-radius: var(--radius-container);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:last-child {
+  --oc-row-edge-end: max(var(--container-padding-inline-end, var(--spacing-3)), var(--spacing-2));
+  border-inline-end: max(var(--spacing-0), var(--oc-row-edge-end) - var(--spacing-3)) solid transparent;
+  padding-inline-end: min(var(--oc-row-edge-end), var(--spacing-3));
+  border-start-end-radius: var(--radius-container);
+  border-end-end-radius: var(--radius-container);
+}
+
+/* A focused row title rings the whole row, in the row's own shape, instead of the title alone. */
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td {
+  box-shadow:
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td:first-child,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td:first-child {
+  box-shadow:
+    inset var(--focus-outline-width) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td:last-child,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td:last-child {
+  box-shadow:
+    inset calc(var(--focus-outline-width) * -1) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:first-child:not(.oc-selection-cell) a[href]:focus-visible,
+.oc-register-table[data-oc-kind="records"] tbody tr > td.oc-selection-cell + td a[href]:focus-visible {
+  outline: none;
 }
 
 .oc-indented-row {
@@ -621,13 +765,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
   --color-text-secondary: var(--color-text-gray);
-}
-
-/* A list row with its own link lights up as a whole, so its link takes the whole row: a click in its padding follows it. */
-.oc-link-row > a[href]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
 }
 
 .oc-skeleton-row {
@@ -660,6 +797,38 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-person-text {
   overflow-wrap: anywhere;
+}
+
+/*
+ * A status never truncates (DESIGN.md 2.1, 2.4). Beside other content a badge keeps its whole width and the content around
+ * it wraps. Only a badge wider than its whole box (large text on a narrow screen) breaks its label between words onto
+ * a second line, no shorter than the one-line badge. In a wide register a badge that does not fit stacks the register
+ * instead (`RegisterTable`), so there it stays on one line.
+ */
+.oc-status-text .oc-status-badge {
+  flex-shrink: 0;
+  white-space: normal;
+  block-size: auto;
+  min-block-size: max(var(--spacing-5), 1lh);
+}
+
+.oc-register-table[data-oc-whole-words="true"] .oc-status-badge {
+  white-space: nowrap;
+}
+
+/* With lines under the name, the initials stand in a slot one line of the name tall, so they stay level with its first line. */
+.oc-person-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  block-size: 1lh;
+}
+
+.oc-person-avatar[data-person-size="supporting"] {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
 }
 
 /* The slot of a status mark is one line of the status text tall, so the mark sits beside the first line of a status that wraps. */
@@ -926,6 +1095,21 @@ a:has(.oc-break-at-separators) {
   grid-row: 1;
 }
 
+/* A region with bulk selection: its select-all checkbox in the same slot as the row checkboxes (`ListRow selection`). */
+.oc-region-title[data-has-selection="true"] {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.oc-region-select {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-sm);
+}
+
 .oc-region-description {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -947,6 +1131,17 @@ a:has(.oc-break-at-separators) {
   grid-row: 1;
   justify-self: end;
   align-self: center;
+}
+
+/*
+ * Decision D1 (12 Dec 2026): a region's controls are `--size-element-sm` (28) at a fine pointer from 640 px, the same
+ * height as the page header's; touch and narrow screens keep `md`. Every Astryx control reads `--size-element-md`, so
+ * the heading row's tools point that token at the `sm` one.
+ */
+@media (width >= 40rem) and (not (pointer: coarse)) {
+  .oc-region-tools {
+    --size-element-md: var(--size-element-sm);
+  }
 }
 
 @media (width >= 40rem) {
@@ -1066,6 +1261,59 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
+ * A page strip's facts share one row with each column as wide as its fact needs, and the room left over is shared
+ * between them. Equal columns crushed a long value onto three lines beside a short one; `Facts` turns a row that
+ * still wraps a value into label and value pairs.
+ */
+.oc-facts[data-oc-facts-row="true"] > dl {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
+}
+
+/*
+ * A split pane's facts strip: each fact a label over its value, as wide as it needs, side by side with the strip
+ * spec's room between two facts; the next fact starts a new line of the strip when the pane is too narrow. A pane's
+ * grid columns have a 280 px floor, so a 520 px detail pane showed one fact per line.
+ */
+.oc-facts[data-oc-facts-strip="true"] > dl {
+  column-gap: var(--spacing-8);
+  row-gap: var(--spacing-3);
+}
+
+/*
+ * The pairs: one fact per line, the label column as wide as the longest label so the values share one edge, the
+ * same rhythm as the facts below 640 px. The facts keep their elements (each a label over its value), so changing
+ * between row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
+ */
+.oc-facts[data-oc-facts-pairs="true"] > dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: var(--spacing-2);
+  column-gap: var(--spacing-4);
+}
+
+.oc-facts[data-oc-facts-pairs="true"] > dl > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: var(--spacing-4);
+  align-items: baseline;
+}
+
+/*
+ * Pairs whose words do not fit beside their labels (large text on a narrow screen): each label over its value, the
+ * rhythm of Astryx's stacked labels. `Facts` sets it on the same elements, so no value remounts.
+ */
+.oc-facts[data-oc-facts-labels-top="true"] > dl {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-0-5);
+}
+
+.oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
+  margin-block-end: calc(var(--spacing-3) - var(--spacing-0-5));
+}
+
+/*
  * DESIGN.md 4.4: one touch-target rule. Below 40rem, and on any coarse pointer, every control is at least
  * var(--spacing-11) in both directions. A link inside running text, a paragraph or the inline span an Astryx Text
  * renders, keeps its line (WCAG 2.5.8 exempts it).
@@ -1167,6 +1415,11 @@ a:has(.oc-break-at-separators) {
 .oc-selection-toolbar-slot-layer {
   grid-area: 1 / 1;
   min-inline-size: 0;
+}
+
+/* A tabs row in the slot sits at the slot's top, on the same line as a tabs row outside one (a page's other tabs). */
+.oc-selection-toolbar-slot-layer:has(> .oc-view-tabs) {
+  align-self: start;
 }
 
 .oc-selection-toolbar-slot-hidden {

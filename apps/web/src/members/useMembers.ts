@@ -7,6 +7,7 @@ import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { EMAIL_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { memberKeys } from "./queries";
 import {
   addMember, changeRole, deactivateMember, listMembers, reissueCode,
@@ -19,7 +20,8 @@ export type MutationFailure = { code?: string; message: string };
 /** The server no longer finds the member the action named: another operator changed or removed it. */
 export const MEMBER_CHANGED = "member_changed";
 
-const refusals: Record<string, string> = {
+/** Why the server refused a member change, by error code. */
+export const memberRefusals: Readonly<Record<string, string>> = {
   member_exists: "This member ID is already in use in this workspace.",
   last_operator: "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
   role_unchanged: "This member already has that role.",
@@ -108,8 +110,9 @@ export function useMembers(
 
   const rejectScope = useCallback((error: unknown) => {
     if (!(error instanceof ControlScopeError) && !isAuthError(error)) return false;
-    withdraw();
-    if (isAuthError(error)) onAccessChange(error);
+    // A refused save in an open member drawer: the drawer holds the refusal with what was typed, and the list stays.
+    if (isAuthError(error)) refuseUnlessDeferred(onAccessChange, error, withdraw);
+    else withdraw();
     return true;
   }, [onAccessChange, withdraw]);
 
@@ -202,7 +205,7 @@ export function useMembers(
       if (rejectScope(error)) return { message: "" };
       return {
         code,
-        message: (code && (refusalOverrides?.[code] ?? refusals[code])) || "Could not save the change. Try again.",
+        message: (code && (refusalOverrides?.[code] ?? memberRefusals[code])) || "Could not save the change. Try again.",
       };
     } finally {
       busyRef.current = false;
@@ -237,9 +240,11 @@ export function useMembers(
       ),
     deactivate: (memberId: string) => mutate("update", JSON.stringify(["deactivate", memberId]),
       (signal, requestId) => deactivateMember(access, memberId, requestId, signal)),
+    /** Shows a member a handover changed in its own transaction, as a change made here shows it. */
+    applyChange: (member: MemberRow) => applyMutation(member, "update"),
   };
 }
 
-export function isFailure(result: MemberChange | MutationFailure): result is MutationFailure {
+export function isFailure<T extends object = MemberChange>(result: T | MutationFailure): result is MutationFailure {
   return "message" in result;
 }

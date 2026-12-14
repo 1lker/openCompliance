@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { navigationToggle } from "./support/workspaceNavigation";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkGroup, WorkKind } from "../src/my-work/transport";
 import { routeChecks } from "./support/checkRoutes";
@@ -28,7 +29,7 @@ function emptyQueue(access: WorkspaceAccess): MyWork {
     asOf: "2026-12-03T09:15:00Z",
     dueSoonDays: 7,
     asked: askedOf[access.role],
-    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+    groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
   };
 }
 
@@ -158,8 +159,8 @@ test.describe("each role starts on its own work", () => {
   test("a link to a specific view keeps that view", async ({ page }) => {
     await routeWorkspace(page, reviewer);
     for (const [path, expectedUrl, heading] of [
-      ["/audits/engagements", "/audits/engagements", "Audit engagements"],
-      ["/audit-engagements", "/audits/engagements", "Audit engagements"],
+      ["/audits/engagements", "/audits/engagements", "Audits"],
+      ["/audit-engagements", "/audits/engagements", "Audits"],
       ["/evidence", "/evidence", "Evidence"],
       ["/?view=evidence", "/evidence", "Evidence"],
     ] as const) {
@@ -217,7 +218,7 @@ test.describe("one shell for every role", () => {
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
       const nav = await openNavigation(page);
-      const accountTrigger = nav.getByRole("button", { name: roleLabels[access.role], exact: true });
+      const accountTrigger = nav.getByRole("button", { name: roleLabels[access.role] });
       await expect(accountTrigger).toBeVisible();
       await accountTrigger.click();
       await expect(page.getByRole("menuitem", { name: "Appearance", exact: true })).toBeVisible();
@@ -237,9 +238,9 @@ test.describe("one shell for every role", () => {
       await expect(nav.getByText(roleLabels[access.role], { exact: true })).toBeVisible();
       await expect(nav.getByText(access.workspaceId)).toHaveCount(0);
       await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
-      const collapsedTrigger = nav.getByRole("button", { name: new RegExp(`^${roleLabels[access.role]}`) });
+      const collapsedTrigger = nav.getByRole("button", { name: new RegExp(roleLabels[access.role]) });
       await expect(collapsedTrigger).toBeVisible();
-      await expect(collapsedTrigger).toHaveAccessibleName(new RegExp(`^${roleLabels[access.role]}`));
+      await expect(collapsedTrigger).toHaveAccessibleName(new RegExp(roleLabels[access.role]));
       await expect(collapsedTrigger).not.toHaveAccessibleName(new RegExp(access.workspaceId));
     });
   }
@@ -425,8 +426,8 @@ test.describe("empty start screens", () => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       const main = page.getByRole("main");
-      const empty = main.getByRole("heading", { level: 2 });
-      await expect(empty).toHaveCount(1);
+      await expect(main.getByRole("status").filter({ hasText: "Nothing is assigned to you." })).toHaveCount(1);
+      await expect(main.getByRole("region")).toHaveCount(0);
       await expect(main.getByRole("alert")).toHaveCount(0);
       const next = main.locator(`a[href="${roleLists[access.role]}"]`);
       await expect(next).toHaveCount(1);
@@ -503,7 +504,7 @@ test.describe("start screens on a phone", () => {
       await routeWorkspace(page, access);
       await page.goto("/my-work");
       await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-      const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+      const toggle = navigationToggle(page);
       await toggle.focus();
       await page.keyboard.press("Enter");
       const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });

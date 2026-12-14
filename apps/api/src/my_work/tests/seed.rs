@@ -25,7 +25,7 @@ pub(crate) async fn control(
 }
 
 /// A risk owned by `owner`, whose first revision is the one the register shows until it is revised.
-pub(super) async fn risk(pool: &PgPool, workspace: &str, owner: &str, title: &str) -> i64 {
+pub(crate) async fn risk(pool: &PgPool, workspace: &str, owner: &str, title: &str) -> i64 {
     sqlx::query_scalar(
         "INSERT INTO program_risks
             (workspace_id,title,risk_statement,owner_member_id,created_by_member_id,request_id)
@@ -225,7 +225,7 @@ async fn connector_record(
 
 /// A failed run of an AWS connector rule on `target`, checked at `checked_at`. Runs on one target
 /// are one subject. Returns the digest of the run's current evidence.
-pub(super) async fn connector_run(
+pub(crate) async fn connector_run(
     pool: &PgPool,
     workspace: &str,
     check_id: &str,

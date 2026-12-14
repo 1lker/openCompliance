@@ -465,6 +465,9 @@ pub struct Verification {
     access: Member,
     checked_at: DateTime<Utc>,
     credential_source: CredentialSource,
+    /// The Azure identity used for this verification (signed-in CLI user or service principal ID).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identity: Option<String>,
     credential: CredentialState,
     health: HealthState,
     /// Every permission the shipped tests read with.
@@ -671,11 +674,17 @@ impl Verification {
             access,
             checked_at: Utc::now(),
             credential_source,
+            identity: None,
             credential,
             health,
             required_permissions: rules::all_permissions(),
             subscriptions,
         }
+    }
+
+    pub fn with_identity(mut self, identity: Option<String>) -> Self {
+        self.identity = identity;
+        self
     }
 }
 
@@ -720,25 +729,61 @@ pub async fn verify(
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
 ) -> Result<Json<Verification>, AppError> {
-    verify_reading_inner(&state, config, &headers, read_azure).await
+    verify_reading_inner(&state, config, &headers, read_azure_default).await
+}
+
+async fn read_azure_default(config: &Config) -> Result<ReadingWithIdentity, AppError> {
+    read_azure(config, None).await
+}
+
+/// Runs `verify` against an explicit ARM/Graph origin override for tests.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn verify_with_arm_origin(
+    state: &AppState,
+    config: Option<Extension<Arc<Config>>>,
+    headers: &HeaderMap,
+    arm_origin: &str,
+) -> Result<Json<Verification>, AppError> {
+    let origin = arm_origin.to_owned();
+    verify_reading_inner(state, config, headers, async move |cfg| {
+        read_azure(cfg, Some(origin)).await
+    })
+    .await
 }
 
 /// What Verify connection read: whether the credential was accepted, and each subscription.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) type Reading = (CredentialState, Vec<SubscriptionCheck>);
+
+/// What `verify_reading_inner` receives: credential state, resolved identity, and subscriptions.
+type ReadingWithIdentity = (CredentialState, Option<String>, Vec<SubscriptionCheck>);
 
 /// Verify connection's reads of Azure: a token for the identity, then each configured
 /// subscription and the identity's permissions there.
-async fn read_azure(config: &Config) -> Result<Reading, AppError> {
+async fn read_azure(
+    config: &Config,
+    arm_origin_override: Option<String>,
+) -> Result<ReadingWithIdentity, AppError> {
     let client =
         schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
     Ok(
         match auth::token(&client, &config.tenant_id, &config.credentials).await {
             Ok(token) => {
+                let identity = auth::token_identity(&token, &config.credentials);
                 let graph_token =
                     auth::graph_token(&client, &config.tenant_id, &config.credentials).await;
+                #[allow(unused_mut)]
+                let mut arm = Arm::with_graph(client, token, graph_token);
+                #[cfg(any(test, feature = "test-support"))]
+                if let Some(origin) = arm_origin_override {
+                    arm = arm.with_arm_origin(&origin).with_graph_origin(&origin);
+                }
+                #[cfg(not(any(test, feature = "test-support")))]
+                let _ = arm_origin_override;
                 (
                     CredentialState::Accepted,
-                    verify_with(&Arm::with_graph(client, token, graph_token), config).await,
+                    identity,
+                    verify_with(&arm, config).await,
                 )
             }
             Err(error) => (
@@ -749,6 +794,7 @@ async fn read_azure(config: &Config) -> Result<Reading, AppError> {
                         CredentialState::Unavailable
                     }
                 },
+                None,
                 Vec::new(),
             ),
         },
@@ -764,14 +810,18 @@ pub async fn verify_reading(
     headers: &HeaderMap,
     read: impl AsyncFnOnce(&Config) -> Result<Reading, AppError>,
 ) -> Result<Json<Verification>, AppError> {
-    verify_reading_inner(state, config, headers, read).await
+    verify_reading_inner(state, config, headers, async move |cfg| {
+        let (credential, subscriptions) = read(cfg).await?;
+        Ok((credential, None, subscriptions))
+    })
+    .await
 }
 
 async fn verify_reading_inner(
     state: &AppState,
     config: Option<Extension<Arc<Config>>>,
     headers: &HeaderMap,
-    read: impl AsyncFnOnce(&Config) -> Result<Reading, AppError>,
+    read: impl AsyncFnOnce(&Config) -> Result<ReadingWithIdentity, AppError>,
 ) -> Result<Json<Verification>, AppError> {
     state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
@@ -798,7 +848,7 @@ async fn verify_reading_inner(
         .await
         .map_err(errors::database_unavailable)?
     };
-    let (credential, subscriptions) = read(config.as_ref()).await?;
+    let (credential, identity, subscriptions) = read(config.as_ref()).await?;
     let change = match credential {
         CredentialState::Accepted => verified_health(&subscriptions),
         CredentialState::Unavailable => HealthChange {
@@ -830,13 +880,16 @@ async fn verify_reading_inner(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(Verification::new(
-        member,
-        config.credentials.source(),
-        credential,
-        change.state,
-        subscriptions,
-    )))
+    Ok(Json(
+        Verification::new(
+            member,
+            config.credentials.source(),
+            credential,
+            change.state,
+            subscriptions,
+        )
+        .with_identity(identity),
+    ))
 }
 
 #[derive(Serialize, ToSchema)]

@@ -39,6 +39,8 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
   const request = useRef<{ key: string; id: string } | undefined>(undefined);
   const lifetime = useRef<AbortController | null>(null);
   const fixedPolicy = start.policyId !== undefined;
+  /** Opened from a policy it links controls, and from a control it links a policy: the title says the same as the button. */
+  const actionLabel = fixedPolicy ? "Link controls" : "Link policy";
   const startIds = start.controls.map((control) => control.id);
   const chosenIds = chosen.map((control) => control.id);
   const policies = useLinkQuery(policyLinkKeys.policyChoices(access), (signal) => listPolicyChoices(access, signal),
@@ -89,9 +91,9 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Link policy" isDirty={dirty}
+    <FormDrawer isOpen={isOpen} title={actionLabel} isDirty={dirty}
       subtitle="The policy counts for the requirements these controls are mapped to."
-      onClose={onClose} onSubmit={() => void submit()} submitLabel="Link policy" isSubmitting={busy}
+      onClose={onClose} onSubmit={() => void submit()} submitLabel={actionLabel} isSubmitting={busy}
       disabledReason={missing || undefined} error={error || undefined}>
       {policies.status === "error" && (
         <PageFailure

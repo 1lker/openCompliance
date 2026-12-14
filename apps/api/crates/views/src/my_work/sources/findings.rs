@@ -30,8 +30,9 @@ pub(super) const RETESTS: Source = Source {
 
 /// Confirmed findings that are not resolved and have no remediation task yet, for their
 /// remediation owner to assign one when the owner may open a remediation task, and otherwise for
-/// every member who may, naming the owner (`owner_active` false). They have no due date. Each
-/// member's own queue only: the workspace queue already lists the finding for its tester.
+/// every member who may, naming the owner (`owner_active` false). They have no due date: each
+/// waits on those members from the day its original report confirmed it. Each member's own queue
+/// only: the workspace queue already lists the finding for its tester.
 pub(super) const REMEDIATIONS: Source = Source {
     kind: WorkKind::Finding,
     action: WorkAction::AssignRemediation,
@@ -62,6 +63,12 @@ fn tester_query(member_filter: &str, latest: &str) -> String {
     )
 }
 
+/// SQL: the UTC day the original report of the finding aliased `finding` was recorded.
+const CONFIRMED_ON: &str = "(SELECT (report.recorded_at AT TIME ZONE 'UTC')::date
+     FROM external_finding_reports report
+     WHERE (report.workspace_id,report.finding_id)=(finding.workspace_id,finding.id)
+       AND report.outcome='finding_confirmed')";
+
 const MINE: &str = " AND assignment.member_id=$2";
 const NO_REPORT: &str = "IS NULL";
 const NOT_RESOLVED: &str = "<>'resolved'";
@@ -86,7 +93,7 @@ fn remediation_query() -> String {
     format!(
         "SELECT finding.id AS id,NULL::text AS parent_id,NULL::int AS revision,NULL::text AS check_id,
                 NULL::text AS evidence_revision_digest,finding.title AS title,finding.scope AS detail,
-                NULL::date AS due_on,NULL::date AS waiting_since,
+                NULL::date AS due_on,{CONFIRMED_ON} AS waiting_since,
                 finding.remediation_owner_member_id AS owner_member_id,
                 {owner_may_assign} AS owner_active,FALSE AS can_move_due_date
          FROM external_findings finding

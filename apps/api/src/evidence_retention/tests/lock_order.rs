@@ -344,12 +344,7 @@ async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
     let w_ws = workspace.clone();
     let switch_gl_task = tokio::spawn(async move {
         let mut tx = w_pool.begin().await?;
-        let member = access::Member {
-            workspace_id: w_ws,
-            member_id: "operator".to_owned(),
-            role: Role::Operator,
-            presets: Vec::new(),
-        };
+        let member = access::Member::new(&w_ws, "operator", Role::Operator, &[]);
         let saved = open_compliance_gitlab::gitlab::store::save_connection_for_test(
             &mut tx,
             &member,

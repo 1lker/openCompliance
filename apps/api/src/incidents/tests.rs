@@ -18,6 +18,8 @@ use crate::{
     github_routes::tests::harness::skewed_pool,
 };
 
+mod sort;
+
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const INCIDENTS: &str = "/api/incidents";
 

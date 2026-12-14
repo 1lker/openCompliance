@@ -191,6 +191,25 @@ test("a later failing run of the same subject shows the open task, and changing 
     sourceKind: "connector_check", sourceId: check.id, ownerMemberId: assigner.id, severity: "high" }]);
 });
 
+test("an owner change a member handover wrote reads as handed over from the former owner, with the reason given", async ({ page }) => {
+  const successor = { id: "operator-successor", displayName: "Lena Fischer", active: true };
+  const handedOver: RemediationTask = {
+    ...task, owner: successor,
+    history: [...task.history, { kind: "assigned", actor: assigner, owner: successor, recordedAt: "2026-12-10T09:00:00Z",
+      handover: { reason: "Priya Shah is leaving; Lena Fischer takes over her open work.", from: owner } }],
+  };
+  await workspace(page, operator, () => handedOver);
+  await page.goto(route);
+  const history = section(page).getByRole("list", { name: "Task history" });
+  const items = history.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0)).toContainText("Owner changed");
+  await expect(items.nth(0)).toContainText("Handed over from Priya Shah to Lena Fischer");
+  await expect(items.nth(0)).toContainText("Priya Shah is leaving; Lena Fischer takes over her open work.");
+  await expect(items.nth(1)).toContainText("Assigned to Priya Shah");
+  await expect(items.nth(1)).not.toContainText("Handed over");
+});
+
 test("a task fixed by a later complete passing run reads as verified, linked to that run, with no action", async ({ page }) => {
   const proofCheckId = `google-directory-2sv-${"9b1d3e55".repeat(8)}`;
   const verified: RemediationTask = { ...task, checkId: `google-directory-2sv-${"1a2b3c4d".repeat(8)}`, status: "verified",

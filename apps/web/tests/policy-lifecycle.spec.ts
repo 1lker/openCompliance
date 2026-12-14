@@ -410,6 +410,7 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
       asked: ["policy_acknowledgement"],
       groups: {
         overdue: emptyWorkGroup,
+        dueToday: emptyWorkGroup,
         dueSoon: { total: items.length, items, nextCursor: null },
         upcoming: emptyWorkGroup,
         waiting: emptyWorkGroup,
@@ -458,7 +459,7 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
   // 1. Admin assigns the operator (Priya Shah) to the in-force policy.
   await page.goto(`/policies/${POLICY_ID}?tab=acknowledgements`);
   await expect(page.getByRole("heading", { name: POLICY_TITLE, level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Assign policy", exact: true }).click();
   const assignDrawer = page.getByRole("dialog", { name: "Assign policy" });
   await expect(assignDrawer).toBeVisible();
   await assignDrawer.getByRole("button", { name: /^People/ }).click();
@@ -472,7 +473,7 @@ test("assigning an operator to an in-force policy lets the operator acknowledge 
   // 2. Switch to the assigned operator: My work routes directly to /assigned-policies?assignment=77.
   activeActor = assignee;
   await page.goto("/my-work");
-  const ackRow = page.getByRole("row").filter({ hasText: POLICY_TITLE });
+  const ackRow = page.getByRole("listitem").filter({ hasText: POLICY_TITLE });
   await expect(ackRow).toBeVisible();
   const ackLink = ackRow.getByRole("link").first();
   await expect(ackLink).toHaveAttribute("href", `/assigned-policies?assignment=${assignmentId}`);

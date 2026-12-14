@@ -129,11 +129,11 @@ pub(super) async fn connector_workspaces(
     scope: Scope<'_>,
 ) -> Vec<Probe> {
     let github = match &target.github {
-        Setup::Ready(connection) => Some(connection.workspace()),
+        ConnectorSetup::Ready(connection) => Some(connection.workspace()),
         _ => None,
     };
     let google = match &target.google {
-        Setup::Ready(config) => Some(config.workspace()),
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
     let prowler = match &target.prowler_workspace {
@@ -141,7 +141,7 @@ pub(super) async fn connector_workspaces(
         _ => None,
     };
     let azure = match &target.azure {
-        Setup::Ready(config) => Some(config.workspace.as_str()),
+        ConnectorSetup::Ready(config) => Some(config.workspace.as_str()),
         _ => None,
     };
     let entra = match &target.entra {
@@ -260,6 +260,14 @@ pub(super) async fn connector_workspaces(
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
     };
+    let sophos_central = match &target.sophos_central {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let snowflake = match &target.snowflake {
+        ConnectorSetup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
     let tenable_vm = match &target.tenable_vm {
         ConnectorSetup::Ready(config) => Some(config.workspace()),
         _ => None,
@@ -306,6 +314,8 @@ pub(super) async fn connector_workspaces(
         (ProbeId::JiraWorkspace, jira),
         (ProbeId::LinearWorkspace, linear),
         (ProbeId::SnykWorkspace, snyk),
+        (ProbeId::SophosCentralWorkspace, sophos_central),
+        (ProbeId::SnowflakeWorkspace, snowflake),
         (ProbeId::TenableVmWorkspace, tenable_vm),
         (ProbeId::QualysVmdrWorkspace, qualys_vmdr),
     ] {

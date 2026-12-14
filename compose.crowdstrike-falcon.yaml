@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE: /run/secrets/crowdstrike_falcon_client_secret
+    secrets:
+      - crowdstrike_falcon_client_secret
+
+secrets:
+  crowdstrike_falcon_client_secret:
+    file: "${OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE:?Set the host path to the CrowdStrike Falcon API client secret}"

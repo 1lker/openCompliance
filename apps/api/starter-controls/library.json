@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 66,
+  "version": 68,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1426,7 +1426,8 @@
         "onepassword-enrolment-and-leavers@2",
         "bamboohr.roster-complete@1",
         "deel.roster-complete@1",
-        "aws-identity-center-leavers-deactivated@1"
+        "aws-identity-center-leavers-deactivated@1",
+        "snowflake.leavers-disabled@1"
       ],
       "mappings": [
         {
@@ -2492,7 +2493,8 @@
         "aws-identity-center-session-duration@1",
         "onepassword-mfa-not-disabled@1",
         "aws-bedrockagentcore-gateway-authorizer@1",
-        "aws-codebuild-no-plaintext-aws-credentials@1"
+        "aws-codebuild-no-plaintext-aws-credentials@1",
+        "snowflake.users-mfa-or-sso@1"
       ],
       "mappings": [
         {
@@ -3839,7 +3841,8 @@
         "crowdstrike-falcon-sensor-coverage@1",
         "crowdstrike-falcon-edr-telemetry-coverage@1",
         "crowdstrike-falcon-sensor-uninstall-protection@1",
-        "microsoft-defender-endpoint-sensor-coverage@1"
+        "microsoft-defender-endpoint-sensor-coverage@1",
+        "sophos-central-sensor-coverage@1"
       ],
       "mappings": [
         {

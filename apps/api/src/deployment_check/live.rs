@@ -20,13 +20,13 @@ use crate::{
     aws_connector,
     config::setting,
     control_register::prowler,
-    github_routes::{self, Connection},
+    github_routes::Connection,
     google_routes,
     oidc_routes::{self, ProviderSettings},
 };
 
 mod aws;
-mod azure;
+pub(crate) mod azure;
 pub(crate) mod azure_devops;
 pub(crate) mod bamboohr;
 pub(crate) mod bitbucket;
@@ -38,10 +38,10 @@ pub(crate) mod deel;
 pub(crate) mod digitalocean;
 pub(crate) mod entra;
 mod evidence;
-mod github;
+pub(crate) mod github;
 pub(crate) mod gitlab;
-mod google;
-mod google_cloud;
+pub(crate) mod google;
+pub(crate) mod google_cloud;
 pub(crate) mod heroku;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
@@ -60,7 +60,9 @@ pub(crate) mod pagerduty;
 pub(crate) mod qualys_vmdr;
 pub(crate) mod render;
 pub(crate) mod rippling;
+pub(crate) mod snowflake;
 pub(crate) mod snyk;
+pub(crate) mod sophos_central;
 pub(crate) mod supabase;
 pub(crate) mod tenable_vm;
 mod tls;
@@ -154,6 +156,10 @@ pub(crate) enum ProbeId {
     LinearWorkspace,
     SnykConnection,
     SnykWorkspace,
+    SophosCentralConnection,
+    SophosCentralWorkspace,
+    SnowflakeConnection,
+    SnowflakeWorkspace,
     TenableVmConnection,
     TenableVmWorkspace,
     QualysVmdrConnection,
@@ -335,12 +341,12 @@ pub(crate) struct Target {
     pub(crate) origin: String,
     pub(crate) public_demo: bool,
     pub(crate) oidc: Setup<ProviderSettings>,
-    pub(crate) github: Setup<Connection>,
-    pub(crate) google: Setup<Arc<google_routes::Config>>,
-    pub(crate) google_cloud: Setup<Arc<crate::google_cloud::Config>>,
+    pub(crate) github: ConnectorSetup<Connection, github::Issue>,
+    pub(crate) google: ConnectorSetup<Arc<google_routes::Config>, google::Issue>,
+    pub(crate) google_cloud: ConnectorSetup<Arc<crate::google_cloud::Config>, google_cloud::Issue>,
     pub(crate) aws: Result<Option<Arc<aws_connector::Config>>, aws_connector::ConfigError>,
     pub(crate) prowler_workspace: Setup<String>,
-    pub(crate) azure: Setup<Arc<crate::azure::Config>>,
+    pub(crate) azure: ConnectorSetup<Arc<crate::azure::Config>, azure::Issue>,
     pub(crate) entra: ConnectorSetup<Arc<crate::entra::Config>, entra::Issue>,
     pub(crate) okta: ConnectorSetup<Arc<crate::okta_connector::Config>, okta::Issue>,
     pub(crate) rippling: ConnectorSetup<Arc<crate::rippling::Config>, rippling::Issue>,
@@ -376,6 +382,9 @@ pub(crate) struct Target {
     pub(crate) jira: ConnectorSetup<Arc<crate::jira::Config>, jira::Issue>,
     pub(crate) linear: ConnectorSetup<Arc<crate::linear::Config>, linear::Issue>,
     pub(crate) snyk: ConnectorSetup<Arc<crate::snyk::Config>, snyk::Issue>,
+    pub(crate) sophos_central:
+        ConnectorSetup<Arc<crate::sophos_central::Config>, sophos_central::Issue>,
+    pub(crate) snowflake: ConnectorSetup<Arc<crate::snowflake::Config>, snowflake::Issue>,
     pub(crate) tenable_vm: ConnectorSetup<Arc<crate::tenable_vm::Config>, tenable_vm::Issue>,
     pub(crate) qualys_vmdr: ConnectorSetup<Arc<crate::qualys_vmdr::Config>, qualys_vmdr::Issue>,
     pub(crate) evidence_directory: Option<PathBuf>,
@@ -391,14 +400,14 @@ impl Target {
             origin: policy.origin().to_owned(),
             public_demo: policy.public_demo,
             oidc: oidc.into(),
-            github: github_routes::configure(policy, shared_oidc).into(),
-            google: google_routes::Config::load(policy, shared_oidc).into(),
-            google_cloud: crate::google_cloud::Config::load(policy, shared_oidc).into(),
+            github: github::load(policy, shared_oidc),
+            google: google::load(policy, shared_oidc),
+            google_cloud: google_cloud::load(policy, shared_oidc),
             aws: aws_connector::Config::load(policy.public_demo, shared_oidc),
             prowler_workspace: prowler::configure()
                 .map(|scope| scope.map(|scope| scope.workspace().to_owned()))
                 .into(),
-            azure: crate::azure::Config::load(policy, shared_oidc).into(),
+            azure: azure::load(policy, shared_oidc),
             entra: entra::load(policy, shared_oidc),
             okta: okta::load(policy, shared_oidc),
             rippling: rippling::load(policy, shared_oidc),
@@ -428,6 +437,8 @@ impl Target {
             jira: jira::load(policy, shared_oidc),
             linear: linear::load(policy, shared_oidc),
             snyk: snyk::load(policy, shared_oidc),
+            sophos_central: sophos_central::load(policy, shared_oidc),
+            snowflake: snowflake::load(policy, shared_oidc),
             tenable_vm: tenable_vm::load(policy, shared_oidc),
             qualys_vmdr: qualys_vmdr::load(policy, shared_oidc),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
@@ -478,7 +489,6 @@ async fn core_and_cloud_probes(
     target: &Target,
     pool: Option<&PgPool>,
     scope: Scope<'_>,
-    shared_oidc: bool,
     paused: bool,
 ) -> Vec<Probe> {
     let (oidc, tls, github, google, cloud, azure, aws) = tokio::join!(
@@ -489,13 +499,7 @@ async fn core_and_cloud_probes(
         )),
         Box::pin(github::probes(&target.github, pool, scope, paused)),
         Box::pin(google::probes(&target.google, scope, paused)),
-        Box::pin(google_cloud::probes(
-            &target.google_cloud,
-            scope,
-            target.public_demo,
-            shared_oidc,
-            paused,
-        )),
+        Box::pin(google_cloud::probes(&target.google_cloud, scope, paused)),
         Box::pin(azure::probes(&target.azure, scope, paused)),
         Box::pin(aws::probes(&target.aws, scope, paused)),
     );
@@ -601,7 +605,19 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
 }
 
 async fn saas_and_vulnerability_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> {
-    let (onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, tenable_vm, qualys_vmdr) = tokio::join!(
+    let (
+        onepassword,
+        pagerduty,
+        bamboohr,
+        deel,
+        jira,
+        linear,
+        snyk,
+        sophos_central,
+        snowflake,
+        tenable_vm,
+        qualys_vmdr,
+    ) = tokio::join!(
         onepassword::probes(&target.onepassword, scope),
         pagerduty::probes(&target.pagerduty, scope),
         bamboohr::probes(&target.bamboohr, scope),
@@ -609,6 +625,8 @@ async fn saas_and_vulnerability_probes(target: &Target, scope: Scope<'_>) -> Vec
         jira::probes(&target.jira, scope),
         linear::probes(&target.linear, scope),
         snyk::probes(&target.snyk, scope),
+        sophos_central::probes(&target.sophos_central, scope),
+        snowflake::probes(&target.snowflake, scope),
         tenable_vm::probes(&target.tenable_vm, scope),
         qualys_vmdr::probes(&target.qualys_vmdr, scope),
     );
@@ -620,6 +638,8 @@ async fn saas_and_vulnerability_probes(target: &Target, scope: Scope<'_>) -> Vec
     probes.extend(jira);
     probes.extend(linear);
     probes.extend(snyk);
+    probes.extend(sophos_central);
+    probes.extend(snowflake);
     probes.extend(tenable_vm);
     probes.extend(qualys_vmdr);
     probes
@@ -656,7 +676,6 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         Setup::Ready(settings) => Some(settings.issuer()),
         _ => None,
     };
-    let shared_oidc = matches!(target.oidc, Setup::Ready(_));
     // Fail closed whenever active `production` identity cannot be confirmed (missing pool, DB
     // error, pre-0157 database, staged pending restore, or unassisted clone fingerprint drift).
     let paused = match pool {
@@ -666,13 +685,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         None => true,
     };
     let (core, identity, devices, saas, host) = tokio::join!(
-        Box::pin(core_and_cloud_probes(
-            target,
-            pool,
-            scope,
-            shared_oidc,
-            paused,
-        )),
+        Box::pin(core_and_cloud_probes(target, pool, scope, paused)),
         Box::pin(identity_and_platform_probes(target, scope, paused)),
         Box::pin(device_and_scm_probes(target, scope)),
         Box::pin(saas_and_vulnerability_probes(target, scope)),

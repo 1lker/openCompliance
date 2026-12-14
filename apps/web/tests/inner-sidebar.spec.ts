@@ -6,7 +6,7 @@ import { connector, routeInventory } from "./support/connectorInventory";
 import { routeContinuity } from "./support/engagementAssurance";
 import { connections, mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
-import { chooseSectionPicker } from "./support/sectionPicker";
+import { revealFilterCombobox } from "./support/filterBar";
 
 type ProwlerScanImportDetailResponse = components["schemas"]["ProwlerScanImportDetailResponse"];
 
@@ -110,7 +110,7 @@ const peopleJoinsVerified: components["schemas"]["PeopleJoinsStatus"] = {
 };
 
 test(
-  "Connectors renders inner sidebar with All connectors + connected connectors on desktop and section picker below 1024 px",
+  "Connectors shows its views as tabs at every width, and a connected connector is reached from All connectors with Status set to Connected",
   { tag: ["@tablet", "@narrow"] },
   async ({ page }) => {
     await mockOperatorWorkspace(page);
@@ -121,53 +121,32 @@ test(
     await page.goto("/connectors");
     await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
 
-    const width = page.viewportSize()?.width ?? 1440;
-    const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
-    await expect(page.getByRole("navigation", { name: "Connectors sections", exact: true })).toHaveCount(0);
+    const tabs = page.getByRole("navigation", { name: "Connectors sections", exact: true });
+    await expect(tabs.getByRole("link", { name: "All connectors", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "Connector coverage", exact: true })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
 
-    if (width >= 1024) {
-      await expect(innerNav).toBeVisible();
-      await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toHaveAttribute("aria-current", "page");
-      await expect(innerNav.getByRole("link", { name: "Connector coverage", exact: true })).toBeVisible();
-      await expect(innerNav.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
-      await expect(innerNav.getByRole("link", { name: "AWS", exact: true })).toBeVisible();
-      await expect(innerNav.getByText("People joins")).toHaveCount(0);
-      await innerNav.getByRole("link", { name: "GitHub", exact: true }).click();
-    } else {
-      await expect(innerNav).toHaveCount(0);
-      await chooseSectionPicker(page, "Connectors navigation", "GitHub");
-    }
-
+    // The connected connectors are one Status choice away on All connectors.
+    await (await revealFilterCombobox(page, /^Status/)).click();
+    await page.getByRole("option", { name: "Connected", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("status")).toBe("connected");
+    await page.getByRole("main").getByRole("link", { name: "GitHub", exact: true }).click();
     await expect(page).toHaveURL(/\/github$/);
-    if (width >= 1024) {
-      await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("aria-current", "page");
-    }
-    await expect(page.getByRole("navigation", { name: "Connectors sections", exact: true })).toHaveCount(0);
+    await expect(tabs).toHaveCount(0);
 
     const breadcrumb = page.getByRole("navigation", { name: "Page location", exact: true });
     await expect(breadcrumb).toContainText("Evidence");
     await expect(breadcrumb).toContainText("Connectors");
     await expect(breadcrumb.getByText("GitHub", { exact: true })).toHaveCount(1);
 
-    // Return to All connectors, then switch to Connector coverage via inner sidebar or section picker.
-    if (width >= 1024) {
-      await innerNav.getByRole("link", { name: "All connectors", exact: true }).click();
-    } else {
-      await chooseSectionPicker(page, "Connectors navigation", "All connectors");
-    }
-    await expect(page).toHaveURL(/\/connectors$/);
-
-    if (width >= 1024) {
-      await innerNav.getByRole("link", { name: "Connector coverage", exact: true }).click();
-    } else {
-      await chooseSectionPicker(page, "Connectors navigation", "Connector coverage");
-    }
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).searchParams.get("status")).toBe("connected");
+    await tabs.getByRole("link", { name: "Connector coverage", exact: true }).click();
     await expect(page).toHaveURL(/\/connectors\/coverage$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
-    if (width >= 1024) {
-      await expect(innerNav.getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("aria-current", "page");
-      await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).not.toHaveAttribute("aria-current", "page");
-    }
+    await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
+    await expect(tabs.getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(tabs.getByRole("link", { name: "All connectors", exact: true })).not.toHaveAttribute("aria-current", "page");
 
     await expectNoHorizontalOverflow(page);
   },
@@ -271,60 +250,18 @@ test("compliance manager on /connectors/coverage sees only allowed overview link
   );
 
   await page.goto("/connectors/coverage");
-  await expect(page.getByRole("heading", { level: 1, name: "Connector coverage", exact: true })).toBeVisible();
-  const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
-  await expect(innerNav).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(innerNav.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Connectors", exact: true })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Connectors sections", exact: true });
+  await expect(tabs.getByRole("link", { name: "Connector coverage", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Prowler scans", exact: true })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "All connectors", exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Connectors", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   expect(inventoryRequests).toBe(0);
 });
 
-test("cold-loading an unconfigured GitHub connector lists only the connected connectors, not GitHub, in the inner sidebar", async ({ page }) => {
-  await mockOperatorWorkspace(page);
-  await page.route(connections.github.path, (route) =>
-    route.fulfill({ json: connections.github.notSetUp }),
-  );
-  const reads = await routeInventory(page, operator, () => [connector("aws"), connector("snyk")]);
-
-  await page.goto("/github");
-  await expect(page.getByRole("heading", { level: 1, name: "GitHub", exact: true })).toBeVisible();
-
-  const innerNav = page.getByRole("navigation", { name: "Connectors navigation", exact: true });
-  await expect(innerNav).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "All connectors", exact: true })).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "AWS", exact: true })).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "Snyk", exact: true })).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "GitHub", exact: true })).toHaveCount(0);
-  await expect(innerNav.locator('[aria-current="page"]')).toHaveCount(0);
-  expect(reads()).toBe(1);
-
-  await innerNav.getByRole("link", { name: "Snyk", exact: true }).click();
-  await expect(page).toHaveURL(/\/snyk$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Snyk", exact: true })).toBeVisible();
-  await expect(innerNav.getByRole("link", { name: "Snyk", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(
-    page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Connectors", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-});
-
-test("below 1024 px an unconfigured connector's page offers the connected connectors in the section picker", async ({ page }) => {
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await mockOperatorWorkspace(page);
-  await page.route(connections.github.path, (route) =>
-    route.fulfill({ json: connections.github.notSetUp }),
-  );
-  await routeInventory(page, operator, () => [connector("aws"), connector("snyk")]);
-
-  await page.goto("/github");
-  await chooseSectionPicker(page, "Connectors navigation", "AWS");
-  await expect(page).toHaveURL(/\/aws$/);
-});
-
-test("Connectors omits desktop sidebar and compact picker when only one Connectors view is allowed (itemCount <= 1)", async ({ page }) => {
+test("Connectors shows no tabs when only one Connectors view is allowed (itemCount <= 1)", async ({ page }) => {
   await mockOperatorWorkspace(page);
   const controlOwner: WorkspaceAccess = {
     workspaceId: operator.workspaceId,
@@ -352,16 +289,14 @@ test("Connectors omits desktop sidebar and compact picker when only one Connecto
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/connectors/prowler-scans");
   await expect(page.getByRole("heading", { level: 1, name: "Prowler scans", exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Connectors sections", exact: true })).toHaveCount(0);
 
   await page.setViewportSize({ width: 768, height: 1024 });
-  await expect(page.getByRole("navigation", { name: "Connectors navigation", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: /^Connectors navigation/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Connectors navigation/ })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Connectors sections", exact: true })).toHaveCount(0);
 });
 
 test(
-  "Audit engagement renders Overview summary links, inner sidebar on desktop, and below-header section picker below 1024 px with ?section= history",
+  "Audit engagement renders Overview summary links and its section tabs at every width with ?section= history",
   { tag: "@narrow" },
   async ({ page }) => {
     await mockOperatorWorkspace(page);
@@ -412,10 +347,9 @@ test(
     await page.goto("/audits/engagements?engagement=eng-1");
     await expect(page.getByRole("heading", { level: 1, name: activeEngagement.title, exact: true })).toBeVisible();
 
-    const width = page.viewportSize()?.width ?? 1440;
-    const innerNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
+    const sectionTabs = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
 
-    // Overview renders a short status and blockers summary without repeating the inner sidebar sections.
+    // Overview renders a short status and blockers summary without repeating the section tabs.
     const overviewRegion = page.getByRole("region", { name: "Overview", exact: true });
     await expect(overviewRegion).toBeVisible();
     await expect(overviewRegion).toContainText("1 active reviewer");
@@ -424,37 +358,30 @@ test(
     await expect(overviewRegion.getByRole("link", { name: "Details", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Selected evidence", exact: true })).toHaveCount(0);
 
-    if (width >= 1024) {
-      await expect(innerNav).toBeVisible();
-      await expect(innerNav.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(sectionTabs.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "true");
 
-      await innerNav.getByRole("link", { name: /^Selected evidence/ }).click();
-      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
-      await expect(innerNav.getByRole("link", { name: /^Selected evidence/ })).toHaveAttribute("aria-current", "page");
+    await sectionTabs.getByRole("link", { name: /^Selected evidence/ }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
+    await expect(sectionTabs.getByRole("link", { name: /^Selected evidence/ })).toHaveAttribute("aria-current", "true");
 
-      // Opening a pinned evidence check preserves ?section=evidence in the URL.
-      await page.getByRole("link", { name: sampleCheck.title, exact: true }).click();
-      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
+    // Opening a pinned evidence check preserves ?section=evidence in the URL.
+    await page.getByRole("link", { name: sampleCheck.title, exact: true }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
 
-      await innerNav.getByRole("link", { name: "Details", exact: true }).click();
-      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("details");
+    await sectionTabs.getByRole("link", { name: "Details", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("details");
 
-      await page.goBack();
-      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
+    await page.goBack();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("evidence");
 
-      await page.goForward();
-      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("details");
-    } else {
-      await expect(innerNav).toHaveCount(0);
-      await chooseSectionPicker(page, "Audit engagement sections", "Audit team");
-      await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("team");
-    }
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("details");
 
     await expectNoHorizontalOverflow(page);
   },
 );
 
-test("resizing across 1024 px keeps open Settings drawer and draft input intact without remounting", async ({ page }) => {
+test("resizing across 640 px keeps an open Settings drawer and draft input intact without remounting", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await page.setViewportSize({ width: 1100, height: 800 });
 
@@ -471,13 +398,13 @@ test("resizing across 1024 px keeps open Settings drawer and draft input intact 
   await displayName.fill("Ada Lovelace");
   await expect(displayName).toHaveValue("Ada Lovelace");
 
-  // Cross below 1024 px: inner sidebar switches to compact picker, but the hosted screen and drawer stay mounted.
-  await page.setViewportSize({ width: 900, height: 800 });
+  // Cross below 640 px: Settings becomes a sheet showing the section, but the hosted screen and drawer stay mounted.
+  await page.setViewportSize({ width: 600, height: 800 });
   await expect(settingsNav).toHaveCount(0);
   await expect(drawer).toBeVisible();
   await expect(displayName).toHaveValue("Ada Lovelace");
 
-  // Cross back above 1024 px: inner sidebar returns with the same open drawer and draft text intact.
+  // Cross back above 640 px: the section list returns with the same open drawer and draft text intact.
   await page.setViewportSize({ width: 1100, height: 800 });
   await expect(settingsNav).toBeVisible();
   await expect(drawer).toBeVisible();

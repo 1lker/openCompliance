@@ -88,22 +88,24 @@ fn sorted(ids: &[i64]) -> Vec<String> {
 
 /// Every item of the queue as (group, kind, title), in the order the response lists them.
 fn flat(body: &Value) -> Vec<(String, String, String)> {
-    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
-        .into_iter()
-        .flat_map(|group| {
-            body["groups"][group]["items"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(move |item| {
-                    (
-                        group.to_owned(),
-                        item["kind"].as_str().unwrap().to_owned(),
-                        item["title"].as_str().unwrap().to_owned(),
-                    )
-                })
-        })
-        .collect()
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| {
+        body["groups"][group]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(move |item| {
+                (
+                    group.to_owned(),
+                    item["kind"].as_str().unwrap().to_owned(),
+                    item["title"].as_str().unwrap().to_owned(),
+                )
+            })
+    })
+    .collect()
 }
 
 fn entry(group: &str, kind: &str, title: &str) -> (String, String, String) {
@@ -213,6 +215,16 @@ fn a_check_waiting_for_follow_up_asks_only_members_whose_follow_up_the_api_admit
             WorkKind::RiskOwnerAcceptance,
             "POST",
             "/program/risks/{id}/owner-acceptance",
+        ),
+        (
+            WorkKind::PolicyAcknowledgementsOverdue,
+            "POST",
+            "/program/policies/{id}/distribution/rounds/{round_id}/remind",
+        ),
+        (
+            WorkKind::PolicyAcknowledgementRenewal,
+            "POST",
+            "/program/policies/{id}/distribution/rounds",
         ),
     ] {
         let source = SOURCES

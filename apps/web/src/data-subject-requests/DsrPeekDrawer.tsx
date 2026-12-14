@@ -112,7 +112,7 @@ export function DsrPeekDrawer({
     >
       {notFound ? (
         <EmptyState
-          headingLevel={2}
+          headingLevel={3}
           isCompact
           title="Request not found"
           description={
@@ -164,7 +164,7 @@ export function DsrPeekDrawer({
                 </Text>
               </MetadataListItem>
               <MetadataListItem label="Identity verification">
-                <DsrVerificationText status={record.identityVerificationStatus} />
+                <DsrVerificationText status={record.identityVerificationStatus} closed={isDsrClosed(record)} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
                 <OwnerField

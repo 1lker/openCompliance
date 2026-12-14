@@ -3,7 +3,7 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -17,15 +17,18 @@ import {
   InlineFact,
   InlineFacts,
   InlineRow,
-  ItemLines,
   MachineText,
   Page,
   PageFailure,
   Region,
   RegisterTable,
+  RowSummary,
   TightStack,
   type FactItem,
 } from "../ui/layout";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { connectorsViewTabs } from "../connectors/ConnectorsShell";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -35,7 +38,6 @@ import { ProwlerExportInstructions } from "./ProwlerExportInstructions";
 import { ProwlerImportDrawer } from "./ProwlerImportDrawer";
 import {
   accountSourceLabel,
-  formatByteSize,
   formatVersionRange,
   prowlerRegisterErrorMessage,
   type ProwlerImportSettings,
@@ -45,9 +47,12 @@ import { ProwlerSettingsDrawer } from "./ProwlerSettingsDrawer";
 import { useProwlerImportSettings } from "./useProwlerImportSettings";
 import { useProwlerScans } from "./useProwlerScans";
 
+type RegisterTab = "scans" | "settings";
+
 type RegisterRouteState = {
   after: string | null;
   page: number;
+  tab: RegisterTab;
 };
 
 function parseRegisterRoute(search: string): RegisterRouteState {
@@ -56,7 +61,18 @@ function parseRegisterRoute(search: string): RegisterRouteState {
   const after = rawAfter.length > 0 ? rawAfter : null;
   const parsedPage = Number.parseInt(params.get("page") ?? "", 10);
   const page = after !== null && Number.isSafeInteger(parsedPage) && parsedPage >= 2 ? parsedPage : 1;
-  return { after, page };
+  const tab: RegisterTab = params.get("tab") === "settings" ? "settings" : "scans";
+  return { after, page, tab };
+}
+
+function registerTabHref(tab: RegisterTab): string {
+  return workspaceHref("prowler-scans", tab === "settings" ? { tab: "settings" } : undefined);
+}
+
+function registerTabSearch(tab: RegisterTab): string {
+  const params = new URLSearchParams({ view: "prowler-scans" });
+  if (tab === "settings") params.set("tab", "settings");
+  return `?${params.toString()}`;
 }
 
 function buildRegisterHref(after: string | null, page: number): string {
@@ -93,9 +109,9 @@ function joinParts(parts: readonly string[]): string {
 }
 
 /**
- * Prowler scans register (`/prowler-scans`): DESIGN.md pattern 1 (Astryx `table-filter` register
- * with frameless `Facts`, newest-first cursor-paged scan list, import `FormDrawer`, and settings
- * shown on the register and edited in a `FormDrawer`).
+ * Prowler scans register (`/connectors/prowler-scans`): DESIGN.md pattern 1, as two link tabs: Scans, a newest-first
+ * cursor-paged list of one-column rows with the import `FormDrawer`, and Import settings, frameless `Facts` edited in
+ * a `FormDrawer`.
  */
 export function ProwlerScansPage({
   access,
@@ -146,95 +162,34 @@ export function ProwlerScansPage({
     return prowlerScanRecordHref(scanId, fromSearch ? { from: fromSearch } : undefined);
   }
 
-  const desktopColumns: TableColumn<ProwlerScanImportSummary>[] = [
+  // One column of two-line rows (list-row spec): the report with its state at the end of the title line, over its
+  // failures (first, so a phone's cut line keeps them), account and Prowler version, with the time it was observed in
+  // the end slot of that line.
+  const columns: TableColumn<ProwlerScanImportSummary>[] = [
     {
       key: "report",
       header: "Report",
-      width: proportional(2),
+      width: proportional(1, { minWidth: 0 }),
       renderCell: (scan) => (
-        <ItemLines
-          lead={(
-            <Link href={scanHref(scan.id)} hasUnderline>
+        <RowSummary
+          title={(
+            <Link href={scanHref(scan.id)} color="inherit">
               <BreakAtSeparators value={scan.fileName} />
             </Link>
           )}
-          supporting={(
+          status={<LifecycleText kind="record" state={scan.isLatestByObservationTime ? "active" : "superseded"} />}
+          meta={(
             <InlineFacts>
+              <InlineFact>
+                {scan.findingCount} {scan.findingCount === 1 ? "finding" : "findings"}, {scan.failedCount} failed
+              </InlineFact>
               <InlineFact>
                 AWS <MachineText as="span" type="supporting" color="secondary">{scan.accountId}</MachineText>
               </InlineFact>
               <InlineFact>Prowler {scan.scannerVersion}</InlineFact>
-              <InlineFact>{formatByteSize(scan.sourceSizeBytes)}</InlineFact>
             </InlineFacts>
           )}
-        />
-      ),
-    },
-    {
-      key: "observed",
-      header: "Observed",
-      width: pixel(190),
-      renderCell: (scan) => <DateText value={scan.observedAt} withTime />,
-    },
-    {
-      key: "findings",
-      header: "Findings",
-      width: proportional(1),
-      renderCell: (scan) => (
-        <ItemLines
-          lead={<Text hasTabularNumbers>{scan.findingCount} {scan.findingCount === 1 ? "finding" : "findings"}</Text>}
-          supporting={(
-            <InlineFacts>
-              <InlineFact>{scan.passedCount} passed</InlineFact>
-              <InlineFact>{scan.failedCount} failed</InlineFact>
-              {scan.mutedCount > 0 && <InlineFact>{scan.mutedCount} muted</InlineFact>}
-              {scan.insufficientEvidenceCount > 0 && (
-                <InlineFact>{scan.insufficientEvidenceCount} insufficient</InlineFact>
-              )}
-            </InlineFacts>
-          )}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: pixel(140),
-      renderCell: (scan) => (
-        <LifecycleText kind="record" state={scan.isLatestByObservationTime ? "active" : "superseded"} />
-      ),
-    },
-  ];
-
-  const narrowColumns: TableColumn<ProwlerScanImportSummary>[] = [
-    {
-      key: "scan",
-      header: "Scan",
-      width: proportional(1),
-      renderCell: (scan) => (
-        <ItemLines
-          lead={(
-            <Link href={scanHref(scan.id)} hasUnderline>
-              <BreakAtSeparators value={scan.fileName} />
-            </Link>
-          )}
-          supporting={(
-            <InlineFacts>
-              <InlineFact><DateText value={scan.observedAt} withTime /></InlineFact>
-              <InlineFact>Prowler {scan.scannerVersion}</InlineFact>
-              <InlineFact>
-                AWS <MachineText as="span" type="supporting" color="secondary">{scan.accountId}</MachineText>
-              </InlineFact>
-            </InlineFacts>
-          )}
-          body={(
-            <InlineRow>
-              <LifecycleText kind="record" state={scan.isLatestByObservationTime ? "active" : "superseded"} />
-              <Text hasTabularNumbers color="secondary">
-                {scan.findingCount} findings · {scan.failedCount} failed
-              </Text>
-            </InlineRow>
-          )}
+          date={<DateText value={scan.observedAt} withTime />}
         />
       ),
     },
@@ -353,39 +308,32 @@ export function ProwlerScansPage({
       : `${rows.length} ${rows.length === 1 ? "scan" : "scans"} shown`
     : undefined;
 
-  const scansMeta = pageData
-    ? scansRefreshFailed && scans.loadedAt ? (
-      <>
-        {countText} · Loaded <DateText value={new Date(scans.loadedAt).toISOString()} withTime />
-      </>
-    ) : countText
-    : undefined;
+  const scansMeta = pageData ? (
+    <InlineFacts
+      items={[
+        countText,
+        scansRefreshFailed && scans.loadedAt
+          ? <>Loaded <DateText value={new Date(scans.loadedAt).toISOString()} withTime /></>
+          : undefined,
+      ]}
+    />
+  ) : undefined;
 
   const supportedProwlerText = settingsReply
     ? `Prowler ${formatVersionRange(settingsReply.supportedVersionRange, settingsReply.supportedReleases)}`
     : undefined;
 
-  const settingsMeta = settings
-    ? settingsRefreshFailed && settingsHook.loadedAt ? (
-      settings.updatedAt ? (
-        <>
-          {supportedProwlerText ? `${supportedProwlerText} · ` : null}
-          Updated <DateText value={settings.updatedAt} withTime /> · Loaded{" "}
-          <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime />
-        </>
-      ) : (
-        <>
-          {supportedProwlerText ? `${supportedProwlerText} · ` : null}
-          Loaded <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime />
-        </>
-      )
-    ) : settings.updatedAt ? (
-      <>
-        {supportedProwlerText ? `${supportedProwlerText} · ` : null}
-        Updated <DateText value={settings.updatedAt} withTime />
-      </>
-    ) : supportedProwlerText
-    : undefined;
+  const settingsMeta = settings ? (
+    <InlineFacts
+      items={[
+        supportedProwlerText,
+        settings.updatedAt ? <>Updated <DateText value={settings.updatedAt} withTime /></> : undefined,
+        settingsRefreshFailed && settingsHook.loadedAt
+          ? <>Loaded <DateText value={new Date(settingsHook.loadedAt).toISOString()} withTime /></>
+          : undefined,
+      ]}
+    />
+  ) : undefined;
 
   const accountMissing = Boolean(settings && !settings.expectedAccountId);
   const importDisabledReason = !settings
@@ -443,118 +391,153 @@ export function ProwlerScansPage({
     },
   ] : [];
 
-  return (
-    <Page
-      type="register"
-      description="Import AWS reports from Prowler, an open-source AWS security scanner, and track scope coverage."
-      notice={notice}
-      primaryAction={canManage ? (
-        <Button
-          label="Import scan"
-          variant="primary"
-          isDisabled={Boolean(importDisabledReason)}
-          tooltip={importDisabledReason}
-          aria-describedby={showSetupEmptyState ? importDisabledReasonId : undefined}
-          onClick={() => setImportOpen(true)}
-        />
-      ) : undefined}
-      overlays={canManage ? (
-        <>
-          <ProwlerImportDrawer
-            isOpen={importOpen}
-            isSubmitting={scans.upload.isPending}
-            settingsReply={settingsReply}
-            onClose={() => setImportOpen(false)}
-            onOpenSettings={() => {
-              setImportOpen(false);
-              setSettingsOpen(true);
-            }}
-            onUpload={(file) => scans.upload.mutateAsync(file)}
-            onImported={() => {
-              setImportOpen(false);
-              if (route.page > 1) {
-                pageCursorsRef.current = new Map([[1, null]]);
-                onNavigateSearch(buildRegisterSearch(null, 1), { replace: true });
-              }
-            }}
-          />
-
-          <ProwlerSettingsDrawer
-            isOpen={settingsOpen}
-            isSubmitting={settingsHook.save.isPending}
-            settingsReply={settingsReply}
-            settingsLoading={settingsHook.status === "loading"}
-            settingsError={settingsHook.failure}
-            catalog={settingsHook.catalog}
-            catalogLoading={settingsHook.catalogLoading}
-            catalogError={settingsHook.catalogError}
-            onRetrySettings={settingsHook.retry}
-            onRetryCatalog={settingsHook.retryCatalog}
-            onClose={() => setSettingsOpen(false)}
-            onSave={(input) => settingsHook.save.mutateAsync(input)}
-            onSaved={() => setSettingsOpen(false)}
-          />
-        </>
-      ) : undefined}
+  // The expected scope is a quiet link at the right end of the Connectors tabs row, at its own address (the Prowler
+  // scans tab leads back to the scans). The scan count, or the settings' facts and the edit action, sit beside it
+  // instead of in two region headings. The set-up state, before an account is set, has no link.
+  const settingsLink = (
+    <Link
+      href={registerTabHref("settings")}
+      color="secondary"
+      aria-current={route.tab === "settings" ? "page" : undefined}
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onNavigateSearch(registerTabSearch("settings"));
+      }}
     >
-      {showSetupEmptyState ? (
-        canManage ? (
-          <>
-            <Region
-              title="Set up Prowler imports"
-              meta={supportedProwlerText}
-            >
-              <ContentStack id={importDisabledReasonId}>
-                <EmptyState
-                  isCompact
-                  headingLevel={3}
-                  title="Set an AWS account to import scans"
-                  description="Save your 12-digit AWS account ID or connect AWS to import JSON-OCSF reports."
-                  actions={(
-                    <Actions stretchBelow="narrow">
-                      <Button
-                        label="Set AWS account"
-                        variant="secondary"
-                        onClick={() => setSettingsOpen(true)}
-                      />
-                      {canOpenAws && (
-                        <Button
-                          label="Open AWS connector"
-                          variant="ghost"
-                          href={workspaceHref("aws")}
-                        />
-                      )}
-                    </Actions>
-                  )}
-                />
-              </ContentStack>
-            </Region>
+      Import settings
+    </Link>
+  );
+  const tabsEnd = showSetupEmptyState ? undefined : (
+    <InlineRow>
+      {route.tab === "settings" ? settingsMeta : scansMeta}
+      {settingsLink}
+      {route.tab === "settings" && canManage && (
+        <Button label="Edit settings" variant="secondary" onClick={() => setSettingsOpen(true)} />
+      )}
+    </InlineRow>
+  );
 
-            <Region title="How to export a report from Prowler">
-              <ProwlerExportInstructions settings={settings} />
-            </Region>
-          </>
-        ) : (
-          <Region
-            title="Imported scans"
-            meta={scansMeta}
-          >
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title="Prowler imports are not set up yet"
-              description="Ask a workspace administrator or compliance manager to set an AWS account and import Prowler reports."
+  return (
+    <PageHostProvider areaTabs={connectorsViewTabs(access, "prowler-scans", tabsEnd)}>
+      <Page
+        type="register"
+        description="Import AWS reports from Prowler, an open-source AWS security scanner, and track scope coverage."
+        notice={notice}
+        primaryAction={canManage ? (
+          <Button
+            label="Import scan"
+            variant="primary"
+            isDisabled={Boolean(importDisabledReason)}
+            tooltip={importDisabledReason}
+            aria-describedby={showSetupEmptyState ? importDisabledReasonId : undefined}
+            onClick={() => setImportOpen(true)}
+          />
+        ) : undefined}
+        overlays={canManage ? (
+          <>
+            <ProwlerImportDrawer
+              isOpen={importOpen}
+              isSubmitting={scans.upload.isPending}
+              settingsReply={settingsReply}
+              onClose={() => setImportOpen(false)}
+              onOpenSettings={() => {
+                setImportOpen(false);
+                setSettingsOpen(true);
+              }}
+              onUpload={(file) => scans.upload.mutateAsync(file)}
+              onImported={() => {
+                setImportOpen(false);
+                if (route.page > 1) {
+                  pageCursorsRef.current = new Map([[1, null]]);
+                  onNavigateSearch(buildRegisterSearch(null, 1), { replace: true });
+                }
+              }}
             />
-          </Region>
-        )
-      ) : (
-        <>
-          <Region
-            title="Imported scans"
-            meta={scansMeta}
-            aria-busy={scans.isFetching || undefined}
-          >
-            <ContentStack>
+
+            <ProwlerSettingsDrawer
+              isOpen={settingsOpen}
+              isSubmitting={settingsHook.save.isPending}
+              settingsReply={settingsReply}
+              settingsLoading={settingsHook.status === "loading"}
+              settingsError={settingsHook.failure}
+              catalog={settingsHook.catalog}
+              catalogLoading={settingsHook.catalogLoading}
+              catalogError={settingsHook.catalogError}
+              onRetrySettings={settingsHook.retry}
+              onRetryCatalog={settingsHook.retryCatalog}
+              onClose={() => setSettingsOpen(false)}
+              onSave={(input) => settingsHook.save.mutateAsync(input)}
+              onSaved={() => setSettingsOpen(false)}
+            />
+          </>
+        ) : undefined}
+      >
+        {showSetupEmptyState ? (
+          canManage ? (
+            <>
+              <Region
+                title="Set up Prowler imports"
+                meta={supportedProwlerText}
+              >
+                <ContentStack id={importDisabledReasonId}>
+                  <EmptyState
+                    isCompact
+                    headingLevel={3}
+                    title="Set an AWS account to import scans"
+                    description="Save your 12-digit AWS account ID or connect AWS to import JSON-OCSF reports."
+                    actions={(
+                      <Actions stretchBelow="narrow">
+                        <Button
+                          label="Set AWS account"
+                          variant="secondary"
+                          onClick={() => setSettingsOpen(true)}
+                        />
+                        {canOpenAws && (
+                          <Button
+                            label="Open AWS connector"
+                            variant="ghost"
+                            href={workspaceHref("aws")}
+                          />
+                        )}
+                      </Actions>
+                    )}
+                  />
+                </ContentStack>
+              </Region>
+
+              <Region title="How to export a report from Prowler">
+                <ProwlerExportInstructions settings={settings} />
+              </Region>
+            </>
+          ) : (
+            <Region
+              title="Imported scans"
+              meta={scansMeta}
+            >
+              <EmptyState
+                isCompact
+                headingLevel={3}
+                title="Prowler imports are not set up yet"
+                description="Ask a workspace administrator or compliance manager to set an AWS account and import Prowler reports."
+              />
+            </Region>
+          )
+        ) : (
+          route.tab === "settings" ? (
+            <ContentStack as="section" aria-label="Import settings" aria-busy={settingsHook.isFetching || undefined}>
+              {!settings ? (
+                settingsLoadFailed ? (
+                  <Text color="secondary">Not available</Text>
+                ) : (
+                  <RegionSkeleton label="Loading Prowler import settings" rows={4} />
+                )
+              ) : (
+                <Facts placement="page" aria-label="Prowler import settings" items={settingsFacts} />
+              )}
+            </ContentStack>
+          ) : (
+            <ContentStack aria-busy={scans.isFetching || undefined}>
               {!pageData ? (
                 scansLoadFailed ? (
                   <Text color="secondary">Not available</Text>
@@ -567,9 +550,8 @@ export function ProwlerScansPage({
                   aria-label="Prowler scans"
                   data={rows}
                   idKey="id"
-                  columns={desktopColumns}
-                  narrowColumns={narrowColumns}
-                  verticalAlign="middle"
+                  columns={columns}
+                  isOneColumnList
                   pagination={(route.page > 1 || nextAfter !== null) ? (
                     <Pagination
                       variant="none"
@@ -605,33 +587,10 @@ export function ProwlerScansPage({
                 </>
               )}
             </ContentStack>
-          </Region>
-
-          <Region
-            title="Import settings"
-            meta={settingsMeta}
-            actions={canManage ? (
-              <Button
-                label="Edit settings"
-                variant="secondary"
-                onClick={() => setSettingsOpen(true)}
-              />
-            ) : undefined}
-            aria-busy={settingsHook.isFetching || undefined}
-          >
-            {!settings ? (
-              settingsLoadFailed ? (
-                <Text color="secondary">Not available</Text>
-              ) : (
-                <RegionSkeleton label="Loading Prowler import settings" rows={4} />
-              )
-            ) : (
-              <Facts placement="page" aria-label="Prowler import settings" items={settingsFacts} />
-            )}
-          </Region>
-        </>
-      )}
-    </Page>
+          )
+        )}
+      </Page>
+    </PageHostProvider>
   );
 }
 

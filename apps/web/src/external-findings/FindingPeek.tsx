@@ -4,14 +4,17 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { Facts, PageFailure } from "../ui/layout";
+import { Facts, PageFailure, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { WrittenText } from "../ui/WrittenText";
 import { FindingPeekSkeleton } from "./FindingsFeedback";
 import { findingStatus, type DetailState } from "./helpers";
 import type { Finding } from "./transport";
+import type { FindingRemediation } from "./useFindingRemediation";
 
 export interface FindingPeekProps {
   isOpen: boolean;
@@ -28,6 +31,8 @@ export interface FindingPeekProps {
   hasNavigation?: boolean;
   onRetry: () => void;
   onOpenReportDrawer: () => void;
+  /** The finding's remediation, read once for the peek and the record page. */
+  remediation: FindingRemediation;
 }
 
 /**
@@ -49,6 +54,7 @@ export function FindingPeek({
   hasNavigation,
   onRetry,
   onOpenReportDrawer,
+  remediation,
 }: FindingPeekProps) {
   const people = useMemberPeople(viewer);
   const matchesFocus = !focusKey || (
@@ -74,13 +80,13 @@ export function FindingPeek({
   const footer = details ? (
     <>
       <Button label="Open full record" variant="secondary" href={fullRecordHref} />
-      {isTester && (
+      {isTester ? (
         <Button
           label={isRetest ? "Record retest" : "Record original report"}
           variant="primary"
           onClick={onOpenReportDrawer}
         />
-      )}
+      ) : remediation.primary}
     </>
   ) : undefined;
 
@@ -111,7 +117,7 @@ export function FindingPeek({
           isCompact
           title="Finding unavailable"
           description="This finding could not be found or you do not have access to it."
-          headingLevel={2}
+          headingLevel={3}
         />
       ) : activeDetailState.kind === "error" ? (
         <PageFailure
@@ -137,6 +143,19 @@ export function FindingPeek({
               <MetadataListItem label="Created">
                 <DateText value={details.createdAt} withTime />
               </MetadataListItem>
+              {remediation.task && (
+                <MetadataListItem label="Remediation">
+                  <TightStack>
+                    <RemediationStatusText status={remediation.task.status} />
+                    {remediation.task.owner && (
+                      <Person person={remediation.task.owner} operator={!remediation.task.unowned} />
+                    )}
+                    {remediation.task.unowned && remediation.task.owner && (
+                      <LifecycleText kind="remediation" state="needs_owner" />
+                    )}
+                  </TightStack>
+                </MetadataListItem>
+              )}
               {reportCountText && (
                 <MetadataListItem label="Reports">
                   <Text hasTabularNumbers>{reportCountText}</Text>

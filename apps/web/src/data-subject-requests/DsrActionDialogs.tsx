@@ -34,6 +34,7 @@ import {
   DSR_OUTCOMES,
   DSR_TEXT_MAX,
   DSR_VERIFICATION_STATUSES,
+  isIdentityVerifiedForAcceptance,
   openSystemTaskCount,
   OUTCOME_LABELS,
   todayUtcDate,
@@ -139,12 +140,9 @@ export function VerifyIdentityDialog(props: VerifyIdentityDialogProps) {
 }
 
 function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessChange }: VerifyIdentityDialogProps) {
-  const initialStatus: DsrVerificationStatus =
-    request.identityVerificationStatus === "pending" || request.identityVerificationStatus === "requested"
-      ? "verified"
-      : request.identityVerificationStatus;
+  const initialStatus: DsrVerificationStatus = request.identityVerificationStatus;
   const initialMethod = request.identityVerificationMethod ?? "";
-  const initialVerifiedOn = request.identityVerifiedOn ?? todayUtcDate();
+  const initialVerifiedOn = request.identityVerifiedOn ?? "";
 
   const [status, setStatus] = useState<DsrVerificationStatus>(initialStatus);
   const [method, setMethod] = useState(initialMethod);
@@ -429,7 +427,7 @@ export function ExtendDeadlineDialog(props: ExtendDeadlineDialogProps) {
 }
 
 function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessChange }: ExtendDeadlineDialogProps) {
-  const [additionalMonths, setAdditionalMonths] = useState<"1" | "2">("2");
+  const [additionalMonths, setAdditionalMonths] = useState<"1" | "2" | null>(null);
   const [reason, setReason] = useState("");
   const [notifiedOn, setNotifiedOn] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -440,7 +438,8 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
 
   const noticeDeadline = request.extensionNoticeDueOn;
   const pauseAdjusted = noticeDeadline > request.initialDueOn;
-  const isDirty = additionalMonths !== "2" || reason !== "" || notifiedOn !== "";
+  const isDirty = additionalMonths !== null || reason !== "" || notifiedOn !== "";
+  const monthsError = additionalMonths === null ? "Choose how many further months to extend by." : "";
 
   const trimmedReason = reason.trim();
   const reasonError = !trimmedReason
@@ -464,7 +463,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
 
   function submit() {
     setSubmitted(true);
-    if (reasonError || dateError) {
+    if (additionalMonths === null || reasonError || dateError) {
       focusFirstInvalid(formRef.current);
       return;
     }
@@ -500,13 +499,14 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
     >
       <RadioList
         label="Additional months"
-        value={additionalMonths}
+        value={additionalMonths ?? ""}
         onChange={(value) => {
           if (value === "1" || value === "2") {
             setAdditionalMonths(value);
             mutation.clearErrors();
           }
         }}
+        status={submitted && monthsError ? { type: "error", message: monthsError } : undefined}
         isDisabled={mutation.busy}
       >
         <RadioListItem value="1" label="1 further calendar month" />
@@ -581,7 +581,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
   const initialArt19Note = request.art19RecipientsNote ?? "";
   const initialRedacted = request.thirdPartyRightsRedacted;
 
-  const [outcome, setOutcome] = useState<DsrOutcome>("fulfilled");
+  const [outcome, setOutcome] = useState<DsrOutcome | null>(null);
   const [respondedOn, setRespondedOn] = useState(initialRespondedOn);
   const [refusalReason, setRefusalReason] = useState("");
   const [refusalLegalBasis, setRefusalLegalBasis] = useState("");
@@ -596,7 +596,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
   const mutation = useDialogMutation(onAccessChange);
 
   const isDirty =
-    outcome !== "fulfilled"
+    outcome !== null
     || respondedOn !== initialRespondedOn
     || refusalReason !== ""
     || refusalLegalBasis !== ""
@@ -614,6 +614,8 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         ? dsrErrorMessage(new ApiError(400, "invalid_response_date"), "Enter a valid response date.")
         : "";
 
+  const outcomeError = outcome === null ? "Choose the outcome of this request." : "";
+
   const refusalError = outcome === "refused" && !refusalReason.trim()
     ? "Enter the reason for refusing this request."
     : mutation.reasonCode === "refusal_reason_required"
@@ -629,6 +631,9 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
     : "";
 
   const willBeLate = isIsoDate(respondedOn) && respondedOn > request.effectiveDueOn;
+  // Fulfilling a request releases personal data, so an unverified identity is said before the response is recorded.
+  const warnsIdentityUnverified = !isIdentityVerifiedForAcceptance(request.identityVerificationStatus)
+    && (outcome === "fulfilled" || outcome === "partially_fulfilled");
   const openTasks = openSystemTaskCount(request);
   const hasOpenTasks = openTasks > 0;
   const closureBlocked = request.clockPaused || hasOpenTasks;
@@ -638,7 +643,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
 
   function submit() {
     setSubmitted(true);
-    if (closureBlocked || dateError || refusalError || art19DateError) {
+    if (closureBlocked || outcome === null || dateError || refusalError || art19DateError) {
       focusFirstInvalid(formRef.current);
       return;
     }
@@ -705,17 +710,26 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
       )}
       <RadioList
         label="Outcome"
-        value={outcome}
+        value={outcome ?? ""}
         onChange={(value) => {
           setOutcome(value as DsrOutcome);
           mutation.clearErrors();
         }}
+        status={submitted && outcomeError ? { type: "error", message: outcomeError } : undefined}
         isDisabled={mutation.busy || closureBlocked}
       >
         {DSR_OUTCOMES.map((value) => (
           <RadioListItem key={value} value={value} label={OUTCOME_LABELS[value]} />
         ))}
       </RadioList>
+      {warnsIdentityUnverified && (
+        <Banner
+          status="warning"
+          role="status"
+          title="The requester's identity is not verified"
+          description="You can still record this response. The closed request will show identity as not verified."
+        />
+      )}
       <DateField
         label="Response date (UTC)"
         presentation="native"

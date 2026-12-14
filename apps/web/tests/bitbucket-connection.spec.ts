@@ -11,6 +11,7 @@ import type {
 import type { components } from "../src/generated/schema";
 import type { SettingChange, SettingState, TestSetting } from "../src/test-catalog/settings";
 import { dismissToasts, notifications } from "./support/toast";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 type RuleDetail = components["schemas"]["TestRuleDetail"];
 
@@ -741,6 +742,15 @@ test("records manual evidence with pinned evidence document version and with sta
   await repoDrawer.getByLabel(/^Title/).fill("Branch restrictions screenshot");
   await repoDrawer.getByLabel(/^Evidence date/).fill("2026-12-07");
   await repoDrawer.getByLabel(/^Custodian reference/).fill("SEC-217");
+  // The outcome starts unchosen: the drawer says so and records nothing until one is picked.
+  const repoOutcome = repoDrawer.getByRole("combobox", { name: /^Outcome/ });
+  await expect(repoOutcome).not.toContainText(/Passed|Failed|Insufficient evidence/);
+  await expectBlockedWithReason(repoDrawer, repoDrawer.getByRole("button", { name: "Record manual evidence" }));
+  await repoDrawer.getByRole("button", { name: "Record manual evidence" }).dispatchEvent("click");
+  await expect(repoDrawer).toBeVisible();
+  expect(manualPayloads).toHaveLength(0);
+  await repoOutcome.click();
+  await page.getByRole("option", { name: "Passed", exact: true }).click();
   await repoDrawer.getByLabel(/^Evidence document ID/).fill("19");
   await repoDrawer.getByLabel(/^Document version/).fill("2");
   await repoDrawer.getByLabel(/^Expected SHA-256 digest/).fill(SAMPLE_DIGEST);
@@ -772,6 +782,8 @@ test("records manual evidence with pinned evidence document version and with sta
   await wsDrawer.getByLabel(/^Title/).fill("Workspace access controls export");
   await wsDrawer.getByLabel(/^Evidence date/).fill("2026-12-07");
   await wsDrawer.getByLabel(/^Custodian reference/).fill("SEC-218");
+  await wsDrawer.getByRole("combobox", { name: /^Outcome/ }).click();
+  await page.getByRole("option", { name: "Passed", exact: true }).click();
   await wsDrawer.getByRole("radio", { name: /External reference with SHA-256 digest/ }).check();
   await wsDrawer.getByLabel(/^SHA-256 digest/).fill(SAMPLE_DIGEST);
   await wsDrawer.getByRole("button", { name: "Record manual evidence" }).click();

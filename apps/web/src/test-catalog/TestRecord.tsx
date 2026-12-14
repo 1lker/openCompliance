@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
-import { Tab, TabList, TabMenu } from "@astryxdesign/core/TabList";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -35,7 +35,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
-  TabPanel,
+  useTabPanelIds,
   TightStack,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -465,6 +465,7 @@ export default function TestRecord({
 }) {
   useOwnPageHeader(true);
   const narrow = useIsNarrow();
+  const { tabId, panelId } = useTabPanelIds<TestTab>();
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const read = useCallback((signal: AbortSignal) => readRule(access, ruleId, null, signal), [access, ruleId]);
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
@@ -607,46 +608,43 @@ export default function TestRecord({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={activeTab}
       onChange={selectTab}
       size={narrow ? "sm" : "md"}
       aria-label="Test sections"
     >
       <Tab
+        id={tabId("runs")}
+        panelId={panelId("runs")}
         value="runs"
         label="Runs"
         endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{runsTabCount}</Text> : undefined}
       />
-      <Tab value="details" label="Details" />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       {settings.length > 0 && (
         <Tab
+          id={tabId("settings")}
+          panelId={panelId("settings")}
           value="settings"
           label="Settings"
           endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{settings.length}</Text> : undefined}
         />
       )}
-      {narrow && settings.length > 0 ? (
-        <TabMenu
-          label="More"
-          options={[
-            { value: "mappings", label: "Mappings" },
-            { value: "versions", label: "Versions" },
-          ]}
-        />
-      ) : (
-        <>
-          <Tab
-            value="mappings"
-            label="Mappings"
-            endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
-          />
-          <Tab
-            value="versions"
-            label="Versions"
-            endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
-          />
-        </>
-      )}
+      <Tab
+        id={tabId("mappings")}
+        panelId={panelId("mappings")}
+        value="mappings"
+        label="Mappings"
+        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
+      />
+      <Tab
+        id={tabId("versions")}
+        panelId={panelId("versions")}
+        value="versions"
+        label="Versions"
+        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
+      />
     </TabList>
   );
 
@@ -694,6 +692,7 @@ export default function TestRecord({
         />
       ) : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
     >
       {activeTab === "runs" && (
@@ -767,28 +766,22 @@ export default function TestRecord({
         />
       )}
       {activeTab === "mappings" && (
-        <TabPanel aria-label="Mappings">
-          <Mappings
-            detail={loaded}
-            reviewer={reviewer}
-            adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
-            activeFrameworks={activeFrameworks}
-          />
-        </TabPanel>
+        <Mappings
+          detail={loaded}
+          reviewer={reviewer}
+          adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
+          activeFrameworks={activeFrameworks}
+        />
       )}
-      {activeTab === "versions" && (
-        <TabPanel aria-label="Versions">
-          {entry.versions.map((version, index) => (
-            <Region
-              key={version.version}
-              level={2}
-              title={`${versionLabel(version.version)}${index === 0 ? " · runs now" : ""}`}
-            >
-              <Conditions version={version} />
-            </Region>
-          ))}
-        </TabPanel>
-      )}
+      {activeTab === "versions" && entry.versions.map((version, index) => (
+        <Region
+          key={version.version}
+          level={2}
+          title={`${versionLabel(version.version)}${index === 0 ? " · runs now" : ""}`}
+        >
+          <Conditions version={version} />
+        </Region>
+      ))}
     </Page>
   );
 }

@@ -48,6 +48,8 @@ fn base_report() -> Report {
         jira: OptionalConfiguration::Disabled,
         linear: OptionalConfiguration::Disabled,
         snyk: OptionalConfiguration::Disabled,
+        sophos_central: OptionalConfiguration::Disabled,
+        snowflake: OptionalConfiguration::Disabled,
         tenable_vm: OptionalConfiguration::Disabled,
         qualys_vmdr: OptionalConfiguration::Disabled,
     }
@@ -1325,6 +1327,93 @@ async fn snyk_offline_check_validates_settings_region_org_id_and_token_file() {
     std::fs::write(&token_file, "snyk-offline-service-account-token\n").unwrap();
     assert_eq!(
         OptionalConfiguration::snyk(load()).await,
+        OptionalConfiguration::Configured
+    );
+}
+
+#[tokio::test]
+async fn sophos_central_offline_check_validates_settings_and_secret_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let secret_file = directory.path().join("sophos-secret");
+    let policy =
+        crate::access::AccessPolicy::new("https://compliance.example.com", false, false).unwrap();
+
+    let mut ready = base_report();
+    ready.sophos_central = OptionalConfiguration::Configured;
+    assert!(ready.ready());
+    assert_eq!(
+        serde_json::to_value(&ready).unwrap()["sophosCentral"],
+        "configured"
+    );
+
+    let mut invalid = base_report();
+    invalid.sophos_central = OptionalConfiguration::Invalid;
+    assert!(!invalid.ready());
+    assert_eq!(
+        serde_json::to_value(&invalid).unwrap()["sophosCentral"],
+        "invalid"
+    );
+
+    assert_eq!(
+        OptionalConfiguration::sophos_central(crate::sophos_central::Config::from_settings(
+            &policy,
+            true,
+            lookup(&[]),
+        ))
+        .await,
+        OptionalConfiguration::Disabled
+    );
+
+    for bad in [
+        vec![
+            ("OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE", "demo"),
+            ("OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID", "client-id-1"),
+            (
+                "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
+                secret_file.to_str().unwrap(),
+            ),
+        ],
+        vec![
+            ("OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE", "northwind"),
+            ("OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID", "has spaces"),
+            (
+                "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
+                secret_file.to_str().unwrap(),
+            ),
+        ],
+    ] {
+        assert_eq!(
+            OptionalConfiguration::sophos_central(crate::sophos_central::Config::from_settings(
+                &policy,
+                true,
+                lookup(&bad),
+            ))
+            .await,
+            OptionalConfiguration::Invalid
+        );
+    }
+
+    let entries = [
+        ("OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID", "client-id-1"),
+        (
+            "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
+            secret_file.to_str().unwrap(),
+        ),
+    ];
+    let load = || crate::sophos_central::Config::from_settings(&policy, true, lookup(&entries));
+    assert_eq!(
+        OptionalConfiguration::sophos_central(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    std::fs::write(&secret_file, "  \n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::sophos_central(load()).await,
+        OptionalConfiguration::Invalid
+    );
+    std::fs::write(&secret_file, "sophos-offline-secret\n").unwrap();
+    assert_eq!(
+        OptionalConfiguration::sophos_central(load()).await,
         OptionalConfiguration::Configured
     );
 }

@@ -22,9 +22,25 @@ const AUDIENCE: &str = "/api/program/policy-audience";
 
 const MINE: &str = "/api/policy-acknowledgements";
 
-const NEEDS_ATTENTION: &str = "/api/workspace/readiness/needs-attention";
-
 const MY_WORK: &str = "/api/my-work";
+
+/// The fixture operator's own open My work items of one kind, from every group: the operator owns
+/// the policies the fixture publishes.
+async fn owner_work(f: &Fixture, kind: &str) -> Vec<Value> {
+    open_work(f, &f.operator, &format!("kind={kind}")).await
+}
+
+/// A member's open My work items for a query, from every group.
+async fn open_work(f: &Fixture, cookie: &str, query: &str) -> Vec<Value> {
+    let (status, work) = call(&f.app, &format!("{MY_WORK}?{query}"), Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    [
+        "overdue", "dueToday", "dueSoon", "upcoming", "waiting", "noDate",
+    ]
+    .into_iter()
+    .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+    .collect()
+}
 
 async fn send_method(
     app: &Router,
