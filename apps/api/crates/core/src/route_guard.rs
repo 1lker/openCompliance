@@ -1521,8 +1521,23 @@ mod tests {
             );
         }
         assert!(asked.lock().unwrap().is_empty());
-        let response = send(&app, Method::GET, "/trust/a/b/").await;
-        assert_eq!(response.status(), StatusCode::OK);
+        // Only a workspace ID gets it: a segment that cannot be one answers like any other path.
+        for path in ["/trust/a/b/", "/trust/ACME/", "/trust/%2e%2e/"] {
+            for method in [Method::GET, Method::HEAD] {
+                let response = send(&app, method.clone(), path).await;
+                assert_eq!(response.status(), StatusCode::OK, "{method} {path}");
+                assert!(
+                    !response.headers().contains_key(header::LOCATION),
+                    "{method} {path} redirects"
+                );
+                assert_eq!(
+                    noindex(&response).as_deref(),
+                    Some(NOINDEX),
+                    "{method} {path}"
+                );
+            }
+        }
+        assert!(asked.lock().unwrap().is_empty());
     }
 
     #[test]
