@@ -75,7 +75,6 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   const selectedEligible = memberId !== undefined && eligibleOptions.some((option) => option.memberId === memberId);
 
   const trimmedName = displayName.trim();
-  const trimmedSubject = oidcSubject.trim();
   const disabledReason = directory.status !== "ready"
     ? undefined
     : mode === "member"
@@ -84,13 +83,9 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
         : !selectedEligible
           ? "Choose a reviewer."
           : undefined
-      : method === "oidc" && !trimmedName && !trimmedSubject
-        ? "Enter a name and identity provider subject."
-        : !trimmedName
-          ? "Enter a name."
-          : method === "oidc" && !trimmedSubject
-            ? "Enter the identity provider subject."
-            : undefined;
+      : !trimmedName
+        ? "Enter a name."
+        : undefined;
 
   function submit() {
     if (busy || !method || disabledReason !== undefined) return;
@@ -174,9 +169,9 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
                 onChange={(value) => { setContactEmail(value); setErrors((current) => ({ ...current, contactEmail: undefined })); }}
                 status={fieldStatus(errors.contactEmail)} />
               {method === "oidc" && (
-                <TextInput label="Identity provider subject" value={oidcSubject} isDisabled={busy} autoComplete="off"
+                <TextInput label="Identity provider subject" value={oidcSubject} isOptional isDisabled={busy} autoComplete="off"
                   autoCapitalize="none" hasSpellCheck={false}
-                  description="The subject your identity provider sends for this person. The invitation completes at their first sign-in."
+                  description="Only when you know it. Without it, their first sign-in links their account."
                   onChange={(value) => { setOidcSubject(value); setErrors((current) => ({ ...current, oidcSubject: undefined })); }}
                   status={fieldStatus(errors.oidcSubject)} />
               )}

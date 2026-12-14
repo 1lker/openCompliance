@@ -38317,6 +38317,149 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/invitations/email": {
+      "get": {
+        "tags": [
+          "open_compliance_views::invitation_email"
+        ],
+        "operationId": "readInvitationEmail",
+        "responses": {
+          "200": {
+            "description": "Whether the server can email invitation and sign-in links",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationEmailState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who invite people may ask; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "open_compliance_views::invitation_email"
+        ],
+        "operationId": "sendInvitationEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendInvitationEmail"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The link was handed to the mail server for the member's contact email. Nothing is stored."
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only members who invite people may send links, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The code is not a live, unused code of a member of this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server has no email configured (`notifications_not_configured`), or the member has no contact email (`member_email_missing`); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The member could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The mail server did not accept the message (`invitation_email_failed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
     "/api/iso-27001/objectives": {
       "get": {
         "tags": [
@@ -51953,7 +52096,8 @@
                 "accepted",
                 "pending_acceptance",
                 "review_due",
-                "needs_acceptance"
+                "needs_acceptance",
+                "draft"
               ]
             }
           },
@@ -59823,6 +59967,168 @@
           },
           "500": {
             "description": "The import could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/starter-risks": {
+      "get": {
+        "tags": [
+          "control_register::starter_risks"
+        ],
+        "operationId": "listStarterRisks",
+        "responses": {
+          "200": {
+            "description": "The starter risk library with each entry's adoption state and the state of the controls it names in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterRiskLibrary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Starter risks unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The library could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/starter-risks/adoptions": {
+      "post": {
+        "tags": [
+          "control_register::starter_risks"
+        ],
+        "operationId": "adoptStarterRisks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptStarterRisks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The adoption already recorded for this request ID; nothing new was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAdoptionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Draft risks created at revision 1 with the suggested assessment and treatment, each linked to the adopted controls its entry names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAdoptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Starter risks or the owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Library changed since it was shown, an entry was already adopted, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The adoption could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -68551,6 +68857,39 @@
           }
         ]
       },
+      "AdoptStarterRisks": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "libraryVersion",
+              "entryIds",
+              "ownerMemberId"
+            ],
+            "properties": {
+              "entryIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Entries to create draft risks from; up to the whole library."
+              },
+              "libraryVersion": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The library version the operator was shown."
+              },
+              "ownerMemberId": {
+                "type": "string",
+                "description": "An operator who owns every created risk."
+              }
+            }
+          }
+        ]
+      },
       "AdoptedControl": {
         "type": "object",
         "required": [
@@ -68568,6 +68907,31 @@
               "null"
             ],
             "description": "The library entry the control came from; absent for imported controls."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AdoptedRisk": {
+        "type": "object",
+        "required": [
+          "entryId",
+          "riskId",
+          "title",
+          "linkedControls"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string"
+          },
+          "linkedControls": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Controls in the register linked to the new risk as treatment controls."
+          },
+          "riskId": {
+            "type": "string"
           },
           "title": {
             "type": "string"
@@ -93280,6 +93644,7 @@
           "invalid_timestamp_order",
           "invalid_verification_grace_hours",
           "invalid_window",
+          "invitation_email_failed",
           "iso27001_no_adopted_controls",
           "iso27001_soa_draft_already_exists",
           "iso27001_soa_incomplete",
@@ -93314,6 +93679,7 @@
           "management_review_completed",
           "management_review_inputs_incomplete",
           "member_busy",
+          "member_email_missing",
           "member_exists",
           "metrics_token_invalid",
           "metrics_token_required",
@@ -105602,6 +105968,18 @@
             "items": {
               "$ref": "#/components/schemas/PackProblem"
             }
+          }
+        }
+      },
+      "InvitationEmailState": {
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "The server can email invitation and sign-in links."
           }
         }
       },
@@ -118807,6 +119185,57 @@
           }
         ]
       },
+      "OfferedRisk": {
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "title",
+          "riskStatement",
+          "likelihood",
+          "impact",
+          "treatment",
+          "controls",
+          "riskId"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StarterRiskControl"
+            },
+            "description": "The starter controls that treat this risk, and whether each is in the register."
+          },
+          "id": {
+            "type": "string"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "likelihood": {
+            "$ref": "#/components/schemas/RiskLevel"
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The risk adopted from this entry; null until adopted."
+          },
+          "riskStatement": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "treatment": {
+            "$ref": "#/components/schemas/RiskTreatment"
+          }
+        }
+      },
       "OktaAccountObservation": {
         "type": "object",
         "description": "One account's facts as the run read them.",
@@ -127954,6 +128383,10 @@
           },
           "createdByMemberId": {
             "type": "string"
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "Adopted from the starter risk library and not reassessed by this revision: its likelihood,\nimpact and treatment are the library's suggestions until the team reassesses it. A revision\nthat only changes the owner does not end the draft."
           },
           "exceptions": {
             "type": "array",
@@ -139082,6 +139515,57 @@
           }
         }
       },
+      "RiskAdoption": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryVersion",
+          "ownerMemberId",
+          "recordedByMemberId",
+          "recordedAt",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdoptedRisk"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "libraryVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "RiskAdoptionResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "adoption"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "adoption": {
+            "$ref": "#/components/schemas/RiskAdoption"
+          }
+        }
+      },
       "RiskAssessmentMethod": {
         "type": "object",
         "required": [
@@ -139295,6 +139779,22 @@
             "$ref": "#/components/schemas/RiskAssessmentSnapshot"
           }
         }
+      },
+      "RiskCategory": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RiskClosure": {
         "type": "object",
@@ -142135,6 +142635,22 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SendInvitationEmail": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The one-time code of the invitation or sign-in link just issued.",
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$"
           }
         },
         "additionalProperties": false
@@ -145377,6 +145893,68 @@
               "$ref": "#/components/schemas/LibraryPack"
             },
             "description": "Shipped packs the library maps to."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StarterRiskControl": {
+        "type": "object",
+        "required": [
+          "entryId",
+          "title",
+          "controlId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control adopted from that entry in this workspace; null when it is not in the register."
+          },
+          "entryId": {
+            "type": "string",
+            "description": "The starter control library entry."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "StarterRiskLibrary": {
+        "type": "object",
+        "required": [
+          "access",
+          "version",
+          "name",
+          "note",
+          "categories",
+          "entries"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskCategory"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferedRisk"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
           },
           "version": {
             "type": "integer",
@@ -149246,6 +149824,7 @@
         "description": "Workspace Trust Center display and subprocessor publication settings.",
         "required": [
           "slug",
+          "publicUrl",
           "title",
           "summary",
           "subprocessorsEnabled",
@@ -149253,6 +149832,10 @@
           "updatedBy"
         ],
         "properties": {
+          "publicUrl": {
+            "type": "string",
+            "description": "The public page's address: the Trust Center site's origin when this workspace is the one\n`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`."
+          },
           "slug": {
             "type": "string"
           },

@@ -30,4 +30,4 @@ use open_compliance_github_client::{github_approval, github_source, github_trans
 use open_compliance_identity::{assignment_members, members};
 use open_compliance_remediation::remediation_tasks;
 
-pub use routes::routes;
+pub use routes::{routes, trust_center_site_routes};

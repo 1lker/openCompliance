@@ -216,6 +216,7 @@ test("drawer and peek links navigate inside the app while API download links kee
     documentStorageAvailable: true,
     settings: {
       slug: operator.workspaceId,
+      publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
       title: "Trust Center",
       summary: null,
       subprocessorsEnabled: false,

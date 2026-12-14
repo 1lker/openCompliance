@@ -21,6 +21,7 @@ services:
         condition: service_healthy
     environment:
       OPEN_COMPLIANCE_HTTPS_AUTHORITY: "${OPEN_COMPLIANCE_HTTPS_AUTHORITY:?Set the HTTPS host and any non-default port}"
+      OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS: "${OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS:-}"
       NGINX_ENVSUBST_FILTER: "^OPEN_COMPLIANCE_HTTPS_AUTHORITY$"
       NGINX_ENVSUBST_OUTPUT_DIR: /tmp
     entrypoint: ["/bin/sh", "/etc/nginx/open-compliance-entrypoint.sh"]
