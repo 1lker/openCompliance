@@ -15,10 +15,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ApiError, WorkspaceAccess } from "../api";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
-import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE } from "../shared/limits";
+import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   Actions,
   ContentStack,
@@ -57,7 +58,6 @@ import { controlRecordHref, controlRecordSearch } from "./links";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
 import {
   APPLICABILITY_OPTIONS,
-  capSearchQuery,
   controlsCountText,
   controlsRegisterFrom,
   controlsRegisterHref,
@@ -267,13 +267,24 @@ export default function ControlRegister({
     [onNavigateSearch],
   );
 
+  const searchBox = useDebouncedSearch(
+    route.q,
+    (committed) => navigateRoute({ ...route, q: committed, page: 1 }, true),
+    { maxLength: TITLE_MAX },
+  );
+  const { discardPending } = searchBox;
+  useEffect(() => {
+    discardPending();
+  }, [discardPending, route.page]);
+
   function updateFilters(
-    patch: Partial<Pick<ControlsRegisterRoute, "q" | "framework" | "owner" | "review" | "applicability" | "evidence" | "freshness" | "sort">>,
+    patch: Partial<Pick<ControlsRegisterRoute, "framework" | "owner" | "review" | "applicability" | "evidence" | "freshness" | "sort">>,
   ) {
-    navigateRoute({ ...route, ...patch, page: 1 }, true);
+    navigateRoute({ ...route, ...patch, q: searchBox.takeCommittedDraft(), page: 1 }, true);
   }
 
   function clearFilters() {
+    searchBox.reset("");
     navigateRoute({ q: "", page: 1 }, true);
   }
 
@@ -665,8 +676,9 @@ export default function ControlRegister({
         startIcon="search"
         placeholder="Search controls"
         hasClear
-        value={route.q}
-        onChange={(value) => updateFilters({ q: capSearchQuery(value) })}
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
       />
       {narrow ? (
         <Collapsible
