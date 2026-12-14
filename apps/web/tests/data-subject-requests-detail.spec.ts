@@ -1285,7 +1285,7 @@ test("a later audit timeline page that fails shows its error and Retry, never th
   await expect(retention).not.toContainText("Workflow progress updated");
 
   failing = false;
-  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await retention.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(retention.getByRole("list", { name: "Request audit trail" })).toContainText("Request logged");
   await expect(failure).toHaveCount(0);
 });
