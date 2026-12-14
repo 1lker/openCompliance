@@ -137,7 +137,7 @@ test("owner acceptance retries with the same requestId after reassessment keepin
   await expect(residual.getByRole("button", { name: "Accept residual risk" })).toHaveCount(0);
 
   // History shows the concurrent revision 2 alongside revision 1's recorded owner acceptance.
-  await page.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("tab", { name: /^History/ }).click();
   const history = page.getByRole("list", { name: "Risk revisions" });
   await expect(history).toContainText("Revision 2");
   await expect(history).toContainText("Revision 1");
@@ -196,7 +196,7 @@ test("owner acceptance retries cleanly after concurrent reassessment reassigns o
   await expect(page.getByRole("heading", { level: 1 })).toContainText(rev1.title);
   await expect(page.getByText(rev2NewOwner.riskStatement)).toHaveCount(0);
 
-  await page.getByRole("button", { name: /^History/ }).click();
+  await page.getByRole("tab", { name: /^History/ }).click();
   const history = page.getByRole("list", { name: "Risk revisions" });
   await expect(history).toContainText("Revision 2");
   await expect(history).toContainText("Priya Shah");
