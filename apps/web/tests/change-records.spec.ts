@@ -974,7 +974,7 @@ test("register hides unconfigured emergency window for read-only roles and omits
   });
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
-  await expect(page.getByText(/Emergency approval window: Not configured/i)).toHaveCount(0);
+  await expect(page.getByText(/Emergency approval window: Not set/i)).toHaveCount(0);
 
   // 2. Participant also does not see unconfigured window notice.
   await page.unrouteAll();
@@ -985,7 +985,7 @@ test("register hides unconfigured emergency window for read-only roles and omits
   });
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
-  await expect(page.getByText(/Emergency approval window: Not configured/i)).toHaveCount(0);
+  await expect(page.getByText(/Emergency approval window: Not set/i)).toHaveCount(0);
 
   // 3. Read-only Reviewer DOES see a configured window value when set.
   await page.unrouteAll();
@@ -1008,7 +1008,7 @@ test("register hides unconfigured emergency window for read-only roles and omits
   await page.goto("/changes");
   await expect(page.getByRole("link", { name: emergencyRow.title })).toBeVisible();
   await page.getByRole("button", { name: "More change register actions" }).click();
-  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not configured/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Emergency approval window.*Not set/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Configure window", exact: true })).toHaveCount(0);
 });
