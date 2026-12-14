@@ -6,7 +6,7 @@ import type { Finding, FindingDetails, Report } from "../src/external-findings/t
 import { routeChecks } from "./support/checkRoutes";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { chosenPerson, memberPage } from "./support/personPicker";
-import { expectGroupUnanswered } from "./support/submitReason";
+import { expectBlockedWithReason } from "./support/submitReason";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -278,8 +278,8 @@ test("operator lists findings with cursor pagination, creates with stable reques
   const createDrawer = page.getByRole("dialog", { name: "New finding" });
   await expect(createDrawer).toBeVisible();
 
-  await createDrawer.getByRole("button", { name: "Create finding", exact: true }).click();
-  await expect(createDrawer.getByText("Enter a finding title.").first()).toBeVisible();
+  // Nothing entered yet: the footer says what is missing and Create finding waits for it.
+  await expectBlockedWithReason(createDrawer, createDrawer.getByRole("button", { name: "Create finding", exact: true }));
 
   await createDrawer.getByLabel(/Title/i).fill("Verbose error banner");
   await createDrawer.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
@@ -480,23 +480,23 @@ test("tester records original report then retest with validation, requestId stab
   holdDetailRefresh = false;
   releaseDetailRefresh();
 
-  // Client-side check: retest assessedOn < latest.assessedOn rejected.
+  // With every field filled but no outcome chosen, nothing can be sent and the footer says what to choose.
   await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-10");
   await retestDrawer.getByLabel(/Document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
   await retestDrawer.getByLabel(/Revision fingerprint/i).fill(validDigest2);
   await retestDrawer.getByLabel(/Report summary/i).fill("Retest passed.");
+  const submissionsBeforeOutcome = reportSubmissions.length;
+  await expectBlockedWithReason(retestDrawer, retestDrawer.getByRole("button", { name: "Record retest", exact: true }));
+  expect(reportSubmissions).toHaveLength(submissionsBeforeOutcome);
+
+  // Client-side check: retest assessedOn < latest.assessedOn rejected.
+  await retestDrawer.getByRole("radio", { name: /Resolved/i }).check();
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
-
-  // With a valid date but no outcome chosen, nothing is sent and the form says what to choose.
-  await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-18");
-  const submissionsBeforeOutcome = reportSubmissions.length;
-  await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
-  await expectGroupUnanswered(retestDrawer.getByRole("radiogroup", { name: /^Retest outcome/ }));
   expect(reportSubmissions).toHaveLength(submissionsBeforeOutcome);
 
   // Server 409 retest_precedes_prior_assessment handled cleanly.
-  await retestDrawer.getByRole("radio", { name: /Resolved/i }).check();
+  await retestDrawer.getByLabel(/Assessed on/i).fill("2026-10-18");
   postBehavior = "409_precedes";
   await retestDrawer.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(retestDrawer.getByRole("alert").filter({

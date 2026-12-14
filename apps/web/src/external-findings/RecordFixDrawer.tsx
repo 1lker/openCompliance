@@ -6,13 +6,13 @@ import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import {
   acceptedFiles,
   classificationLabels,
-  declaredContentType,
   formatBytes,
   type Classification,
   type DocumentLimits,
 } from "../evidence-documents/transport";
 import { createRequestId } from "../shared/requestId";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { chosenFileError } from "./helpers";
 
 export interface RecordFixDrawerProps {
   isOpen: boolean;
@@ -38,6 +38,7 @@ export function RecordFixDrawer({
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
+  const [submitted, setSubmitted] = useState(false);
   const [wasOpen, setWasOpen] = useState(isOpen);
   const requestIdRef = useRef<string | undefined>(undefined);
 
@@ -47,26 +48,22 @@ export function RecordFixDrawer({
       setFile(null);
       setTitle("");
       setClassification("internal");
+      setSubmitted(false);
       requestIdRef.current = undefined;
     }
   }
 
   const trimmedTitle = title.trim();
-  const missing = !file
-    ? "Choose the fix document."
-    : fileLimits && file.size > fileLimits.maxBytes
-      ? `This file is ${formatBytes(file.size)}; the limit is ${formatBytes(fileLimits.maxBytes)}.`
-      : fileLimits && !fileLimits.contentTypes.includes(declaredContentType(file))
-        ? `Attach ${allowedTypesText(fileLimits)}.`
-        : !trimmedTitle
-      ? "Name the fix document."
-      : undefined;
+  const missing = !file ? "Choose the fix document." : !trimmedTitle ? "Name the fix document." : undefined;
+  const fileError = chosenFileError(file, fileLimits);
 
   const isDirty = file !== null || title !== "" || classification !== "internal";
   const label = isReplacing ? "Replace fix" : "Record fix";
 
   function handleSubmit() {
     if (busy || !file || missing) return;
+    setSubmitted(true);
+    if (fileError) return;
     requestIdRef.current ??= createRequestId("req");
     onSubmit({ file, title: trimmedTitle, classification, requestId: requestIdRef.current });
   }
@@ -92,6 +89,7 @@ export function RecordFixDrawer({
         accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
         description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
         isDisabled={busy}
+        status={submitted && fileError ? { type: "error", message: fileError } : undefined}
         onChange={(next) => {
           const chosen = Array.isArray(next) ? next[0] ?? null : next;
           setFile(chosen);
