@@ -20,7 +20,7 @@ Preview `website/dist` with any static server that maps `/soc-2` to `soc-2.html`
 | `lib/` | Page layout, shared pieces, and the framework list shown on the site |
 | `assets/` | Stylesheet, script, Inter font (SIL Open Font License) and screenshots |
 | `public/` | Files copied as they are: icons, social card, web manifest |
-| `scripts/images.py` | Turns `docs/images/*.png` into the WebP screenshots and crops |
+| `scripts/images.py` | Turns the four app screenshots in `docs/images` into WebP files and crops |
 | `scripts/images.mjs` | Renders the social card, GitHub social preview and icons with Playwright |
 | `vercel.json` | Build command, clean URLs, redirects, security headers and caching |
 
