@@ -21,6 +21,7 @@ use crate::{
     validation::positive_id,
 };
 
+pub mod bulk;
 pub mod closure;
 pub mod constants;
 pub mod import;

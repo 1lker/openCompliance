@@ -67,6 +67,22 @@ pub(super) fn routes() -> ApiRoutes {
                 )),
         )
         .route(
+            "/vulnerabilities/reassign-owner",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::bulk::reassign_owner,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
+            "/vulnerabilities/change-status",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                vulnerabilities::bulk::change_status,
+            )
+            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+        )
+        .route(
             "/vulnerabilities/{id}",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),

@@ -62187,6 +62187,107 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vulnerabilities/change-status": {
+      "post": {
+        "tags": [
+          "vulnerabilities::bulk"
+        ],
+        "operationId": "changeVulnerabilityStatuses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkChangeVulnerabilityStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVulnerabilityOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each vulnerability with a different work status moved to open or in progress and recorded in its history and Activity; vulnerabilities that are closed or already have that status are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVulnerabilityOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status, request ID or vulnerability list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A vulnerability is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The status change could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vulnerabilities/import/apply": {
       "post": {
         "tags": [
@@ -62507,6 +62608,107 @@
           },
           "500": {
             "description": "Policy could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/reassign-owner": {
+      "post": {
+        "tags": [
+          "vulnerabilities::bulk"
+        ],
+        "operationId": "reassignVulnerabilityOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignVulnerabilityOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVulnerabilityOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each open or in-progress vulnerability with a different owner moved to the new owner and recorded in its history and Activity; vulnerabilities that are closed or already owned by that member are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkVulnerabilityOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or vulnerability list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A vulnerability or the requested owner is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reassignment could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -72743,6 +72945,44 @@
         },
         "additionalProperties": false
       },
+      "BulkChangeVulnerabilityStatus": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/change-status`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "vulnerabilityIds",
+          "status"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EditableVulnerabilityStatus"
+          },
+          "vulnerabilityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 30 distinct vulnerability IDs.",
+            "maxItems": 30,
+            "minItems": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkControlOwnerOutcome": {
         "type": "object",
         "required": [
@@ -73095,6 +73335,45 @@
         },
         "additionalProperties": false
       },
+      "BulkReassignVulnerabilityOwner": {
+        "type": "object",
+        "description": "Request body for `POST /api/vulnerabilities/reassign-owner`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "vulnerabilityIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An active operator in the same workspace."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "vulnerabilityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 30 distinct vulnerability IDs.",
+            "maxItems": 30,
+            "minItems": 1
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkRiskOwnerOutcome": {
         "type": "object",
         "required": [
@@ -73128,6 +73407,34 @@
           "unchanged",
           "not_movable"
         ]
+      },
+      "BulkVulnerabilityOutcome": {
+        "type": "object",
+        "description": "The answer of a bulk change.",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedVulnerability"
+            },
+            "description": "The vulnerabilities left as they were, in the order they were sent."
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vulnerability"
+            },
+            "description": "The vulnerabilities that changed, as they are now, in the order they were sent."
+          }
+        }
       },
       "BulkWorkOutcome": {
         "type": "object",
@@ -139189,6 +139496,21 @@
           }
         }
       },
+      "SkippedVulnerability": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/VulnerabilityBatchSkipReason"
+          }
+        }
+      },
       "SkippedWorkItem": {
         "type": "object",
         "description": "One item skipped during a bulk queue update, with the reason it was left alone.",
@@ -148132,6 +148454,14 @@
             "$ref": "#/components/schemas/AcceptanceState"
           }
         }
+      },
+      "VulnerabilityBatchSkipReason": {
+        "type": "string",
+        "description": "Why a selected vulnerability was left as it was.",
+        "enum": [
+          "unchanged",
+          "closed"
+        ]
       },
       "VulnerabilityDetail": {
         "type": "object",
