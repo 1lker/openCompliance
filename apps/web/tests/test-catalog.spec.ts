@@ -1016,7 +1016,7 @@ test(
     await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
 
     const tablist = page.getByRole("tablist", { name: "Test sections", exact: true });
-    await expect(tablist.getByRole("tab")).toHaveCount(5);
+    await expect(tablist.getByRole("tab")).toHaveCount(6);
     await expectSelectedTabPanel(page, "Test sections", /^Runs\b/);
 
     await tablist.getByRole("tab", { name: /^Versions\b/ }).click();
