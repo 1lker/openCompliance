@@ -7,8 +7,8 @@ export const site = {
   repo: "https://github.com/1lker/openCompliance",
   repoApi: "https://api.github.com/repos/1lker/openCompliance",
   docs: "https://github.com/1lker/openCompliance/tree/main/docs",
-  // The public demo with synthetic data. Leave empty until it serves the demo.
-  demoUrl: process.env.OC_SITE_DEMO_URL ?? "",
+  // The public demo with synthetic data. OC_SITE_DEMO_URL="" hides the button.
+  demoUrl: process.env.OC_SITE_DEMO_URL ?? "https://compliance.secoa.ai",
   licence: "Apache-2.0",
   // Stars are shown next to the GitHub button once there are at least this many.
   showStarsFrom: 50,
