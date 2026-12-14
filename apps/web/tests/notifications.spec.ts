@@ -523,7 +523,7 @@ test("falls back to page 1 when the URL after cursor exceeds i64 max while allow
   expect(requested).toEqual([null, null, maxCursor]);
 });
 
-test("shows the retrying delivery's failure reason and next attempt time within reach at every width", { tag: "@narrow" }, async ({ page }) => {
+test("shows the retrying delivery's failure reason and next attempt time within reach at every width", async ({ page }) => {
   await mockSession(page, operator);
   const retryingDelivery: Delivery = {
     id: 14,
@@ -543,17 +543,23 @@ test("shows the retrying delivery's failure reason and next attempt time within 
 
   const table = page.getByRole("table", { name: "Delivery log" });
   await expect(table).toBeVisible();
-  await table.scrollIntoViewIfNeeded();
-
   const row = table.getByRole("row").filter({ hasText: "Amara Osei" });
   const selfRow = table.getByRole("row").filter({ hasText: "Priya Shah" });
-  await expect(row.getByText("Retrying")).toBeInViewport({ ratio: 1 });
-  await expect(row.getByText(/Refused by the receiving server.*1 attempt/)).toBeInViewport({ ratio: 1 });
-  await expect(row.getByText(/Next attempt/)).toBeInViewport({ ratio: 1 });
-  await expect(row.getByText("3 Dec 2026, 07:05 UTC")).toBeInViewport({ ratio: 1 });
-  await expect(selfRow.getByText(/\bYou\b/)).toBeVisible();
-  await expect(row.getByText(/\bYou\b/)).toHaveCount(0);
-  for (const header of await table.getByRole("columnheader").all()) {
-    await expect(header).toBeInViewport({ ratio: 1 });
-  }
+  const withinReach = async () => {
+    await table.scrollIntoViewIfNeeded();
+    await expect(row.getByText("Retrying")).toBeInViewport({ ratio: 1 });
+    await expect(row.getByText(/Refused by the receiving server.*1 attempt/)).toBeInViewport({ ratio: 1 });
+    await expect(row.getByText(/Next attempt/)).toBeInViewport({ ratio: 1 });
+    await expect(row.getByText("3 Dec 2026, 07:05 UTC")).toBeInViewport({ ratio: 1 });
+    await expect(selfRow.getByText(/\bYou\b/)).toBeVisible();
+    await expect(row.getByText(/\bYou\b/)).toHaveCount(0);
+    for (const header of await table.getByRole("columnheader").all()) {
+      await expect(header).toBeInViewport({ ratio: 1 });
+    }
+  };
+  await withinReach();
+  // Below 640 px the log folds its columns into one Message column.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(table.getByRole("columnheader")).toHaveCount(1);
+  await withinReach();
 });
