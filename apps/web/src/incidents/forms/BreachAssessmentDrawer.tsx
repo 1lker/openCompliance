@@ -10,7 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../../api";
+import { ApiError, type WorkspaceAccess } from "../../api";
 import { useIsNarrow } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
@@ -50,6 +50,7 @@ import {
   charCount,
   focusFirstInvalid,
   formatTagList,
+  incidentErrorMessage,
   isValidOptionalText,
   isValidIncidentText,
   MAX_LINKED_SELECTIONS,
@@ -233,6 +234,50 @@ type DateProblems = Partial<Record<BreachDateField, DateFieldError>>;
 
 type StepCheck = { problem: FieldProblem<BreachField> | null; dates: DateProblems };
 
+/**
+ * A refused save that names a field: the step the field is on and the field. The server answers with a code, never a
+ * field, so the code decides; a code that names no field has no refusal here and shows in the drawer's banner.
+ */
+type Refusal = {
+  step: BreachStep;
+  message: string;
+  field?: BreachField;
+  date?: { field: BreachDateField; part: "date" | "time" };
+};
+
+/** What a refusal shows on `target`: the field problems of its own step, none on any other. */
+function refusalChecks(refusal: Refusal | null, target: BreachStep): StepCheck {
+  if (!refusal || refusal.step !== target) return { problem: null, dates: {} };
+  return {
+    problem: refusal.field ? { field: refusal.field, message: refusal.message } : null,
+    dates: refusal.date ? { [refusal.date.field]: { part: refusal.date.part, message: refusal.message } } : {},
+  };
+}
+
+/** The refusal of a failed save, or null when it names no field the drawer shows. */
+function refusalOf(failure: unknown, draft: BreachDraft, delayReasonShown: boolean): Refusal | null {
+  if (!(failure instanceof ApiError)) return null;
+  const message = incidentErrorMessage(failure);
+  switch (failure.code) {
+    case "aware_at_required":
+      return { step: "breach", message, date: { field: "awareAt", part: "date" } };
+    case "invalid_timestamp_order":
+      return { step: "authority", message, date: { field: "authorityNotifiedAt", part: "time" } };
+    case "delay_reason_required":
+      return delayReasonShown ? { step: "authority", message, field: "delayReason" } : null;
+    case "decision_reasoning_required":
+      if (draft.authorityNotificationDecision !== "pending" && trimText(draft.authorityDecisionReasoning) === "") {
+        return { step: "authority", message, field: "authorityDecisionReasoning" };
+      }
+      if (draft.dataSubjectsNotificationDecision !== "pending" && trimText(draft.dataSubjectsDecisionReasoning) === "") {
+        return { step: "subjects", message, field: "dataSubjectsDecisionReasoning" };
+      }
+      return null;
+    default:
+      return null;
+  }
+}
+
 const BACK_HELD_NOTE_ID = "breach-assessment-back-held";
 
 /**
@@ -265,7 +310,10 @@ function BackHeldNote({ submitLabel }: { submitLabel: string }) {
   );
 }
 
-/** The steps, in the drawer's body. A step can be opened from here once the step shown has no problem. */
+/**
+ * The steps, in the drawer's body. A step already passed can be reopened from here; a later one is reached with
+ * Continue, which checks the step shown, so no step is announced as completed that was not.
+ */
 function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boolean; onStep: (next: BreachStep) => void }) {
   const narrow = useIsNarrow();
   const refusalHeld = useFormDrawerRefusalHeld();
@@ -278,11 +326,11 @@ function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boo
       orientation={narrow ? "vertical" : "horizontal"}
       onStepClick={(index) => {
         const next = BREACH_STEPS[index];
-        if (!locked && next && index !== active) onStep(next);
+        if (!locked && next && index < active) onStep(next);
       }}
     >
       {BREACH_STEPS.map((name, index) => (
-        <Step key={name} step={index} label={BREACH_STEP_LABELS[name]} isDisabled={locked && index !== active} />
+        <Step key={name} step={index} label={BREACH_STEP_LABELS[name]} isDisabled={index > active || (locked && index !== active)} />
       ))}
     </Stepper>
   );
@@ -335,6 +383,7 @@ function BreachAssessmentDrawerBody({
   const [draft, setDraft] = useState<BreachDraft>(opened);
   const [step, setStep] = useState<BreachStep>("breach");
   const stepContainer = useRef<HTMLDivElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef<BreachStep>(step);
   const [subjectsRejected, setSubjectsRejected] = useState(false);
   const [recordsRejected, setRecordsRejected] = useState(false);
@@ -342,6 +391,7 @@ function BreachAssessmentDrawerBody({
   const committedRecords = useRef<{ value: number | undefined; rejected: boolean }>({ value: undefined, rejected: false });
   const [problem, setProblem] = useState<FieldProblem<BreachField> | null>(null);
   const [dateProblems, setDateProblems] = useState<DateProblems>({});
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [focusCount, setFocusCount] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const write = useIncidentWrite(onAccessChange);
@@ -360,15 +410,16 @@ function BreachAssessmentDrawerBody({
     committedRecords.current = { value: next.approximateRecords, rejected: false };
     setProblem(null);
     setDateProblems({});
+    setRefusal(null);
     write.clearError();
   }, [incident.breachAssessment, incident.id, effectiveOpen]);
 
-  // A step opens at its top with focus on it, so a screen reader announces where the person is.
+  // A step opens at its top with focus on its heading, so a screen reader announces where the person is.
   useLayoutEffect(() => {
     if (previousStep.current === step) return;
     previousStep.current = step;
     scrollDrawerToTop(stepContainer.current);
-    stepContainer.current?.focus();
+    stepHeading.current?.focus();
   }, [step]);
 
   useEffect(() => {
@@ -451,9 +502,11 @@ function BreachAssessmentDrawerBody({
 
   function clearField(field: BreachField) {
     if (problem?.field === field) setProblem(null);
+    if (refusal?.field === field) setRefusal(null);
   }
 
   function clearDate(field: keyof typeof dateProblems) {
+    if (refusal?.date?.field === field) setRefusal(null);
     setDateProblems((current) => {
       if (!current[field]) return current;
       const next = { ...current };
@@ -604,7 +657,11 @@ function BreachAssessmentDrawerBody({
     setFocusCount((count) => count + 1);
   }
 
-  /** Opens another step. Going forward first checks the step shown, as Continue does. */
+  /**
+   * Opens another step. Going forward first checks the step shown, as Continue does. A refusal of the last save stays
+   * until the next save or an edit: its banner stays on every step, and the field it names shows it whenever its step
+   * opens.
+   */
   function goToStep(next: BreachStep) {
     if (write.busy || next === step) return;
     if (BREACH_STEPS.indexOf(next) > BREACH_STEPS.indexOf(step)) {
@@ -614,9 +671,9 @@ function BreachAssessmentDrawerBody({
         return;
       }
     }
-    setProblem(null);
-    setDateProblems({});
-    write.clearError();
+    const held = refusalChecks(refusal, next);
+    setProblem(held.problem);
+    setDateProblems(held.dates);
     setStep(next);
   }
 
@@ -638,6 +695,7 @@ function BreachAssessmentDrawerBody({
     }
     setProblem(null);
     setDateProblems({});
+    setRefusal(null);
     const { aware, controllerInformed, authorityNotified, subjectsNotified } = parsedDates();
 
     void write.run(
@@ -696,12 +754,22 @@ function BreachAssessmentDrawerBody({
           upgradingFromSecurity ? "Personal data breach flagged." : "Breach assessment saved.",
         );
       },
+      undefined,
+      (failure) => {
+        // A refusal that names a field opens that field's step with the message on it; any other stays in the banner.
+        const refused = refusalOf(failure, draft, showDelayReason);
+        if (!refused) return false;
+        setRefusal(refused);
+        setStep(refused.step);
+        showProblems(refusalChecks(refused, refused.step));
+        return true;
+      },
     );
   }
 
   const breachStep = (
     <>
-      <Heading level={3} accessibilityLevel={2}>
+      <Heading level={3} accessibilityLevel={4}>
         Awareness clock and role
       </Heading>
 
@@ -790,7 +858,7 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
       />
 
-      <Heading level={3} accessibilityLevel={2}>
+      <Heading level={3} accessibilityLevel={4}>
         Affected people, data, and mitigation
       </Heading>
 
@@ -1216,7 +1284,10 @@ function BreachAssessmentDrawerBody({
     >
       <BackHeldNote submitLabel={submitLabel} />
       <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
-      <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label={BREACH_STEP_LABELS[step]}>
+      <ContentStack containerRef={stepContainer}>
+        <Heading level={3} ref={stepHeading} tabIndex={-1}>
+          {BREACH_STEP_LABELS[step]}
+        </Heading>
         {step === "breach" ? breachStep : step === "authority" ? authorityStep : subjectsStep}
       </ContentStack>
     </FormDrawer>
