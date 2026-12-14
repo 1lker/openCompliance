@@ -773,7 +773,11 @@ fn nginx_template_hardens_tls_headers_and_callback_error_log() {
         .filter(|(_, line)| line.trim() == "gzip on;")
         .map(|(index, _)| index)
         .collect();
-    assert_eq!(gzip_on.len(), 1, "nginx template must enable gzip exactly once");
+    assert_eq!(
+        gzip_on.len(),
+        1,
+        "nginx template must enable gzip exactly once"
+    );
     let assets_location = template
         .lines()
         .position(|line| line.trim() == "location /assets/ {")
