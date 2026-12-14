@@ -363,6 +363,13 @@ function pageHeader(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
 }
 
+/** A control's box once it is on screen: the header may still render again while the page settles. */
+async function settledBox(locator: Locator) {
+  let box = null as Awaited<ReturnType<Locator["boundingBox"]>>;
+  await expect.poll(async () => (box = await locator.boundingBox()) !== null, { message: "box on screen" }).toBe(true);
+  return box!;
+}
+
 /** The labels of the header's visible actions, in order; an icon-only one, such as the view's menu, by its accessible name. */
 function actionLabels(header: Locator) {
   return header.locator("button, a[href]").evaluateAll((controls) => controls
@@ -441,26 +448,25 @@ test("the Frameworks header places Import custom pack and Add starter controls l
   const primary = header.getByRole("button", { name: "Add starter controls", exact: true });
   const menu = header.getByRole("button", { name: "More framework actions", exact: true });
   await expect(primary).toBeVisible();
-  const [headerBox, titleBox, primaryBox] = await Promise.all([header.boundingBox(), title.boundingBox(), primary.boundingBox()]);
-  expect(headerBox && titleBox && primaryBox, "header boxes").toBeTruthy();
+  const [headerBox, titleBox, primaryBox] = await Promise.all([settledBox(header), settledBox(title), settledBox(primary)]);
   if (width >= 640) {
     await expect(menu, "no menu from 640 px up").toHaveCount(0);
     expect(await actionLabels(header.locator(".oc-header-actions")), "secondary, then the primary last").toEqual(["Import custom pack", "Add starter controls"]);
-    expect(Math.abs((primaryBox!.y + primaryBox!.height / 2) - (titleBox!.y + titleBox!.height / 2)), "primary level with the title")
-      .toBeLessThanOrEqual(titleBox!.height);
+    expect(Math.abs((primaryBox.y + primaryBox.height / 2) - (titleBox.y + titleBox.height / 2)), "primary level with the title")
+      .toBeLessThanOrEqual(titleBox.height);
     return;
   }
   // "Frameworks" and "Add starter controls" do not fit one 360 px line: the title keeps its whole word and the "..."
   // and the primary wrap under it together, at the end of the header, the primary at its own width.
   await expect(menu, "the menu sits beside the primary").toBeVisible();
-  const menuBox = await menu.boundingBox();
-  expect(titleBox!.height, "the title keeps one line").toBeLessThan(48);
-  expect(menuBox!.y, "menu shares the primary's line").toBeLessThan(primaryBox!.y + primaryBox!.height);
-  expect(menuBox!.y + menuBox!.height, "menu shares the primary's line").toBeGreaterThan(primaryBox!.y);
-  expect(primaryBox!.x, "primary is last in the row").toBeGreaterThan(menuBox!.x);
-  expect(Math.abs(primaryBox!.x + primaryBox!.width - (headerBox!.x + headerBox!.width)), "primary ends at the header's end").toBeLessThanOrEqual(2);
-  expect(primaryBox!.width, `primary keeps its own width (${Math.round(primaryBox!.width)} vs ${Math.round(headerBox!.width)})`)
-    .toBeLessThan(headerBox!.width - 40);
+  const menuBox = await settledBox(menu);
+  expect(titleBox.height, "the title keeps one line").toBeLessThan(48);
+  expect(menuBox.y, "menu shares the primary's line").toBeLessThan(primaryBox.y + primaryBox.height);
+  expect(menuBox.y + menuBox.height, "menu shares the primary's line").toBeGreaterThan(primaryBox.y);
+  expect(primaryBox.x, "primary is last in the row").toBeGreaterThan(menuBox.x);
+  expect(Math.abs(primaryBox.x + primaryBox.width - (headerBox.x + headerBox.width)), "primary ends at the header's end").toBeLessThanOrEqual(2);
+  expect(primaryBox.width, `primary keeps its own width (${Math.round(primaryBox.width)} vs ${Math.round(headerBox.width)})`)
+    .toBeLessThan(headerBox.width - 40);
   await expect(header.getByRole("button", { name: "Import custom pack", exact: true }), "Import custom pack is a menu item, not a second bar").toHaveCount(0);
   await menu.click();
   await expect(page.getByRole("menuitem", { name: "Import custom pack", exact: true })).toBeVisible();
