@@ -100,6 +100,9 @@ domains, click **Create** and then **Apply**. The defaults stay in the
 - Always Free Object Storage is 20 GB. Backups are kept 14 days by default; keep the days times one
   backup's size below 20 GB.
 - If the Arm shape reports "Out of host capacity", choose another availability domain or try later.
+- A tenancy may hold only one reserved public address. For a second install, turn off
+  **Reserved public address** to use an ephemeral one; it changes if that server is replaced, so point
+  DNS at the new address then.
 - The setup link is read with the OCI CLI in Cloud Shell: the `setup_link_command` output.
 - Give an SSH public key to open port 22 for the `ubuntu` user; without one it stays closed.
 

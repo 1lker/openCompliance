@@ -20,6 +20,7 @@ variableGroups:
       - availability_domain_number
       - create_data_volume
       - data_volume_gb
+      - reserved_public_ip
       - ssh_public_key
       - ssh_source_cidr
   - title: Updates and backups
@@ -105,6 +106,11 @@ variables:
     description: The boot volume takes 50 GB; Always Free covers 200 GB in all.
     minimum: 50
     default: 50
+  reserved_public_ip:
+    type: boolean
+    title: Reserved public address
+    description: Stays when the server is replaced. Turn off for an ephemeral address if the tenancy's reserved addresses are used up; point DNS at the new address after a replacement.
+    default: true
   ssh_public_key:
     type: oci:core:ssh:publickey
     title: SSH public key (optional)

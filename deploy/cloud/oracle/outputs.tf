@@ -9,15 +9,15 @@ output "trust_center_url" {
 }
 
 output "ip_address" {
-  description = "The server's reserved public address. Point your domain's A record here."
-  value       = oci_core_public_ip.app.ip_address
+  description = "The server's public address. Point your domain's A record here."
+  value       = local.ip_address
 }
 
 output "dns_records" {
   description = "A records to create at your DNS provider."
   value = compact([
-    var.domain != "" ? "${var.domain} A ${oci_core_public_ip.app.ip_address}" : "",
-    var.trust_center_domain != "" ? "${var.trust_center_domain} A ${oci_core_public_ip.app.ip_address}" : "",
+    var.domain != "" ? "${var.domain} A ${local.ip_address}" : "",
+    var.trust_center_domain != "" ? "${var.trust_center_domain} A ${local.ip_address}" : "",
   ])
 }
 
@@ -28,7 +28,7 @@ output "setup_link_command" {
 
 output "ssh_command" {
   description = "Opens a shell on the server when an SSH key was given; then run `sudo opencompliance help`."
-  value       = local.has_ssh ? "ssh ubuntu@${oci_core_public_ip.app.ip_address}" : null
+  value       = local.has_ssh ? "ssh ubuntu@${local.ip_address}" : null
 }
 
 output "backup_bucket" {

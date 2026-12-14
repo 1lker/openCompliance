@@ -31,7 +31,8 @@ locals {
   has_ssh     = trimspace(var.ssh_public_key) != ""
   # Without a domain the server finds its address itself and uses <address>.sslip.io.
   domain_setting = var.domain
-  shown_domain   = var.domain != "" ? var.domain : "${replace(oci_core_public_ip.app.ip_address, ".", "-")}.sslip.io"
+  ip_address     = var.reserved_public_ip ? oci_core_public_ip.app[0].ip_address : oci_core_instance.server.public_ip
+  shown_domain   = var.domain != "" ? var.domain : "${replace(local.ip_address, ".", "-")}.sslip.io"
   backups        = !var.demo
   par_url        = local.backups ? "https://objectstorage.${var.region}.oraclecloud.com${oci_objectstorage_preauthrequest.backups[0].access_uri}" : ""
 }
@@ -170,8 +171,8 @@ resource "oci_core_instance" "server" {
 
   create_vnic_details {
     subnet_id = oci_core_subnet.main.id
-    # The reserved address below takes the place of an ephemeral one.
-    assign_public_ip = false
+    # With a reserved address, it takes the place of an ephemeral one below.
+    assign_public_ip = tostring(!var.reserved_public_ip)
   }
 
   metadata = merge(
@@ -202,19 +203,22 @@ resource "oci_core_instance" "server" {
 }
 
 data "oci_core_vnic_attachments" "server" {
+  count          = var.reserved_public_ip ? 1 : 0
   compartment_id = var.compartment_ocid
   instance_id    = oci_core_instance.server.id
 }
 
 data "oci_core_private_ips" "server" {
-  vnic_id = data.oci_core_vnic_attachments.server.vnic_attachments[0].vnic_id
+  count   = var.reserved_public_ip ? 1 : 0
+  vnic_id = data.oci_core_vnic_attachments.server[0].vnic_attachments[0].vnic_id
 }
 
 resource "oci_core_public_ip" "app" {
+  count          = var.reserved_public_ip ? 1 : 0
   compartment_id = var.compartment_ocid
   lifetime       = "RESERVED"
   display_name   = var.name
-  private_ip_id  = data.oci_core_private_ips.server.private_ips[0].id
+  private_ip_id  = data.oci_core_private_ips.server[0].private_ips[0].id
 }
 
 # Database, evidence, secrets and certificates. It outlives the server. Without it they stay on

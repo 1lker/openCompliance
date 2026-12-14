@@ -87,6 +87,12 @@ variable "data_volume_gb" {
   default     = 50
 }
 
+variable "reserved_public_ip" {
+  description = "Give the server a reserved public address, which stays when the server is replaced. Turn off to use an ephemeral one, for a tenancy whose reserved addresses are used up; it changes if the server is replaced."
+  type        = bool
+  default     = true
+}
+
 variable "ssh_public_key" {
   description = "Optional SSH public key for the ubuntu user. Without one, port 22 stays closed."
   type        = string
