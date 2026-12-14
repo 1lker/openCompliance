@@ -894,7 +894,8 @@ impl ApiRoutes {
 
     fn api_router(self, state: AppState) -> Router {
         let default_throttle = crate::signin_throttle::SignInThrottle::default();
-        self.router
+        let api = self
+            .router
             .layer(middleware::from_fn(
                 move |mut request: Request, next: Next| {
                     let default_throttle = default_throttle.clone();
@@ -917,7 +918,89 @@ impl ApiRoutes {
                 HeaderValue::from_static("no-store"),
             ))
             .layer(CompressionLayer::new().compress_when(compressible()))
-            .with_state(state)
+            .with_state(state);
+        // The API as the MCP server calls it from inside a request: the same routes and guards,
+        // without the extension that reaches it, so it holds no reference to itself.
+        let internal = InternalApi::default();
+        if internal.router.set(api.clone()).is_err() {
+            unreachable!("A new internal API is set once");
+        }
+        api.layer(Extension(internal))
+    }
+}
+
+/// The API's own routes, for a handler that reads them on behalf of its caller: the MCP server
+/// calls the workspace's read routes as the member its AI assistant token belongs to, inside
+/// `access::assistant::Assistant::reading`. Every call passes the route's guard like a request
+/// from the browser.
+#[derive(Clone, Default)]
+pub struct InternalApi {
+    router: std::sync::Arc<std::sync::OnceLock<Router>>,
+}
+
+/// What an internal read answered: its status and its body, cut at the limit it was read with.
+pub struct InternalAnswer {
+    pub status: StatusCode,
+    pub body: axum::body::Bytes,
+    /// The body was longer than the limit and is not in the answer.
+    pub too_large: bool,
+}
+
+impl InternalApi {
+    /// Calls `GET /api{path_and_query}` and reads at most `limit` bytes of its answer.
+    /// `extensions` are the calling request's: the deployment's settings and connector
+    /// configurations reach the API through them, so the read answers as it would in the browser.
+    pub async fn get(
+        &self,
+        path_and_query: &str,
+        limit: usize,
+        extensions: &axum::http::Extensions,
+    ) -> Result<InternalAnswer, AppError> {
+        use tower::ServiceExt;
+
+        let Some(router) = self.router.get().cloned() else {
+            tracing::error!("The internal API was called before the router was built");
+            return Err(AppError::internal(ErrorCode::AccessUnavailable));
+        };
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(path_and_query)
+            .header(header::ACCEPT, "application/json")
+            .body(axum::body::Body::empty())
+            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        let mut request = request;
+        let carried = request.extensions_mut();
+        *carried = extensions.clone();
+        // What routing set for the calling request describes its path, not this one's.
+        carried.remove::<axum::extract::OriginalUri>();
+        carried.remove::<axum::extract::MatchedPath>();
+        carried.remove::<axum::extract::NestedPath>();
+        let Ok(response) = router.oneshot(request).await;
+        let status = response.status();
+        match axum::body::to_bytes(response.into_body(), limit).await {
+            Ok(body) => Ok(InternalAnswer {
+                status,
+                body,
+                too_large: false,
+            }),
+            Err(error) => {
+                let too_large = std::error::Error::source(&error)
+                    .is_some_and(|source| source.to_string().contains("length limit exceeded"));
+                if !too_large {
+                    tracing::warn!(error = %error, "An internal read's answer could not be read");
+                }
+                Ok(InternalAnswer {
+                    // An answer that broke off is a failure to try again, not one to narrow.
+                    status: if too_large {
+                        status
+                    } else {
+                        StatusCode::INTERNAL_SERVER_ERROR
+                    },
+                    body: axum::body::Bytes::new(),
+                    too_large,
+                })
+            }
+        }
     }
 }
 

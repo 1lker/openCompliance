@@ -34,6 +34,8 @@ resource "google_compute_network" "main" {
   depends_on              = [google_project_service.required]
 }
 
+# One server behind the firewall; subnet flow logs would add cost for little gain here.
+#trivy:ignore:GCP-0076
 resource "google_compute_subnetwork" "main" {
   name          = var.name
   network       = google_compute_network.main.id
@@ -92,6 +94,8 @@ resource "random_id" "bucket" {
 
 # Nightly backups. The server may add objects and read them, never delete or overwrite them; the
 # bucket deletes them after backup_retention_days. Deleting the stack keeps a bucket with backups.
+# Access logs would need a second bucket; the server account can only add and read objects.
+#trivy:ignore:GCP-0077
 resource "google_storage_bucket" "backups" {
   name                        = "${var.name}-backups-${random_id.bucket.hex}"
   location                    = var.region
@@ -100,9 +104,20 @@ resource "google_storage_bucket" "backups" {
   public_access_prevention    = "enforced"
   force_destroy               = false
   labels                      = local.labels
+  versioning {
+    enabled = true
+  }
   lifecycle_rule {
     condition {
       age = var.backup_retention_days
+    }
+    action {
+      type = "Delete"
+    }
+  }
+  lifecycle_rule {
+    condition {
+      days_since_noncurrent_time = var.backup_retention_days
     }
     action {
       type = "Delete"
@@ -149,6 +164,8 @@ resource "google_compute_instance" "server" {
     device_name = "opencompliance-data"
   }
 
+  # A web server: it answers on its own public address.
+  #trivy:ignore:GCP-0031
   network_interface {
     subnetwork = google_compute_subnetwork.main.id
     access_config {
@@ -168,7 +185,8 @@ resource "google_compute_instance" "server" {
   }
 
   metadata = {
-    enable-oslogin = "TRUE"
+    enable-oslogin         = "TRUE"
+    block-project-ssh-keys = "TRUE"
     user-data = templatefile("${path.module}/cloud-init.sh.tftpl", {
       cloud         = "gcp"
       domain        = local.domain

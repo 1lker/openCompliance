@@ -15,6 +15,8 @@ data "aws_ssm_parameter" "ubuntu" {
   name = "/aws/service/canonical/ubuntu/server/24.04/stable/current/${local.arch}/hvm/ebs-gp3/ami-id"
 }
 
+# One server behind a security group; flow logs would add CloudWatch cost for little gain here.
+#trivy:ignore:AWS-0178
 resource "aws_vpc" "main" {
   cidr_block           = "10.30.0.0/16"
   enable_dns_support   = true
@@ -64,6 +66,8 @@ resource "aws_security_group" "web" {
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
+  # The server needs outbound HTTPS to many hosts: packages, the image registry, Let's Encrypt and S3.
+  #trivy:ignore:AWS-0104
   egress {
     from_port   = 0
     to_port     = 0
@@ -100,6 +104,8 @@ resource "aws_s3_bucket_ownership_controls" "backups" {
   }
 }
 
+# SSE-S3 encryption; a customer managed KMS key adds cost and a key to look after.
+#trivy:ignore:AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "backups" {
   bucket = aws_s3_bucket.backups.id
   rule {

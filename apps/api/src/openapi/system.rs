@@ -1,7 +1,7 @@
 //! OpenAPI paths for system, authentication, identity, and shared contract schemas.
 
 use crate::{
-    ApiError, ErrorCode, access, api_tokens, approval_example, assignment_members,
+    ApiError, ErrorCode, access, ai_assistant, api_tokens, approval_example, assignment_members,
     audit_engagement, control_register, evidence_retention, first_setup, incidents,
     installation_identity, limits, members, my_work, oidc_routes, ops_health, ops_metrics,
     setup_check, vendors, workspace_activity, workspace_name,
@@ -27,6 +27,11 @@ define_openapi! {
         api_tokens::list,
         api_tokens::create,
         api_tokens::revoke,
+        ai_assistant::read,
+        ai_assistant::set,
+        ai_assistant::create_token,
+        ai_assistant::revoke_token,
+        ai_assistant::mcp::serve,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,

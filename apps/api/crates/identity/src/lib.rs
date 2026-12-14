@@ -2,6 +2,7 @@
 //! sign-in and API token administration, the workspace's display name, and the browser setup of
 //! a deployment's first administrator. It uses `core` only.
 
+pub mod ai_assistant;
 pub mod api_tokens;
 pub mod assignment_members;
 pub mod first_setup;

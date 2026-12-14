@@ -21,6 +21,7 @@ export const SETTINGS_SECTION_VIEWS = [
   "setup-check",
   "members",
   "api-tokens",
+  "ai-assistants",
   "notifications",
   "program-scope",
   "evidence-retention",
@@ -59,6 +60,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "assigned-policies"
     || requestedView === "members"
     || requestedView === "api-tokens"
+    || requestedView === "ai-assistants"
     || requestedView === "my-work"
     || requestedView === "activity"
     || requestedView === "github"
@@ -123,7 +125,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens"
+  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "ai-assistants"
     || view === "program-scope" || view === "risk-register" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "my-work" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
@@ -177,6 +179,9 @@ export function isRoleRestricted(
   if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;
   if (view === "my-work" || view === "assigned-policies") return access.workspaceId === "demo";
+  // Every internal member connects their own assistant. The server serves external roles too; their rails keep no
+  // Settings (DESIGN.md Navigation map), so the page waits for a place of theirs.
+  if (view === "ai-assistants") return access.workspaceId === "demo" || access.role !== "operator";
   if (access.role === "participant") return view !== "changes" || access.workspaceId === "demo";
   if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";
