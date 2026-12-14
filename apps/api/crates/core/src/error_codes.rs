@@ -213,6 +213,7 @@ define_error_codes! {
     EvidenceRequestCovered => "evidence_request_covered",
     EvidenceRequestNotOpen => "evidence_request_not_open",
     EvidenceRequestNotSubmitted => "evidence_request_not_submitted",
+    EvidenceRequestsChanged => "evidence_requests_changed",
     EvidenceReviewNotIndependent => "evidence_review_not_independent",
     EvidenceRevisionChanged => "evidence_revision_changed",
     EvidenceScheduleMissing => "evidence_schedule_missing",
