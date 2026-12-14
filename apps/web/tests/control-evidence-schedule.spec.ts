@@ -96,8 +96,8 @@ const readiness: ControlEvidenceReadiness = {
   nextBefore: null,
 };
 
-const openRequest = { id: "904", submitted: false, overdue: true, assignee: priya, assigneeActive: true, reassignedFrom: null, dueOn: "2026-10-15" };
-const submittedRequest = { id: "903", submitted: true, overdue: false, assignee: priya, assigneeActive: true, reassignedFrom: null, dueOn: "2026-07-15" };
+const openRequest = { id: "904", submitted: false, covered: false, overdue: true, assignee: priya, assigneeActive: true, reassignedFrom: null, dueOn: "2026-10-15" };
+const submittedRequest = { id: "903", submitted: true, covered: false, overdue: false, assignee: priya, assigneeActive: true, reassignedFrom: null, dueOn: "2026-07-15" };
 
 const periods: EvidencePeriodPage = {
   access: actor,
@@ -385,7 +385,7 @@ test("a period that evidence covered before its request was answered reads the r
     ...periods,
     periods: [
       { start: "2026-10-01", end: "2026-12-31", state: "covered", revision: 1, evidenceCount: 1, otherRevisionEvidence: [],
-        request: { ...openRequest, overdue: false } },
+        request: { ...openRequest, covered: true, overdue: false } },
       ...periods.periods.slice(1),
     ],
   };

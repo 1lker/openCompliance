@@ -287,13 +287,14 @@ impl EvidenceRequest {
         )
     }
 
-    /// Whether evidence covers the period it asks for, before anyone answered it.
+    /// Whether passing evidence covers the period it asks for ([`RequestPeriod::covered`]), before
+    /// anyone answered it.
     fn covered_before_answer(&self) -> bool {
         self.unanswered() && self.period.as_ref().is_some_and(RequestPeriod::covered)
     }
 
-    /// Whether the assignee may submit now: they have not answered it, and evidence does not
-    /// cover the period it asks for.
+    /// Whether the assignee may submit now: they have not answered it, and passing evidence does
+    /// not cover the period it asks for.
     pub(super) fn awaiting_submission(&self) -> bool {
         self.unanswered() && !self.covered_before_answer()
     }
