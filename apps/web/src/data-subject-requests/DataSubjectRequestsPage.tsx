@@ -357,7 +357,8 @@ export function DataSubjectRequestsPage({
 
   // One column of two-line rows at every width (list-row spec): the title with its queue state at the end of the
   // title line, over owner, a verification that still blocks acceptance (before the date, so a short line keeps it)
-  // and the received date, with the statutory deadline at the end of that line, under the status.
+  // and the received date, with the statutory deadline at the end of that line, under the status. While the search
+  // term is in a request's summary, a third muted line starts at that term.
   const columns: TableColumn<DataSubjectRequestSummary>[] = [{
     key: "request",
     header: "Request",

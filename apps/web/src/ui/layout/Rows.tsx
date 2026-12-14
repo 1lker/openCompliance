@@ -180,7 +180,7 @@ export type RowSummaryProps = {
   metaTitle?: string;
   /** Optional date in the end slot of the metadata line. */
   date?: ReactNode;
-  /** One muted line under the metadata line, such as the text a search matched; cut with an ellipsis on one line. */
+  /** One muted line under the metadata line, such as the text a search matched, starting at the match; cut with an ellipsis at the end of one line. */
   note?: ReactNode;
   /**
    * The row's one main action when the row has no page of its own to open (a quiet ghost `Button`, such as "Link
@@ -204,7 +204,8 @@ export type RowSummaryProps = {
 /**
  * The two lines of a list row (list-row spec): title with the status end slot and the "⋯" menu, over
  * one muted metadata line. `ListRow` renders it inside its `<li>`; a register renders it inside its
- * title cell, so a stacked register row and a list row are the same two lines.
+ * title cell, so a stacked register row and a list row are the same two lines. The one exception is
+ * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
   title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId,
