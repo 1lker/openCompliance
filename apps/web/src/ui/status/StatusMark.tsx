@@ -11,15 +11,15 @@ import "../ui.css";
 import { keepWholeUnitsInNode, splitTrailingUnit, useInWideRegister, WHOLE_UNIT_CLASS } from "../wholeUnits";
 
 /**
- * The seven forms a status can take. Every status renders as a tinted Astryx `Badge` carrying its
+ * The seven forms a status can take. Every form but plain renders as a tinted Astryx `Badge` carrying its
  * own tone and shape icon so states read apart in greyscale as well as by colour:
  * - `done` and `on`: `success` (check / check badge);
  * - `progress`: `info` (dot);
  * - `attention`: `warning` (triangle);
  * - `failure`: `error` (cross in a circle);
- * - `plain`: `neutral` for state values (Draft, Not active, Superseded, Retired, Ended, Withdrawn,
- *   Disabled, Not connected), or plain non-badge text for non-state values (`appearance="plain"`,
- *   `UNKNOWN_STATUS`, `"Not set"`, `"Unknown member"`, or `"Former member"`);
+ * - `plain`: quiet secondary text, not a badge, for state values (Draft, Not active, Superseded, Retired,
+ *   Ended, Withdrawn, Disabled, Not connected), tagged `neutral`; non-state values (`appearance="plain"`,
+ *   `UNKNOWN_STATUS`, `"Not set"`, `"Unknown member"`, `"Former member"`) are plain text with no mark;
  * - `badge`: explicit badge tone (`success` | `info` | `warning` | `error` | `neutral`).
  *
  * Governing dates paired with a lifecycle label (`<>{label} <DateText ... /></>`) render outside
@@ -185,6 +185,7 @@ function splitDateFragmentLabel(label: ReactNode): { badgeLabel: string; dateNod
 function canRenderAsBadge(props: StatusMarkProps): boolean {
   if (props.form === "badge") return !isPlainNonStateLabel(props.label);
   if (props.appearance === "plain") return false;
+  if (props.form === "plain") return false;
   if (isPlainNonStateLabel(props.label)) return false;
   if (typeof props.label === "string") return props.label.length <= MAX_BADGE_LABEL_LENGTH;
   if (typeof props.label === "number") return true;
@@ -343,6 +344,7 @@ export function StatusMark(props: StatusMarkProps) {
       vAlign="start"
       className="oc-status-text"
       data-status-form={nonStatePlain ? "plain" : props.form}
+      data-status-tone={!nonStatePlain && props.form === "plain" ? "neutral" : undefined}
       data-status-size={statusSize}
     >
       {!nonStatePlain && <Mark {...props} />}

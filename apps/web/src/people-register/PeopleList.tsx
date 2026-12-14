@@ -158,7 +158,7 @@ export default function PeopleList({
             </Link>
           )}
           status={<PersonState person={person} />}
-          meta={<InlineFacts items={[person.email, person.department, sourceLabels[person.source]]} />}
+          meta={<InlineFacts items={[person.email, person.department, person.memberRole ? roleLabels[person.memberRole] : sourceLabels[person.source]]} />}
           metaTitle={[person.email, person.department].filter(Boolean).join(" · ")}
           date={asked.length > 0 ? <InlineFacts items={asked} /> : undefined}
         />

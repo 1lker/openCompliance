@@ -306,7 +306,7 @@ for (const scenario of mixedStateScenarios) {
     await row.getByRole("link", { name: risk.title, exact: true }).click();
     const peek = page.getByRole("dialog", { name: risk.title, exact: true });
     await expect(peek).toBeVisible();
-    await expect(peek.locator(".oc-status-badge")).toContainText(scenario.statusLabel);
+    await expect(peek.locator(".oc-status-text").first()).toContainText(scenario.statusLabel);
 
     // Record page header strip (Details tab isolates status to the header strip) stays concise across tabs.
     await page.goto("/risk-register?risk=29&tab=details");
