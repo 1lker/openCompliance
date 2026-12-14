@@ -7,7 +7,8 @@ import "./inner-nav.css";
 export type ArrivalBackLinkProps = {
   label: string;
   href: string;
-  onNavigateBack: (event: MouseEvent) => void;
+  /** Leave out when the shell's own same-origin link handling should navigate. */
+  onNavigateBack?: (event: MouseEvent) => void;
 };
 
 /**

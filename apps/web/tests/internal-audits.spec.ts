@@ -2739,3 +2739,59 @@ test("Audits inner sidebar lists all six sections and switches governance sectio
   await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
   await expect(auditsNav.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute("aria-current", "page");
 });
+
+test("a governance record opened from an engagement links back to it, and every trail names Internal audits", async ({ page }) => {
+  await mockBaseWorkspace(page, operator);
+  await routeContinuity(page, operator);
+  const engagement = {
+    id: "eng-pin",
+    workspaceId: operator.workspaceId,
+    title: "2026 ISO 27001 certification audit",
+    ...releasedTeam,
+    createdByMemberId: operator.memberId,
+    periodFrom: "2026-07-01",
+    periodUntil: "2026-10-01",
+    periodState: "ended",
+    createdAt: "2026-10-04T12:00:00Z",
+    createdBy: priya,
+  };
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: operator, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/eng-pin", (route) =>
+    route.fulfill({
+      json: { access: operator, engagement, selections: [], internalAudits: [], managementReviews: [], nonconformities: [] },
+    }));
+  const audit = sampleAuditDetail({ id: "11", title: "Pinned internal audit" });
+  const review = sampleReviewDetail([], { id: "21", title: "Pinned management review" });
+  const nonconformity = sampleNonconformityDetail({ id: "31", title: "Pinned corrective action" });
+  await page.route(/\/api\/internal-audits\/11(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, audit } }));
+  await page.route(/\/api\/management-reviews\/21(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, review } }));
+  await page.route(/\/api\/nonconformities\/31(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, nonconformity } }));
+
+  const backLink = page.getByRole("navigation", { name: "Back to previous location" })
+    .getByRole("link", { name: "Back to audit engagement" });
+  const records = [
+    { query: "audit=11", title: audit.title, trail: "Internal audit navigation" },
+    { query: "review=21", title: review.title, trail: "Management review navigation" },
+    { query: "nonconformity=31", title: nonconformity.title, trail: "Corrective action navigation" },
+  ];
+  for (const record of records) {
+    await page.goto(`/audits/internal?${record.query}&revision=1&engagementId=eng-pin`);
+    await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeVisible();
+    await expect(backLink).toHaveAttribute("href", /^\/audits\/engagements\?(?=.*engagement=eng-pin)(?=.*section=records)/);
+    await expect(page.getByRole("navigation", { name: record.trail }).getByRole("link", { name: "Internal audits" }))
+      .toHaveAttribute("href", "/audits/internal");
+
+    // A record opened on its own has no engagement to go back to.
+    await page.goto(`/audits/internal?${record.query}`);
+    await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeVisible();
+    await expect(backLink).toHaveCount(0);
+  }
+
+  await page.goto("/audits/internal?review=21&revision=1&engagementId=eng-pin");
+  await expect(page.getByRole("heading", { level: 1, name: review.title })).toBeVisible();
+  await backLink.click();
+  await expect(page).toHaveURL(/\/audits\/engagements\?(?=.*engagement=eng-pin)(?=.*section=records)/);
+  await expect(page.getByRole("heading", { level: 1, name: engagement.title })).toBeVisible();
+});

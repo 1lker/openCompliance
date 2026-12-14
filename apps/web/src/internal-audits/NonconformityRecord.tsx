@@ -37,6 +37,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { isReadyForEffectivenessReview, NONCONFORMITY_SOURCE_LABELS, SEVERITY_LABELS } from "./constants";
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernanceRevisionHistory } from "./queries";
+import { engagementBackLink } from "./EngagementBackLink";
 import { NonconformityRevisionItem } from "./RevisionHistoryEntries";
 import {
   governanceHref,
@@ -213,6 +214,7 @@ export default function NonconformityRecord({
   const listHref = governanceHref({ section: "corrective-actions" });
   const crumbs = (
     <Breadcrumbs label="Corrective action navigation">
+      <BreadcrumbItem href={governanceHref({ section: "audits" })}>Internal audits</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {
@@ -338,6 +340,7 @@ export default function NonconformityRecord({
   return (
     <Page
       type="record"
+      arrivalBack={engagementBackLink(pinnedEngagementId)}
       breadcrumbs={crumbs}
       title={nc.title}
       status={<NonconformityStatusText status={nc.status} />}
