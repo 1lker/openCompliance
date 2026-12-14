@@ -269,7 +269,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
     await expect(table).toContainText(sampleRisk.title);
     expect(riskPage1Reads).toBe(1);
 
-    await page.getByRole("navigation", { name: "Risk pages" }).getByRole("link", { name: /next/i }).click();
+    await page.getByRole("navigation", { name: "Risk pages" }).getByRole("button", { name: /next/i }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Risk register unavailable" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
     await expect(table).toHaveCount(0);

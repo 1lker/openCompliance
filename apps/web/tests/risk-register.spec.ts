@@ -291,11 +291,11 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   await expect(saved).toContainText("Mitigate");
   await expect(table.getByRole("row").filter({ hasText: original.title })).toContainText("No longer an operator");
   const pages = page.getByRole("navigation", { name: "Risk pages" });
-  await pages.getByRole("link", { name: /next/i }).click();
+  await pages.getByRole("button", { name: /next/i }).click();
   await expect(table).toContainText("Older recorded risk");
   await expect(saved).toHaveCount(0);
   expect(riskCursors.filter((cursor) => cursor !== null)).toEqual([original.id]);
-  await pages.getByRole("link", { name: /previous/i }).click();
+  await pages.getByRole("button", { name: /previous/i }).click();
   await expect(saved).toBeVisible();
   await expect(table).not.toContainText("Older recorded risk");
 });
@@ -401,7 +401,7 @@ test("loses old risks when the next page lacks authority and makes no public or 
     malformed = unreadable;
     await page.goto("/?view=risk-register");
     await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(original.title);
-    await page.getByRole("navigation", { name: "Risk pages" }).getByRole("link", { name: /next/i }).click();
+    await page.getByRole("navigation", { name: "Risk pages" }).getByRole("button", { name: /next/i }).click();
     await expect(page.getByRole("heading", { name: "Risk register unavailable", exact: true })).toBeVisible();
     await expect(page.getByText(original.title, { exact: true })).toHaveCount(0);
   }
@@ -435,16 +435,16 @@ test("pages the register by number, and a reload or Back keeps the page", async 
   const pages = page.getByRole("navigation", { name: "Risk pages" });
   await expect(table).toContainText(original.title);
 
-  await pages.getByRole("link", { name: /next/i }).click();
+  await pages.getByRole("button", { name: /next/i }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(table).toContainText(older.title);
   await expect(table).not.toContainText(original.title);
 
-  await pages.getByRole("link", { name: /previous/i }).click();
+  await pages.getByRole("button", { name: /previous/i }).click();
   await expect(table).toContainText(original.title);
   await expect(table).not.toContainText(older.title);
 
-  await pages.getByRole("link", { name: /next/i }).click();
+  await pages.getByRole("button", { name: /next/i }).click();
   await expect(table).toContainText(older.title);
   // A reload reads the pages before the second one by their cursors and shows the second page again.
   reads.length = 0;

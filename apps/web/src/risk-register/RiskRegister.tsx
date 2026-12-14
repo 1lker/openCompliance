@@ -16,7 +16,6 @@ import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, ty
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { hrefForViewSearch } from "../routes/paths";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -203,12 +202,9 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list }), { replace: true, settled: true });
     }
   }, [activeQuery, facetKey, list, onNavigateSearch, pagedFacets, route.page, route.peekId]);
+  // A page the list corrects keeps the open peek.
   const toPage = useCallback((page: number, { replace }: { replace: boolean }) => {
-    // A page the list corrects keeps the open peek; Previous and Next leave it, as a new page holds other risks.
-    onNavigateSearch(
-      buildRiskSearch({ peekId: replace ? route.peekId : null, q: activeQuery, list, page }),
-      { replace, settled: true },
-    );
+    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list, page }), { replace, settled: true });
   }, [activeQuery, list, onNavigateSearch, route.peekId]);
 
   const openerId = useRef<string | undefined>(undefined);
@@ -644,10 +640,11 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
       load={() => void records.load(null)}
     />
   );
+  // Previous and Next replace the address (DESIGN.md 1.4) inside the verified register, so the list stays mounted and
+  // only the asked page is read; they leave an open peek, as another page holds other risks.
   const pager = (
     <RecordPages label="Risk pages" page={records.pageNumber} hasMore={hasMore} isDisabled={records.busy}
-      onChange={() => undefined}
-      getPageHref={(target) => hrefForViewSearch(buildRiskSearch({ q: activeQuery, list, page: target }))}
+      onChange={(target) => onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: target }), { replace: true, settled: true })}
       failure={records.pageFailed
         ? { title: "Could not load this page of risks.", onRetry: records.retryPage, isRetrying: records.busy }
         : undefined} />

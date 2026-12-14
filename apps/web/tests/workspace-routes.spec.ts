@@ -632,7 +632,7 @@ test("returns to sign-in when the session expires during a risk register query",
   await page.goto("/risk-register");
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText(restoreRisk.title);
 
-  await page.getByRole("navigation", { name: "Risk pages" }).getByRole("link", { name: /next/i }).click();
+  await page.getByRole("navigation", { name: "Risk pages" }).getByRole("button", { name: /next/i }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view the risk register", exact: true })).toBeVisible();
   await expect(page.getByText(restoreRisk.title, { exact: true })).toHaveCount(0);
 });
@@ -655,7 +655,7 @@ test("keeps the risks read last under the failure and retries the next page in p
   await expect(risks).toContainText(restoreRisk.title);
 
   const pages = page.getByRole("navigation", { name: "Risk pages" });
-  await pages.getByRole("link", { name: /next/i }).click();
+  await pages.getByRole("button", { name: /next/i }).click();
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(risks).toContainText(restoreRisk.title);
