@@ -146,10 +146,11 @@ async fn create_subprocessor(app: &Router, workspace: &str, cookie: &str) -> Str
 
 /// Approves the vendor and puts it in use.
 async fn put_in_use(pool: &PgPool, app: &Router, workspace: &str, cookie: &str, vendor: &str) {
-    let today: chrono::NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
-        .fetch_one(pool)
-        .await
-        .unwrap();
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
+            .fetch_one(pool)
+            .await
+            .unwrap();
     let (status, approved) = call_json(
         app,
         Method::POST,

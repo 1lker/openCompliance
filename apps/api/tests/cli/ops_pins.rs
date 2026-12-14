@@ -184,9 +184,11 @@ fn pnpm_version_and_hash_have_a_single_source_of_truth() {
         .expect("read .github/workflows/checks.yml");
     let expected_ci_pin = format!("pnpm@{version}");
     let ci_pins = extract_pnpm_pins(&checks);
+    // pnpm/action-setup may read the version and hash from apps/web/package.json itself, which
+    // keeps the pin in one place; otherwise checks.yml must name the same version.
     assert!(
-        !ci_pins.is_empty(),
-        ".github/workflows/checks.yml must pin pnpm ({expected_ci_pin})"
+        !ci_pins.is_empty() || checks.contains("package_json_file: apps/web/package.json"),
+        ".github/workflows/checks.yml must pin pnpm ({expected_ci_pin}) or read it from apps/web/package.json"
     );
     let ci_mismatches: Vec<&str> = ci_pins
         .iter()

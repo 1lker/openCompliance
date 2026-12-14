@@ -411,7 +411,7 @@ async fn load_draft(
          WHERE (draft.workspace_id, draft.vendor_id, draft.member_id) = ($1, $2, $3)",
         updated_by = person_json("draft.workspace_id", "draft.member_id"),
     );
-    sqlx::query_as::<_, VendorQuestionnaireDraft>(&sql)
+    sqlx::query_as::<_, VendorQuestionnaireDraft>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace_id)
         .bind(vendor_id)
         .bind(member_id)

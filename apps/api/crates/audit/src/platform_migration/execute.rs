@@ -163,10 +163,10 @@ pub(crate) async fn list_imports(
         .ok_or_else(|| {
             errors::database_unavailable(sqlx::Error::Protocol("limit overflow".into()))
         })?;
-    let rows = sqlx::query_as::<_, ImportSummaryRow>(&format!(
+    let rows = sqlx::query_as::<_, ImportSummaryRow>(sqlx::AssertSqlSafe(format!(
         "{IMPORT_SUMMARY_SELECT} AND ($2::bigint IS NULL OR i.id < $2)
          ORDER BY i.id DESC LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind(fetch_limit)
@@ -198,14 +198,15 @@ pub(crate) async fn read_report(
     after_link_id: Option<i64>,
     after_unresolved_id: Option<i64>,
 ) -> Result<MigrationReportResponse, AppError> {
-    let summary_row =
-        sqlx::query_as::<_, ImportSummaryRow>(&format!("{IMPORT_SUMMARY_SELECT} AND i.id = $2"))
-            .bind(&member.workspace_id)
-            .bind(import_id)
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(errors::database_unavailable)?
-            .ok_or_else(not_found)?;
+    let summary_row = sqlx::query_as::<_, ImportSummaryRow>(sqlx::AssertSqlSafe(format!(
+        "{IMPORT_SUMMARY_SELECT} AND i.id = $2"
+    )))
+    .bind(&member.workspace_id)
+    .bind(import_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
 
     let import = summary_row.into_summary()?;
     let fetch_limit = i64::try_from(limit)

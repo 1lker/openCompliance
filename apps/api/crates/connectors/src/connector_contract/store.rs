@@ -256,7 +256,7 @@ pub async fn emit_check_failed_if_eligible(
     }
     let status = outcome.as_str();
 
-    let suppressed: bool = sqlx::query_scalar(&format!(
+    let suppressed: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT
              EXISTS (
                  SELECT 1
@@ -285,7 +285,7 @@ pub async fn emit_check_failed_if_eligible(
                    AND {follows}
              )",
         follows = follows_check("$2"),
-    ))
+    )))
     .bind(workspace)
     .bind(check_id)
     .fetch_one(&mut *connection)
@@ -392,7 +392,7 @@ pub async fn emit_check_failed_if_eligible(
                          LIMIT 1
                      )"
             );
-            sqlx::query_as(&query)
+            sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
                 .bind(workspace)
                 .bind(check_id)
                 .bind(provider.as_str())

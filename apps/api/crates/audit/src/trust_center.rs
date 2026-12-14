@@ -480,7 +480,7 @@ async fn load_settings(
          WHERE s.workspace_id = $1",
         updated_by = person_json("s.workspace_id", "s.updated_by_member_id"),
     );
-    let stored = sqlx::query_as::<_, StoredSettings>(&statement)
+    let stored = sqlx::query_as::<_, StoredSettings>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
         .fetch_optional(connection)
         .await
@@ -538,7 +538,7 @@ async fn load_subprocessors(
          ORDER BY lower(v.name) ASC, v.vendor_id ASC",
         listed_subprocessor_condition("$1")
     );
-    sqlx::query_as::<_, PublicSubprocessor>(&statement)
+    sqlx::query_as::<_, PublicSubprocessor>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
         .fetch_all(connection)
         .await
@@ -576,7 +576,7 @@ async fn load_document(
         "{} WHERE t.workspace_id = $1 AND t.id = $2",
         document_select_sql()
     );
-    let row = sqlx::query_as::<_, StoredDocument>(&statement)
+    let row = sqlx::query_as::<_, StoredDocument>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(workspace_id)
         .bind(id)
         .fetch_optional(connection)
@@ -594,7 +594,7 @@ async fn load_document_by_request(
         "{} WHERE t.workspace_id = $1 AND t.published_by_member_id = $2 AND t.request_id = $3",
         document_select_sql()
     );
-    let row = sqlx::query_as::<_, StoredDocument>(&statement)
+    let row = sqlx::query_as::<_, StoredDocument>(sqlx::AssertSqlSafe(&statement[..]))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(request_id)
@@ -632,14 +632,15 @@ pub async fn overview(
         "{} WHERE t.workspace_id = $1 ORDER BY t.published_at DESC, t.id DESC",
         document_select_sql()
     );
-    let documents: Vec<TrustCenterDocument> = sqlx::query_as::<_, StoredDocument>(&list_sql)
-        .bind(&member.workspace_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .into_iter()
-        .map(TrustCenterDocument::from)
-        .collect();
+    let documents: Vec<TrustCenterDocument> =
+        sqlx::query_as::<_, StoredDocument>(sqlx::AssertSqlSafe(&list_sql[..]))
+            .bind(&member.workspace_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .into_iter()
+            .map(TrustCenterDocument::from)
+            .collect();
     let subprocessors = load_subprocessors(&mut tx, &member.workspace_id).await?;
     let frameworks = load_frameworks(&mut tx, &member.workspace_id).await?;
     let pending_request_count: i64 = sqlx::query_scalar(

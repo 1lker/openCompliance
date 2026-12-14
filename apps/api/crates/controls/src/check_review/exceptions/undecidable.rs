@@ -58,7 +58,7 @@ pub async fn undecidable_ids(
     workspace: &str,
     among: Option<&[i64]>,
 ) -> Result<Vec<i64>, AppError> {
-    let pending = sqlx::query_as::<_, (i64, String, String)>(&format!(
+    let pending = sqlx::query_as::<_, (i64, String, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT p.id, p.check_id, p.evidence_revision_digest
          FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d
@@ -66,7 +66,7 @@ pub async fn undecidable_ids(
          WHERE p.workspace_id=$1 AND ($2::bigint[] IS NULL OR p.id = ANY($2))
            AND ({EXCEPTION_STATE})='pending'
          ORDER BY p.id"
-    ))
+    )))
     .bind(workspace)
     .bind(among)
     .fetch_all(&mut **tx)

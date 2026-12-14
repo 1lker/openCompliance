@@ -419,12 +419,12 @@ pub async fn control_catalog_rule_ids(
     let library = library::shipped()?;
     let mut rules = BTreeSet::new();
 
-    let automated_rule = sqlx::query_scalar::<_, Option<String>>(&format!(
+    let automated_rule = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(format!(
         "SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'automatedRule'
          FROM program_controls c
          {LATEST_CONTROL_REVISION}
          WHERE c.workspace_id = $1 AND c.id = $2"
-    ))
+    )))
     .bind(workspace_id)
     .bind(control_id)
     .fetch_optional(&mut *connection)
@@ -497,7 +497,7 @@ pub async fn workspace_controls_by_catalog_rule(
     workspace_id: &str,
 ) -> Result<HashMap<String, Vec<ProwlerCatalogMatchedControl>>, AppError> {
     let library = library::shipped()?;
-    let controls = sqlx::query_as::<_, WorkspaceControlRow>(&format!(
+    let controls = sqlx::query_as::<_, WorkspaceControlRow>(sqlx::AssertSqlSafe(format!(
         "SELECT c.id,
                 COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'title' AS title,
                 COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'automatedRule' AS automated_rule
@@ -505,7 +505,7 @@ pub async fn workspace_controls_by_catalog_rule(
          {LATEST_CONTROL_REVISION}
          WHERE c.workspace_id = $1
          ORDER BY c.id"
-    ))
+    )))
     .bind(workspace_id)
     .fetch_all(&mut *connection)
     .await
@@ -1204,12 +1204,12 @@ pub async fn list_scans(
         }
     };
 
-    let mut rows = sqlx::query_as::<_, ProwlerScanImportSummary>(&format!(
+    let mut rows = sqlx::query_as::<_, ProwlerScanImportSummary>(sqlx::AssertSqlSafe(format!(
         "{SCAN_SUMMARY_SELECT}
          WHERE ($2::timestamptz IS NULL OR (observed_at, ranked.id) < ($2, $3))
          ORDER BY observed_at DESC, ranked.id DESC
          LIMIT $4"
-    ))
+    )))
     .bind(workspace_id)
     .bind(cursor.map(|(observed_at, _)| observed_at))
     .bind(cursor.map(|(_, id)| id))
@@ -1340,7 +1340,7 @@ async fn load_scan_scope_assessments(
                   a.item_key"
     );
     let rows = if let Some(rule_ids) = only_catalog_rules {
-        sqlx::query_as::<_, ScopeAssessmentRow>(&sql)
+        sqlx::query_as::<_, ScopeAssessmentRow>(sqlx::AssertSqlSafe(&sql[..]))
             .bind(workspace_id)
             .bind(scan_id)
             .bind(rule_ids)
@@ -1348,7 +1348,7 @@ async fn load_scan_scope_assessments(
             .await
             .map_err(errors::database_unavailable)?
     } else {
-        sqlx::query_as::<_, ScopeAssessmentRow>(&sql)
+        sqlx::query_as::<_, ScopeAssessmentRow>(sqlx::AssertSqlSafe(&sql[..]))
             .bind(workspace_id)
             .bind(scan_id)
             .fetch_all(connection)
@@ -1369,9 +1369,9 @@ pub async fn read_scan_detail(
     workspace_id: &str,
     scan_id: i64,
 ) -> Result<ScanDetailData, AppError> {
-    let import = sqlx::query_as::<_, ProwlerScanImportSummary>(&format!(
+    let import = sqlx::query_as::<_, ProwlerScanImportSummary>(sqlx::AssertSqlSafe(format!(
         "{SCAN_SUMMARY_SELECT} WHERE ranked.id = $2"
-    ))
+    )))
     .bind(workspace_id)
     .bind(scan_id)
     .fetch_optional(&mut *connection)
@@ -1579,7 +1579,7 @@ pub async fn list_scan_findings(
     let latest_scope =
         latest_scan_not_assessed_scope(&mut *connection, &member.workspace_id, scan_id).await?;
 
-    let mut rows = sqlx::query_as::<_, FindingRow>(&format!(
+    let mut rows = sqlx::query_as::<_, FindingRow>(sqlx::AssertSqlSafe(format!(
         "WITH ranked AS (
              SELECT f.*,
                     FIRST_VALUE(f.scan_id) OVER (
@@ -1637,7 +1637,7 @@ pub async fn list_scan_findings(
            AND ($9::integer IS NULL OR f.finding_index > $9)
          ORDER BY f.finding_index ASC, f.id ASC
          LIMIT $10"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(scan_id)
     .bind(check_filter)
@@ -2023,7 +2023,7 @@ pub async fn read_control_prowler_findings(
         }
     }
 
-    let counts = sqlx::query_as::<_, ControlSummaryRow>(&format!(
+    let counts = sqlx::query_as::<_, ControlSummaryRow>(sqlx::AssertSqlSafe(format!(
         "WITH ranked AS (
              SELECT f.*,
                     FIRST_VALUE(f.scan_id) OVER (
@@ -2057,7 +2057,7 @@ pub async fn read_control_prowler_findings(
                 count(*) FILTER (WHERE reported_verdict = 'insufficient_evidence')
                     AS insufficient_evidence_count
          FROM current_findings"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&catalog_rule_ids)
     .bind(latest_scan_id)
@@ -2090,7 +2090,7 @@ pub async fn read_control_prowler_findings(
         && not_assessed_count == 0
         && !scope_blocks_pass;
 
-    let mut rows = sqlx::query_as::<_, FindingRow>(&format!(
+    let mut rows = sqlx::query_as::<_, FindingRow>(sqlx::AssertSqlSafe(format!(
         "WITH ranked AS (
              SELECT f.*,
                     FIRST_VALUE(f.scan_id) OVER (
@@ -2143,7 +2143,7 @@ pub async fn read_control_prowler_findings(
            AND ($8::timestamptz IS NULL OR (f.observed_at, f.scan_id, f.id) < ($8, $9, $10))
          ORDER BY f.observed_at DESC, f.scan_id DESC, f.id DESC
          LIMIT $11"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&catalog_rule_ids)
     .bind(query.include_superseded)
@@ -2377,8 +2377,9 @@ async fn load_control_live_scope_assessments(
         items.insert((scope_kind_rank(row.item_kind), row.item_key.clone()), row);
     }
 
-    let finding_counts = sqlx::query_as::<_, LiveCheckRegionCountsRow>(&format!(
-        "WITH scan_findings AS (
+    let finding_counts =
+        sqlx::query_as::<_, LiveCheckRegionCountsRow>(sqlx::AssertSqlSafe(format!(
+            "WITH scan_findings AS (
              SELECT f.prowler_check_id,
                     f.region,
                     f.reported_verdict,
@@ -2400,13 +2401,13 @@ async fn load_control_live_scope_assessments(
                 count(*) FILTER (WHERE exception_active)::integer AS excepted_count
          FROM scan_findings
          GROUP BY prowler_check_id, region"
-    ))
-    .bind(workspace_id)
-    .bind(scan_id)
-    .bind(catalog_rule_ids)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+        )))
+        .bind(workspace_id)
+        .bind(scan_id)
+        .bind(catalog_rule_ids)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
 
     let mut by_check_region: HashMap<(&str, &str), LiveScopeCounts> = HashMap::new();
     let mut by_check: HashMap<&str, LiveScopeCounts> = HashMap::new();
@@ -2872,11 +2873,11 @@ pub async fn decide_framework_suggestion(
                 return Err(conflict(ErrorCode::FrameworkPackNotActive));
             };
 
-            let requirement = sqlx::query_as::<_, (i64, bool)>(&format!(
+            let requirement = sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(format!(
                 "SELECT r.id, {REQUIREMENT_IS_SECTION}
                  FROM framework_pack_requirements r
                  WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(pack.id)
             .bind(&target.requirement_identifier)

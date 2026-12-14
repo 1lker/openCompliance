@@ -55,7 +55,7 @@ impl ScratchPair {
 
         let admin_pool = open_compliance_core::test_support::connect_test_pool(&admin_url).await;
         for name in [&src_name, &dst_name, &prod_dst_name] {
-            sqlx::query(&format!(r#"CREATE DATABASE "{name}""#))
+            sqlx::query(sqlx::AssertSqlSafe(format!(r#"CREATE DATABASE "{name}""#)))
                 .execute(&admin_pool)
                 .await
                 .unwrap();
@@ -93,9 +93,11 @@ impl ScratchPair {
                 .bind(name)
                 .execute(&admin_pool)
                 .await;
-                let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{name}""#))
-                    .execute(&admin_pool)
-                    .await;
+                let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
+                    r#"DROP DATABASE IF EXISTS "{name}""#
+                )))
+                .execute(&admin_pool)
+                .await;
             }
             admin_pool.close().await;
         }

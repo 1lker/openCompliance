@@ -674,10 +674,10 @@ async fn run_failed_version_write_removes_its_object_unless_a_version_names_it()
 
         // The version row insert fails in the first round and the commit fails in the second.
         let marker = &workspace[..16];
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "CREATE FUNCTION refuse_version_{marker}() RETURNS trigger LANGUAGE plpgsql AS
              $$ BEGIN RAISE EXCEPTION 'version refused'; END $$"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();
@@ -696,10 +696,10 @@ async fn run_failed_version_write_removes_its_object_unless_a_version_names_it()
             } else {
                 ""
             };
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "{trigger} ON evidence_document_versions {deferred} FOR EACH ROW
                  WHEN (NEW.workspace_id = '{workspace}') EXECUTE FUNCTION refuse_version_{marker}()"
-            ))
+            )))
             .execute(&pool)
             .await
             .unwrap();
@@ -768,17 +768,19 @@ async fn run_failed_version_write_removes_its_object_unless_a_version_names_it()
             .await;
             assert_eq!(response.status(), StatusCode::OK, "{round}");
 
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DROP TRIGGER refuse_{marker} ON evidence_document_versions"
-            ))
+            )))
             .execute(&pool)
             .await
             .unwrap();
         }
-        sqlx::query(&format!("DROP FUNCTION refuse_version_{marker}()"))
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DROP FUNCTION refuse_version_{marker}()"
+        )))
+        .execute(&pool)
+        .await
+        .unwrap();
         assert_eq!(
             sqlx::query_scalar::<_, i64>(
                 "SELECT count(*) FROM evidence_document_versions WHERE workspace_id=$1"

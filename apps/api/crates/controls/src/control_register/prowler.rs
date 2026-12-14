@@ -222,11 +222,11 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let mut evidence = sqlx::query_as::<_, ProwlerEvidence>(&format!(
+    let mut evidence = sqlx::query_as::<_, ProwlerEvidence>(sqlx::AssertSqlSafe(format!(
         "SELECT {NAMED_FIELDS} FROM control_prowler_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND ($3::bigint IS NULL OR id<$3)
          ORDER BY control_prowler_evidence.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -283,10 +283,10 @@ pub async fn attach(
     super::revisions::require_own_control(&mut tx, &member, id).await?;
     let source_digest = report::source_digest(&input.report).map_err(report_error)?;
     let coverage = ReportedCoverage::from(input.collection_complete);
-    let saved = sqlx::query_as::<_, ProwlerEvidence>(&format!(
+    let saved = sqlx::query_as::<_, ProwlerEvidence>(sqlx::AssertSqlSafe(format!(
         "SELECT {NAMED_FIELDS} FROM control_prowler_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -327,14 +327,14 @@ pub async fn attach(
     if finding.observed_at > recorded_at {
         return Err(invalid_code(ErrorCode::ProwlerObservationInFuture));
     }
-    let evidence = sqlx::query_as::<_, ProwlerEvidence>(&format!(
+    let evidence = sqlx::query_as::<_, ProwlerEvidence>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO control_prowler_evidence
              (workspace_id,control_id,control_revision,scanner_version,account_id,check_id,resource_id,
               observed_at,source_digest,reported_verdict,reported_coverage,submitted_by_member_id,recorded_at,request_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
          ON CONFLICT (workspace_id,control_id,control_revision,source_digest) DO NOTHING
          RETURNING {NAMED_FIELDS}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(input.expected_revision)

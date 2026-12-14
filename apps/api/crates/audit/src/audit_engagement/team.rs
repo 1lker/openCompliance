@@ -378,11 +378,11 @@ pub(crate) async fn reviewers(
     engagement: &str,
 ) -> Result<Vec<EngagementReviewer>, AppError> {
     let person_name = profile_display_name_sql!("person");
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {REVIEWER_FIELDS}
          WHERE r.workspace_id = $1 AND r.engagement_id = $2 AND ($3 OR r.removed_at IS NULL)
          ORDER BY r.removed_at IS NOT NULL, NOT r.lead, {person_name} NULLS LAST, r.member_id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(engagement)
     .bind(member.is_operator())
@@ -397,10 +397,10 @@ async fn reviewer(
     engagement: &str,
     member: &str,
 ) -> Result<EngagementReviewer, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {REVIEWER_FIELDS}
          WHERE r.workspace_id = $1 AND r.engagement_id = $2 AND r.member_id = $3"
-    ))
+    )))
     .bind(workspace)
     .bind(engagement)
     .bind(member)
@@ -552,7 +552,7 @@ pub async fn list_reviewers(
     }
     let page_size = assignment_members::PAGE_SIZE;
     let display_name = profile_display_name_sql!("p");
-    let mut reviewers = sqlx::query_as::<_, WorkspaceReviewer>(&format!(
+    let mut reviewers = sqlx::query_as::<_, WorkspaceReviewer>(sqlx::AssertSqlSafe(format!(
         "SELECT m.member_id, {display_name} AS display_name, p.contact_email
          FROM workspace_members m
          LEFT JOIN workspace_member_profiles p
@@ -565,7 +565,7 @@ pub async fn list_reviewers(
                 OR strpos(lower(COALESCE(p.contact_email, '')), lower($3)) > 0)
          ORDER BY m.member_id
          LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(query.after.as_deref())
     .bind(search)

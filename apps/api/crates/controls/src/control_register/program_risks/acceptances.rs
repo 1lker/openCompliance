@@ -346,7 +346,7 @@ async fn current_risk(
     member: &Member,
     id: i64,
 ) -> Result<ProgramRisk, AppError> {
-    let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
+    let mut risk = sqlx::query_as::<_, ProgramRisk>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN LATERAL (
              SELECT * FROM program_risk_snapshots
@@ -354,7 +354,7 @@ async fn current_risk(
              ORDER BY revision DESC LIMIT 1
          ) snapshot ON TRUE
          {SCOPE_JOIN} WHERE risk.workspace_id=$1 AND risk.id=$2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(&mut **tx)
@@ -382,13 +382,13 @@ async fn owner_accepted_risk(
     revision: i32,
     accepted_at: DateTime<Utc>,
 ) -> Result<ProgramRisk, AppError> {
-    let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
+    let mut risk = sqlx::query_as::<_, ProgramRisk>(sqlx::AssertSqlSafe(format!(
         "SELECT {OWNER_ACCEPTED_FIELDS} FROM program_risks risk
          JOIN program_risk_snapshots snapshot
            ON (snapshot.workspace_id, snapshot.risk_id, snapshot.revision)
             = (risk.workspace_id, risk.id, $3)
          {SCOPE_JOIN} WHERE risk.workspace_id=$1 AND risk.id=$2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(revision)
@@ -550,10 +550,11 @@ pub async fn propose(
         if current != input.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
+        let today =
+            sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
         if !(1..=9999).contains(&input.review_on.year()) || input.review_on <= today {
             return Err(invalid_code(ErrorCode::InvalidReviewDate));
         }
@@ -575,7 +576,7 @@ pub async fn propose(
                 return Err(conflict(ErrorCode::AlreadyAccepted));
             }
         }
-        let open = sqlx::query_scalar::<_, Option<String>>(&format!(
+        let open = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(format!(
             "SELECT CASE WHEN acceptance.withdrawn_at IS NULL AND decision.decision IS NULL AND NOT {overdue} THEN 'acceptance_pending'
                          WHEN decision.decision='approved' AND NOT {overdue} THEN 'acceptance_in_force'
                     END
@@ -586,7 +587,7 @@ pub async fn propose(
              WHERE acceptance.workspace_id=$1 AND acceptance.risk_id=$2 AND acceptance.risk_revision=$3
              ORDER BY acceptance.id DESC LIMIT 1",
             overdue = crate::control_register::date_overdue("acceptance.review_on"),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(current)
@@ -728,10 +729,11 @@ pub async fn decide(
     if current_revision(&mut tx, &member, id).await? != target.risk_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
-    let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let today =
+        sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
     if target.review_on < today {
         return Err(conflict(ErrorCode::AcceptanceLapsed));
     }
@@ -847,10 +849,11 @@ pub async fn withdraw(
     if current_revision(&mut tx, &member, id).await? != target.risk_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
-    let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let today =
+        sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
     if target.review_on < today {
         return Err(conflict(ErrorCode::AcceptanceLapsed));
     }

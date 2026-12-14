@@ -491,9 +491,9 @@ async fn member_call(app: &Router, cookie: &str, path: &str, body: Value) -> (St
 }
 
 async fn workspace_count(pool: &PgPool, table: &str) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-    ))
+    )))
     .bind(WORKSPACE)
     .fetch_one(pool)
     .await
@@ -912,11 +912,13 @@ async fn the_example_starts_with_overdue_work_by_the_example_clock() {
     let state = state(&pool, true);
     content::seed(&state).await.unwrap();
     let first_day = super::program::first_day(&pool).await.unwrap();
-    let today: chrono::NaiveDate =
-        sqlx::query_scalar(&format!("SELECT {}", crate::control_register::TODAY_UTC))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: chrono::NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        crate::control_register::TODAY_UTC
+    )))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;
 

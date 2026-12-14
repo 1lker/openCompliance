@@ -111,10 +111,10 @@ pub(super) async fn readable_vendor(
     reader: Reader,
     id: i64,
 ) -> Result<(), AppError> {
-    let selected = sqlx::query_scalar::<_, bool>(&format!(
+    let selected = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_current v WHERE (v.workspace_id,v.vendor_id)=($1,$2)",
         selected_for("$3")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
@@ -137,13 +137,13 @@ pub(super) async fn revision_page(
     before: Option<i32>,
     due: Option<i32>,
 ) -> Result<(Vec<Vendor>, Option<String>), AppError> {
-    let mut revisions = sqlx::query_as::<_, Vendor>(&format!(
+    let mut revisions = sqlx::query_as::<_, Vendor>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_revisions v {joins}
          WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision<$3)
          ORDER BY v.revision DESC LIMIT $4",
         vendor_fields("$5"),
         joins = vendor_joins()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -177,13 +177,13 @@ pub(super) async fn at_revision(
     revision: Option<i32>,
     due: Option<i32>,
 ) -> Result<Vendor, AppError> {
-    sqlx::query_as::<_, Vendor>(&format!(
+    sqlx::query_as::<_, Vendor>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_revisions v {joins}
          WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision=$3)
          ORDER BY v.revision DESC LIMIT 1",
         vendor_fields("$4"),
         joins = vendor_joins()
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(revision)
@@ -205,7 +205,7 @@ pub(super) async fn writer(
 
 /// Today's date in UTC on the database clock.
 pub(crate) async fn today(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
-    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(connection)
         .await
         .map_err(errors::database_unavailable)

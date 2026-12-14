@@ -424,11 +424,11 @@ pub(super) async fn latest(
     vendor_id: i64,
 ) -> Result<Vec<VendorReview>, AppError> {
     let (all_risks, risk_owner, risk_acceptances) = risk_read_binds(member);
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id)=($1,$2) ORDER BY r.reviewed_on DESC,r.id DESC LIMIT $3",
         review_fields("$4", "$5", "$6", "$7", "$8")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(PAGE_SIZE as i64)
@@ -449,11 +449,11 @@ async fn by_revision(
     revision: i32,
 ) -> Result<VendorReview, AppError> {
     let (all_risks, risk_owner, risk_acceptances) = risk_read_binds(member);
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id,r.vendor_revision)=($1,$2,$3)",
         review_fields("$4", "$5", "$6", "$7", "$8")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(revision)

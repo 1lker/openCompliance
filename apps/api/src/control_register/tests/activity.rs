@@ -149,10 +149,10 @@ async fn run_records_only_first_committed_control_writes_in_workspace_activity()
         rollback["checkId"] = json!("rollback-check");
         rollback["evidenceRevisionDigest"] = rollback_source["evidenceRevisionDigest"].clone();
         // Reject only this fixture's next attachment event, after the receipt and link inserts.
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "ALTER TABLE access_events ADD CONSTRAINT fixture_reject_control_event
              CHECK (workspace_id <> '{workspace}' OR kind <> 'control_evidence_attached') NOT VALID"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();

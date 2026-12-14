@@ -186,9 +186,9 @@ pub(crate) async fn all(
     member: &Member,
     check_id: &str,
 ) -> Result<Vec<DraftRow>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {DRAFT_COLUMNS} WHERE d.workspace_id = $1 AND d.check_id = $2 ORDER BY d.id DESC"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(check_id)
     .fetch_all(connection)
@@ -213,9 +213,9 @@ pub(crate) async fn lock(
     if exists.is_none() {
         return Ok(None);
     }
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {DRAFT_COLUMNS} WHERE d.workspace_id = $1 AND d.check_id = $2 AND d.id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(check_id)
     .bind(draft_id)

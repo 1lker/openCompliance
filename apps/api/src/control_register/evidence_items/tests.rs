@@ -644,9 +644,9 @@ async fn a_control_adopted_before_its_items_shipped_is_offered_them_and_never_ch
         } else {
             "item_id IN (SELECT id FROM control_evidence_items WHERE workspace_id = $1 AND control_id = $2::bigint)".to_owned()
         };
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "DELETE FROM {table} WHERE workspace_id = $1 AND {filter}"
-        ))
+        )))
         .bind(&f.workspace)
         .bind(&control)
         .execute(&f.pool)

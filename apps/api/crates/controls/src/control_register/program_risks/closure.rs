@@ -214,7 +214,7 @@ async fn read_current_risk(
     member: &Member,
     id: i64,
 ) -> Result<ProgramRisk, AppError> {
-    let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
+    let mut risk = sqlx::query_as::<_, ProgramRisk>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN LATERAL (
              SELECT * FROM program_risk_snapshots
@@ -223,7 +223,7 @@ async fn read_current_risk(
          ) snapshot ON TRUE
          {SCOPE_JOIN}
          WHERE risk.workspace_id = $1 AND risk.id = $2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(&mut **tx)

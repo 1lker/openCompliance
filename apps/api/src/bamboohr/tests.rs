@@ -191,7 +191,7 @@ async fn scheduled(
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(workspace)
         .fetch_one(pool)
         .await

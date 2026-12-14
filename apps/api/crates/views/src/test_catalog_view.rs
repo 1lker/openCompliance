@@ -485,7 +485,7 @@ async fn scheduled_results(
     viewer: Viewer<'_>,
     rules: &[CatalogRule],
 ) -> Result<Vec<ScopeState>, sqlx::Error> {
-    let rows: Vec<ScheduledRow> = sqlx::query_as(&format!(
+    let rows: Vec<ScheduledRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH visible AS (
              SELECT run.id, run.repository_id::text AS target_id, run.rule_version,
                     run.outcome AS result, run.recorded_at AS checked_at, run.complete, run.reason
@@ -526,7 +526,7 @@ async fn scheduled_results(
              LIMIT 1
          ) named ON TRUE
          ORDER BY latest.target_id"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
     .bind(github::RULE.id)
@@ -541,10 +541,10 @@ async fn visible_rules(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
 ) -> Result<BTreeSet<String>, sqlx::Error> {
-    let rules: Vec<String> = sqlx::query_scalar(&format!(
+    let rules: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT record.rule_id FROM connector_check_records record
          WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
     .fetch_all(connection)
@@ -558,10 +558,10 @@ async fn any_visible(
     viewer: Viewer<'_>,
     rule_id: &str,
 ) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT 1 FROM connector_check_records record
                         WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3)"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
     .bind(rule_id)
@@ -581,7 +581,7 @@ async fn latest_results(
     rule_id: Option<&str>,
 ) -> Result<Vec<ResultRow>, sqlx::Error> {
     let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH visible AS (
              SELECT record.rule_id, record.rule_version, record.provider, record.target_id,
                     record.target_name, record.check_id, checks.status AS result, checks.checked_at,
@@ -603,7 +603,7 @@ async fn latest_results(
                     OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
          FROM visible
          ORDER BY rule_id, target_id, checked_at DESC, check_id DESC"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
     .bind(rule_id)
@@ -800,7 +800,7 @@ pub(crate) async fn intended_controls(
         .iter()
         .map(|known| known.version)
         .collect();
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
                 snapshot.definition->>'title' AS title,
                 snapshot.definition->>'automatedRule' AS rule_version
@@ -812,7 +812,7 @@ pub(crate) async fn intended_controls(
          WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
            AND c.retired_at IS NULL
          ORDER BY c.id"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(&versions)
     .fetch_all(connection)
@@ -839,7 +839,7 @@ pub(crate) async fn starter_and_detached_controls(
 ) -> Result<(Vec<StarterControl>, Vec<DetachedControl>), sqlx::Error> {
     let entries: Vec<&LibraryEntry> = catalog_rule.starter_entries(library).collect();
     let entry_ids: Vec<&str> = entries.iter().map(|entry| entry.id.as_str()).collect();
-    let adopted: Vec<AdoptedRow> = sqlx::query_as(&format!(
+    let adopted: Vec<AdoptedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT adopted.library_entry_id, c.id::text AS control_id,
                 COALESCE(latest.revision, 1) AS control_revision,
                 snapshot.definition->>'title' AS title,
@@ -852,7 +852,7 @@ pub(crate) async fn starter_and_detached_controls(
          ) snapshot
          WHERE adopted.workspace_id = $1 AND adopted.library_entry_id = ANY($2)
          ORDER BY c.id"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(&entry_ids)
     .fetch_all(connection)
@@ -892,7 +892,7 @@ pub(crate) async fn intended_controls_of_rules(
         .iter()
         .flat_map(|rule| rule.versions.iter().map(|known| known.version))
         .collect();
-    let rows: Vec<IntendedControl> = sqlx::query_as(&format!(
+    let rows: Vec<IntendedControl> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
                 snapshot.definition->>'title' AS title,
                 snapshot.definition->>'automatedRule' AS rule_version
@@ -904,7 +904,7 @@ pub(crate) async fn intended_controls_of_rules(
          WHERE c.workspace_id = $1 AND snapshot.definition->>'automatedRule' = ANY($2)
            AND c.retired_at IS NULL
          ORDER BY c.id"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(&versions)
     .fetch_all(connection)
@@ -1027,11 +1027,11 @@ pub async fn rule(
     let cursor = match after {
         None => None,
         Some(after) => Some(
-            sqlx::query_as::<_, (DateTime<Utc>, String)>(&format!(
+            sqlx::query_as::<_, (DateTime<Utc>, String)>(sqlx::AssertSqlSafe(format!(
                 "SELECT checks.checked_at, checks.id FROM connector_check_records record
                  JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
                  WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3 AND record.check_id = $4"
-            ))
+            )))
             .bind(viewer.workspace)
             .bind(viewer.reviewer)
             .bind(rule_id)
@@ -1041,7 +1041,7 @@ pub async fn rule(
             .ok_or(DetailError::InvalidCursor)?,
         ),
     };
-    let mut rows = sqlx::query_as::<_, RunRow>(&format!(
+    let mut rows = sqlx::query_as::<_, RunRow>(sqlx::AssertSqlSafe(format!(
         "SELECT record.check_id, checks.title, record.rule_version, record.target_name,
                 ARRAY(SELECT jsonb_array_elements_text(record.record->'run'->'requestedScope'))
                     AS requested_scope,
@@ -1054,7 +1054,7 @@ pub async fn rule(
            AND ($4::timestamptz IS NULL OR (checks.checked_at, checks.id) < ($4, $5))
          ORDER BY checks.checked_at DESC, checks.id DESC
          LIMIT $6"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
     .bind(rule_id)
@@ -1089,7 +1089,7 @@ pub async fn rule(
     let controls = if viewer.reviewer.is_some() {
         Vec::new()
     } else {
-        sqlx::query_as::<_, PinnedControl>(&format!(
+        sqlx::query_as::<_, PinnedControl>(sqlx::AssertSqlSafe(format!(
             "SELECT DISTINCT ON (link.control_id)
                     link.control_id::text AS control_id, link.control_revision, link.check_id,
                     COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'title' AS title
@@ -1102,7 +1102,7 @@ pub async fn rule(
                AND record.target_id NOT LIKE 'prowler:%'
                AND c.retired_at IS NULL
              ORDER BY link.control_id, link.linked_at DESC, link.id DESC"
-        ))
+        )))
         .bind(viewer.workspace)
         .bind(rule_id)
         .fetch_all(&mut *connection)

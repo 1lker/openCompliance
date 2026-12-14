@@ -306,7 +306,7 @@ pub async fn record(
                  $33, $34, $35, $36)
          RETURNING {EVENT_FIELDS}"
     );
-    let mut stored: AuditFeedbackEvent = sqlx::query_as(&query)
+    let mut stored: AuditFeedbackEvent = sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(&id)
         .bind(target.check_id)
@@ -584,7 +584,7 @@ pub(super) async fn handoff_history(
          WHERE workspace_id = $1 AND engagement_id = $2
          ORDER BY audit_engagement_feedback.id LIMIT $3"
     );
-    sqlx::query_as(&query)
+    sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
         .bind(workspace)
         .bind(engagement)
         .bind(limit)

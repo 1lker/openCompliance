@@ -325,10 +325,10 @@ pub(super) async fn upload_by_request(
     };
     let document = positive_id(&document)?;
     let current = workspace_document(connection, member, document, false).await?;
-    let version = sqlx::query_as::<_, DocumentVersion>(&format!(
+    let version = sqlx::query_as::<_, DocumentVersion>(sqlx::AssertSqlSafe(format!(
         "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
          WHERE (v.workspace_id, v.document_id, v.version) = ($1, $2, $3)"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(document)
     .bind(version)

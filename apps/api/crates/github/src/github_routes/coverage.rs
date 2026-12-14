@@ -127,7 +127,7 @@ pub async fn read(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
+    let snapshot = sqlx::query_as::<_, Snapshot>(sqlx::AssertSqlSafe(format!(
         "SELECT statement_timestamp() AS as_of, observation.verified_at, {RECORDED_COVERAGE_FIELDS},
                 schedule.interval_hours,schedule.next_due_at
          FROM (VALUES (1)) baseline(dummy)
@@ -137,7 +137,7 @@ pub async fn read(
          LEFT JOIN github_check_schedules schedule
            ON (schedule.workspace_id,schedule.installation_id,schedule.repository_id) =
               (observation.workspace_id,observation.installation_id,observation.repository_id) AND schedule.enabled",
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(installation)
     .bind(repository.as_deref())
@@ -232,13 +232,13 @@ pub(super) async fn record_observation(
 
     // The upsert locks the scope row even when a newer successful probe won.
     let (checkpoint, last_window): (Option<DateTime<Utc>>, Option<DbJson<RecordedWindow>>) =
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {RECORDED_COVERAGE_FIELDS}
              FROM github_scope_observations observation
              {CHECKPOINT_JOIN}
              WHERE observation.workspace_id=$1
                AND observation.installation_id=$2::text::numeric AND observation.repository=$3",
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(&installation)
         .bind(&repository)

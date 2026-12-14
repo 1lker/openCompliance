@@ -1176,7 +1176,7 @@ async fn framework_pack_notes_migration_updates_unchanged_shipped_copies_only() 
         for run in 0..2 {
             if run > 0 {
                 let sql = notes_sql
-                    .as_deref()
+                    .clone()
                     .expect("framework_pack_notes migration must exist");
                 let rerun = sqlx::raw_sql(sql).execute(&pool).await.unwrap();
                 assert_eq!(
@@ -1833,10 +1833,10 @@ async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_resto
         ("framework_requirement_mappings", "mapped_at"),
         ("control_manual_evidence", "recorded_at"),
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET {column} = statement_timestamp() - make_interval(days => 40)
              WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .execute(&pool)
         .await

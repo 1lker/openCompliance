@@ -334,9 +334,9 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
         "gitlab_observed_mrs",
         "gitlab_retrospective_approvals",
     ] {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {emptied_table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await

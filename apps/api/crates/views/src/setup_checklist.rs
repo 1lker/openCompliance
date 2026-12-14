@@ -486,7 +486,7 @@ async fn pair(
     sql: &str,
     workspace: &str,
 ) -> Result<(i64, i64), AppError> {
-    sqlx::query_as::<_, (i64, i64)>(sql)
+    sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(sql))
         .bind(workspace)
         .fetch_one(connection)
         .await
@@ -502,7 +502,7 @@ pub(crate) async fn count_records(
     let workspace = member.workspace_id.as_str();
     // The custom packs are counted in the statement that lists the active ones, so the active
     // packs never outnumber the packs the workspace can activate.
-    let active = sqlx::query_as::<_, ActivePackRow>(&format!(
+    let active = sqlx::query_as::<_, ActivePackRow>(sqlx::AssertSqlSafe(format!(
         "SELECT p.origin, p.framework, p.edition, p.name,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
@@ -525,7 +525,7 @@ pub(crate) async fn count_records(
          ) latest ON latest.active
          WHERE p.workspace_id = $1
          ORDER BY p.id"
-    ))
+    )))
     .bind(workspace)
     .fetch_all(&mut *connection)
     .await
@@ -574,7 +574,7 @@ pub(crate) async fn count_records(
         in_statement,
         scheduled,
         applicable,
-    } = sqlx::query_as::<_, ControlCounts>(&format!(
+    } = sqlx::query_as::<_, ControlCounts>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FILTER (WHERE EXISTS (
                     SELECT 1 FROM workspace_members owner
                     WHERE owner.workspace_id = $1
@@ -598,7 +598,7 @@ pub(crate) async fn count_records(
         owners = CONTROL_OWNERS.member_sql("owner"),
         due_on = review_due_on("$1", "control.id", "control.definition"),
         controls = current_control_definitions(),
-    ))
+    )))
     .bind(workspace)
     .fetch_one(&mut *connection)
     .await

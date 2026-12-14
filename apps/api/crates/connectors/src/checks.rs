@@ -410,13 +410,13 @@ pub async fn in_scope(
     let Some((workspace, reviewer)) = scope(Some(member)) else {
         return Ok(false);
     };
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
              SELECT 1 FROM checks
              WHERE {check_scope} AND checks.id = $3
          )",
         check_scope = check_scope(),
-    ))
+    )))
     .bind(workspace)
     .bind(reviewer)
     .bind(check_id)
@@ -446,12 +446,12 @@ pub async fn read_retention_due_at(
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(None);
     };
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT checks.retention_due_at
          FROM checks
          WHERE {check_scope} AND checks.id = $3",
         check_scope = check_scope(),
-    ))
+    )))
     .bind(workspace)
     .bind(reviewer)
     .bind(check_id)
@@ -486,7 +486,7 @@ async fn read_scoped(
     reviewer: Option<&str>,
     check_ids: &[&str],
 ) -> Result<Vec<Check>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT checks.*,
                CASE WHEN EXISTS (
@@ -542,7 +542,7 @@ async fn read_scoped(
         overlapping_settings = OVERLAPPING_SETTINGS_SQL,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
-    ))
+    )))
     .bind(workspace)
     .bind(reviewer)
     .bind(check_ids)
@@ -620,7 +620,7 @@ pub async fn summaries(
             .map(|provider| provider.as_str().to_owned())
             .collect::<Vec<_>>()
     });
-    let query = sqlx::query_scalar::<_, Json<CheckSummary>>(&sql)
+    let query = sqlx::query_scalar::<_, Json<CheckSummary>>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)
         .bind(reviewer)
         .bind(i64::from(limit) + 1)
@@ -701,7 +701,7 @@ async fn overview_in(
     workspace: &str,
     reviewer: Option<&str>,
 ) -> Result<Overview, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
         WITH authorized AS NOT MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
@@ -738,7 +738,7 @@ async fn overview_in(
         "#,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
-    ))
+    )))
     .bind(workspace)
     .bind(reviewer)
     .fetch_one(connection)

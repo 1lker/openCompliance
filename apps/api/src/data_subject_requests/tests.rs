@@ -1154,7 +1154,7 @@ async fn retention_run_anonymises_closed_past_retention_and_preserves_deadline_a
         &[Preset::ComplianceManager],
     )
     .await;
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -1766,7 +1766,7 @@ async fn due_soon_window_comes_solely_from_server_config_without_default_or_cap(
     )
     .await;
 
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -1840,7 +1840,7 @@ async fn retention_has_no_default_returns_noop_when_unset_and_accepts_days_above
     )
     .await;
 
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -4506,7 +4506,7 @@ async fn same_day_pause_and_mixed_period_export_counts_stay_consistent() {
         &[Preset::ComplianceManager],
     )
     .await;
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();

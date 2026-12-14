@@ -786,14 +786,14 @@ async fn trade_code(
     }
     let access = api_tokens::mint()?;
     let refresh = api_tokens::draw()?;
-    let (token_id, expires_in) = sqlx::query_as::<_, (i64, i64)>(&format!(
+    let (token_id, expires_in) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
                                  created_by_member_id, expires_at, request_id, secret_expires_at)
          VALUES ($1, $2, $3, $4, $5::text[], $6,
                  statement_timestamp() + make_interval(days => $7), $8,
                  statement_timestamp() + make_interval(secs => $9))
          RETURNING id, {EXPIRES_IN}"
-    ))
+    )))
     .bind(&stored.workspace_id)
     .bind(&access.public_id)
     .bind(&access.secret_digest)
@@ -902,7 +902,7 @@ async fn refresh_connection(
     let refresh = api_tokens::draw()?;
     // A connection in use stays connected: each refresh moves its end to the deployment's default
     // token life from now, and never past the longest life a token may have.
-    let expires_in = sqlx::query_scalar::<_, i64>(&format!(
+    let expires_in = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "UPDATE api_tokens
          SET public_id = $3, secret_digest = $4,
              secret_expires_at = statement_timestamp() + make_interval(secs => $5),
@@ -911,7 +911,7 @@ async fn refresh_connection(
                  created_at + make_interval(days => $7)))
          WHERE workspace_id = $1 AND id = $2
          RETURNING {EXPIRES_IN}"
-    ))
+    )))
     .bind(&stored.workspace_id)
     .bind(stored.api_token_id)
     .bind(&access.public_id)

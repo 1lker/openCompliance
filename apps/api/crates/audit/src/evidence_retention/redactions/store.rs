@@ -188,7 +188,7 @@ pub(super) async fn insert_document_redaction(
     request_id: &str,
     request_digest: &[u8],
 ) -> Result<Option<RedactionRecord>, AppError> {
-    let inserted: Option<RedactionRow> = sqlx::query_as(&format!(
+    let inserted: Option<RedactionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO evidence_redactions (
              workspace_id, target_kind, document_id, document_version,
              original_digest, redacted_digest, redacted_content_digest,
@@ -206,7 +206,7 @@ pub(super) async fn insert_document_redaction(
             "evidence_redactions.workspace_id",
             "evidence_redactions.created_by_member_id"
         ),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(document_id)
     .bind(version)
@@ -305,11 +305,11 @@ pub(super) async fn load_redaction_by_request(
     member_id: &str,
     request_id: &str,
 ) -> Result<Option<RedactionReplayRow>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {REDACTION_COLUMNS}, r.request_digest
          FROM evidence_redactions r
          WHERE r.workspace_id = $1 AND r.created_by_member_id = $2 AND r.request_id = $3"
-    ))
+    )))
     .bind(workspace_id)
     .bind(member_id)
     .bind(request_id)

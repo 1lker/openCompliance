@@ -237,13 +237,13 @@ pub async fn check_readable(
     incident_id: i64,
     record_read: bool,
 ) -> Result<bool, AppError> {
-    let (selected, redacted) = sqlx::query_as::<_, (bool, bool)>(&format!(
+    let (selected, redacted) = sqlx::query_as::<_, (bool, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT {selected}, {redacted}
          FROM incidents i
          WHERE i.workspace_id = $1 AND i.id = $2",
         selected = selected_for("i", "$3"),
         redacted = redacted_for("i", "$3"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(incident_id)
     .bind(&member.member_id)
@@ -257,7 +257,7 @@ pub async fn check_readable(
             return Err(not_found());
         }
         if record_read {
-            let recorded = sqlx::query(&format!(
+            let recorded = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO access_events
                     (workspace_id, member_id, kind, incident_id, audit_engagement_id, audit_item_id)
                  SELECT selected.workspace_id, $3::text, 'audit_incident_read',
@@ -266,7 +266,7 @@ pub async fn check_readable(
                  WHERE (selected.workspace_id, selected.incident_id) = ($1, $2) AND {reviewed}
                  ORDER BY selected.engagement_id",
                 reviewed = reviewed_by("selected", "$3"),
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(incident_id)
             .bind(&member.member_id)
@@ -619,8 +619,8 @@ pub struct ListFilters<'a> {
 }
 
 /// Pushes a SQL predicate matching the breach clock state against `b` (`incident_breach_assessments`).
-fn push_clock_state_sql<'a>(
-    qb: &mut QueryBuilder<'a, Postgres>,
+fn push_clock_state_sql(
+    qb: &mut QueryBuilder<Postgres>,
     now: DateTime<Utc>,
     due_soon_hours: Option<i32>,
 ) {
@@ -647,7 +647,7 @@ fn push_clock_state_sql<'a>(
 }
 
 fn push_list_filters<'a>(
-    qb: &mut QueryBuilder<'a, Postgres>,
+    qb: &mut QueryBuilder<Postgres>,
     member: &'a Member,
     reader: Reader,
     filters: &'a ListFilters<'a>,
@@ -797,7 +797,7 @@ pub async fn compute_summary(
     now: DateTime<Utc>,
     due_soon_hours: Option<i32>,
 ) -> Result<IncidentRegisterSummary, AppError> {
-    let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
         "SELECT
             count(*) FILTER (WHERE NOT i.is_exercise) AS total_incidents,
             count(*) FILTER (WHERE NOT i.is_exercise AND i.state <> 'closed') AS open_incidents,
@@ -893,7 +893,7 @@ pub async fn list_incidents(
     now: DateTime<Utc>,
     due_soon_hours: Option<i32>,
 ) -> Result<(Vec<IncidentSummary>, i64, Option<String>, bool), AppError> {
-    let mut count_qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(
+    let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(
         "SELECT count(*) FROM incidents i
          LEFT JOIN incident_breach_assessments b
            ON (b.workspace_id, b.incident_id) = (i.workspace_id, i.id)",
@@ -912,7 +912,7 @@ pub async fn list_incidents(
         INCIDENT_OWNERS.member_sql("owner")
     );
 
-    let mut list_qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(format!(
+    let mut list_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
         "SELECT i.id, i.reference, i.kind, i.is_exercise, i.title, i.description,
                 i.severity, i.state, i.csf_function,
                 i.detected_at, i.reported_at, i.contained_at, i.resolved_at, i.closed_at,
@@ -1173,7 +1173,7 @@ pub async fn load_timeline_page(
     redact: bool,
 ) -> Result<(Vec<IncidentTimelineEntry>, Option<String>), AppError> {
     let author_sql = person_json("t.workspace_id", "t.author_member_id");
-    let mut rows = sqlx::query_as::<_, TimelineRow>(&format!(
+    let mut rows = sqlx::query_as::<_, TimelineRow>(sqlx::AssertSqlSafe(format!(
         "WITH RECURSIVE page AS (
              SELECT t.id, t.workspace_id, t.incident_id, t.occurred_at, t.entry_kind,
                     t.csf_function, t.summary, t.body, t.correction_of_entry_id,
@@ -1221,7 +1221,7 @@ pub async fn load_timeline_page(
          FROM page t
          LEFT JOIN redacted_targets rt ON rt.root_id = t.id
          ORDER BY t.id DESC"
-    ))
+    )))
     .bind(workspace_id)
     .bind(incident_id)
     .bind(before)
@@ -1249,7 +1249,7 @@ pub async fn load_timeline_entry(
     redact: bool,
 ) -> Result<IncidentTimelineEntry, AppError> {
     let author_sql = person_json("t.workspace_id", "t.author_member_id");
-    let row = sqlx::query_as::<_, TimelineRow>(&format!(
+    let row = sqlx::query_as::<_, TimelineRow>(sqlx::AssertSqlSafe(format!(
         "WITH RECURSIVE page AS (
              SELECT t.id, t.workspace_id, t.incident_id, t.occurred_at, t.entry_kind,
                     t.csf_function, t.summary, t.body, t.correction_of_entry_id,
@@ -1293,7 +1293,7 @@ pub async fn load_timeline_entry(
                 rt.redacted_target_kind
          FROM page t
          LEFT JOIN redacted_targets rt ON rt.root_id = t.id"
-    ))
+    )))
     .bind(workspace_id)
     .bind(incident_id)
     .bind(entry_id)
@@ -1322,7 +1322,7 @@ pub async fn load_incident_detail(
         INCIDENT_OWNERS.member_sql("owner")
     );
 
-    let core = sqlx::query_as::<_, IncidentCoreRow>(&format!(
+    let core = sqlx::query_as::<_, IncidentCoreRow>(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.reference, i.kind, i.is_exercise, i.title, i.description,
                 i.severity, i.state, i.csf_function,
                 i.detected_at, i.reported_at, i.contained_at, i.resolved_at, i.closed_at,
@@ -1334,7 +1334,7 @@ pub async fn load_incident_detail(
                 (SELECT count(*) FROM incident_timeline_entries t WHERE (t.workspace_id, t.incident_id) = (i.workspace_id, i.id)) AS timeline_count
          FROM incidents i
          WHERE i.workspace_id = $1 AND i.id = $2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(incident_id)
     .fetch_optional(&mut *conn)
@@ -1383,7 +1383,7 @@ pub async fn load_incident_detail(
     .collect::<Vec<_>>();
 
     let linked_risks = if reader == Reader::Reviewer {
-        sqlx::query_as::<_, (String, String)>(&format!(
+        sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(format!(
             "SELECT r.id::text,
                     COALESCE(
                         (SELECT s.title FROM program_risk_snapshots s
@@ -1402,7 +1402,7 @@ pub async fn load_incident_detail(
                )
              ORDER BY r.id",
             reviewed = reviewed_by("pinned", "$3"),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(incident_id)
         .bind(&member.member_id)
@@ -1435,8 +1435,9 @@ pub async fn load_incident_detail(
     .collect::<Vec<_>>();
 
     let linked_documents = if reader == Reader::Reviewer {
-        sqlx::query_as::<_, (String, String, crate::evidence_documents::Classification)>(&format!(
-            "SELECT d.id::text, d.title, d.classification
+        sqlx::query_as::<_, (String, String, crate::evidence_documents::Classification)>(
+            sqlx::AssertSqlSafe(format!(
+                "SELECT d.id::text, d.title, d.classification
              FROM incident_documents link
              JOIN evidence_documents d
                ON (d.workspace_id, d.id) = (link.workspace_id, link.document_id)
@@ -1469,8 +1470,9 @@ pub async fn load_incident_detail(
                      )
                )
              ORDER BY d.id",
-            open = team_open!(engagement),
-        ))
+                open = team_open!(engagement),
+            )),
+        )
         .bind(&member.workspace_id)
         .bind(incident_id)
         .bind(&member.member_id)
@@ -1507,7 +1509,7 @@ pub async fn load_incident_detail(
         "EXISTS (SELECT 1 FROM workspace_members owner WHERE owner.workspace_id = f.workspace_id AND owner.member_id = f.owner_member_id AND {})",
         INCIDENT_OWNERS.member_sql("owner")
     );
-    let follow_up_items = sqlx::query_as::<_, FollowUpRow>(&format!(
+    let follow_up_items = sqlx::query_as::<_, FollowUpRow>(sqlx::AssertSqlSafe(format!(
         "SELECT f.id, f.incident_id, i.reference AS incident_reference, i.title AS incident_title,
                 f.title, f.owner_member_id, {fu_owner_sql} AS owner,
                 {fu_owner_active_sql} AS owner_active, f.due_on,
@@ -1518,7 +1520,7 @@ pub async fn load_incident_detail(
          JOIN incidents i ON (i.workspace_id, i.id) = (f.workspace_id, f.incident_id)
          WHERE f.workspace_id = $1 AND f.incident_id = $2
          ORDER BY f.id ASC"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(incident_id)
     .fetch_all(&mut *conn)
@@ -1535,7 +1537,7 @@ pub async fn load_incident_detail(
 
     let pinned_by_sql = person_json("pin.workspace_id", "pin.pinned_by_member_id");
     let engagements = if reader == Reader::Reviewer {
-        sqlx::query_as::<_, EngagementPinRow>(&format!(
+        sqlx::query_as::<_, EngagementPinRow>(sqlx::AssertSqlSafe(format!(
             "SELECT pin.engagement_id, e.title, pin.redact_restricted_fields,
                     pin.pinned_at, {pinned_by_sql} AS pinned_by
              FROM audit_engagement_incidents pin
@@ -1545,7 +1547,7 @@ pub async fn load_incident_detail(
                AND {reviewed}
              ORDER BY pin.pinned_at DESC, pin.engagement_id",
             reviewed = reviewed_by("pin", "$3"),
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(incident_id)
         .bind(&member.member_id)
@@ -1553,7 +1555,7 @@ pub async fn load_incident_detail(
         .await
         .map_err(errors::database_unavailable)?
     } else {
-        sqlx::query_as::<_, EngagementPinRow>(&format!(
+        sqlx::query_as::<_, EngagementPinRow>(sqlx::AssertSqlSafe(format!(
             "SELECT pin.engagement_id, e.title, pin.redact_restricted_fields,
                     pin.pinned_at, {pinned_by_sql} AS pinned_by
              FROM audit_engagement_incidents pin
@@ -1561,7 +1563,7 @@ pub async fn load_incident_detail(
                ON (e.workspace_id, e.id) = (pin.workspace_id, pin.engagement_id)
              WHERE pin.workspace_id = $1 AND pin.incident_id = $2
              ORDER BY pin.pinned_at DESC, pin.engagement_id"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(incident_id)
         .fetch_all(&mut *conn)
@@ -1581,7 +1583,7 @@ pub async fn load_incident_detail(
     let (breach_summary, breach_assessment) = if core.kind.involves_personal_data() {
         let auth_by_sql = person_json("b.workspace_id", "b.authority_decided_by_member_id");
         let ds_by_sql = person_json("b.workspace_id", "b.data_subjects_decided_by_member_id");
-        let row = sqlx::query_as::<_, BreachRow>(&format!(
+        let row = sqlx::query_as::<_, BreachRow>(sqlx::AssertSqlSafe(format!(
             "SELECT b.processing_role, b.aware_at, b.breach_types, b.risk_to_individuals,
                     b.data_subject_categories, b.approximate_data_subjects,
                     b.personal_data_categories, b.approximate_records,
@@ -1597,7 +1599,7 @@ pub async fn load_incident_detail(
                     b.art33_checklist, b.art34_checklist
              FROM incident_breach_assessments b
              WHERE b.workspace_id = $1 AND b.incident_id = $2"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(incident_id)
         .fetch_optional(&mut *conn)
@@ -1819,7 +1821,7 @@ pub async fn list_follow_ups(
         "EXISTS (SELECT 1 FROM workspace_members owner WHERE owner.workspace_id = f.workspace_id AND owner.member_id = f.owner_member_id AND {})",
         INCIDENT_OWNERS.member_sql("owner")
     );
-    let mut rows = sqlx::query_as::<_, FollowUpRow>(&format!(
+    let mut rows = sqlx::query_as::<_, FollowUpRow>(sqlx::AssertSqlSafe(format!(
         "SELECT f.id, f.incident_id, i.reference AS incident_reference, i.title AS incident_title,
                 f.title, f.owner_member_id, {fu_owner_sql} AS owner,
                 {fu_owner_active_sql} AS owner_active, f.due_on,
@@ -1835,7 +1837,7 @@ pub async fn list_follow_ups(
            AND ($5::bigint IS NULL OR f.id < $5)
          ORDER BY f.id DESC
          LIMIT $6"
-    ))
+    )))
     .bind(workspace_id)
     .bind(owner)
     .bind(status_str)
@@ -1870,7 +1872,7 @@ pub async fn load_follow_up(
         "EXISTS (SELECT 1 FROM workspace_members owner WHERE owner.workspace_id = f.workspace_id AND owner.member_id = f.owner_member_id AND {})",
         INCIDENT_OWNERS.member_sql("owner")
     );
-    let row = sqlx::query_as::<_, FollowUpRow>(&format!(
+    let row = sqlx::query_as::<_, FollowUpRow>(sqlx::AssertSqlSafe(format!(
         "SELECT f.id, f.incident_id, i.reference AS incident_reference, i.title AS incident_title,
                 f.title, f.owner_member_id, {fu_owner_sql} AS owner,
                 {fu_owner_active_sql} AS owner_active, f.due_on,
@@ -1880,7 +1882,7 @@ pub async fn load_follow_up(
          FROM incident_follow_ups f
          JOIN incidents i ON (i.workspace_id, i.id) = (f.workspace_id, f.incident_id)
          WHERE f.workspace_id = $1 AND f.incident_id = $2 AND f.id = $3"
-    ))
+    )))
     .bind(workspace_id)
     .bind(incident_id)
     .bind(follow_up_id)
@@ -1937,7 +1939,7 @@ pub async fn list_activity(
          ORDER BY a.id DESC
          LIMIT $4"
     );
-    let query = sqlx::query_as::<_, ActivityRow>(&sql)
+    let query = sqlx::query_as::<_, ActivityRow>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(&member.workspace_id)
         .bind(incident_id)
         .bind(before)
