@@ -34,12 +34,14 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { useIsNarrow } from "../ui/breakpoints";
 import { WrittenText } from "../ui/WrittenText";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
 import { FindingRemediationSection } from "./FindingRemediationSection";
 import { findingStatus, type DetailState, type FindingsTab } from "./helpers";
 import type { RecordReportDrawerProps } from "./RecordReportDrawer";
 import { reportFileHref, type Report } from "./transport";
+import type { FindingRemediation } from "./useFindingRemediation";
 
 function recorderFact(
   member: PersonRecord | string,
@@ -90,10 +92,13 @@ export interface FindingDetailSheetProps {
   staleBanner?: ReactNode;
   overlays?: ReactNode;
   reportFormProps: RecordReportDrawerProps;
+  /** The finding's remediation: its state's primary step leads the header for program management. */
+  remediation: FindingRemediation;
+  /** Opens Edit finding; absent for a member who may not edit it. */
+  onEdit?: () => void;
   onTabChange: (tab: FindingsTab) => void;
   onRetryDetail: () => void;
   onReportPageChange: (targetPage: number) => void;
-  onAccessChange: (error?: ApiError) => void;
 }
 
 /**
@@ -147,10 +152,12 @@ function ReportHistoryRow({
 /** Technical receipt for one report revision, shown only in the Details tab (DESIGN.md Identifiers). */
 function ReportReceipt({ report }: { report: Report }) {
   const { file } = report;
+  // Below 640 px the labels sit over their values, so a file name, a fingerprint or an ID keeps the full width.
+  const narrow = useIsNarrow();
   return (
     <ContentStack>
       <Heading level={3}>Revision {report.revisionNumber}</Heading>
-      <Facts placement="peek">
+      <Facts placement={narrow ? "stack" : "peek"}>
         <MetadataListItem label="Recorded">
           <DateText value={report.recordedAt} withTime />
         </MetadataListItem>
@@ -205,10 +212,11 @@ export function FindingDetailSheet({
   staleBanner,
   overlays,
   reportFormProps,
+  remediation,
+  onEdit,
   onTabChange,
   onRetryDetail,
   onReportPageChange,
-  onAccessChange,
 }: FindingDetailSheetProps) {
   const people = useMemberPeople(access);
   const host = usePageHostContext();
@@ -328,7 +336,8 @@ export function FindingDetailSheet({
           variant="primary"
           onClick={() => reportFormProps.onOpenChange(true)}
         />
-      ) : undefined}
+      ) : remediation.primary}
+      secondaryActions={onEdit ? <Button label="Edit finding" variant="secondary" onClick={onEdit} /> : undefined}
       tabs={tabs}
       notice={staleBanner}
       facts={facts}
@@ -336,10 +345,6 @@ export function FindingDetailSheet({
     >
       {effectiveTab === "reports" && (
         <>
-          <Region title="Scope" headingId="finding-scope-heading" level={2}>
-            <WrittenText as="p">{details.scope}</WrittenText>
-          </Region>
-
           <Region
             title="Report history"
             headingId="report-history-heading"
@@ -387,21 +392,15 @@ export function FindingDetailSheet({
               />
             )}
           </Region>
+
+          <Region title="Scope" headingId="finding-scope-heading" level={2}>
+            <WrittenText as="p">{details.scope}</WrittenText>
+          </Region>
         </>
       )}
 
       {effectiveTab === "remediation" && showRemediationTab && (
-        <FindingRemediationSection
-          key={details.id}
-          findingId={details.id}
-          findingTitle={details.title}
-          remediationOwner={details.remediationOwner ?? null}
-          isConfirmed={status !== "awaiting_report"}
-          isResolved={status === "resolved"}
-          fileLimits={details.reportFileLimits ?? null}
-          access={access}
-          onAccessChange={onAccessChange}
-        />
+        <FindingRemediationSection remediation={remediation} access={access} />
       )}
 
       {effectiveTab === "details" && (

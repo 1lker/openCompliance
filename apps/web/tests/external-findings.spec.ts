@@ -1311,7 +1311,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
   await expect(section).toBeVisible();
 
   // 1. Assignee records initial fix document.
-  await section.getByRole("button", { name: "Record fix", exact: true }).click();
+  await page.getByRole("button", { name: "Record fix", exact: true }).click();
   const fixDrawer = page.getByRole("dialog", { name: "Record fix" });
   await fixDrawer.locator("input[type=file]").setInputFiles({
     name: "tls-fix.pdf",
@@ -1340,7 +1340,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
   // 3. Another program-management operator opens the finding and sends the fix back with a required reason.
   activeAccess = operatorAccess;
   await page.reload();
-  await expect(section.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Verify fix", exact: true })).toBeVisible();
   await section.getByRole("button", { name: "Send back", exact: true }).click();
 
   const sendBackDialog = page.getByRole("dialog", { name: "Send fix back" });
@@ -1373,7 +1373,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
   // 4. Assignee records a new fix after send-back.
   activeAccess = assigneeAccess;
   await page.reload();
-  await section.getByRole("button", { name: "Record fix", exact: true }).click();
+  await page.getByRole("button", { name: "Record fix", exact: true }).click();
   await fixDrawer.locator("input[type=file]").setInputFiles({
     name: "tls-fix-v3.pdf",
     mimeType: "application/pdf",
@@ -1387,11 +1387,11 @@ test("external finding remediation tab supports recording, replacing, sending ba
   // 5. Program management verifies the replacement fix.
   activeAccess = operatorAccess;
   await page.reload();
-  await section.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
   await expect.poll(() => verifyPayloads.length).toBe(1);
   await expect(section.getByText("Verified", { exact: true })).toBeVisible();
   await expect(history.getByText("Fix verified", { exact: true })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
   await expect(section.getByRole("button", { name: "Send back" })).toHaveCount(0);
 });
 
@@ -1439,7 +1439,7 @@ test("external finding remediation enforces separation of duties while allowing 
   await page.goto(`/external-findings?finding=${sampleFinding1.id}&tab=remediation`);
   const section = page.getByRole("region", { name: "Remediation", exact: true });
   await expect(section.getByText("Awaiting verification", { exact: true })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
   await expect(section.getByText(/another member with program management/i)).toBeVisible();
   await expect(section.getByRole("button", { name: "Send back", exact: true })).toBeVisible();
   await expect(section.getByRole("button", { name: "Replace fix", exact: true })).toBeVisible();
@@ -1447,7 +1447,7 @@ test("external finding remediation enforces separation of duties while allowing 
   // When the fixer is the sole program-management member (fixerMayVerify: true), self-verification is allowed.
   task = { ...task, fixerMayVerify: true };
   await page.reload();
-  await section.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
   await expect(section.getByText("Verified", { exact: true })).toBeVisible();
   await expect(section.getByText(/Self-verified/)).toBeVisible();
 });

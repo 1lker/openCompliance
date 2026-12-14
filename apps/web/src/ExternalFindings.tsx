@@ -1,7 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { ApiError, WorkspaceAccess } from "./api";
+import { useState } from "react";
 import { CreateFindingForm } from "./external-findings/CreateFindingForm";
+import { EditFindingDrawer } from "./external-findings/EditFindingDrawer";
 import { FindingDetailSheet } from "./external-findings/FindingDetailSheet";
 import { FindingPeek } from "./external-findings/FindingPeek";
 import { FindingsSkeleton } from "./external-findings/FindingsFeedback";
@@ -9,6 +11,7 @@ import { FindingsFilterBar, FindingsList } from "./external-findings/FindingsLis
 import { buildFindingsRouteSearch, UNFILTERED_FINDINGS_KEY } from "./external-findings/helpers";
 import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
+import { useFindingRemediation } from "./external-findings/useFindingRemediation";
 import { hrefForViewSearch } from "./routes/paths";
 import { Page, PageFailure } from "./ui/layout";
 import { PageHostProvider } from "./ui/layout/PageHostContext";
@@ -45,6 +48,17 @@ export default function ExternalFindings({
     onNavigateSearch,
     onAccessChange,
   });
+  const shownDetails = vm.detailState.kind === "ready" && vm.detailState.details.id === vm.activeFindingId
+    ? vm.detailState
+    : null;
+  const remediation = useFindingRemediation({
+    access,
+    details: shownDetails?.details ?? null,
+    latestReport: shownDetails?.latestReport,
+    onAccessChange,
+  });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const canEdit = vm.isOperator && access.workspaceId !== "demo";
 
   const reportDrawerProps = {
     isOpen: vm.reportForm.isOpen,
@@ -105,15 +119,31 @@ export default function ExternalFindings({
         loadOlderReportsError={vm.loadOlderReportsError}
         staleBanner={staleBanner}
         overlays={(
-          <OverlayPresence value={vm.isTester && vm.reportForm.isOpen}>
-            <RecordReportDrawer {...reportDrawerProps} />
-          </OverlayPresence>
+          <>
+            <OverlayPresence value={vm.isTester && vm.reportForm.isOpen}>
+              <RecordReportDrawer {...reportDrawerProps} />
+            </OverlayPresence>
+            <OverlayPresence value={canEdit && shownDetails && editingId === shownDetails.details.id ? shownDetails.details : null}>
+              {(finding) => (
+                <EditFindingDrawer
+                  access={access}
+                  finding={finding}
+                  onClose={() => setEditingId(null)}
+                  onSaved={vm.applyEditedFinding}
+                  onStale={vm.refreshDetail}
+                  onAccessChange={onAccessChange}
+                />
+              )}
+            </OverlayPresence>
+            {remediation.overlays}
+          </>
         )}
         reportFormProps={reportDrawerProps}
+        remediation={remediation}
+        onEdit={canEdit && shownDetails ? () => setEditingId(shownDetails.details.id) : undefined}
         onTabChange={vm.setTab}
         onRetryDetail={vm.retryDetail}
         onReportPageChange={vm.onReportPageChange}
-        onAccessChange={onAccessChange}
       />
     );
   }
@@ -201,7 +231,7 @@ export default function ExternalFindings({
       <OverlayPresence value={vm.route.peekId}>
         {(peekId) => (
           <FindingPeek
-            isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen}
+            isOpen={!vm.reportForm.isOpen && !vm.createForm.isOpen && !remediation.hasOpenOverlay}
             focusKey={peekId}
             summary={peekSummary}
             detailState={vm.detailState}
@@ -215,9 +245,12 @@ export default function ExternalFindings({
             hasNavigation={peekIndex >= 0 && findings.length > 1}
             onRetry={vm.retryDetail}
             onOpenReportDrawer={() => vm.reportForm.setOpen(true)}
+            remediation={remediation}
           />
         )}
       </OverlayPresence>
+
+      {vm.route.peekId && remediation.overlays}
 
       <OverlayPresence value={vm.isOperator && vm.createForm.isOpen}>
         <CreateFindingForm

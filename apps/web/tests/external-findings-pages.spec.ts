@@ -523,8 +523,8 @@ test("remediation tab keeps finding A task hidden while finding B loads and orde
 
   // While finding B's remediation task is loading, finding A's task must not appear or stay interactive.
   await expect(section.getByText("Alpha patch document")).toHaveCount(0);
-  await expect(section.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
-  await expect(section.getByRole("button", { name: "Send back" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Verify fix" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send back" })).toHaveCount(0);
 
   // Releasing finding B's remediation fetch renders finding B's task cleanly.
   releaseBetaRemediation();
@@ -632,7 +632,7 @@ test("remediation tab resets send-back dialog state on 409 conflict and aborts i
   await expect(section.getByText("Open", { exact: true })).toBeVisible();
 
   // Record a new fix so the task re-enters the fixed state; Send fix back must NOT pop open unprompted.
-  await section.getByRole("button", { name: "Record fix", exact: true }).click();
+  await page.getByRole("button", { name: "Record fix", exact: true }).click();
   const fixDrawer = page.getByRole("dialog", { name: "Record fix" });
   await fixDrawer.locator("input[type=file]").setInputFiles({
     name: "replacement.pdf",
@@ -645,12 +645,12 @@ test("remediation tab resets send-back dialog state on 409 conflict and aborts i
   await expect(section.getByText("Awaiting verification", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Send fix back" })).toHaveCount(0);
 
-  // Start Verify fix, then switch to Reports tab mid-request; unmount must abort the in-flight POST.
+  // Start Verify fix, then leave the finding mid-request; leaving must abort the in-flight POST.
   const verifyRequest = page.waitForRequest(`**/api/remediations/${task.id}/verify`);
-  await section.getByRole("button", { name: "Verify fix", exact: true }).click();
+  await page.getByRole("button", { name: "Verify fix", exact: true }).click();
   await verifyRequest;
-  await page.getByRole("button", { name: /^Reports\b/ }).click();
-  await expect(page.getByRole("region", { name: "Report history", exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Finding navigation" }).getByRole("link", { name: "External findings", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Findings", exact: true })).toBeVisible();
   await expect.poll(() => verifyAborted, { timeout: 2_000 }).toBe(true);
   await expect(notifications(page)).not.toContainText("Fix verified");
 });
@@ -931,7 +931,7 @@ test("an operator assigns a confirmed finding's remediation from its record with
 
   await page.goto(`/audits/findings?finding=${confirmed.id}&tab=remediation`);
   const section = page.getByRole("region", { name: "Remediation", exact: true });
-  await section.getByRole("button", { name: "Assign remediation", exact: true }).click();
+  await page.getByRole("button", { name: "Assign remediation", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign remediation" });
   await expect(drawer).toContainText(confirmed.title);
   await expect(chosenPerson(drawer, "Owner")).toHaveAccessibleName(/Oskar Two/);
@@ -974,7 +974,7 @@ test("Assign remediation leaves the owner to choose when the finding's remediati
   });
 
   await page.goto(`/audits/findings?finding=${confirmed.id}&tab=remediation`);
-  await page.getByRole("region", { name: "Remediation", exact: true }).getByRole("button", { name: "Assign remediation", exact: true }).click();
+  await page.getByRole("button", { name: "Assign remediation", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assign remediation" });
   await drawer.getByRole("radio", { name: /^High/ }).check();
   await expect(chosenPerson(drawer, "Owner")).toHaveCount(0);
