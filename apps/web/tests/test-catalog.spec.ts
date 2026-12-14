@@ -417,6 +417,75 @@ test("a reviewer reads only the tests behind their selections and no controls", 
   await expect(page.getByText("A.8.32", { exact: true })).toBeVisible();
 });
 
+test("a test's open comment threads show on its row and its Comments tab", async ({ page }) => {
+  await mockCatalog(page, operator, [github]);
+  await page.route(/\/api\/comments\/open-threads\?/, (route) => {
+    expect(new URL(route.request().url()).searchParams.get("recordKind")).toBe("test");
+    return route.fulfill({
+      json: { access: operator, recordKind: "test", records: [{ recordId: github.ruleId, openThreads: 2 }] },
+    });
+  });
+  const opening = (id: string, body: string): components["schemas"]["Comment"] => ({
+    id, replyToId: null, author: { id: "marcus-lee", displayName: "Marcus Lee" }, body,
+    createdAt: "2026-12-10T09:30:00Z", mentions: [], mentionOpen: false,
+  });
+  await page.route(/\/api\/comments\?/, (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("recordKind")).toBe("test");
+    expect(url.searchParams.get("recordId")).toBe(github.ruleId);
+    return route.fulfill({
+      json: {
+        access: operator,
+        record: { kind: "test", id: github.ruleId, title: github.title, controlId: null },
+        total: 2,
+        openThreads: 2,
+        threads: [
+          { comment: opening("9", "The last run missed two merges."), replies: [], resolution: null },
+          { comment: opening("8", "Is the exception for the hotfix branch recorded?"), replies: [], resolution: null },
+        ],
+        nextBefore: null,
+        mentionable: [],
+        canComment: true,
+      } satisfies components["schemas"]["RecordComments"],
+    });
+  });
+
+  await page.goto("/tests");
+  const row = page.getByRole("table", { name: "Tests", exact: true }).getByRole("row")
+    .filter({ has: page.getByRole("link", { name: "Change approval" }) });
+  await expect(row).toContainText("2 open threads");
+
+  await page.goto("/?view=tests&rule=github.change-approval&tab=comments");
+  const tab = page.getByRole("tab", { name: /^Comments\b/ });
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab).toContainText("2");
+  const region = page.getByRole("region", { name: "Comments" });
+  await expect(region.getByRole("listitem").filter({ hasText: "missed two merges" })).toBeVisible();
+  await expect(region.getByRole("listitem").filter({ hasText: "hotfix branch" })).toBeVisible();
+  await expect(region.getByRole("combobox", { name: "Comment on this test" })).toBeVisible();
+});
+
+test("a reviewer reads a test's shared results without its comments, which cover the whole test", async ({ page }) => {
+  await mockCatalog(page, reviewer, [github]);
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [], nextAfter: null } }));
+  const commentReads: string[] = [];
+  await page.route(/\/api\/comments(?:\/open-threads)?\?/, (route) => {
+    commentReads.push(route.request().url());
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/tests");
+  await expect(page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: "Change approval" })).toBeVisible();
+
+  await page.goto("/?view=tests&rule=github.change-approval&tab=comments");
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+  await expectSelectedTabPanel(page, "Test sections", /^Runs\b/);
+  await expect(page.getByRole("tab", { name: /^Comments\b/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Comments" })).toHaveCount(0);
+  expect(commentReads).toEqual([]);
+});
+
 test("a tester cannot open the tests view", async ({ page }) => {
   let reads = 0;
   await page.route("**/api/session", (route) => route.fulfill({ json: tester }));
@@ -964,7 +1033,7 @@ test(
     await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
 
     const tablist = page.getByRole("tablist", { name: "Test sections", exact: true });
-    await expect(tablist.getByRole("tab")).toHaveCount(5);
+    await expect(tablist.getByRole("tab")).toHaveCount(6);
     await expectSelectedTabPanel(page, "Test sections", /^Runs\b/);
 
     await tablist.getByRole("tab", { name: /^Versions\b/ }).click();

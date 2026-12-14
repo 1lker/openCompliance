@@ -46,6 +46,7 @@ use crate::{
 };
 
 mod catalog;
+mod comments;
 mod mappings;
 mod settings;
 

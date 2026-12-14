@@ -9,6 +9,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useMemo, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useOpenThreadCounts } from "../comments/queries";
+import { openThreadsFact } from "../comments/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules, { customRulesCount } from "../custom-rules/CustomRules";
@@ -199,6 +201,7 @@ function CatalogList({
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
+  const openThreads = useOpenThreadCounts(access, "test", entries.length > 0 && !reviewer).data;
   const hasActiveFrameworks = activeFrameworks !== null && activeFrameworks.size > 0;
   const showCustomTab = !reviewer
     || (custom.data?.total ?? 0) > 0
@@ -408,10 +411,12 @@ function CatalogList({
                   source,
                   <Text key="reason" type="supporting" color="primary">{reason}</Text>,
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
+                  openThreadsFact(openThreads?.get(entry.ruleId)),
                 ] : [
                   source,
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
                   cadenceText(entry.cadence, reviewer),
+                  openThreadsFact(openThreads?.get(entry.ruleId)),
                 ]}
               />
             )}
@@ -515,6 +520,7 @@ function CatalogList({
     narrow,
     onPaginationClick,
     openPeek,
+    openThreads,
     pageRows,
     peekRuleId,
     resultCounts,
