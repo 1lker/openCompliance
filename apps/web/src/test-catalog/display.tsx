@@ -34,6 +34,15 @@ function overlappingSettingsText(overlappingSettings?: readonly string[]): strin
   return `${settingListFormat.format(overlappingSettings)} overlap`;
 }
 
+/**
+ * The words of the link to a test's source: "Connect" while the source is not connected, so the link names the step the
+ * Connection fact and the empty Runs tab ask for, and the source's own "Open" label once it is.
+ */
+export function setupActionLabel(entry: Pick<TestCatalogEntry, "provider" | "connectorHealth">): string {
+  const provider = providerDisplay[entry.provider];
+  return entry.connectorHealth === "not_configured" ? `Connect ${provider.label}` : provider.setup.label;
+}
+
 export function testHref(ruleId?: string) {
   return workspaceHref("tests", ruleId ? { rule: ruleId } : undefined);
 }
