@@ -166,8 +166,9 @@ function changedWords(input: BulkInput) {
 
 function failureMessage(failure: unknown, input: BulkInput, run: MatchingRun | null) {
   if (failure instanceof ApiError && failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
+  const left = run && run.skipped.length > 0 ? ` and ${run.skipped.length} left as they were` : "";
   const done = run && run.expected < run.total
-    ? `${run.updated.length} of ${requestCount(run.total)} ${run.updated.length === 1 ? "was" : "were"} ${changedWords(input)}`
+    ? `${run.updated.length} of ${requestCount(run.total)} ${run.updated.length === 1 ? "was" : "were"} ${changedWords(input)}${left}`
     : null;
   if (failure instanceof ApiError && failure.code === "evidence_requests_changed") {
     return done
