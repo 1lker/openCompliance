@@ -24630,7 +24630,7 @@ export interface components {
          * @description A kind of work a member owns.
          * @enum {string}
          */
-        OwnedKind: "control" | "risk" | "evidence_request" | "remediation_task";
+        OwnedKind: "control" | "risk" | "evidence_request" | "remediation_task" | "corrective_action" | "policy";
         /** @description The work a member owns, one group per kind. */
         OwnedWork: {
             access: components["schemas"]["Member"];

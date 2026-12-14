@@ -119643,7 +119643,9 @@
           "control",
           "risk",
           "evidence_request",
-          "remediation_task"
+          "remediation_task",
+          "corrective_action",
+          "policy"
         ]
       },
       "OwnedWork": {
