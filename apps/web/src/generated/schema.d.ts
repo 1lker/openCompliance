@@ -9149,6 +9149,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vulnerabilities/change-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changeVulnerabilityStatuses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vulnerabilities/import/apply": {
         parameters: {
             query?: never;
@@ -9191,6 +9207,22 @@ export interface paths {
         get: operations["getVulnerabilityPolicy"];
         put?: never;
         post: operations["updateVulnerabilityPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vulnerabilities/reassign-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reassignVulnerabilityOwners"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11849,6 +11881,15 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/vulnerabilities/change-status`. */
+        BulkChangeVulnerabilityStatus: {
+            memberId: string;
+            requestId: string;
+            status: components["schemas"]["EditableVulnerabilityStatus"];
+            /** @description 1 to 30 distinct vulnerability IDs. */
+            vulnerabilityIds: string[];
+            workspaceId: string;
+        };
         BulkControlOwnerOutcome: {
             access: components["schemas"]["Member"];
             skipped: components["schemas"]["SkippedControlOwner"][];
@@ -11937,6 +11978,16 @@ export interface components {
             riskIds: string[];
             workspaceId: string;
         };
+        /** @description Request body for `POST /api/vulnerabilities/reassign-owner`. */
+        BulkReassignVulnerabilityOwner: {
+            memberId: string;
+            /** @description An active operator in the same workspace. */
+            ownerMemberId: string;
+            requestId: string;
+            /** @description 1 to 30 distinct vulnerability IDs. */
+            vulnerabilityIds: string[];
+            workspaceId: string;
+        };
         BulkRiskOwnerOutcome: {
             access: components["schemas"]["Member"];
             skipped: components["schemas"]["SkippedRiskOwner"][];
@@ -11947,6 +11998,14 @@ export interface components {
          * @enum {string}
          */
         BulkSkipReason: "not_open" | "unchanged" | "not_movable";
+        /** @description The answer of a bulk change. */
+        BulkVulnerabilityOutcome: {
+            access: components["schemas"]["Member"];
+            /** @description The vulnerabilities left as they were, in the order they were sent. */
+            skipped: components["schemas"]["SkippedVulnerability"][];
+            /** @description The vulnerabilities that changed, as they are now, in the order they were sent. */
+            updated: components["schemas"]["Vulnerability"][];
+        };
         /** @description Outcome of a bulk owner or due-date update on the My work queue. */
         BulkWorkOutcome: {
             access: components["schemas"]["Member"];
@@ -30206,6 +30265,10 @@ export interface components {
             id: string;
             reason: components["schemas"]["RiskOwnerSkipReason"];
         };
+        SkippedVulnerability: {
+            id: string;
+            reason: components["schemas"]["VulnerabilityBatchSkipReason"];
+        };
         /** @description One item skipped during a bulk queue update, with the reason it was left alone. */
         SkippedWorkItem: {
             id: string;
@@ -32686,6 +32749,11 @@ export interface components {
             reason: string;
             state: components["schemas"]["AcceptanceState"];
         };
+        /**
+         * @description Why a selected vulnerability was left as it was.
+         * @enum {string}
+         */
+        VulnerabilityBatchSkipReason: "unchanged" | "closed";
         VulnerabilityDetail: {
             acceptances: components["schemas"]["VulnerabilityAcceptance"][];
             access: components["schemas"]["Member"];
@@ -82711,6 +82779,93 @@ export interface operations {
             };
         };
     };
+    changeVulnerabilityStatuses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkChangeVulnerabilityStatus"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVulnerabilityOutcome"];
+                };
+            };
+            /** @description Each vulnerability with a different work status moved to open or in progress and recorded in its history and Activity; vulnerabilities that are closed or already have that status are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVulnerabilityOutcome"];
+                };
+            };
+            /** @description Invalid status, request ID or vulnerability list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A vulnerability is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The status change could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     applyVulnerabilityImport: {
         parameters: {
             query?: never;
@@ -82991,6 +83146,93 @@ export interface operations {
                 };
             };
             /** @description Policy could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reassignVulnerabilityOwners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkReassignVulnerabilityOwner"];
+            };
+        };
+        responses: {
+            /** @description Original answer for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVulnerabilityOutcome"];
+                };
+            };
+            /** @description Each open or in-progress vulnerability with a different owner moved to the new owner and recorded in its history and Activity; vulnerabilities that are closed or already owned by that member are listed as skipped */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkVulnerabilityOutcome"];
+                };
+            };
+            /** @description Invalid owner, request ID or vulnerability list */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A vulnerability or the requested owner is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different batch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reassignment could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
