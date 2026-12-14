@@ -4,7 +4,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -23,6 +22,7 @@ import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   Actions,
   ContentStack,
+  FacetFilter,
   FilterBar,
   InlineFacts,
   Page,
@@ -37,6 +37,7 @@ import {
   ViewTabs,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { RegisterPager } from "../ui/states";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -66,17 +67,20 @@ import {
   FRESHNESS_OPTIONS,
   hasActiveFilters,
   isControlApplicability,
+  joinFacetValues,
   parseControlsRegisterRoute,
   parseControlSort,
   parseEvidenceTypeValue,
   parseFrameworkFilter,
   SORT_OPTIONS,
+  splitFacetValues,
   toListFilters,
   type ControlsRegisterRoute,
 } from "./registerRoute";
+import { useControlFacetCounts } from "./previewMultiFacet";
 import { isReviewState, REVIEW_FILTER_OPTIONS } from "./reviewFilter";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
-import { isFreshnessState, type BulkControlOwnerOutcome, type Control } from "./transport";
+import { isFreshnessState, listControlsPage, type BulkControlOwnerOutcome, type Control } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
@@ -424,24 +428,34 @@ export default function ControlRegister({
     void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
   }
 
+  const chosenOwners = useMemo(() => splitFacetValues(route.owner), [route.owner]);
+  const chosenFrameworks = useMemo(() => splitFacetValues(route.framework), [route.framework]);
+  const ownerIds = useMemo(() => owners.map((person) => person.id), [owners]);
+  const frameworkIds = useMemo(() => frameworks.map((pack) => pack.id), [frameworks]);
+  const countFilters = listFilters ?? {};
+  const ownerCounts = useControlFacetCounts(access, countFilters, "owner", ownerIds, (filters, signal) => listControlsPage(access, filters, signal));
+  const frameworkCounts = useControlFacetCounts(access, countFilters, "framework", frameworkIds, (filters, signal) => listControlsPage(access, filters, signal));
+
   const ownerOptions = useMemo(() => {
-    const list = owners.map((person) => ({ value: person.id, label: personName(person) }));
-    if (route.owner && !list.some((option) => option.value === route.owner)) {
+    const list = owners.map((person) => ({ value: person.id, label: personName(person), count: ownerCounts.get(person.id) }));
+    for (const owner of chosenOwners) {
+      if (list.some((option) => option.value === owner)) continue;
       list.unshift({
-        value: route.owner,
-        label: route.owner === access.memberId ? "Your controls" : "Selected owner",
+        value: owner,
+        label: owner === access.memberId ? "Your controls" : "Selected owner",
+        count: undefined,
       });
     }
     return list;
-  }, [owners, route.owner, access.memberId]);
+  }, [owners, ownerCounts, chosenOwners, access.memberId]);
 
   const frameworkOptions = useMemo(() => {
-    const list = frameworks.map((pack) => ({ value: pack.id, label: pack.name }));
-    if (route.framework && !list.some((option) => option.value === route.framework)) {
-      list.unshift({ value: route.framework, label: "Selected framework" });
+    const list = frameworks.map((pack) => ({ value: pack.id, label: pack.name, count: frameworkCounts.get(pack.id) }));
+    for (const framework of chosenFrameworks) {
+      if (!list.some((option) => option.value === framework)) list.unshift({ value: framework, label: "Selected framework", count: undefined });
     }
     return list;
-  }, [frameworks, route.framework]);
+  }, [frameworks, frameworkCounts, chosenFrameworks]);
 
   const peekIndex = peekId ? controls.findIndex((control) => control.id === peekId) : -1;
   const previousControl = peekIndex > 0 ? controls[peekIndex - 1] : undefined;
@@ -606,24 +620,20 @@ export default function ControlRegister({
   const secondaryFilterControls = (
     <>
       {(frameworkOptions.length > 0 || Boolean(route.framework)) && (
-        <Selector
+        <FacetFilter
           label="Framework"
-          isLabelHidden
           options={frameworkOptions}
-          value={route.framework ?? null}
-          placeholder="Framework"
-          hasClear
-          onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}
+          value={chosenFrameworks}
+          hasSearch
+          onChange={(values) => updateFilters({ framework: parseFrameworkFilter(joinFacetValues(values)) })}
         />
       )}
-      <Selector
+      <FacetFilter
         label="Owner"
-        isLabelHidden
         options={ownerOptions}
-        value={route.owner ?? null}
-        placeholder="Owner"
-        hasClear
-        onChange={(value) => updateFilters({ owner: value ?? undefined })}
+        value={chosenOwners}
+        hasSearch
+        onChange={(values) => updateFilters({ owner: joinFacetValues(values) })}
       />
       <Selector
         label="Review"
@@ -676,7 +686,13 @@ export default function ControlRegister({
   );
 
   const filterBar = showToolbar ? (
-    <FilterBar label="Filter controls" count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar
+      label="Filter controls"
+      count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel}
+      endContent={sortControl}
+      isFiltered={filtered && controls.length > 0}
+      onClearFilters={clearFilters}
+    >
       <TextInput
         label="Search controls"
         isLabelHidden
@@ -703,7 +719,6 @@ export default function ControlRegister({
           </FilterBar>
         </Collapsible>
       ) : secondaryFilterControls}
-      {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
     </FilterBar>
   ) : undefined;
 
@@ -890,12 +905,13 @@ export default function ControlRegister({
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
               pagination={(totalPages > 1 || route.page > 1) ? (
-                <Pagination
+                <RegisterPager
                   label="Controls pages"
                   page={route.page}
-                  totalPages={totalPages}
+                  pageSize={REGISTER_PAGE_SIZE}
+                  totalItems={Math.max(state.totalCount, controls.length)}
+                  itemCount={controls.length}
                   isDisabled={filtering}
-                  onChange={() => undefined}
                   getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
                 />
               ) : undefined}
