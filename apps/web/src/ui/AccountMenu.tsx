@@ -123,10 +123,10 @@ export function AccountMenu({
     ? { ...person, displayName: trimmedName }
     : { id: "", displayName: "" };
   const workspaceLabel = workspace?.trim() || undefined;
-  const supporting = [role, workspaceLabel].filter(Boolean).join(" · ");
+  const supporting = [role, workspaceLabel].filter(Boolean);
   const triggerLabel = [
     primaryName,
-    supporting,
+    supporting.join(" · "),
     isExampleWorkspace && workspaceLabel !== "Example workspace" ? "Example workspace" : null,
   ].filter(Boolean).join(" · ");
 
