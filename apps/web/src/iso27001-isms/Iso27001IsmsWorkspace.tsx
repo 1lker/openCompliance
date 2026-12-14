@@ -7,7 +7,7 @@ import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/
 import { createRequestId } from "../shared/requestId";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { Page, PageFailure, TabPanel } from "../ui/layout";
+import { Page, PageFailure, PageHeaderMenu, TabPanel } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -74,17 +74,20 @@ export default function Iso27001IsmsWorkspace({
   const [newDraftRequested, setNewDraftRequested] = useState(false);
   const [approveSoaRequested, setApproveSoaRequested] = useState(false);
   const [freezeSnapshotRequested, setFreezeSnapshotRequested] = useState(false);
+  const [documentMethodRequested, setDocumentMethodRequested] = useState(false);
   const seedControllerRef = useRef<AbortController | null>(null);
   const seedRequestIdRef = useRef<string | null>(null);
+  const seedSectionRef = useRef<Iso27001Section | null>(null);
   const sectionRef = useRef(route.section);
   sectionRef.current = route.section;
   const scopeKey = `${access.workspaceId}:${access.memberId}`;
 
-  const abortOverviewSeed = useCallback(() => {
+  const abortSeed = useCallback(() => {
     if (seedControllerRef.current) {
       seedControllerRef.current.abort();
       seedControllerRef.current = null;
     }
+    seedSectionRef.current = null;
     setSeedingSoa(false);
   }, []);
 
@@ -97,18 +100,19 @@ export default function Iso27001IsmsWorkspace({
     };
   }, [scopeKey]);
 
+  // A seed that was started on one section stops when the person leaves that section.
   useEffect(() => {
-    if (route.section !== "overview") {
-      abortOverviewSeed();
+    if (seedSectionRef.current !== null && route.section !== seedSectionRef.current) {
+      abortSeed();
     }
-  }, [route.section, abortOverviewSeed]);
+  }, [route.section, abortSeed]);
 
   const navigate = useCallback(
     (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => {
       const merged: Iso27001Route = { ...route, ...next };
       const section = merged.section;
-      if (sectionRef.current === "overview" && section !== "overview") {
-        abortOverviewSeed();
+      if (seedSectionRef.current !== null && section !== seedSectionRef.current) {
+        abortSeed();
       }
       const cleaned: Iso27001Route = {
         section,
@@ -127,23 +131,26 @@ export default function Iso27001IsmsWorkspace({
         : { ...options, settled: true };
       onNavigateSearch(buildIso27001Search(cleaned), navOptions);
     },
-    [abortOverviewSeed, onNavigateSearch, route],
+    [abortSeed, onNavigateSearch, route],
   );
 
   const clearExternalRequests = useCallback(() => {
     setNewDraftRequested(false);
     setApproveSoaRequested(false);
     setFreezeSnapshotRequested(false);
+    setDocumentMethodRequested(false);
   }, []);
 
   const readinessQuery = useQuery(iso27001ReadinessQuery(access, route.engagementId));
 
   const data = readinessQuery.data;
 
-  const handleSeedSoaFromOverview = useCallback(async () => {
+  const handleSeedSoa = useCallback(async () => {
     if (seedingSoa) return;
     seedControllerRef.current?.abort();
     const controller = new AbortController();
+    const startedOn = sectionRef.current;
+    seedSectionRef.current = startedOn;
     seedControllerRef.current = controller;
     const requestId = seedRequestIdRef.current ?? (seedRequestIdRef.current = createRequestId("soa-seed"));
     setSeedingSoa(true);
@@ -154,19 +161,20 @@ export default function Iso27001IsmsWorkspace({
         requestId,
         controller.signal,
       );
-      if (controller.signal.aborted || sectionRef.current !== "overview") return;
+      if (controller.signal.aborted || sectionRef.current !== startedOn) return;
       seedRequestIdRef.current = null;
       queryClient.setQueryData(iso27001IsmsKeys.soaDetail(access, created.version.id), created);
       upsertSoaHeaderInCache(queryClient, access, created.version);
       invalidateSoaQueries(queryClient, access, created.version.id);
       if (seedControllerRef.current === controller) {
         seedControllerRef.current = null;
+        seedSectionRef.current = null;
         setSeedingSoa(false);
       }
-      navigate({ section: "soa", version: created.version.id, entry: null });
+      navigate({ section: "soa", version: created.version.id, entry: null }, startedOn === "soa");
       toast.done(`Draft v${created.version.versionNumber} seeded from adopted ISO controls.`);
     } catch (failure: unknown) {
-      if (controller.signal.aborted || sectionRef.current !== "overview") return;
+      if (controller.signal.aborted || sectionRef.current !== startedOn) return;
       if (isAuthError(failure)) {
         seedRequestIdRef.current = null;
         onAccessChange(failure);
@@ -190,6 +198,7 @@ export default function Iso27001IsmsWorkspace({
         invalidateSoaQueries(queryClient, access);
         if (seedControllerRef.current === controller) {
           seedControllerRef.current = null;
+          seedSectionRef.current = null;
           setSeedingSoa(false);
         }
         navigate({ section: "soa" });
@@ -199,6 +208,7 @@ export default function Iso27001IsmsWorkspace({
     } finally {
       if (seedControllerRef.current === controller) {
         seedControllerRef.current = null;
+        seedSectionRef.current = null;
         setSeedingSoa(false);
       }
     }
@@ -217,7 +227,7 @@ export default function Iso27001IsmsWorkspace({
               label="Start first SoA from adopted ISO controls"
               variant="primary"
               isLoading={seedingSoa}
-              onClick={() => void handleSeedSoaFromOverview()}
+              onClick={() => void handleSeedSoa()}
             />
           );
         }
@@ -265,6 +275,18 @@ export default function Iso27001IsmsWorkspace({
             />
           );
         }
+        // With no version at all, the first draft starts from the controls the workspace already adopted when it can;
+        // a blank draft is the quieter way in.
+        if (!data.soaSummary.activeDraft && canManageSoa && data.soaSummary.canSeedFromAdopted && !data.soaSummary.latestApproved) {
+          return (
+            <Button
+              label="Start first SoA from adopted ISO controls"
+              variant="primary"
+              isLoading={seedingSoa}
+              onClick={() => void handleSeedSoa()}
+            />
+          );
+        }
         if (!data.soaSummary.activeDraft && canManageSoa) {
           return (
             <Button
@@ -279,7 +301,9 @@ export default function Iso27001IsmsWorkspace({
         }
         return undefined;
       case "risks":
-        return canManageRisk ? (
+        if (!canManageRisk) return undefined;
+        // A snapshot freezes the documented method, so the method comes first.
+        return data.riskSummary.methodDocumented ? (
           <Button
             label="Freeze snapshot"
             variant="primary"
@@ -288,13 +312,31 @@ export default function Iso27001IsmsWorkspace({
               setFreezeSnapshotRequested(true);
             }}
           />
-        ) : undefined;
+        ) : (
+          <Button
+            label="Document method"
+            variant="primary"
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setDocumentMethodRequested(true);
+            }}
+          />
+        );
       case "clauses":
       case "traceability":
       case "gaps":
         return undefined;
     }
-  }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, seedingSoa, handleSeedSoaFromOverview, navigate]);
+  }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, seedingSoa, handleSeedSoa, navigate]);
+
+  // While no method is documented the page's one primary is Document method, and freezing a snapshot (which the server
+  // allows without one) waits in the header's "..." for the same members.
+  const secondaryActions = data && route.section === "risks" && canManageRisk && !data.riskSummary.methodDocumented ? (
+    <PageHeaderMenu
+      label="More risk assessment actions"
+      items={[{ label: "Freeze snapshot", onClick: () => setFreezeSnapshotRequested(true) }]}
+    />
+  ) : undefined;
 
   const hasSoa = Boolean(data?.soaSummary.latestApproved || data?.soaSummary.activeDraft);
   const showStandaloneGapsCount = Boolean(data && (hasSoa || data.gaps.length > 0));
@@ -353,6 +395,7 @@ export default function Iso27001IsmsWorkspace({
           riskSummary={data.riskSummary}
           canManageRisk={canManageRisk}
           freezeRequested={freezeSnapshotRequested}
+          documentMethodRequested={documentMethodRequested}
           onClearExternalRequests={clearExternalRequests}
           onNavigate={navigate}
           onAccessChange={onAccessChange}
@@ -393,6 +436,7 @@ export default function Iso27001IsmsWorkspace({
       mark={embeddedInFramework ? undefined : { kind: "framework", id: "iso-iec-27001" }}
       description={pageDescription}
       primaryAction={primaryAction}
+      secondaryActions={secondaryActions}
       tabs={tabs}
       notice={data && readinessQuery.isError && !isEngagementNotFound && !isAuthError(readinessQuery.error) ? (
         <PageFailure

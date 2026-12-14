@@ -436,7 +436,7 @@ const NON_LOAD_BANNER_EXCEPTIONS: Readonly<Record<string, GuardException>> = {
   "src/controls/FocusedControl.tsx": { count: 1, reason: "Control revision changed informational warning." },
   "src/controls/RequestSubmissionDrawer.tsx": { count: 1, reason: "Request no longer waiting for submission warning." },
   "src/crowdstrike-falcon-connection/CrowdStrikeFalconNotice.tsx": { count: 11, reason: "Connector disconnected, run failure, scope, credential, roster, and parameter notices." },
-  "src/data-subject-requests/DsrActionDialogs.tsx": { count: 2, reason: "Paused clock and open remediation tasks workflow warnings." },
+  "src/data-subject-requests/DsrActionDialogs.tsx": { count: 3, reason: "Paused clock, open remediation tasks and unverified identity workflow warnings." },
   "src/data-subject-requests/DsrDetailRetentionSection.tsx": { count: 1, reason: "Legal-hold retention basis warning." },
   "src/data-subject-requests/DsrExportDialog.tsx": { count: 1, reason: "DSR export action failure with export retry." },
   "src/datadog-connection/DatadogNotice.tsx": { count: 10, reason: "Connector disconnected, run failure, permission, credential, plan, and parameter notices." },

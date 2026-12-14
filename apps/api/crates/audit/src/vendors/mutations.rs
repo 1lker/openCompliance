@@ -153,7 +153,7 @@ pub async fn create(
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
         (status = 201, description = "Vendor details revised", body = VendorResponse),
-        (status = 400, description = "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required)", body = ApiError),
+        (status = 400, description = "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
@@ -252,7 +252,7 @@ pub async fn answer_tier(
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
         (status = 201, description = "Approval recorded with the approver, date and conditions", body = VendorResponse),
-        (status = 400, description = "Invalid fields, or personal data shared without a data processing agreement reference or recorded reason", body = ApiError),
+        (status = 400, description = "Invalid fields, or personal data shared without a data processing agreement reference, link or recorded reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),

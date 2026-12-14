@@ -583,6 +583,77 @@ test(
 );
 
 test(
+  "fulfilling a request whose identity is unverified warns before the save, still saves, and the closed record shows identity as not verified",
+  async ({ page }) => {
+    await routeBaseSession(page, privacyOperator);
+    let current = makeDetail(
+      makeSummary({ id: "204", requesterRef: "DSR-2026-004", identityVerificationStatus: "pending" }),
+    );
+    const responses: Array<Record<string, unknown>> = [];
+    await page.route("**/api/data-subject-requests/204", (route) =>
+      route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+    );
+    await page.route("**/api/data-subject-requests/204/response", (route) => {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      responses.push(body);
+      current = {
+        ...current,
+        outcome: body.outcome as DataSubjectRequestDetail["outcome"],
+        respondedOn: String(body.respondedOn),
+        queueState: "closed_on_time",
+        closedAt: "2026-02-20T12:00:00Z",
+        closedBy: priya,
+        effectiveDueOnAtClose: current.effectiveDueOn,
+      };
+      return route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) });
+    });
+
+    await page.goto("/data-subject-requests?request=204");
+    const facts = page.getByLabel("Request summary facts");
+    await expect(facts).toContainText("Pending");
+    await openHeaderAction(page, "Record response");
+    const dialog = page.getByRole("dialog", { name: "Record response and close request" });
+    const warning = dialog.getByRole("status").filter({ hasText: "identity is not verified" });
+    await expect(warning).toHaveCount(0);
+    await dialog.getByRole("radio", { name: /^Refused/ }).check();
+    await expect(warning).toHaveCount(0);
+    await dialog.getByRole("radio", { name: /^Partially fulfilled/ }).check();
+    await expect(warning).toBeVisible();
+    await dialog.getByRole("radio", { name: /^Fulfilled/ }).check();
+    await expect(warning).toBeVisible();
+    // The warning does not block the save.
+    const submit = dialog.getByRole("button", { name: "Record response", exact: true });
+    await expect(submit).toBeEnabled();
+    await dialog.getByLabel(/^Response date/).fill("2026-02-20");
+    await submit.click();
+    await expect(notifications(page).getByText("Response recorded and request closed.")).toBeVisible();
+    expect(responses).toHaveLength(1);
+    expect(responses[0]).toMatchObject({ outcome: "fulfilled", respondedOn: "2026-02-20" });
+    await expect(facts).toContainText("Not verified");
+    await expect(facts).not.toContainText("Pending");
+  },
+);
+
+test(
+  "fulfilling a request whose identity is verified shows no identity warning",
+  async ({ page }) => {
+    await routeBaseSession(page, privacyOperator);
+    const current = makeDetail(
+      makeSummary({ id: "205", requesterRef: "DSR-2026-005", identityVerificationStatus: "verified" }),
+    );
+    await page.route("**/api/data-subject-requests/205", (route) =>
+      route.fulfill({ json: detailEnvelope(privacyOperator, current, true, true) }),
+    );
+    await page.goto("/data-subject-requests?request=205");
+    await page.getByRole("button", { name: "Record response", exact: true }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Record response and close request" });
+    await dialog.getByRole("radio", { name: /^Fulfilled/ }).check();
+    await expect(dialog.getByRole("radio", { name: /^Fulfilled/ })).toBeChecked();
+    await expect(dialog.getByRole("status").filter({ hasText: "identity is not verified" })).toHaveCount(0);
+  },
+);
+
+test(
   "late response permanently stays marked late after close and after destructive anonymisation via MoreMenu AlertDialog",
   async ({ page }) => {
     await routeBaseSession(page, privacyOperator);

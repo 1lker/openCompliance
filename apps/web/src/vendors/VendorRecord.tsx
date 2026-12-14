@@ -4,6 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
+import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -67,6 +68,16 @@ export type VendorCapabilities = {
   canApprove: boolean;
 };
 
+/** True until the vendor's first review is recorded. */
+export function awaitsFirstReview(vendor: Vendor): boolean {
+  return vendor.lastReviewedOn === null;
+}
+
+/**
+ * The one primary action of a vendor record. An ended vendor offers none. A vendor with a tier and no review yet
+ * starts its review before it is approved or put in use; once a review exists the primary is the next step of
+ * the vendor's life.
+ */
 export function primaryTask(
   vendor: Vendor,
   { canManage, canApprove }: VendorCapabilities = { canManage: true, canApprove: true },
@@ -74,6 +85,7 @@ export function primaryTask(
   if (vendor.status === "ended") return null;
   if (canManage) {
     if (!vendor.tier) return "tier";
+    if (awaitsFirstReview(vendor)) return "review";
     if (vendor.status === "proposed") return canApprove ? "approve" : null;
     if (vendor.status === "approved") return "use";
     return "review";
@@ -88,6 +100,39 @@ export const primaryLabels: Partial<Record<VendorTask, string>> = {
   use: "Mark in use",
   review: "Record review",
 };
+
+/** The label of a task's button: the first review is started, a later one is recorded. */
+export function primaryLabel(task: VendorTask, vendor: Vendor): string {
+  return task === "review" && awaitsFirstReview(vendor) ? "Start review" : primaryLabels[task] ?? "";
+}
+
+/**
+ * The "..." items of a vendor that can be managed: every step the vendor can take that is not the primary action,
+ * offboarding last. `startsAtQuestionnaire` is true when the primary action opens the review questionnaire, so a
+ * review can still be recorded directly.
+ */
+export function vendorMenuItems(
+  vendor: Vendor,
+  primary: VendorTask | null,
+  { canApprove, startsAtQuestionnaire }: { canApprove: boolean; startsAtQuestionnaire: boolean },
+  run: (task: VendorTask) => void,
+): MoreMenuProps["items"] {
+  if (vendor.status === "ended") return [{ label: "Reopen vendor", onClick: () => run("reopen") }];
+  const recordsReview = vendor.tier && (primary !== "review" || startsAtQuestionnaire);
+  return [
+    { label: "Edit details", onClick: () => run("edit") },
+    ...(primary !== "tier" ? [{ label: primaryLabels.tier ?? "", onClick: () => run("tier") }] : []),
+    ...(recordsReview ? [{ label: "Record review", onClick: () => run("review") }] : []),
+    ...(vendor.tier && vendor.status === "proposed" && canApprove && primary !== "approve"
+      ? [{ label: primaryLabels.approve ?? "", onClick: () => run("approve") }]
+      : []),
+    ...(vendor.tier && vendor.status === "approved" && primary !== "use"
+      ? [{ label: primaryLabels.use ?? "", onClick: () => run("use") }]
+      : []),
+    { type: "divider" as const },
+    { label: "Offboard", variant: "destructive" as const, onClick: () => run("offboard") },
+  ];
+}
 
 export interface VendorRecordProps {
   route: VendorRoute;
@@ -167,18 +212,10 @@ export function VendorRecord({
   const mark = vendorMark(vendor.catalogVendorId) ?? undefined;
   const primary = primaryTask(vendor, { canManage, canApprove });
   const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null && vendor.status !== "ended";
-  const menu = canManage
-    ? vendor.status === "ended"
-      ? [{ label: "Reopen vendor", onClick: () => runTask("reopen") }]
-      : [
-        { label: "Edit details", onClick: () => runTask("edit") },
-        ...(primary !== "tier" ? [{ label: primaryLabels.tier ?? "", onClick: () => runTask("tier") }] : []),
-        ...(primary !== "review" && vendor.tier ? [{ label: "Record review", onClick: () => runTask("review") }] : []),
-        { type: "divider" as const },
-        { label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") },
-      ]
-    : [];
-  const questionnaireLink = canOpenQuestionnaire ? (
+  // The first review starts at the questionnaire when the viewer can read it, and otherwise at the review form.
+  const startsAtQuestionnaire = primary === "review" && awaitsFirstReview(vendor) && canOpenQuestionnaire;
+  const menu = canManage ? vendorMenuItems(vendor, primary, { canApprove, startsAtQuestionnaire }, runTask) : [];
+  const questionnaireLink = canOpenQuestionnaire && !startsAtQuestionnaire ? (
     <Button
       label="Review questionnaire"
       variant="secondary"
@@ -258,7 +295,11 @@ export function VendorRecord({
       title={vendor.name}
       mark={mark}
       headingRef={heading}
-      primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => runTask(primary)} /> : undefined}
+      primaryAction={primary ? (
+        startsAtQuestionnaire
+          ? <Button label={primaryLabel(primary, vendor)} variant="primary" href={vendorQuestionnaireHref(route, vendor.id)} />
+          : <Button label={primaryLabel(primary, vendor)} variant="primary" onClick={() => runTask(primary)} />
+      ) : undefined}
       secondaryActions={secondaryActions}
       tabs={tabs}
       facts={summaryFacts}
@@ -271,7 +312,7 @@ export function VendorRecord({
             detail={detail}
             access={access}
             primary={primary}
-            canOpenQuestionnaire={canOpenQuestionnaire}
+            startsAtQuestionnaire={startsAtQuestionnaire}
             item={route.item}
             onRecord={() => runTask(vendor.tier ? "review" : "tier")}
             onSaved={onSaved}
@@ -288,11 +329,11 @@ export function VendorRecord({
   );
 }
 
-function Reviews({ detail, access, primary, canOpenQuestionnaire, item, onRecord, onSaved, onAccessChange }: {
+function Reviews({ detail, access, primary, startsAtQuestionnaire, item, onRecord, onSaved, onAccessChange }: {
   detail: VendorDetail;
   access: WorkspaceAccess;
   primary: VendorTask | null;
-  canOpenQuestionnaire: boolean;
+  startsAtQuestionnaire: boolean;
   item: string | null;
   onRecord: () => void;
   onSaved: (message: string) => void;
@@ -304,7 +345,7 @@ function Reviews({ detail, access, primary, canOpenQuestionnaire, item, onRecord
     const description = ended
       ? "No reviews were recorded before this vendor ended."
       : detail.vendor.tier
-        ? canOpenQuestionnaire && primary === "review"
+        ? startsAtQuestionnaire
           ? "Work through the review questionnaire first, or record a review directly when you already have a report or certificate."
           : "A review records what was examined, the findings, and the decision."
         : canManage
@@ -314,7 +355,7 @@ function Reviews({ detail, access, primary, canOpenQuestionnaire, item, onRecord
       ? undefined
       : !detail.vendor.tier
         ? (primary === "tier" ? undefined : <Button label={primaryLabels.tier ?? ""} variant="secondary" onClick={onRecord} />)
-        : primary === "review"
+        : primary === "review" && !startsAtQuestionnaire
           ? undefined
           : <Button label="Record review" variant="secondary" onClick={onRecord} />;
     return (
@@ -471,6 +512,13 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
       const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
       return { label: question.text, value: answer?.label ?? "Not answered" };
     });
+  // A reason recorded while there was no agreement stays on the record after one is given.
+  const agreementOnRecord = vendor.dpaReference && vendor.dpaSignedOn
+    ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
+    : vendor.dpaUrl ? "Linked below" : null;
+  const agreement = agreementOnRecord
+    ? vendor.dpaExemptionReason ? <>{agreementOnRecord}. Earlier reason there was none: {vendor.dpaExemptionReason}</> : agreementOnRecord
+    : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded";
   const shortItems: FactItem[] = [
     { label: "Data shared", value: dataSharedLabels[vendor.dataShared] },
     { label: "Processing role", value: processingRoleLabels[vendor.processingRole] },
@@ -482,12 +530,7 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
         ? <>{vendor.contractReference}, signed <DateText value={vendor.contractSignedOn} /></>
         : "No contract recorded",
     },
-    {
-      label: "Data processing agreement",
-      value: vendor.dpaReference && vendor.dpaSignedOn
-        ? <>{vendor.dpaReference}, signed <DateText value={vendor.dpaSignedOn} /></>
-        : vendor.dpaExemptionReason ? `None: ${vendor.dpaExemptionReason}` : "No agreement recorded",
-    },
+    { label: "Data processing agreement", value: agreement },
     ...answers,
   ];
   const longItems: FactItem[] = [

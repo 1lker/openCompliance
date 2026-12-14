@@ -15,6 +15,9 @@ import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { notifications } from "./support/toast";
+
+/** The record header's way into the questionnaire: "Start review" until a review exists, "Review questionnaire" after. */
+const startReviewLink = (page: Page) => page.getByRole("link", { name: /^(Start review|Review questionnaire)$/ });
 import { chooseExport, pickDocument } from "./support/documentSlot";
 
 type Vendor = components["schemas"]["Vendor"];
@@ -530,10 +533,8 @@ test("opens the vendor review questionnaire page and re-evaluates conditional fo
   });
 
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  // Below 640 px the header carries the link as an item of its "..." menu.
-  const folded = (page.viewportSize()?.width ?? 1440) < 640;
-  if (folded) await page.getByRole("button", { name: /^More actions for / }).click();
-  const questionnaireLink = page.getByRole(folded ? "menuitem" : "link", { name: "Review questionnaire", exact: true });
+  // A vendor with no review yet starts it here, at every width.
+  const questionnaireLink = page.getByRole("link", { name: "Start review", exact: true });
   await expect(questionnaireLink).toHaveAttribute("href", /tab=questionnaire/);
   await questionnaireLink.click();
   await expect(page).toHaveURL(/tab=questionnaire/);
@@ -622,7 +623,7 @@ test("persists questionnaire draft answers across review Cancel, leaving, browse
   }));
 
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+  await startReviewLink(page).click();
   const main = questionnaireMain(page);
   await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeVisible();
   await selectAllDomains(page, main);
@@ -678,7 +679,7 @@ test("persists questionnaire draft answers across review Cancel, leaving, browse
   // Leave to the vendor record via browser Back, then return via Review questionnaire.
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: mediumVendor.name, exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+  await startReviewLink(page).click();
   await selectAllDomains(page, main);
   await expect(gov01Input).toHaveValue("security@atlas.example");
   await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).toBeChecked();
@@ -731,7 +732,7 @@ test("exports the questionnaire as CSV (formula-safe), JSON (no scores/weights),
   });
 
   await page.goto(`/?view=vendors&vendor=${exportVendor.id}`);
-  await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+  await startReviewLink(page).click();
   const main = questionnaireMain(page);
   await selectAllDomains(page, main);
   const gov01Input = main.getByRole("textbox", { name: questionTextById("VRQ-GOV-01"), exact: true });
@@ -894,7 +895,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
     const answerCount = Object.keys(draftStore.stored?.answers ?? {}).length;
     draftStore.clear();
     const nextRevision = currentVendor.revision + 1;
-    currentVendor = { ...currentVendor, revision: nextRevision, change: "reviewed" };
+    currentVendor = { ...currentVendor, revision: nextRevision, change: "reviewed", lastReviewedOn: String(body.reviewedOn) };
     const bodyFindings = (body.findings as Array<{ title: string; description?: string | null; riskId?: string | null }>) ?? [];
     const createdReview: VendorReview = {
       id: String(87 + recordedReviews.length),
@@ -1012,7 +1013,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
 
   try {
     await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-    await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+    await startReviewLink(page).click();
     const main = questionnaireMain(page);
     await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
     await selectAllDomains(page, main);
@@ -1136,7 +1137,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
 
     // Reopening Review questionnaire without a page reload waits for a fresh draft read and never resurrects submitted answers.
     holdReopenDraft = true;
-    await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+    await startReviewLink(page).click();
     await reopenDraftStarted.promise;
     await expect(questionGroup(main, "VRQ-GOV-05")).toHaveCount(0);
     releaseReopenDraft.resolve();
@@ -1163,7 +1164,7 @@ test("attaches completed questionnaire, surfaces triggered finding rules, record
     await reviewDrawer.getByRole("button", { name: "Record review", exact: true }).click();
     await expect(reviewDrawer).toBeHidden();
 
-    await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+    await startReviewLink(page).click();
     await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
     await expect(questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true })).not.toBeChecked();
     await expect(main.getByRole("region", { name: "Questionnaire summary", exact: true }).getByText("Not started", { exact: true })).toBeVisible();
@@ -1218,7 +1219,7 @@ test("High-tier review requires a report or certificate, supports inline file up
   });
 
   await page.goto(`/?view=vendors&vendor=${highVendor.id}`);
-  await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+  await startReviewLink(page).click();
   const main = questionnaireMain(page);
   await expect(main.getByRole("heading", { level: 1, name: "Review questionnaire", exact: true })).toBeVisible();
 
@@ -1411,7 +1412,7 @@ test("enforces role permissions, hides entry for untiered vendors, and handles e
   });
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
   await expect(page.getByRole("heading", { level: 1, name: mediumVendor.name })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Review questionnaire" })).toHaveCount(0);
+  await expect(startReviewLink(page)).toHaveCount(0);
   await expect(page.getByText(`${questionnaireDocument.title}, version 2`)).toBeVisible();
   expect(questionRequests).toBe(0);
 
@@ -1457,7 +1458,7 @@ test("enforces role permissions, hides entry for untiered vendors, and handles e
   });
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}&tab=questionnaire`);
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Review questionnaire" })).toHaveCount(0);
+  await expect(startReviewLink(page)).toHaveCount(0);
   expect(contributorQuestionRequests).toBe(0);
 
   // 3. Untiered vendors (proposed or ended) do not offer Review questionnaire.
@@ -1466,7 +1467,7 @@ test("enforces role permissions, hides entry for untiered vendors, and handles e
   await routeBase(page, operator, untiered, () => makeDetail(operator, untiered));
   await page.goto(`/?view=vendors&vendor=${untiered.id}`);
   await expect(page.getByRole("heading", { level: 1, name: untiered.name })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Review questionnaire" })).toHaveCount(0);
+  await expect(startReviewLink(page)).toHaveCount(0);
 
   const endedUntiered: Vendor = {
     ...untiered,
@@ -1481,7 +1482,7 @@ test("enforces role permissions, hides entry for untiered vendors, and handles e
   await routeBase(page, operator, endedUntiered, () => makeDetail(operator, endedUntiered));
   await page.goto(`/?view=vendors&vendor=${endedUntiered.id}`);
   await expect(page.getByRole("heading", { level: 1, name: endedUntiered.name })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Review questionnaire" })).toHaveCount(0);
+  await expect(startReviewLink(page)).toHaveCount(0);
 
   // 4. 500 error shows alert Banner with a busy Retry that recovers cleanly.
   await page.unrouteAll();
@@ -1504,7 +1505,7 @@ test("enforces role permissions, hides entry for untiered vendors, and handles e
   });
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
   try {
-    await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+    await startReviewLink(page).click();
     const main = questionnaireMain(page);
     await expect(errorAlert(main)).toBeVisible();
     const retryButton = main.getByRole("button", { name: "Retry", exact: true });
@@ -1631,7 +1632,7 @@ test("blocks exports and review continuation while conditional questions are upd
 
   try {
     await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-    await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+    await startReviewLink(page).click();
     const main = questionnaireMain(page);
     await selectAllDomains(page, main);
     await expect(questionGroup(main, "VRQ-AI-01")).toBeVisible();
@@ -1786,7 +1787,7 @@ test("hides Review questionnaire on ended vendor records and locks direct questi
   // Ended vendor record hides Review questionnaire from the header and actions.
   await page.goto(`/?view=vendors&vendor=${endedTieredVendor.id}`);
   await expect(page.getByRole("heading", { level: 1, name: endedTieredVendor.name, exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Review questionnaire" })).toHaveCount(0);
+  await expect(startReviewLink(page)).toHaveCount(0);
 
   // Direct URL opens a strictly read-only questionnaire with an info banner and saved answers hydrated.
   await page.goto(`/?view=vendors&vendor=${endedTieredVendor.id}&tab=questionnaire`);
@@ -1911,7 +1912,7 @@ test("scopes questionnaire caching to vendor revision so editing to a new revisi
   });
 
   await page.goto(`/?view=vendors&vendor=${mediumVendor.id}`);
-  const openButton = page.getByRole("link", { name: "Review questionnaire", exact: true });
+  const openButton = startReviewLink(page);
   await openButton.click();
   const main = questionnaireMain(page);
   await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
@@ -2284,7 +2285,7 @@ test("downgrading a vendor from High/personal to Medium/internal drops out-of-sc
   await expect(initialReviewDrawer).toHaveCount(0);
 
   // 3. Opening Review questionnaire and saving an in-scope answer strips stale keys from PUT /draft.
-  await page.getByRole("link", { name: "Review questionnaire", exact: true }).click();
+  await startReviewLink(page).click();
   const main = questionnaireMain(page);
   await expect(questionGroup(main, "VRQ-GOV-05")).toBeVisible();
   await questionGroup(main, "VRQ-GOV-05").getByRole("radio", { name: "No", exact: true }).check();

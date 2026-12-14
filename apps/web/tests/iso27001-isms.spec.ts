@@ -728,6 +728,19 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   const soaTable = page.getByRole("table", { name: "ISO 27001 Annex A Statement of Applicability" });
   const soaSeedBtn = page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true }).first();
 
+  // With no Statement of Applicability yet, seeding from the adopted controls is the page's one first action; a blank
+  // draft is the quieter way in from the empty state, and neither action is offered twice.
+  const pageHeader = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(pageHeader.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true })).toBeVisible();
+  await expect(pageHeader.getByRole("button", { name: "New draft", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start first SoA from adopted ISO controls", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "New draft", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "New draft", exact: true }).click();
+  const blankDraftDialog = page.getByRole("dialog", { name: "New Statement of Applicability draft" });
+  await expect(blankDraftDialog).toBeVisible();
+  await blankDraftDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(blankDraftDialog).toHaveCount(0);
+
   // Attempt 1 -> 500 transient error
   await soaSeedBtn.click();
   await expect.poll(() => seedPayloads.length).toBe(1);
@@ -1372,6 +1385,17 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
 
   // Part A: Save risk method from blank fields (no Pre-fill button), verify focus restore, freeze snapshot, mutate live risk, confirm frozen snapshot stays immutable.
   await page.goto("/iso-27001?section=risks");
+  // Until a method is documented, documenting it is the one first action and it is offered once. Freezing a snapshot,
+  // which the server allows without a method, stays one step away in the header's "..." and is never dropped.
+  await expect(page.getByRole("button", { name: "Document method", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Freeze snapshot", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit method", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "More risk assessment actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Freeze snapshot", exact: true }).click();
+  const earlyFreezeDialog = page.getByRole("dialog", { name: "Freeze risk assessment snapshot" });
+  await expect(earlyFreezeDialog).toBeVisible();
+  await earlyFreezeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(earlyFreezeDialog).toHaveCount(0);
   const documentMethodBtn = page.getByRole("button", { name: "Document method", exact: true }).first();
   await documentMethodBtn.click();
   const methodDrawer = page.getByRole("dialog", { name: "Document risk assessment method" });
@@ -1415,6 +1439,10 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
     reviewCadenceNote: "Review on scheduled cycles and after significant architectural changes.",
   });
   await expect(page.getByText("Revision 1")).toBeVisible();
+  // With the method documented, freezing a snapshot takes over as the first action and the method is edited from its own section.
+  await expect(page.getByRole("button", { name: "Document method", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit method", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "More risk assessment actions", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Freeze snapshot", exact: true }).first().click();
   const freezeDialog = page.getByRole("dialog", { name: "Freeze risk assessment snapshot" });
