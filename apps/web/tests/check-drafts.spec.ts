@@ -154,7 +154,9 @@ test("blocks approval of unverified citations until dismissed, and shows earlier
   await expect(followUp.getByRole("list", { name: "Draft activity" }).first().getByText(drafted, { exact: true })).toBeVisible();
   const earlier = followUp.getByRole("list", { name: "Earlier drafts" });
   await expect(earlier.getByText(approvedEarlier, { exact: true })).toHaveCount(1);
-  await expect(earlier.getByText("Approved", { exact: true })).toBeVisible();
+  // The earlier draft's state, then its activity naming the approval as a fact of its own.
+  await expect(earlier.getByText("Approved", { exact: true })).toHaveCount(2);
+  await expect(earlier.getByText("Approved", { exact: true }).first()).toBeVisible();
 });
 
 test("handles unconfigured drafting, generation failure retry, and on-screen evidence revision binding", async ({ page }) => {
