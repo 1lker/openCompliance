@@ -9,6 +9,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useMemo, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useOpenThreadCounts } from "../comments/queries";
+import { openThreadsFact } from "../comments/transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import CustomRuleRecord from "../custom-rules/CustomRuleRecord";
 import CustomRules, { customRulesCount } from "../custom-rules/CustomRules";
@@ -16,13 +18,14 @@ import DefineCustomRuleDrawer from "../custom-rules/DefineCustomRuleDrawer";
 import { useCustomCatalog } from "../custom-rules/queries";
 import { useDefineCustomRule } from "../custom-rules/useDefineCustomRule";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
-import { viewSearchForLocation } from "../routes/paths";
+import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   CountLinks,
+  EmptyState as EmptyLine,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -39,10 +42,12 @@ import {
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { frameworkEditionKey, partitionRequirementGroups, useActiveFrameworks } from "./activeFrameworks";
 import {
@@ -55,6 +60,8 @@ import {
   NarrowEntryState,
   ScopeResult,
   TEST_STATUS_OPTIONS,
+  testEntryDisabled,
+  testEntryWaitsForSource,
   undecidedReason,
 } from "./display";
 import {
@@ -107,6 +114,10 @@ function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
 /** Values of the Framework filter that are not a framework: which frameworks' codes the rows show. */
 const ACTIVE_FRAMEWORKS = "active";
 const ALL_FRAMEWORKS = "all";
+
+/** Values of the Tests shown choice: the tests that can run (the default), or every built-in test. */
+const CAN_RUN = "can-run";
+const ALL_TESTS = "all";
 
 /** Values of the Custom rules tab's filter: the rules in use (Active), or the retired ones (Archived). */
 const IN_USE = "active";
@@ -199,6 +210,7 @@ function CatalogList({
   const activeFrameworks = useActiveFrameworks(access, onAccessChange);
   const entries = catalog.data?.value.entries ?? [];
   const reviewer = access.role === "reviewer";
+  const openThreads = useOpenThreadCounts(access, "test", entries.length > 0 && !reviewer).data;
   const hasActiveFrameworks = activeFrameworks !== null && activeFrameworks.size > 0;
   const showCustomTab = !reviewer
     || (custom.data?.total ?? 0) > 0
@@ -277,11 +289,28 @@ function CatalogList({
       return `${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`.toLowerCase().includes(needle);
     });
   }, [entries, filters.framework, filters.provider, filters.q]);
+  // A test that waits for its source to be connected cannot run and has nothing to show, so the list leaves it out
+  // until the operator asks for every test, or for the disabled ones by their status. Its Disabled count stays.
+  const waitsForSource = useMemo(
+    () => entries.some((entry) => testEntryWaitsForSource(entry, reviewer)),
+    [entries, reviewer],
+  );
+  const showAll = filters.showAll || filters.status.includes("disabled");
+  const listed = useMemo(
+    () => (showAll ? scoped : scoped.filter((entry) => !testEntryWaitsForSource(entry, reviewer))),
+    [reviewer, scoped, showAll],
+  );
   const filtered = useMemo(
-    () => scoped.filter((entry) => matchesTestStatus(entry, filters.status, reviewer)),
-    [filters.status, reviewer, scoped],
+    () => listed.filter((entry) => matchesTestStatus(entry, filters.status, reviewer)),
+    [filters.status, listed, reviewer],
   );
   const resultCounts = useMemo(() => countResults(scoped, reviewer), [reviewer, scoped]);
+  const disabledCount = useMemo(
+    () => (reviewer ? 0 : scoped.filter((entry) => testEntryDisabled(entry)).length),
+    [reviewer, scoped],
+  );
+  // Nothing in the list because every test the filters match waits for its source: connecting one is the next step.
+  const onlyWaitingTests = filtered.length === 0 && listed.length < scoped.length && filters.status.length === 0;
 
   const pageStart = (filters.page - 1) * CATALOG_PAGE_SIZE;
   const pageRows = useMemo(
@@ -365,7 +394,8 @@ function CatalogList({
 
     // One column of two-line rows at every width (list-row spec): the test with its latest result at the end of the
     // title line, over its source, the requirements it supports and how it runs, with its last complete run in the
-    // end slot of that line, under the result. A result that could not decide gives its reason second, in ink, in
+    // end slot of that line, under the result. A test whose source is not connected gives that in its source's place
+    // and does not say how it runs, since it does not run. A result that could not decide gives its reason second, in ink, in
     // place of how it runs, so a phone's cut line keeps it.
     const columns: TableColumn<TestCatalogEntry>[] = [{
       key: "title",
@@ -408,10 +438,12 @@ function CatalogList({
                   source,
                   <Text key="reason" type="supporting" color="primary">{reason}</Text>,
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
+                  openThreadsFact(openThreads?.get(entry.ruleId)),
                 ] : [
                   source,
                   supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
-                  cadenceText(entry.cadence, reviewer),
+                  disabled ? undefined : cadenceText(entry.cadence, reviewer),
+                  openThreadsFact(openThreads?.get(entry.ruleId)),
                 ]}
               />
             )}
@@ -455,11 +487,26 @@ function CatalogList({
       />
     );
 
-    // Each count opens the list filtered to its result, keeping the other filters; zero counts link nowhere.
-    const counts = scoped.length > 0 ? (
+    // Each count opens the list filtered to its result, keeping the other filters; zero counts link nowhere. Disabled
+    // counts the tests whose source is not connected and opens them, so the counts cover every test. While no test has
+    // a result, the results would only be zeros and are left out.
+    const disabledItem = disabledCount > 0 ? [{
+      id: "disabled",
+      label: <LifecycleText kind="test" state="disabled" />,
+      count: disabledCount,
+      href: catalogHref({ ...filters, status: ["disabled"], page: 1 }),
+      isCurrent: filters.status.length === 1 && filters.status[0] === "disabled",
+      onClick: (event: MouseEvent) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        updateFilters({ status: ["disabled"] });
+      },
+    }] : [];
+    const hasResults = COUNTED_RESULTS.some((result) => resultCounts[result] > 0);
+    const counts = hasResults || disabledItem.length > 0 ? (
       <CountLinks
         aria-label="Test results"
-        items={COUNTED_RESULTS.map((result) => {
+        items={[...(hasResults ? COUNTED_RESULTS : []).map((result) => {
           const count = resultCounts[result];
           return {
             id: result,
@@ -475,9 +522,27 @@ function CatalogList({
               updateFilters({ status: [result] });
             },
           };
-        })}
+        }), ...disabledItem]}
       />
     ) : null;
+
+    // Every test the filters match waits for its source: the Disabled count opens them, and the line says what to do.
+    if (onlyWaitingTests) {
+      const narrowed = filters.q.trim() !== "" || filters.provider.length > 0 || filters.framework.length > 0;
+      return (
+        <ContentStack>
+          {counts}
+          <EmptyLine
+            variant="first-use"
+            action={isRoleRestricted(access, "connectors")
+              ? undefined
+              : <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link>}
+          >
+            {narrowed ? "No matching test can run until its source is connected." : "No test can run until a source is connected."}
+          </EmptyLine>
+        </ContentStack>
+      );
+    }
 
     return (
       <ContentStack>
@@ -506,20 +571,23 @@ function CatalogList({
       </ContentStack>
     );
   }, [
+    access,
     activeFrameworks,
     clearFilters,
+    disabledCount,
     entries.length,
     filtered.length,
     filters,
     hasMore,
     narrow,
+    onlyWaitingTests,
     onPaginationClick,
     openPeek,
+    openThreads,
     pageRows,
     peekRuleId,
     resultCounts,
     reviewer,
-    scoped.length,
     searchable,
     showPagination,
     updateFilters,
@@ -611,6 +679,21 @@ function CatalogList({
             options={frameworkOptions}
             onChange={(values) => updateFilters({ framework: values })}
           />
+          {waitsForSource && (
+            <FilterSelector
+              label="Tests shown"
+              isLabelHidden
+              defaultValue={CAN_RUN}
+              value={showAll ? ALL_TESTS : CAN_RUN}
+              options={[
+                { value: CAN_RUN, label: "Tests that can run" },
+                { value: ALL_TESTS, label: "All tests" },
+              ]}
+              onChange={(value) => updateFilters(value === ALL_TESTS
+                ? { showAll: true }
+                : { showAll: false, status: filters.status.filter((status) => status !== "disabled") })}
+            />
+          )}
           {hasActiveFrameworks && (
             <FilterSelector
               label="Frameworks shown"

@@ -415,6 +415,13 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
 }
 
 fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
+    if let Some(commented) = &event.record_comment {
+        return (
+            commented.record_kind.as_str(),
+            commented.record_id.clone(),
+            commented.record_title.clone().unwrap_or_default(),
+        );
+    }
     if let Some(id) = &event.control_id {
         return (
             "control",
@@ -495,7 +502,7 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if event.vendor_name.is_some()
         || matches!(
             event.kind.as_str(),
-            "audit_vendor_read" | "audit_vendor_revisions_read"
+            "audit_vendor_read" | "audit_vendor_revisions_read" | "audit_vendor_comments_read"
         )
     {
         return (
@@ -923,6 +930,7 @@ mod tests {
             risk_title: None,
             risk_acceptance: None,
             risk_lifecycle_reason: None,
+            record_comment: None,
             restore_drill: None,
             retention_due_at: None,
             lifecycle_event: None,

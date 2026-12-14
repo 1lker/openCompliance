@@ -196,6 +196,7 @@ impl Message {
                     "policy" => "the policy",
                     "risk" => "the risk",
                     "vendor" => "the vendor",
+                    "test" => "the test",
                     _ => "the record",
                 };
                 format!("{author_name} mentioned you in a comment on {kind} {record_title}.")

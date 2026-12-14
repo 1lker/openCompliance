@@ -157,7 +157,7 @@ test("disabled test with runs links to connector setup only for members with con
       route.fulfill({ json: { access, engagements: [], nextAfter: null } }));
 
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-    await page.goto("/tests");
+    await page.goto("/tests?show=all");
     const changeApprovalLink = page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: "Change approval" });
     await expect(changeApprovalLink).toBeVisible();
 

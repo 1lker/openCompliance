@@ -31,6 +31,7 @@ import {
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
+type RecordKind = components["schemas"]["RecordKind"];
 type PersonRef = components["schemas"]["PersonRef"];
 type RecordTitle =
   | "checkTitle"
@@ -124,6 +125,7 @@ export type ActivityEvent = Omit<
   | "managementReviewTitle"
   | "nonconformityTitle"
   | "customRuleId"
+  | "recordComment"
   | RecordTitle
   | TestSettingDetail
   | DueDateChange
@@ -239,6 +241,19 @@ export type ActivityEvent = Omit<
   previousInScopeFrom: string | null;
   inScopeFrom: string | null;
   scopeFirstDayReason: string | null;
+  /** The record a comment event is about; the comment's text is never part of the activity. */
+  recordComment: ActivityRecordCommentDetail | null;
+};
+
+export type ActivityRecordCommentDetail = {
+  recordKind: RecordKind;
+  recordId: string;
+  /** The record's current title; null when the record no longer exists. */
+  recordTitle: string | null;
+  /** The control of an evidence request; null for every other kind. */
+  controlId: string | null;
+  /** The comment added, or the comment that opened the thread resolved or reopened. */
+  commentId: string;
 };
 
 export type ExceptionDecisionDetail = {
@@ -297,6 +312,15 @@ export const riskRevisionEventLabels = new Map([
 export const riskLifecycleEventLabels = new Map([
   ["risk_closed", "Risk closed"],
   ["risk_reopened", "Risk reopened"],
+]);
+/** Comment events, which name the record the comment is on. */
+export const recordCommentEventLabels = new Map([
+  ["record_comment_added", "Comment added"],
+  ["record_comment_thread_resolved", "Comment thread resolved"],
+  ["record_comment_thread_reopened", "Comment thread reopened"],
+]);
+const recordCommentKinds: ReadonlySet<string> = new Set<RecordKind>([
+  "control", "policy", "risk", "evidence_request", "vendor", "test",
 ]);
 export const riskTreatmentItemCancelled = "risk_treatment_item_cancelled";
 export const policyEventLabels = new Map([
@@ -637,6 +661,26 @@ function decodeExtendedTargets(value: Record<string, unknown>) {
   };
 }
 
+function decodeRecordComment(kind: string, { recordComment }: Record<string, unknown>): ActivityRecordCommentDetail | null {
+  if (!recordCommentEventLabels.has(kind)) {
+    if ((recordComment ?? null) !== null) throw new Error("Invalid activity comment target");
+    return null;
+  }
+  if (!isRecord(recordComment) || typeof recordComment.recordKind !== "string"
+    || !recordCommentKinds.has(recordComment.recordKind) || !isNonBlankString(recordComment.recordId)
+    || !isPositiveId(recordComment.commentId)
+    || !(recordComment.controlId === null || isPositiveId(recordComment.controlId))) {
+    throw new Error("Invalid activity comment target");
+  }
+  return {
+    recordKind: recordComment.recordKind as RecordKind,
+    recordId: recordComment.recordId,
+    recordTitle: optionalText(recordComment.recordTitle),
+    controlId: recordComment.controlId,
+    commentId: recordComment.commentId,
+  };
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
@@ -755,6 +799,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     ...decodeExtendedTargets(value),
+    recordComment: decodeRecordComment(kind, value),
   };
 }
 

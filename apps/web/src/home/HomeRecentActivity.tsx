@@ -201,6 +201,9 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   risk_acceptance_withdrawn: { withTarget: "withdrew a risk acceptance for", withoutTarget: "withdrew a risk acceptance" },
   risk_closed: { withTarget: "closed", withoutTarget: "closed a risk" },
   risk_reopened: { withTarget: "reopened", withoutTarget: "reopened a risk" },
+  record_comment_added: { withTarget: "commented on", withoutTarget: "added a comment" },
+  record_comment_thread_resolved: { withTarget: "resolved a comment thread on", withoutTarget: "resolved a comment thread" },
+  record_comment_thread_reopened: { withTarget: "reopened a comment thread on", withoutTarget: "reopened a comment thread" },
   risk_treatment_item_cancelled: {
     withTarget: "cancelled a treatment plan item on",
     withoutTarget: "cancelled a risk treatment plan item",
