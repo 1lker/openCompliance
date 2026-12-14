@@ -456,8 +456,11 @@ const recurring: Control = {
   evidenceInterval: "quarterly",
 };
 
-/** The error banner of a form: a live region the form's own fields never use. */
-function formBanner(form: Locator) {
+/**
+ * The urgent alerts of a form: its error banner, beside the announcers its pickers keep. A test counts them before it
+ * saves, so a banner is the one more alert.
+ */
+function formAlerts(form: Locator) {
   return form.locator("[role='alert']:not([data-astryx-modal-live-region])");
 }
 
@@ -536,10 +539,11 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
 test("a refused save marks the owner when the save changed only the owner", async ({ page }) => {
   const { form, writes, owner, assignee, save } = await editRefusedPeople(page);
   await choosePerson(page, form, "Control owner", "Sam Second");
+  const quiet = await formAlerts(form).count();
   await save.click();
   await expect(owner).toHaveAttribute("aria-invalid", "true");
   await expect(assignee).not.toHaveAttribute("aria-invalid", "true");
-  await expect(formBanner(form)).toHaveCount(0);
+  await expect(formAlerts(form)).toHaveCount(quiet);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ ownerMemberId: "alpha-second" });
   expect(writes[0]?.evidenceAssigneeMemberId).toBeUndefined();
@@ -548,10 +552,11 @@ test("a refused save marks the owner when the save changed only the owner", asyn
 test("a refused save marks the evidence assignee when the save changed only the assignee", async ({ page }) => {
   const { form, writes, owner, assignee, save } = await editRefusedPeople(page);
   await choosePerson(page, form, "Evidence assignee", "Sam Second");
+  const quiet = await formAlerts(form).count();
   await save.click();
   await expect(assignee).toHaveAttribute("aria-invalid", "true");
   await expect(owner).not.toHaveAttribute("aria-invalid", "true");
-  await expect(formBanner(form)).toHaveCount(0);
+  await expect(formAlerts(form)).toHaveCount(quiet);
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ ownerMemberId: operator.memberId, evidenceAssigneeMemberId: "alpha-second" });
 
@@ -564,8 +569,9 @@ test("a refused save shows the form banner when the save changed both people", a
   const { form, writes, owner, assignee, save } = await editRefusedPeople(page);
   await choosePerson(page, form, "Control owner", "Sam Second");
   await choosePerson(page, form, "Evidence assignee", "Tia Third");
+  const quiet = await formAlerts(form).count();
   await save.click();
-  await expect(formBanner(form)).toHaveCount(1);
+  await expect(formAlerts(form)).toHaveCount(quiet + 1);
   await expect(owner).not.toHaveAttribute("aria-invalid", "true");
   await expect(assignee).not.toHaveAttribute("aria-invalid", "true");
   expect(writes[0]).toMatchObject({ ownerMemberId: "alpha-second", evidenceAssigneeMemberId: "alpha-third" });
@@ -574,8 +580,9 @@ test("a refused save shows the form banner when the save changed both people", a
 test("a refused save shows the form banner, not a person's field, when the save changed neither person", async ({ page }) => {
   const { form, writes, owner, assignee, save } = await editRefusedPeople(page);
   await form.getByLabel("Title").fill("Approve production releases twice");
+  const quiet = await formAlerts(form).count();
   await save.click();
-  await expect(formBanner(form)).toHaveCount(1);
+  await expect(formAlerts(form)).toHaveCount(quiet + 1);
   await expect(owner).not.toHaveAttribute("aria-invalid", "true");
   await expect(assignee).not.toHaveAttribute("aria-invalid", "true");
   expect(writes).toHaveLength(1);
