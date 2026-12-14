@@ -79,6 +79,7 @@ mod mongodb_atlas_connector;
 mod my_work;
 mod netlify;
 mod notifications;
+mod offboarding;
 mod oidc_store;
 mod okta_connector;
 mod onepassword;

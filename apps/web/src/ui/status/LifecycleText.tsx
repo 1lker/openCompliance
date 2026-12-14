@@ -402,6 +402,12 @@ export const LIFECYCLES = {
   },
   hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
   directory_person: { active: on("Active"), left: plain("Left"), excluded: plain("Excluded") },
+  offboarding: {
+    on_time: done("Removed on time"),
+    late: failure("Removed late"),
+    open: progress("Open"),
+    overdue: attention("Overdue"),
+  },
   training: { complete: done("Complete"), due: progress("Due"), overdue: attention("Overdue"), excluded: plain("Excluded") },
   screening: {
     completed: done("Screened"),

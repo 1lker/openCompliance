@@ -52,7 +52,7 @@ pub struct HealthChange {
 }
 
 /// The human-readable name each connector's screen carries.
-pub(crate) fn provider_display_name(provider: Provider) -> &'static str {
+pub fn provider_display_name(provider: Provider) -> &'static str {
     match provider {
         Provider::Github => "GitHub",
         Provider::GoogleWorkspace => "Google Workspace",
