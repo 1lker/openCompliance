@@ -39,6 +39,8 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
 
   const { mutate: mutateVerify, isPending: verifying } = useMutation({
     mutationFn: () => verifyConnection(access),
+    // A verify in flight or one that fails must not leave an earlier verify's identity on screen.
+    onMutate: () => setVerification(null),
     onSuccess: (result) => {
       setVerification(result);
       if (result.credential === "accepted") toast.done("Connection verified");

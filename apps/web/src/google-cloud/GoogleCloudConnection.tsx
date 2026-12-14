@@ -14,6 +14,7 @@ import type { ApiError } from "../shared/apiError";
 import { reasonText, testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   DividerRows,
@@ -533,6 +534,16 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           {connection.credentialSource && (
             <MetadataListItem label="Credential">
               {CREDENTIAL_LABELS[connection.credentialSource]}
+            </MetadataListItem>
+          )}
+          {verification?.identity && (
+            <MetadataListItem label="Identity used">
+              <Identifier value={verification.identity} label="identity" isWhole />
+            </MetadataListItem>
+          )}
+          {verification?.sourceIdentity && (
+            <MetadataListItem label="Source identity">
+              <Identifier value={verification.sourceIdentity} label="source identity" isWhole />
             </MetadataListItem>
           )}
         </Facts>
