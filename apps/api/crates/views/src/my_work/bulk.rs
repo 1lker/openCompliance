@@ -25,7 +25,7 @@ use crate::{
         CONTROL_OWNERS, PAGE_SIZE, TODAY_UTC, current_control_definitions,
         evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::ASSIGNEES},
         reviews::{review_due_date_movable, review_due_on},
-        revisions::{move_next_review_revision, reassign_owner_revision},
+        revisions::{hand_over_owner_revision, move_next_review_revision, reassign_owner_revision},
     },
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found, unprocessable},
     github_inventory,
@@ -525,12 +525,15 @@ async fn record_nonconformity_event(
     Ok(())
 }
 
+/// Changes a control's owner; a member handover from `handed_over_from` also moves the control's
+/// evidence assignee when it is that member.
 pub(crate) async fn assign_control_owner(
     connection: &mut PgConnection,
     member: &Member,
     control_id: i64,
     owner_member_id: &str,
     per_item_request_id: &str,
+    handed_over_from: Option<&str>,
 ) -> Result<Option<BulkSkipReason>, AppError> {
     let retired: bool = sqlx::query_scalar(
         "SELECT retired_at IS NOT NULL FROM program_controls WHERE workspace_id = $1 AND id = $2",
@@ -544,14 +547,29 @@ pub(crate) async fn assign_control_owner(
     if retired {
         return Ok(Some(BulkSkipReason::NotOpen));
     }
-    let reassigned = reassign_owner_revision(
-        connection,
-        member,
-        control_id,
-        owner_member_id,
-        per_item_request_id,
-    )
-    .await?;
+    let reassigned = match handed_over_from {
+        Some(from) => {
+            hand_over_owner_revision(
+                connection,
+                member,
+                control_id,
+                from,
+                owner_member_id,
+                per_item_request_id,
+            )
+            .await?
+        }
+        None => {
+            reassign_owner_revision(
+                connection,
+                member,
+                control_id,
+                owner_member_id,
+                per_item_request_id,
+            )
+            .await?
+        }
+    };
     Ok(reassigned.is_none().then_some(BulkSkipReason::Unchanged))
 }
 
@@ -1192,6 +1210,7 @@ pub async fn bulk_assign_owner(
                         item.id,
                         &input.owner_member_id,
                         &per_item_req,
+                        None,
                     )
                     .await?;
                     if skip.is_none() {

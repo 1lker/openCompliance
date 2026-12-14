@@ -1218,3 +1218,90 @@ async fn a_leavers_own_write_during_a_handover_that_deactivates_them_ends_and_th
         "marcus-owner"
     );
 }
+
+/// Asks `assignee` for the quarterly evidence of control `control`.
+async fn schedule(pool: &PgPool, workspace: &str, control: i64, assignee: &str) {
+    sqlx::query(
+        "UPDATE program_controls
+         SET evidence_cadence = 'periodic_manual', evidence_interval = 'quarterly',
+             evidence_assignee_member_id = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(control)
+    .bind(assignee)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_handed_over_control_asks_its_new_owner_for_evidence_when_the_leaver_was_asked() {
+    let pool = pool().await;
+    let app = app(&pool);
+    let (workspace, admin, asked_leaver) = departure(&pool, &app).await;
+    sign_in(&pool, &app, &workspace, "omar-operator", Role::Operator).await;
+    let day = today(&pool).await.checked_add_days(Days::new(5)).unwrap();
+    let asked_omar = seed::control(&pool, &workspace, LEAVER, "Backup tests", day).await;
+    schedule(&pool, &workspace, asked_leaver, LEAVER).await;
+    schedule(&pool, &workspace, asked_omar, "omar-operator").await;
+
+    let (status, moved) = call(
+        &app,
+        HANDOVER,
+        Some(&admin),
+        Some(handover(
+            &workspace,
+            "handover-assignee",
+            json!([{"kind": "control", "ownerMemberId": "marcus-owner"}]),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{moved}");
+    assert_eq!(moved["skipped"], json!([]));
+
+    // One revision changes the owner, and the evidence assignee only where it was the leaver,
+    // with the activity a control revision records.
+    for (control, before, after, fields) in [
+        (
+            asked_leaver,
+            LEAVER,
+            "marcus-owner",
+            vec!["owner", "evidence_assignee"],
+        ),
+        (asked_omar, "omar-operator", "omar-operator", vec!["owner"]),
+    ] {
+        let (status, history) = call(
+            &app,
+            &format!("/api/controls/{control}/revisions"),
+            Some(&admin),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{history}");
+        let latest = &history["revisions"][0];
+        assert_eq!(latest["revision"], 2, "{history}");
+        assert_eq!(latest["ownerMemberId"], "marcus-owner");
+        assert_eq!(latest["evidenceAssigneeMemberId"], after);
+        assert_eq!(history["revisions"][1]["evidenceAssigneeMemberId"], before);
+        let changed: Vec<&str> = latest["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|change| change["field"].as_str().unwrap())
+            .collect();
+        assert_eq!(changed, fields, "{history}");
+        assert_eq!(latest["handover"], json!({"reason": "Leaving the company"}));
+        let revised: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND kind = 'control_revised' AND control_id = $2",
+        )
+        .bind(&workspace)
+        .bind(control)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(revised, 1);
+    }
+}

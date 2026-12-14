@@ -3,9 +3,10 @@
 //! submission, open remediation tasks, open corrective actions and policies in use a member owns. A
 //! handover moves chosen items, a whole group or single items, to new owners in one transaction:
 //! each item changes owner the way its own owner change does (a control, risk or corrective action
-//! revision that changes only the owner, an evidence request reassignment, a remediation task
-//! assignment, a policy governance revision) and keeps a handover record (from, to, by, when,
-//! reason) in `member_handover_items`, which the item's history reads. An item the new owner may not own, or that is
+//! revision that changes only the owner, and also a control's evidence assignee when that was the
+//! member, an evidence request reassignment, a remediation task assignment, a policy governance
+//! revision) and keeps a handover record (from, to, by, when, reason) in `member_handover_items`,
+//! which the item's history reads. An item the new owner may not own, or that is
 //! no longer open work of the member, or whose new owner was deactivated meanwhile, is skipped with
 //! its reason. A handover may name the membership change it leads to (deactivation or a role
 //! change): the change runs in the same transaction, so a refused change moves no work, and it is
@@ -983,13 +984,15 @@ async fn record_item(
     Ok(())
 }
 
-/// Changes one item's owner the way the work queue's owner batch does, or a policy's the way its
-/// owner change does; `true` when it changed.
+/// Changes one item's owner from `from` the way the work queue's owner batch does, or a policy's
+/// the way its owner change does; `true` when it changed. A control's evidence assignee moves with
+/// it when it is `from`.
 #[allow(clippy::too_many_arguments)]
 async fn change_owner(
     tx: &mut Transaction<'_, Postgres>,
     actor: &Member,
     (kind, id, parent): (OwnedKind, i64, Option<i64>),
+    from: &str,
     owner: &str,
     reason: &str,
     item_request_id: &str,
@@ -998,7 +1001,7 @@ async fn change_owner(
 ) -> Result<bool, AppError> {
     let skipped = match kind {
         OwnedKind::Control => {
-            bulk::assign_control_owner(tx, actor, id, owner, item_request_id).await?
+            bulk::assign_control_owner(tx, actor, id, owner, item_request_id, Some(from)).await?
         }
         OwnedKind::Risk => {
             let skipped = bulk::assign_risk_owner(tx, actor, id, owner, item_request_id).await?;
@@ -1325,6 +1328,7 @@ pub async fn hand_over(
             &mut tx,
             &actor,
             (kind, id, parent),
+            &member_id,
             &owner,
             &reason,
             &item_request_id,

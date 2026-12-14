@@ -767,6 +767,47 @@ pub async fn reassign_owner_revision(
     owner_member_id: &str,
     request_id: &str,
 ) -> Result<Option<i32>, AppError> {
+    owner_revision(
+        connection,
+        member,
+        control_id,
+        owner_member_id,
+        None,
+        request_id,
+    )
+    .await
+}
+
+/// [`reassign_owner_revision`] for a member handover from `from`: when `from` is also the member
+/// asked for the control's periodic evidence, the same revision asks the new owner instead, as a
+/// revision naming a new evidence assignee does. Every member who may own a control may be asked.
+pub async fn hand_over_owner_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    from: &str,
+    owner_member_id: &str,
+    request_id: &str,
+) -> Result<Option<i32>, AppError> {
+    owner_revision(
+        connection,
+        member,
+        control_id,
+        owner_member_id,
+        Some(from),
+        request_id,
+    )
+    .await
+}
+
+async fn owner_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    owner_member_id: &str,
+    assignee_from: Option<&str>,
+    request_id: &str,
+) -> Result<Option<i32>, AppError> {
     require_not_retired(connection, member, control_id).await?;
     let mut head = current_head(&mut *connection, member, control_id).await?;
     if head.definition.owner_member_id == owner_member_id {
@@ -777,6 +818,11 @@ pub async fn reassign_owner_revision(
         .checked_add(1)
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
     head.definition.owner_member_id = owner_member_id.to_owned();
+    if let Some(from) = assignee_from {
+        head.definition
+            .evidence
+            .hand_over_assignee(from, owner_member_id);
+    }
     insert_revision_row(
         &mut *connection,
         member,
