@@ -17,6 +17,7 @@ const regularOperator: WorkspaceAccess = {
   role: "operator",
 };
 const exampleRoster: ExampleRoster = {
+  readOnly: false,
   workspaceId: exampleWorkspaceId,
   members: [
     { memberId: "example-operator", displayName: "Priya Shah", role: "operator" },

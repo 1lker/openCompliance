@@ -1,0 +1,18 @@
+# The public demo: the approval example (Open Compliance's own synthetic program, with its sign-in
+# page and role switch) served read-only, so it may answer on an HTTPS address. Every change except
+# a role switch and sign-out is refused. Use it to show Open Compliance, never for real records.
+services:
+  app:
+    environment:
+      APPROVAL_EXAMPLE: "true"
+      PUBLIC_EXAMPLE: "true"
+      OPEN_COMPLIANCE_EVIDENCE_DIRECTORY: /var/lib/open-compliance/evidence
+    volumes:
+      - public-example-evidence:/var/lib/open-compliance/evidence
+  db:
+    volumes:
+      - public-example-data:/var/lib/postgresql/data
+
+volumes:
+  public-example-data:
+  public-example-evidence:

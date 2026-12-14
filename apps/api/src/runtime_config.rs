@@ -13,6 +13,8 @@ pub(crate) struct RuntimeAccess {
     pub(crate) policy: AccessPolicy,
     pub(crate) seed_demo: bool,
     pub(crate) seed_example: bool,
+    /// The approval example is served to the public, read-only (`PUBLIC_EXAMPLE=true`).
+    pub(crate) public_example: bool,
     /// The public Trust Center site's own listener, when `OPEN_COMPLIANCE_TRUST_CENTER_BIND` is set.
     pub(crate) trust_center_bind: Option<std::net::SocketAddr>,
 }
@@ -33,10 +35,28 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
         ));
     }
     policy.trust_center = trust_center.site;
+    let public_example = approval_example::public_requested();
+    if public_example && !seed_example {
+        return Err(io::Error::other("PUBLIC_EXAMPLE requires APPROVAL_EXAMPLE"));
+    }
     if seed_example {
-        if seed_demo || policy.secure() {
+        if seed_demo || policy.public_demo {
             return Err(io::Error::other(
-                "the approval example requires a private loopback HTTP origin",
+                "the approval example cannot be combined with DEMO_DATA or PUBLIC_DEMO",
+            ));
+        }
+        // Served privately, the example lets anyone who reaches it change it, so it keeps to a
+        // loopback origin. The public example (`PUBLIC_EXAMPLE`) refuses every change instead,
+        // and may answer on an HTTPS origin.
+        if policy.secure() && !public_example {
+            return Err(io::Error::other(
+                "the approval example requires a private loopback HTTP origin, \
+                 or PUBLIC_EXAMPLE to serve it read-only on an HTTPS origin",
+            ));
+        }
+        if public_example && policy.trust_center.is_some() {
+            return Err(io::Error::other(
+                "the public example serves no Trust Center site; unset OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
             ));
         }
         approval_example::require_local_settings()?;
@@ -45,6 +65,7 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
         policy,
         seed_demo,
         seed_example,
+        public_example,
         trust_center_bind: trust_center.bind,
     })
 }

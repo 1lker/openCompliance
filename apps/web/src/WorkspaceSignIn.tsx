@@ -7,6 +7,7 @@ import { useAccessEndedNotice } from "./access-ended/accessEnded";
 import { returnedSessionEnded, sessionEndedNotice, withoutReturnedReason } from "./connector-return/connectorReturn";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
+import { useExampleRoster } from "./example-roles/useExampleRoster";
 import FirstSetup from "./first-setup/FirstSetup";
 import { loadSetupNeeded, type FirstAdministrator } from "./first-setup/transport";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
@@ -143,6 +144,8 @@ export default function WorkspaceSignIn({
   const requested = sessionEnded ? withoutReturnedReason(search, sessionEnded) : search;
   const unknownHref = notFound ? locationHref : undefined;
   const notice = sessionEnded ? sessionEndedNotice(sessionEnded) : returnNotice;
+  const roster = useExampleRoster(false).state;
+  const publicExample = roster.kind === "ready" && roster.roster.readOnly;
   const signedIn = () => {
     if (sessionEnded) onNavigateSearch(requested, { replace: true });
     onSuccess();
@@ -172,8 +175,11 @@ export default function WorkspaceSignIn({
         ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
         : notice && <Banner status="warning" role="alert" {...notice} />}
       <ExampleRoleChooser requested={requested} unknownHref={unknownHref} />
-      <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
-        invitationCode={invitationCode} />
+      {/* The public example accepts no sign-in link or code: its roles are the way in. */}
+      {!publicExample && (
+        <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
+          invitationCode={invitationCode} />
+      )}
     </SignInFrame>
   );
 }

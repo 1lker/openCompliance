@@ -34,6 +34,7 @@ const operator: WorkspaceAccess = {
 };
 
 const roster: ExampleRoster = {
+  readOnly: false,
   workspaceId: operator.workspaceId,
   members: [{ memberId: operator.memberId, displayName: "Priya Shah", role: "operator" }],
 };
