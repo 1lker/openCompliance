@@ -101,6 +101,13 @@ export async function continueToEvidence(scope: Page | Locator) {
   await expect(scope.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
 }
 
+/** Goes back to the scope step, runs `change` there, and returns to the evidence step. */
+export async function changeScopeStep(scope: Page | Locator, change: () => Promise<void>) {
+  await scope.getByRole("button", { name: "Back", exact: true }).click();
+  await change();
+  await continueToEvidence(scope);
+}
+
 /** Fills the engagement's first step, then opens its evidence step. */
 export async function fillEngagement(page: Page) {
   await fillEngagementScope(page);

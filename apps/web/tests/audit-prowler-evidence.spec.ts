@@ -18,6 +18,8 @@ import {
   statementCandidate,
   trayCount,
   continueToEvidence,
+  changeScopeStep,
+  fillEngagement,
 } from "./support/engagementPicker";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
@@ -557,7 +559,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   // with the server's answer before submitting; submitting names it as refused and keeps the input.
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   const selectedItems = form.locator('[aria-label="Selected items"]');
-  await form.getByLabel("Audit period start").fill("2026-01-02");
+  await changeScopeStep(form, () => form.getByLabel("Audit period start").fill("2026-01-02"));
   await showTrayItems(form);
   await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toBeVisible();
   // The tray warns only about a record that needs attention; one inside the period carries no line.
@@ -572,7 +574,8 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expect(refusedRow).toBeFocused();
   expect(refusedWrites).toHaveLength(1);
   expect(refusedWrites[0]?.prowlerEvidenceSelections).toHaveLength(2);
-  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await changeScopeStep(form, () => form.getByLabel("Audit period start").fill(engagement.periodFrom));
+  await showTrayItems(form);
   await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toHaveCount(0);
   await expect(refusedRow).toHaveCount(0);
   await expect(submit).toBeEnabled();
@@ -1065,6 +1068,7 @@ test("blocks Prowler catalog requests in the demo workspace and shows clean unav
   await page.goto("/?view=engagements");
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const demoForm = page.getByRole("dialog", { name: "Create audit engagement" });
+  await fillEngagement(page);
   const typeFilter = demoForm.getByRole("combobox", { name: "Type", exact: true });
   await typeFilter.click();
   await expect(page.getByRole("option", { name: "Check", exact: true })).toBeVisible();

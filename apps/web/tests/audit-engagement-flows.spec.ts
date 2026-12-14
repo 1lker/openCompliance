@@ -28,6 +28,8 @@ import {
   statementCandidate,
   trayCount,
   continueToEvidence,
+  changeScopeStep,
+  fillEngagement,
 } from "./support/engagementPicker";
 import { person } from "./support/people";
 import { expectToastsClearedByForm, notifications } from "./support/toast";
@@ -369,7 +371,7 @@ async function routePolicyTimelineAndRoster(page: Page, access: WorkspaceAccess)
   });
 }
 
-test("create engagement selection tray matches every chosen type, keeps policies in one section with a collapsible toggle, and warns live when dates change", async ({ page }) => {
+test("create engagement selection tray matches every chosen type, keeps policies in one section with a collapsible toggle, and warns when dates change", async ({ page }) => {
   const world = northwindWorld();
   const sampleCheck = { ...check, id: "check-1", checkedAt: "2025-05-15T10:15:00Z" };
   await mockOperatorWorld(page, world);
@@ -444,7 +446,7 @@ test("create engagement selection tray matches every chosen type, keeps policies
 
   // Narrowing the engagement period so version 1 (superseded 1 Jun 2025) and its 31 May roster fall outside
   // produces a live pre-submit attention warning directly on their tray items.
-  await drawer.getByLabel("Audit period start").fill("2025-06-15");
+  await changeScopeStep(drawer, () => drawer.getByLabel("Audit period start").fill("2025-06-15"));
   await showTrayItems(drawer);
   await expect(versionToken.locator('[data-status-form="attention"]')).toBeVisible();
   await expect(rosterToken.locator('[data-status-form="attention"]')).toBeVisible();
@@ -718,6 +720,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
   await page.goto("/?view=engagements");
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const createDrawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await fillEngagement(page);
   await createDrawer.getByRole("combobox", { name: "Type", exact: true }).click();
   await expect(page.getByRole("option").first()).toBeVisible();
   const createTypeOptions = (await page.getByRole("option").allTextContents()).map((text) => text.trim());

@@ -3,7 +3,7 @@ import {
   check, digest, engagementRecord, mockOperatorWorld, mockReviewerWorld, northwindWorld, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
 import { changePolicy, routeContinuity, scopeRegisterEntry, socPack } from "./support/engagementAssurance";
-import { showTrayItems, continueToEvidence } from "./support/engagementPicker";
+import { continueToEvidence, fillEngagementScope } from "./support/engagementPicker";
 
 async function openScopePicker(drawer: Locator) {
   const trigger = drawer.getByRole("button", { name: "Choose scope entries", exact: true });
@@ -173,7 +173,6 @@ test("each register the drawer offers loads on its own: one that fails leaves th
 
   await page.getByRole("button", { name: "New engagement" }).click();
   const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
-  await expect(drawer.getByRole("alert").filter({ hasText: "Could not load evidence records." })).toBeVisible();
   await choose(page, /^Framework pack/, /^SOC 2 Trust Services Criteria/);
   const scopeTable = await openScopePicker(drawer);
   await expect(scopeTable.getByRole("checkbox", { name: "Payments API", exact: true })).toBeVisible();
@@ -183,6 +182,11 @@ test("each register the drawer offers loads on its own: one that fails leaves th
   await scopeTable.getByRole("checkbox", { name: "Ledger", exact: true }).check();
   await expect(drawer.getByRole("button", { name: "Load more scope entries", exact: true })).toHaveCount(0);
   expect(scopeReads).toContain("12");
+
+  // The evidence register that fails has its own step and says so there.
+  await fillEngagementScope(page);
+  await continueToEvidence(drawer);
+  await expect(drawer.getByRole("alert").filter({ hasText: "Could not load evidence records." })).toBeVisible();
 });
 
 test("a reviewer sees a three-week March outage of a Type 2 period listed as a gap and cannot change the type", async ({ page }) => {
@@ -269,14 +273,15 @@ test("the scope picker shows each entry's in-scope dates, and a refused entry is
   await drawer.getByRole("table", { name: "Evidence records", exact: true }).getByRole("checkbox", { name: changePolicy.title, exact: true }).check();
   await drawer.getByRole("button", { name: "Create engagement" }).click();
 
+  // The refused entry belongs to the first step's scope and dates, so the drawer returns there and names it.
   await expect(scopeSection).toContainText(/Data warehouse \(in scope[^)]*15 Nov 2026/);
   await expect(scopeSection).not.toContainText(/Payments API \(in scope/);
-  await showTrayItems(drawer);
+  const reopened = await openScopePicker(drawer);
   await expect(drawer.locator("[data-refused-row]")).toContainText("Data warehouse");
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ scopeEntryIds: ["12", "13"] });
 
-  await scopeTable.getByRole("checkbox", { name: "Data warehouse", exact: true }).uncheck();
+  await reopened.getByRole("checkbox", { name: "Data warehouse", exact: true }).uncheck();
   await expect(scopeSection).not.toContainText(/Data warehouse \(in scope/);
   await expect(drawer).toBeVisible();
 });

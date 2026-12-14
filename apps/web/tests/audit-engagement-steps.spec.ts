@@ -10,6 +10,7 @@ import { expectBlockedWithReason } from "./support/submitReason";
 async function openDrawer(page: Page) {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
+  await page.goto("/?view=engagements");
   await openEngagementDrawer(page);
   return { world, drawer: page.getByRole("dialog", { name: "Create audit engagement" }) };
 }

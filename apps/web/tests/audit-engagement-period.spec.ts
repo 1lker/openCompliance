@@ -3,7 +3,9 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
-import { checkCandidate, routeEvidenceCandidates, showTrayItems, trayCount, continueToEvidence } from "./support/engagementPicker";
+import {
+  changeScopeStep, checkCandidate, continueToEvidence, routeEvidenceCandidates, showTrayItems, trayCount,
+} from "./support/engagementPicker";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -276,7 +278,7 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   // If the check advances again before a period change, the still-ticked row stays matched to its
   // pinned digest (digestD2) instead of adopting the newer preview's revision (digestD3).
   governing["check-moving"] = { date: "2026-01-18", kind: "checked", digest: digestD3 };
-  await drawer.getByLabel("Audit period start").fill("2026-01-11");
+  await changeScopeStep(drawer, () => drawer.getByLabel("Audit period start").fill("2026-01-11"));
   await expect(movingTableRow).toContainText("Checked 5 Feb 2026 · outside period");
   await submitButton.click();
   await expect(page.getByRole("alert").filter({ hasText: "5 selected records cannot be included." })).toBeVisible();
