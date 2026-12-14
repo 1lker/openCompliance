@@ -1,0 +1,33 @@
+#!/bin/bash
+# Open Compliance first-boot script, rendered by Terraform. It records the settings below and hands
+# over to deploy/cloud/host/install.sh from the repository, which does the rest and can be run again.
+# Keep this file identical in deploy/cloud/host and in each cloud's directory (CI checks it).
+set -euo pipefail
+umask 077
+install -d -m 0700 /etc/opencompliance
+cat > /etc/opencompliance/deploy.env <<'SETTINGS'
+OC_CLOUD='${cloud}'
+OC_DOMAIN='${domain}'
+OC_TRUST_DOMAIN='${trust_domain}'
+OC_ADMIN_EMAIL='${admin_email}'
+OC_IMAGE='${image}'
+OC_VERSION='${version}'
+OC_REPOSITORY='${repository}'
+OC_REF='${ref}'
+OC_DATA_DEVICE='${data_device}'
+OC_BACKUP_TARGET='${backup_target}'
+OC_AUTO_UPDATE='${auto_update}'
+OC_ACME_STAGING='${acme_staging}'
+OC_DEMO='${demo}'
+SETTINGS
+export DEBIAN_FRONTEND=noninteractive
+for attempt in $(seq 1 40); do
+  if apt-get update -q && apt-get install -y -q git ca-certificates; then break; fi
+  echo "Waiting for the package mirror (attempt $attempt)" >&2
+  sleep 15
+done
+if [ ! -d /opt/opencompliance/src/.git ]; then
+  install -d -m 0755 /opt/opencompliance
+  git clone --quiet --depth 1 --branch '${ref}' '${repository}' /opt/opencompliance/src
+fi
+exec /opt/opencompliance/src/deploy/cloud/host/install.sh

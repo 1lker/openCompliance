@@ -1,0 +1,6 @@
+project_id          = "my-project"
+admin_email         = "admin@example.com"
+region              = "us-central1"
+domain              = "compliance.example.com" # empty: <address>.sslip.io
+trust_center_domain = ""                       # optional: trust.example.com
+free_tier           = false

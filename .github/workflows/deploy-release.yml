@@ -1,0 +1,34 @@
+name: Deploy release assets
+# Attaches the Oracle Resource Manager stack and the CloudFormation template to each release, so
+# the "Deploy to Oracle Cloud" button (releases/latest/download/...) always installs the newest one.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the assets to
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - name: Build the assets
+        run: |
+          mkdir -p dist
+          (cd deploy/cloud/oracle && zip -q -r "$GITHUB_WORKSPACE/dist/opencompliance-oracle-stack.zip" . -x '.gitignore' -x 'terraform.tfvars.example')
+          cp deploy/cloud/aws/opencompliance.yaml dist/opencompliance-aws.yaml
+          unzip -l dist/opencompliance-oracle-stack.zip
+      - name: Attach them to the release
+        run: gh release upload "$TAG" dist/* --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}

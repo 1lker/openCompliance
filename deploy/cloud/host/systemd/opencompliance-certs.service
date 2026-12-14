@@ -1,0 +1,7 @@
+[Unit]
+Description=Get Let's Encrypt certificates for Open Compliance
+After=opencompliance.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/opencompliance certs
