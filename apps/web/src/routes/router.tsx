@@ -313,6 +313,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("create", "rule"),
     ...screenOptions("api-tokens", () => import("./screens/ApiTokensScreen")),
   });
+  const aiAssistantsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["ai-assistants"],
+    validateSearch: searchParams(),
+    ...screenOptions("ai-assistants", () => import("./screens/AiAssistantsScreen")),
+  });
   const activityRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.activity,
@@ -818,6 +824,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       assignedPoliciesRoute,
       membersRoute,
       apiTokensRoute,
+      aiAssistantsRoute,
       activityRoute,
       githubRoute,
       myWorkRoute,

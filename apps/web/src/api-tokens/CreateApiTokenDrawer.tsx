@@ -29,7 +29,8 @@ import { noUploadTargetToChoose, UploadTargetChoices, useUploadTargets, withoutG
 
 type Field = "name" | "scopes" | "customRules" | "uploadTargets" | "expiresOn";
 
-const scopeKeys = Object.keys(apiTokenScopes) as ApiTokenScope[];
+/** The scopes this form grants: an AI assistant token is made by each member for themselves, in AI assistants. */
+const scopeKeys = (Object.keys(apiTokenScopes) as ApiTokenScope[]).filter((scope) => scope !== "ai_assistant");
 /** The scope a new token starts with, in the order `scopeKeys` keeps the chosen ones. */
 const DEFAULT_SCOPES: ApiTokenScope[] = ["read_status"];
 

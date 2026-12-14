@@ -40,6 +40,7 @@ export type WorkspaceView =
   | "assigned-policies"
   | "members"
   | "api-tokens"
+  | "ai-assistants"
   | "my-work"
   | "activity"
   | "github"

@@ -259,8 +259,8 @@ test("role and capability subsets preserve exact group order and never expose de
   ]);
   expect(resolvePinnedSettingsItem(participant, "my-work")).toBeUndefined();
 
-  // Pure contributor has neither Settings nor Privacy even when GDPR is active.
-  expect(resolvePinnedSettingsItem(pureContributor, "my-work")).toBeUndefined();
+  // Pure contributor has no Privacy even when GDPR is active; Settings holds only AI assistants for them.
+  expect(resolvePinnedSettingsItem(pureContributor, "my-work")?.label).toBe("Settings");
   expect(
     resolveWorkflowNavGroups(pureContributor, "my-work", { privacyActive: true })
       .flatMap((group) => group.items.map((item) => item.key)),
@@ -285,14 +285,14 @@ test("role and capability subsets preserve exact group order and never expose de
     .flatMap((group) => group.items.map((item) => item.key));
   expect(privacyOnlyKeys).toContain("privacy");
 
-  // Control owner sees Connectors routed directly to /connectors/prowler-scans (selected on prowler-scans) and Privacy (DSR-admitted), with no Settings.
+  // Control owner sees Connectors routed directly to /connectors/prowler-scans (selected on prowler-scans) and Privacy (DSR-admitted); Settings holds only AI assistants for them.
   const controlOwnerItems = resolveWorkflowNavGroups(controlOwner, "prowler-scans", { privacyActive: false })
     .flatMap((group) => group.items);
   const controlOwnerConnectors = controlOwnerItems.find((item) => item.key === "connectors");
   expect(controlOwnerConnectors?.href).toBe("/connectors/prowler-scans");
   expect(controlOwnerConnectors?.isSelected).toBe(true);
   expect(controlOwnerItems.map((item) => item.key)).toContain("privacy");
-  expect(resolvePinnedSettingsItem(controlOwner, "controls")).toBeUndefined();
+  expect(resolvePinnedSettingsItem(controlOwner, "controls")?.label).toBe("Settings");
 
   // Privacy is always shown and selected while actively viewing /privacy/* even when privacyActive is false.
   for (const activePrivacyView of ["data-subject-requests", "processing-activities"] as const) {
