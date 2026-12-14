@@ -495,6 +495,7 @@ test("flags a personal data breach with 10:00 UTC awareness and shows 72-hour de
 
   await drawer.getByRole("button", { name: "Flag breach", exact: true }).click();
   await expect(toast(page, "Personal data breach flagged.")).toBeVisible();
+  await expect(drawer).toHaveCount(0);
 
   expect(breachBodies).toHaveLength(1);
   expect(breachBodies[0]).toMatchObject({
