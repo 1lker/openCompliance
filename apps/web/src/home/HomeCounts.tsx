@@ -166,7 +166,7 @@ function ChecksPassingCard({ access, overview }: { access: WorkspaceAccess; over
     <RingStatCard
       {...link}
       label={<Text color="secondary">Checks passing</Text>}
-      ring={{ value: passed, max: total, centre: `${passed} of ${total}`, caption: "passing", label: `Checks passing: ${passed} of ${total}` }}
+      ring={{ value: passed, max: total, centre: passed, caption: `of ${total}`, label: `Checks passing: ${passed} of ${total}` }}
       context={rest.length > 0
         ? rest.map((fact) => <Text key={fact} color="secondary">{fact}</Text>)
         : <Text color="secondary">Every check passes</Text>}

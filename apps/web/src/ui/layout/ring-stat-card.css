@@ -63,5 +63,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* Inside the ring's stroke: a long count wraps rather than run under the arc. */
+  max-inline-size: 76%;
   text-align: center;
+  overflow-wrap: anywhere;
 }

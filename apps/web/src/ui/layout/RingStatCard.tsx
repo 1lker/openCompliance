@@ -8,7 +8,7 @@ const R = 42;
 const C = 2 * Math.PI * R;
 
 /**
- * One fraction as a ring: the arc in the accent ink on a quiet track, the count with its total in the middle. The ring
+ * One fraction as a ring: the arc in the accent ink on a quiet track, the count in the middle with its total under it. The ring
  * is the only percentage drawn; the words always carry the count.
  */
 export function ProgressRing({ value, max, centre, caption, label }: {
