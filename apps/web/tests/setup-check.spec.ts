@@ -341,7 +341,7 @@ test("uses Run again in the Setup check region, links to Connectors, and names n
   const signingSection = page.getByRole("region", { name: "Audit handoff signing" });
   const signingGroup = signingSection.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(signingGroup, { isOperator: true, onSetupCheck: true, inSetupCheck: false });
-  await expect(signingGroup.locator('a[href="/settings/workspace"]')).toHaveCount(0);
+  await expect(signingGroup.locator('a[href="/settings/workspace?section=server-health"]')).toHaveCount(0);
   await expect(signingGroup.getByRole("link", { name: /Workspace settings|Setup check/i })).toHaveCount(0);
   await expect(signingSection).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(signingSection).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);

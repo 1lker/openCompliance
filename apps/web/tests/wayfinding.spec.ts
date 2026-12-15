@@ -755,11 +755,11 @@ test("arrival back link stays on the arrival page only and clears on the next in
   await expect(arrivalNav).toHaveCount(0);
   expect(await readOriginState()).toBeUndefined();
 
-  // 2. AWS -> Open Workspace settings (/settings/workspace) -> Members (/settings/members): clears on sidebar click.
+  // 2. AWS -> Server health -> Members (/settings/members): clears on sidebar click.
   // A connected connection offers Workspace settings in its menu; an unconnected one offers its setup guide.
   await page.getByRole("button", { name: "AWS connection actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Open Workspace settings", exact: true }).click();
-  await expect.poll(() => new URL(page.url()).pathname).toBe("/settings/workspace");
+  await expect(page).toHaveURL(/\/settings\/workspace\?section=server-health$/);
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("AWS");
 

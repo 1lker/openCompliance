@@ -32,6 +32,7 @@ import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from ".
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { serverHealthHref } from "../settings/links";
 import { views } from "../workspace-nav";
 import type {
   GoogleCloudConnection as Connection,
@@ -167,7 +168,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={CREDENTIAL_TITLES[verification.credential]}
-        description={<><Link href={views["setup-check"].href} hasUnderline>Open Workspace settings</Link> to see what to fix on the server, then verify again.</>}
+        description={<><Link href={serverHealthHref} hasUnderline>Open Workspace settings</Link> to see what to fix on the server, then verify again.</>}
       />
     );
   }
