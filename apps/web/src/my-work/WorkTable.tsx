@@ -24,6 +24,7 @@ import {
   type WorkKind,
 } from "./transport";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { FailedChecksPeek } from "./FailedChecksPeek";
 import { useCheckAccounts, workTitleId } from "./useMyWork";
@@ -156,7 +157,11 @@ export function hasWorkItemPeek(item: WorkItem): boolean {
  * over the list. Grouped rows, setup steps, remediation tasks handled directly in the transient
  * `RemediationTaskDrawer` form, and kinds without a full record peek are excluded.
  */
-export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess): boolean {
+export function isPeekableWorkItem(item: WorkItem, access: WorkspaceAccess, inMyWork = false): boolean {
+  if (item.kind === "data_subject_request" || item.kind === "management_review") {
+    const view = item.kind === "data_subject_request" ? "data-subject-requests" : "internal-audits";
+    return inMyWork && !isGroupedRow(item) && !isRoleRestricted(access, view);
+  }
   return !isGroupedRow(item) && !opensTaskInPlace(item, access) && hasWorkItemPeek(item);
 }
 
@@ -337,7 +342,7 @@ export function WorkRows({
   selection?: WorkRowSelection;
   isBusy?: boolean;
 }) {
-  const { search, onNavigateSearch } = useWorkspaceRoute();
+  const { view, search, onNavigateSearch } = useWorkspaceRoute();
   const accounts = useCheckAccounts(access, headingId === "my-work-waiting"
     ? rows : undefined);
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -372,7 +377,7 @@ export function WorkRows({
         }
         const title = rowTitle(item);
         const opensDirectTask = opensTaskInPlace(item, access);
-        const peekable = isPeekableWorkItem(item, access);
+        const peekable = isPeekableWorkItem(item, access, view === "my-work");
         const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
           ? account : undefined;
         const kindLabel = source ? providerDisplay[source.provider].label : kindLabels[item.kind];
