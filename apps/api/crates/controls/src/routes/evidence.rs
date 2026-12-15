@@ -12,7 +12,7 @@ use open_compliance_core::route_guard::{
 
 use crate::{
     check_drafts, check_review, connector_record, control_register, evidence_documents,
-    evidence_upload, external_findings, framework_packs, restore_drills,
+    evidence_forms, evidence_upload, external_findings, framework_packs, restore_drills,
 };
 
 pub(super) fn routes() -> ApiRoutes {
@@ -194,6 +194,11 @@ pub(super) fn routes() -> ApiRoutes {
                 Token(Scope::UploadEvidence),
                 evidence_upload::upload_to_evidence_request,
             ),
+        )
+        .route(
+            "/evidence-forms",
+            route_guard::post(MembersRecordingRefusals(OWN_CONTROLS), evidence_forms::submit)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/documents",

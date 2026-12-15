@@ -419,12 +419,22 @@ fn restore_drill_evidence_on(workspace: &str, control: &str, revision: &str) -> 
     )
 }
 
-/// SQL predicate: a document version is pinned to the given control revision.
+// A reason for non-applicability stays pinned for review but cannot cover a period
+// or make a control current. Later versions of the same document are independent.
+const APPLICABLE_PIN: &str = "NOT EXISTS (
+    SELECT 1 FROM evidence_forms ef
+    WHERE (ef.workspace_id,ef.document_id,ef.document_version)
+        = (pin.workspace_id,pin.document_id,pin.document_version)
+      AND ef.not_applicable
+)";
+
+/// SQL predicate: an applicable document version is pinned to the given control revision.
 fn document_pin_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     format!(
         "EXISTS (
             SELECT 1 FROM control_document_pins pin
             WHERE (pin.workspace_id,pin.control_id,pin.control_revision)=({workspace},{control},{revision})
+              AND {APPLICABLE_PIN}
          )"
     )
 }
