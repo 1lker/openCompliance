@@ -9,7 +9,7 @@ use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 
-use super::WORKSPACE;
+use super::{WORKSPACE, roster};
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
@@ -90,8 +90,13 @@ fn result(rule: &CatalogRule, run: i64, now: DateTime<Utc>) -> CheckResult {
         .into_iter()
         .next()
         .unwrap_or_else(|| SOURCE.to_owned());
+    // Email domain results name their domain, which the Email domains page lists them under.
     let target = Target {
-        id: format!("example:{}", provider.as_str()),
+        id: if provider == Provider::EmailDomain {
+            target_name.clone()
+        } else {
+            format!("example:{}", provider.as_str())
+        },
         name: target_name.clone(),
     };
     let offset = i64::try_from(spread(rule.rule.id) % 300).unwrap_or(0);
@@ -174,8 +179,57 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         }
     }
     github_schedule(&mut connection, now).await?;
+    email_domain(&mut connection, now).await?;
     for provider in example::PROVIDERS {
         health::record(&mut connection, WORKSPACE, provider, health_of(provider)).await?;
+    }
+    Ok(())
+}
+
+/// The example's one email domain, listed and read once a day like the other connectors, so the
+/// Email domains page shows it with its results.
+async fn email_domain(
+    connection: &mut PgConnection,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    let Some(domain) = example::resources(Provider::EmailDomain).into_iter().next() else {
+        return Ok(());
+    };
+    let checked_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT max(checks.checked_at)
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.provider = $2",
+    )
+    .bind(WORKSPACE)
+    .bind(Provider::EmailDomain.as_str())
+    .fetch_one(&mut *connection)
+    .await?;
+    let checked_at = checked_at.unwrap_or(now);
+    let inserted = sqlx::query(
+        "INSERT INTO email_domains
+             (workspace_id, name, sends_mail, selectors, dnssec, last_checked_at, added_by_member_id, added_at)
+         VALUES ($1, $2, true, ARRAY['google'], 'validated', $3, $4, $5)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(WORKSPACE)
+    .bind(&domain)
+    .bind(checked_at)
+    .bind(roster::OPERATOR)
+    .bind(now - Duration::days(30))
+    .execute(&mut *connection)
+    .await?
+    .rows_affected();
+    if inserted == 1 {
+        sqlx::query(
+            "INSERT INTO email_domain_runs (workspace_id, trigger, started_at, finished_at, complete, domains)
+             VALUES ($1, 'scheduled', $2, $3, true, 1)",
+        )
+        .bind(WORKSPACE)
+        .bind(checked_at - Duration::seconds(20))
+        .bind(checked_at)
+        .execute(&mut *connection)
+        .await?;
     }
     Ok(())
 }

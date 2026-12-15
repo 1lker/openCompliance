@@ -83,7 +83,7 @@ pub fn resources(provider: Provider) -> Vec<String> {
         Provider::Slack => &["Open Compliance"],
         Provider::EmailDomain => &["example.com"],
         Provider::Azure => &["Open Compliance production"],
-        Provider::Aws => &["000000000000", "eu-central-1"],
+        Provider::Aws => &["210987654321", "eu-central-1"],
         Provider::Entra => &["example.onmicrosoft.com"],
         Provider::Okta => &["example.okta.com"],
         Provider::Rippling => &["Open Compliance"],
