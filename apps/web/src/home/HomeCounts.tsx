@@ -3,14 +3,20 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, type ReactNode } from "react";
 import { ApiError, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
-import { packsQuery } from "../framework-packs/queries";
-import { readinessFigureFacts, readinessWords } from "../framework-packs/Readiness";
-import { packKey, type PackSummary } from "../framework-packs/transport";
+import { dayBefore } from "../audit-engagements/assurance";
+import { auditEngagementKeys } from "../audit-engagements/queries";
+import { listAuditEngagements } from "../audit-engagements/transport";
+import { packHref } from "../framework-packs/pack-display";
+import { packsQuery, readinessQuery } from "../framework-packs/queries";
+import { ReadinessFigure, readinessWords } from "../framework-packs/Readiness";
+import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
+import { myWorkQuery } from "../my-work/queries";
 import { workspaceHref } from "../routes/paths";
-import { sessionScopeKey } from "../shared/access";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Region, RingStatCard, StatTile, TileGrid, WideTile } from "../ui/layout";
+import { ContentStack, EmptyState, Region, RingStatCard, StatTile, Tile, TileGrid, WideTile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -104,50 +110,114 @@ function FrameworkCounts({ access, active, failed, loaded, extra }: {
   }
   return (
     <TileGrid maxColumns={3} aria-label="Readiness">
-      {active.map((pack) => <FrameworkTile key={packKey(pack)} pack={pack} />)}
+      {active.map((pack) => <FrameworkTile key={packKey(pack)} access={access} pack={pack} />)}
       {extra}
     </TileGrid>
   );
 }
 
-/** One active framework as a stat tile: its mark and name, the readiness bar, the percentage with its count; the tile opens the framework. */
-function FrameworkTile({ pack }: { pack: PackSummary }) {
+/** A gap can cite several requirements, and several gaps can cite the same requirement. */
+function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
+  const unmapped = pack.requirementCount - pack.mappedRequirementCount;
+  let count = unmapped;
+  let reason = "a mapped control";
+  if (detail && detail.figure.met === pack.readiness?.met && detail.figure.applicable === pack.readiness.applicable) {
+    const unmet = new Set(detail.requirements.map((row) => row.identifier));
+    for (const [part, need] of [
+      [detail.policies, "a policy in force"],
+      [detail.evidenceDocuments, "evidence documents"],
+      [detail.controls, "current control evidence"],
+      [detail.checks, "passing checks"],
+    ] as const) {
+      const affected = new Set(part.missing.flatMap((gap) => gap.requirements).filter((id) => unmet.has(id)));
+      if (affected.size > count) {
+        count = affected.size;
+        reason = need;
+      }
+    }
+  }
+  if (count <= 0) return "View unmet requirements";
+  return count === 1 ? `1 requirement needs ${reason}` : `${count} requirements need ${reason}`;
+}
+
+function FrameworkTile({ access, pack }: { access: WorkspaceAccess; pack: PackSummary }) {
   const figure = pack.readiness;
+  const explain = figure?.percent === 0 && figure.notMet > 0;
+  const detail = useQuery({
+    ...readinessQuery(access, pack, null),
+    enabled: explain && pack.mappedRequirementCount > 0,
+  });
   const label = <Mark kind="framework" id={pack.framework}><Text>{pack.name}</Text></Mark>;
   const link = { href: workspaceHref("frameworks", { pack: packKey(pack) }) };
   if (!figure || figure.percent === null || figure.percent === undefined) {
     const words = figure ? readinessWords(figure, "short") : "No requirement applies";
     return <StatTile {...link} linkLabel={`${pack.name} readiness: ${words}`} label={label} value={<Text color="secondary">{words}</Text>} />;
   }
+  const gap = explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
   return (
-    <StatTile
-      {...link}
-      linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}`}
-      label={label}
-      progress={{ label: "Readiness", value: figure.met, max: Math.max(figure.applicable, 1) }}
-      facts={readinessFigureFacts(figure)}
-    />
+    <Tile
+      href={packHref(pack, undefined, gap ? "requirements" : undefined)}
+      linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}${gap ? `. ${gap}` : ""}`}
+    >
+      {label}
+      <ReadinessFigure figure={figure} />
+      {gap && <Text type="supporting" color="secondary">{gap}</Text>}
+    </Tile>
   );
 }
 
-/**
- * The next date of an open audit engagement as one tile across the readiness row, under the framework tiles, so it
- * never sits alone beside empty cells; the tile opens the engagement when the member may.
- */
+/** Compare UTC calendar days, including the last day of an audit period in its displayed range. */
+function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
+  const day = milestone.kind === "period_ends" ? dayBefore(milestone.date) : milestone.date;
+  const today = new Date(asOf).toISOString().slice(0, 10);
+  const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
+  if (!Number.isFinite(days) || days < 0) return null;
+  if (days === 0) return "today";
+  const duration = days === 1 ? "1 day" : `${days} days`;
+  return milestone.kind === "period_ends" || milestone.kind === "access_ends" ? `${duration} left` : `in ${duration}`;
+}
+
 function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
   const title = milestone.engagementTitle.trim();
-  const when = milestoneDate(milestone);
-  const tile = {
-    label: <Text type="supporting" color="secondary">Next audit</Text>,
-    value: <Text>{title}</Text>,
-    facts: [<Text key="when" type="supporting" color="secondary">{when}</Text>] as const,
-  };
-  if (isRoleRestricted(access, "engagements")) return <WideTile {...tile} />;
+  const canOpen = !isRoleRestricted(access, "engagements");
+  // Observe the queue already fetched by HomeQueue. Never start a second read or use the device clock.
+  const queue = useQuery({ ...myWorkQuery(access), enabled: false, select: (work) => work.asOf });
+  // Read only register summaries. An engagement's pinned evidence does not belong on Home.
+  const summary = useQuery({
+    queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],
+    enabled: canOpen,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      let after: string | undefined;
+      do {
+        const page = await listAuditEngagements(after, withRequestTimeout(signal), { q: title });
+        if (!sameMemberScope(access, page.access)) return null;
+        const match = page.engagements.find((row) => row.id === milestone.engagementId && row.workspaceId === access.workspaceId);
+        if (match) return match;
+        after = page.nextAfter ?? undefined;
+      } while (after);
+      return null;
+    },
+  });
+  const audit = canOpen && !summary.isError ? summary.data : null;
+  const countdown = queue.isSuccess ? milestoneCountdown(milestone, queue.data) : null;
+  const when = countdown ? `${milestoneDate(milestone)} (${countdown})` : milestoneDate(milestone);
+  const reviewed = audit && (audit.reviewedItems ?? Math.max(0, audit.reviewItems - audit.itemsToReview));
+  const progress = audit && reviewed != null
+    ? audit.reviewItems === 0 ? "No review items" : `${reviewed} of ${reviewed + audit.itemsToReview} reviewed`
+    : null;
+  const flagged = audit?.flaggedItems ? `${audit.flaggedItems} flagged` : null;
+  const review = [progress, flagged].filter(Boolean).join(", ");
+  const link = canOpen ? {
+    href: workspaceHref("engagements", { engagement: milestone.engagementId }),
+    linkLabel: [`Next audit: ${title}`, when, review].filter(Boolean).join(", "),
+  } : {};
   return (
     <WideTile
-      {...tile}
-      href={workspaceHref("engagements", { engagement: milestone.engagementId })}
-      linkLabel={`Next audit: ${title}, ${when}`}
+      {...link}
+      label={<Text type="supporting" color="secondary">Next audit</Text>}
+      value={<Text>{title}</Text>}
+      facts={review ? [when, review] : [when]}
     />
   );
 }

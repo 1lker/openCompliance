@@ -13,6 +13,7 @@ import { useActionToast } from "../ui/feedback";
 import LeaverList from "./LeaverList";
 import { exportOffboarding } from "./offboardingTransport";
 import OffboardingSetupDrawer from "./OffboardingSetupDrawer";
+import OrgChart from "./OrgChart";
 import PeopleList from "./PeopleList";
 import { leaversPageQuery, peopleKeys, rememberTraining } from "./queries";
 import { parsePeopleRoute, peopleHref, peopleSearch, type PeopleRoute, type PeopleTab } from "./route";
@@ -21,6 +22,7 @@ import TrainingList from "./TrainingList";
 
 const TABS: readonly { id: PeopleTab; label: string }[] = [
   { id: "people", label: "People" },
+  { id: "org-chart", label: "Organisation chart" },
   { id: "trainings", label: "Trainings" },
   { id: "leavers", label: "Leavers" },
 ];
@@ -75,7 +77,8 @@ export default function PeopleView({
   const primaryAction = route.tab === "trainings"
     ? <Button label="New training" variant="primary" onClick={() => setCreating(true)} />
     : route.tab === "leavers"
-      ? <Button label="Systems & deadline" variant="secondary" onClick={() => setSetupOpen(true)} />
+      ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? "Offboarding settings" : "Systems & deadline"}
+        variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />
       : <Button label="Groups & exclusions" variant="secondary" onClick={() => setDirectoryOpen(true)} />;
   const secondaryActions = route.tab === "leavers"
     ? <Button label="Export CSV" variant="secondary" isLoading={exporting} onClick={exportLeavers} />
@@ -92,7 +95,7 @@ export default function PeopleView({
           label="People views"
           tabs={TABS.map((tab) => ({ ...tab, href: peopleHref({ tab: tab.id }) }))}
           currentId={route.tab}
-          onSelect={(id) => onNavigateSearch(peopleSearch({ tab: id === "trainings" || id === "leavers" ? id : "people" }),
+          onSelect={(id) => onNavigateSearch(peopleSearch({ tab: id === "org-chart" || id === "trainings" || id === "leavers" ? id : "people" }),
             { replace: false, settled: true })}
         />
       )}
@@ -136,8 +139,10 @@ export default function PeopleView({
       ) : route.tab === "trainings" ? (
         <TrainingList access={access} route={route} onNavigate={navigate} onCreate={() => setCreating(true)}
           onScopeError={onScopeError} />
+      ) : route.tab === "org-chart" ? (
+        <OrgChart access={access} route={route} onNavigate={navigate} onScopeError={onScopeError} />
       ) : (
-        <PeopleList access={access} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
+        <PeopleList access={access} onScopeError={onScopeError} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
       )}
     </Page>
   );

@@ -10,13 +10,13 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { PrivacyListTabs } from "../privacy/PrivacyShell";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
-  CursorPagination,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -31,6 +31,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonFact } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
@@ -748,11 +749,12 @@ export default function ProcessingActivitiesPage({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(route.before || query.nextBefore) ? (
-              <CursorPagination
+              <Pager
                 label="Processing activity pages"
                 page={route.page}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={activities.length}
                 hasMore={query.nextBefore !== null}
-                onChange={() => undefined}
                 getPageHref={(target) =>
                   processingActivitiesHref({
                     ...route,

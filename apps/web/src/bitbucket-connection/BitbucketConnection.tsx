@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -17,6 +16,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  EmptyState,
   Facts,
   MachineText,
   Page,
@@ -532,15 +532,16 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           description="Connect a Bitbucket Cloud workspace to discover repositories and run compliance tests."
         >
           <EmptyState
-            headingLevel={3}
-            isCompact
-            title="No Bitbucket Cloud workspace connected"
-            description={
+            variant="first-use"
+            placement="region"
+            hint={
               canAdminister
                 ? "Choose Connect workspace above to verify the server token file and sync repositories."
                 : "Ask a workspace administrator to connect a Bitbucket Cloud workspace."
             }
-          />
+          >
+            No Bitbucket Cloud workspace connected
+          </EmptyState>
         </Region>
       )}
 

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { emptyReadiness, TODAY_READING } from "./support/readiness";
@@ -139,7 +140,7 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(access) }));
   await routeChecks(page, (route) => route.fulfill({ json: { access, checks } }));
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...myWork, access } }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, access } }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [soc2] } }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
@@ -215,7 +216,7 @@ test("lists a failed check in the queue first on Home, with Coverage next", asyn
   await expect(reviews.getByRole("link", { name: "Review 3 controls", exact: true }))
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
   await expect(queue(page).getByText("3 open · most urgent first", { exact: true })).toBeVisible();
-  await expect(queue(page).getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/my-work");
+  await expect(queue(page).getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone");
 });
 
 test("shows no setup card and no all-clear next to a failure", async ({ page }) => {
@@ -231,32 +232,90 @@ test("shows no setup card and no all-clear next to a failure", async ({ page }) 
   await expect(main.getByRole("heading", { name: "Exception readiness" })).toHaveCount(0);
 });
 
-test("lists the same work as the first page of My work, from one read of the same queue", async ({ page }) => {
+test("keeps program issues visible alongside a large overdue backlog and links personal counts to Mine", async ({ page }) => {
   await routeWorkspace(page, operator);
-  const reads: string[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.pathname.startsWith("/api/my-work")) reads.push(`${request.method()} ${url.pathname}${url.search}`);
+  const overdue = Array.from({ length: 6 }, (_, index) => ({
+    ...myWork.groups.overdue.items[0]!, id: String(400 + index), title: `Team request ${index + 1}`,
+  }));
+  const waiting = [
+    item({ kind: "connector_attention", primaryAction: "open_connection", id: "github", title: "GitHub", waitingSince: "2026-11-29" }),
+    item({ kind: "review_follow_up", primaryAction: "respond", id: "engagement:4", parentId: "52", title: "Audit sample", waitingSince: "2026-12-01" }),
+  ];
+  const certificate = item({
+    kind: "vendor_certificate", primaryAction: "record_vendor_review", id: "76", title: "Example certificate", dueOn: "2026-12-06",
   });
+  await page.route("**/api/my-work?scope=everyone", (route) => route.fulfill({ json: {
+    ...myWork, scope: "everyone", groups: { ...myWork.groups, overdue: group(overdue), waiting: group(waiting), dueSoon: group([certificate]) },
+  } }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: {
+    ...myWork, scope: "mine", groups: { ...myWork.groups, waiting: { ...myWork.groups.waiting, total: 83, nextCursor: "more" } },
+  } }));
   await page.goto("/");
-  const homeRows = queueRows(page);
-  await expect(homeRows).toHaveCount(3);
-  const onHome = await listRowTitles(homeRows);
-  expect(reads).toEqual(["GET /api/my-work"]);
+  await expect(queueRows(page)).toHaveCount(5);
+  expect(await listRowTitles(queueRows(page))).toEqual(["Team request 1", "Team request 2", "GitHub", "Audit sample", "Example certificate"]);
+  await expect(queue(page).getByRole("link", { name: "Overdue 1" })).toHaveAttribute("href", "/my-work?urgency=overdue");
+  await expect(queue(page).getByRole("link", { name: "Due soon 0" })).toHaveAttribute("href", "/my-work?urgency=due_soon%2Cdue_today");
+  await queue(page).getByRole("link", { name: "Waiting 83" }).click();
+  await expect(page).toHaveURL("/my-work?urgency=waiting");
+  await expect(page.getByRole("region", { name: "Waiting for you" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Overdue" })).toHaveCount(0);
+});
 
-  await page.goto("/my-work");
-  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
-  const myWorkRows = page.getByRole("main").getByRole("region").getByRole("listitem");
-  await expect(myWorkRows).toHaveCount(3);
-  expect(await listRowTitles(myWorkRows)).toEqual(onHome);
-  // Active work comes first, overdue and then waiting, before work that comes due later.
-  expect(onHome).toEqual(["Upload the approved change record", checks[0]!.title, "Review 3 controls"]);
+test("links the waiting audit count to the open requests, excluding sent and closed answers", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const engagement = {
+    ...releasedTeam, workspaceId: operator.workspaceId, id: "eng-1", title: "Annual review",
+    periodFrom: "2026-01-01", periodUntil: "2026-12-31", periodState: "in_progress",
+    createdByMemberId: operator.memberId, createdAt: "2026-01-01T12:00:00Z",
+  };
+  await page.route("**/api/audit-engagements?list=open", (route) => route.fulfill({
+    json: { access: operator, engagements: [engagement], nextAfter: null },
+  }));
+  const requests = ["open", "returned", "in_review", "submitted", "accepted", "withdrawn"].map((state, index) => ({
+    id: String(index + 1), number: index + 1, title: `Sample ${index}`, detail: "", state,
+    controlId: null, controlTitle: null, populationId: null, sampleOrdinal: null, sampleLabel: null,
+    auditorDueOn: null, dueState: "none", internalDueOn: index ? null : "2026-01-08",
+    internalDueState: index ? "none" : "overdue", owner: null, importKey: null,
+    requestedBy: person("reviewer", "Example reviewer"), requestedByRole: "reviewer",
+    requestedAt: engagement.createdAt, stateChangedAt: engagement.createdAt, messageCount: 0, sentAnswers: 0,
+  }));
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/audit-engagements/eng-1/requests", async (route) => {
+    await gate;
+    await route.fulfill({ json: { access: operator, requests } });
+  });
+  const personalCounts = queue(page).getByRole("status", { name: "Loading personal counts" });
+  const team = page.waitForResponse("**/api/my-work?scope=everyone");
+  const mine = page.waitForResponse("**/api/my-work");
+  await page.goto("/");
+  try {
+    await Promise.all([team, mine]);
+    await expect(personalCounts).toBeVisible();
+    await expect(queue(page).getByRole("status", { name: "Loading your work" })).toHaveCount(1);
+    await expect(queueRows(page).getByRole("link")).toHaveCount(0);
+    await expect(queue(page).getByText("Your work", { exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(queue(page).getByRole("link", { name: "3 audit requests waiting" }))
+    .toHaveAttribute("href", "/audits/engagements?engagement=eng-1&section=requests");
+  await expect(queueRows(page).filter({ hasText: "Annual review" })).toContainText("1 overdue");
+  await expect(queue(page).getByText("Your work", { exact: true })).toBeVisible();
+  await expect(personalCounts).toHaveCount(0);
+
+  await page.route("**/api/audit-engagements/eng-1/requests", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.reload();
+  await expect(queue(page).getByText("Your work", { exact: true })).toBeVisible();
+  await expect(queue(page).getByRole("link", { name: checks[0]!.title, exact: true })).toBeVisible();
+  await expect(queue(page).getByRole("list", { name: "Audit requests" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 });
 
 test("counts every open item when a group holds more than its first page", async ({ page }) => {
   await routeWorkspace(page, operator);
   const more = { ...myWork.groups.overdue, total: 4, nextCursor: "2026-11-28|evidence_request|301" };
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...myWork, groups: { ...myWork.groups, overdue: more } } }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, groups: { ...myWork.groups, overdue: more } } }));
   await page.goto("/");
   await expect(queueRows(page)).toHaveCount(3);
   await expect(queue(page).getByText("3 of 6 open · most urgent first", { exact: true })).toBeVisible();
@@ -282,6 +341,27 @@ test("shows every count with its total, each link named for what it counts", asy
     .toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
   // A percentage appears only as a framework's readiness, and always beside its count.
   await expect(coverage.getByText("%")).toHaveCount(1);
+});
+
+test("zero readiness counts distinct unmet requirements and opens their gaps", { tag: "@narrow" }, async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const figure = { met: 0, applicable: 2, percent: 0, dueSoon: 0, notMet: 2, notApplicable: 1 };
+  const pack = { ...soc2, requirementCount: 3, mappedRequirementCount: 3, readiness: figure };
+  const policy = { required: true, state: "no_policy_linked", controls: [], requirements: ["A", "B", "C"] };
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [pack] } }));
+  await page.route("**/api/framework-packs/**/readiness", (route) => route.fulfill({
+    json: { access: operator, pack, ...TODAY_READING, readiness: {
+      ...emptyReadiness(), figure,
+      requirements: ["A", "B"].map((identifier) => ({ identifier, title: identifier, state: "not_met" })),
+      policies: { met: 0, total: 2, missing: ["Access", "Risk"].map((title) => ({ ...policy, title })) },
+    } },
+  }));
+  await page.goto("/");
+  const tiles = readinessTiles(page);
+  await expect(tiles).toContainText("0 of 2");
+  await expect(tiles).toContainText("2 requirements need a policy in force");
+  await expect(tiles.getByRole("link", { name: /SOC 2 Security readiness/ }))
+    .toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements");
 });
 
 test("Home, the frameworks list and the framework page show the same readiness figure", async ({ page }) => {
@@ -430,7 +510,7 @@ async function answerFromQueue(page: Page) {
 test("a request answered from the queue's own row leaves the queue", async ({ page }) => {
   await routeWorkspace(page, operator);
   let answered = false;
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: answered ? { ...myWork, groups: { ...myWork.groups, overdue: emptyGroup } } : myWork,
   }));
   await routeAnswer(page, () => { answered = true; });
@@ -499,6 +579,13 @@ test("keeps the whole Home when framework counts are not offered in this scope",
     if (pathname === "/api/session" || pathname === "/api/framework-packs") reads.push(pathname);
   });
   await page.route("**/api/framework-packs", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  // The shell probes privacy records only after the packs request settles. Hold the lazy Home
+  // chunk until then so an in-flight request cannot mask a second fetch on mount.
+  const shellSettled = page.waitForRequest(/\/api\/data-subject-requests(?:\?|$)/);
+  await page.route(/OverviewScreen(?:-[^/]+)?\.(?:js|tsx)(?:\?|$)/, async (route) => {
+    await shellSettled;
+    await route.continue();
+  });
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
@@ -651,7 +738,7 @@ test("keeps the answer that no framework is active under a refresh warning when 
 test("says nothing is waiting when the operator's queue is empty", async ({ page }) => {
   await routeWorkspace(page, operator);
   const none = { ...myWork, groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup } };
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: none }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: none }));
   await page.goto("/");
   const needs = queue(page);
   await expect(needs.getByText("Nothing is waiting for you.", { exact: true })).toBeVisible();
@@ -663,7 +750,7 @@ test("says nothing is waiting when the operator's queue is empty", async ({ page
 test("shows the shared failure state when the queue cannot be read, and reads it again on Retry", async ({ page }) => {
   await routeWorkspace(page, operator);
   let fail = true;
-  await page.route("**/api/my-work", (route) => (fail
+  await page.route("**/api/my-work*", (route) => (fail
     ? route.fulfill({ status: 503, json: { error: "unavailable" } })
     : route.fulfill({ json: myWork })));
   await page.goto("/");
@@ -682,7 +769,7 @@ test("shows the shared failure state when the queue cannot be read, and reads it
 test("keeps the queue under a refresh warning with its load time when a refresh fails", async ({ page }) => {
   await routeWorkspace(page, operator);
   let fail = false;
-  await page.route("**/api/my-work", (route) => (fail
+  await page.route("**/api/my-work*", (route) => (fail
     ? route.fulfill({ status: 503, json: { error: "unavailable" } })
     : route.fulfill({ json: myWork })));
   await page.goto("/");
@@ -719,7 +806,7 @@ test("shows one banner for the page when several parts cannot be refreshed, name
   const reads = { queue: 0, counts: 0, activity: 0 };
   let fail = false;
   let failActivity = false;
-  await page.route("**/api/my-work", (route) => {
+  await page.route("**/api/my-work?scope=everyone", (route) => {
     reads.queue += 1;
     return fail ? route.fulfill({ status: 503, json: { error: "unavailable" } }) : route.fulfill({ json: myWork });
   });
@@ -766,7 +853,7 @@ test("shows one banner for the page when several parts cannot be refreshed, name
 test("shows one error banner for the page when its parts cannot be read, says Not available in each section, and one Retry reads them again", async ({ page }) => {
   await routeWorkspace(page, operator);
   let fail = true;
-  await page.route("**/api/my-work", (route) => (fail
+  await page.route("**/api/my-work*", (route) => (fail
     ? route.fulfill({ status: 503, json: { error: "unavailable" } }) : route.fulfill({ json: myWork })));
   await page.route("**/api/framework-packs", (route) => (fail
     ? route.fulfill({ status: 500, json: { error: "unavailable" } }) : route.fulfill({ json: { access: operator, packs: [soc2] } })));
@@ -798,7 +885,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
   const reads = { queue: 0, counts: 0, activity: 0 };
   let failQueue = false;
   let failCounts = true;
-  await page.route("**/api/my-work", (route) => {
+  await page.route("**/api/my-work?scope=everyone", (route) => {
     reads.queue += 1;
     return failQueue ? route.fulfill({ status: 503, json: { error: "unavailable" } }) : route.fulfill({ json: myWork });
   });
@@ -857,7 +944,7 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
     kind: "risk_acceptance_review", primaryAction: "review_risk_acceptance", id: "29", parentId: "5", revision: 2,
     title: "Legacy settlement batch cannot be signed", dueOn: "2026-11-30",
   });
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: {
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: {
     ...myWork, access: operator, asked: [...myWork.asked, "risk_acceptance_decision", "risk_acceptance_review"],
     groups: {
       ...myWork.groups,
@@ -883,7 +970,7 @@ test("a fix waiting for verification opens its task in place from Home, and veri
   await routeWorkspace(page, operator);
   const waiting = item({ kind: "remediation_task", primaryAction: "verify_fix", id: "56", checkId: "chk-failed-101", title: "Rotate the deploy key" });
   let verified = false;
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: { ...myWork, groups: { ...myWork.groups, noDate: group(verified ? [] : [waiting]) } },
   }));
   const assignee = person("tomas-reyes", "Tomás Reyes");
@@ -920,7 +1007,7 @@ test("lists the owner's overdue policy acknowledgements and renewals due in Need
     kind: "policy_acknowledgement_renewal", primaryAction: "start_renewal", id: "12", revision: 1,
     title: "Information security policy", dueOn: "2026-12-01",
   });
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: {
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: {
     ...myWork,
     asked: [...myWork.asked, "policy_acknowledgements_overdue", "policy_acknowledgement_renewal"],
     groups: { ...myWork.groups, overdue: group([...myWork.groups.overdue.items, overdue, renewal]) },
@@ -985,7 +1072,7 @@ test("omits setup work items from Needs attention for program management while k
 
   // 1. Program management sees only non-setup items in Needs attention with an honest total.
   await routeWorkspace(page, complianceManager);
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       ...myWork,
       access: complianceManager,
@@ -1009,7 +1096,7 @@ test("omits setup work items from Needs attention for program management while k
   // 2. When only setup rows are returned for program management, Needs attention shows its empty state.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeWorkspace(page, complianceManager);
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       ...myWork,
       access: complianceManager,
@@ -1030,7 +1117,14 @@ test("omits setup work items from Needs attention for program management while k
   // 3. A control owner without program management sees setup_evidence directly in Needs attention.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeWorkspace(page, controlOwner);
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  const teamReads: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if ((url.pathname === "/api/my-work" && url.searchParams.has("scope")) || url.pathname === "/api/audit-engagements") {
+      teamReads.push(url.pathname);
+    }
+  });
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       ...myWork,
       access: controlOwner,
@@ -1046,6 +1140,8 @@ test("omits setup work items from Needs attention for program management while k
   }));
   await page.goto("/");
   await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  expect(teamReads).toEqual([]);
+  await expect(queue(page).getByRole("link", { name: "View all" })).toHaveAttribute("href", "/my-work");
   const evidenceRow = queueRows(page).filter({ hasText: setupEvidence.title });
   await expect(evidenceRow.getByRole("link", { name: setupEvidence.title, exact: true }))
     .toHaveAttribute("href", "/controls/701?tab=evidence");
@@ -1053,7 +1149,7 @@ test("omits setup work items from Needs attention for program management while k
   // 4. An administrator + control owner without program management sees connectors_working on Home.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeWorkspace(page, adminAndOwner);
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       ...myWork,
       access: adminAndOwner,
@@ -1085,7 +1181,7 @@ test("opens the peek of an open item that the Home preview does not list, instea
     dueOn: `2026-11-0${index + 1}`,
   }));
   await routeWorkspace(page, operator);
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       ...myWork,
       groups: {
@@ -1133,7 +1229,7 @@ test("does not claim a false total in Needs attention when program management ha
   }));
 
   await routeWorkspace(page, complianceManager);
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       ...myWork,
       access: complianceManager,
@@ -1168,14 +1264,16 @@ test("Home and My work show the same count of open work, a row of many reviews c
       noDate: { ...emptyGroup, records: 0 },
     },
   };
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...counted, access: operator } }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...counted, access: operator } }));
 
   await page.goto("/");
   await expect(queueRows(page)).toHaveCount(3);
   await expect(queue(page).getByText(/open · most urgent first$/)).toHaveText("5 open · most urgent first");
 
   await page.goto("/my-work");
-  await expect(page.getByText(/^\d+ items · As of /)).toContainText("5 items");
+  await expect(page.getByRole("button", { name: "Overdue 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Waiting 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Later 3" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Upcoming" }).getByText("3 items", { exact: true })).toBeVisible();
 });
 
@@ -1186,5 +1284,7 @@ test("Home and My work count rows alike when the queue does not report records",
   await expect(queue(page).getByText(/open · most urgent first$/)).toHaveText("3 open · most urgent first");
 
   await page.goto("/my-work");
-  await expect(page.getByText(/^\d+ items · As of /)).toContainText("3 items");
+  await expect(page.getByRole("button", { name: "Overdue 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Waiting 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Later 1" })).toBeVisible();
 });

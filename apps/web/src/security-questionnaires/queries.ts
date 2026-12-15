@@ -1,0 +1,39 @@
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import type { WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
+import { readQuestionnaire, type QuestionnaireDetail, type SecurityQuestionnaireStatus } from "./transport";
+
+/** Query keys of security questionnaires and the answer library, all scoped to the signed-in session. */
+export const questionnaireKeys = {
+  all: (access: WorkspaceAccess) => ["security-questionnaires", ...sessionScopeKey(access)] as const,
+  list: (access: WorkspaceAccess, status: SecurityQuestionnaireStatus) =>
+    [...questionnaireKeys.all(access), "list", status] as const,
+  detail: (access: WorkspaceAccess, id: string) => [...questionnaireKeys.all(access), "detail", id] as const,
+  answers: (access: WorkspaceAccess) => [...questionnaireKeys.all(access), "answers"] as const,
+  answerSearch: (access: WorkspaceAccess, q: string) => [...questionnaireKeys.answers(access), "list", q] as const,
+  /** One page of library answers for the answer drawer's picker; a plain query, so it never shares the paged list's key. */
+  answerPick: (access: WorkspaceAccess, q: string) => [...questionnaireKeys.answers(access), "pick", q] as const,
+};
+
+export function questionnaireQuery(access: WorkspaceAccess, id: string) {
+  return queryOptions({
+    queryKey: questionnaireKeys.detail(access, id),
+    queryFn: ({ signal }) => readQuestionnaire(access, id, withRequestTimeout(signal)),
+  });
+}
+
+/**
+ * Writes a questionnaire the server returned after a change into its record key, and refreshes the two
+ * lists whose rows show its progress or may gain or lose it.
+ */
+export function rememberQuestionnaire(queryClient: QueryClient, access: WorkspaceAccess, detail: QuestionnaireDetail) {
+  queryClient.setQueryData(questionnaireKeys.detail(access, detail.questionnaire.id), detail);
+  void queryClient.invalidateQueries({ queryKey: questionnaireKeys.list(access, "open"), exact: true });
+  void queryClient.invalidateQueries({ queryKey: questionnaireKeys.list(access, "completed"), exact: true });
+}
+
+/** The library changed: every search of it may now list different answers. */
+export function refreshAnswers(queryClient: QueryClient, access: WorkspaceAccess) {
+  void queryClient.invalidateQueries({ queryKey: questionnaireKeys.answers(access) });
+}

@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +9,7 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { featureOffReason } from "../test-catalog/display";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, InlineRow, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, InlineRow, MachineText, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -104,7 +103,7 @@ function Summary({ tests }: { tests: SettingsTest[] }) {
 }
 
 function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[]; onOpen: (target: TestTarget) => void }) {
-  const name = (target: TestTarget) => <Text><Code size="inherit">{target.name}</Code></Text>;
+  const name = (target: TestTarget) => <MachineText>{target.name}</MachineText>;
   const open = (target: TestTarget) => (
     <Button label="View tests" aria-label={`View tests for ${target.name}`} variant="ghost"
       isDisabled={target.tests.length === 0} onClick={() => onOpen(target)} />
@@ -229,7 +228,7 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
           <PageFailure kind="load" title="Could not load the test results" onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
-          <EmptyState isCompact headingLevel={3} title="GitHub connection required"
+          <AstryxEmptyState isCompact headingLevel={3} title="GitHub connection required"
             description="Configure a GitHub App installation on this server to test its repositories." />
         )}
         {report && report.missingPermissions.length > 0 && (
@@ -240,14 +239,19 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
             <RepositoryTests repositories={report.repositories} onOpen={(item) => setOpen(item.targetId)} />
           )
           : (
-            <EmptyState isCompact headingLevel={3} title="No repository selected"
-              description="Select repositories above. Their settings are tested on the next scheduled collection or when you run the tests." />
+            <EmptyState
+              variant="first-use"
+              placement="region"
+              hint="Select repositories above. Their settings are tested on the next scheduled collection or when you run the tests."
+            >
+              No repository selected
+            </EmptyState>
           ))}
       </Region>
       {report && (
         <Region
           title="Organization tests"
-          meta={report.organization ? <Code size="inherit">{report.organization.name}</Code> : undefined}
+          meta={report.organization ? <MachineText as="span" type="supporting" color="secondary">{report.organization.name}</MachineText> : undefined}
           description="Settings of the GitHub organization the App is installed on."
         >
           {report.organization && report.organization.tests.length > 0

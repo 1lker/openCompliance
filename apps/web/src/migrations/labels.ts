@@ -215,6 +215,7 @@ const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\bhipaa-security-rule\/45cfr164c-2020\b/gi, "HIPAA Security Rule"],
   [/\bccpa-cpra\/2026\b/gi, "CCPA and CPRA"],
   [/\bnydfs-500\/23nycrr500-2023\b/gi, "NYDFS Part 500"],
+  [/\bca-pipeda\/2025-03-04\b/gi, "PIPEDA"],
   [/\bftc-safeguards\/16cfr314-2024\b/gi, "FTC Safeguards Rule"],
   [/\bpci-dss\/4\.0\.1\b/gi, "PCI DSS 4.0.1"],
   [/\baicpa-soc2-security\b/gi, "SOC 2"],
@@ -242,6 +243,7 @@ const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\bhipaa-security-rule\b/gi, "HIPAA Security Rule"],
   [/\bccpa-cpra\b/gi, "CCPA and CPRA"],
   [/\bnydfs-500\b/gi, "NYDFS Part 500"],
+  [/\bca-pipeda\b/gi, "PIPEDA"],
   [/\bftc-safeguards\b/gi, "FTC Safeguards Rule"],
   [/\bpci-dss\b/gi, "PCI DSS"],
 ];

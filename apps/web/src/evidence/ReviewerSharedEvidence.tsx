@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,6 +43,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
   ContentStack,
+  EmptyState,
   InlineFacts,
   ListRow,
   Page,
@@ -64,7 +64,7 @@ import { views } from "../workspace-nav";
 import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { evidencePageSearch, openCheckSearch } from "./route";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
 
@@ -327,7 +327,7 @@ export default function ReviewerSharedEvidence({
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
   const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));
-  useRecordTitle(requestedCheckId ? activeItem?.selection.title : undefined);
+  useRecordTitle(missingRequestedCheck ? "Check not found" : requestedCheckId ? activeItem?.selection.title : undefined);
 
   const checkQuery = useQuery<AuditCheckEvidence>({
     queryKey: [
@@ -409,22 +409,19 @@ export default function ReviewerSharedEvidence({
     if (requestedCheckId) {
       return (
         <Page type="register" notice={partialFailureNotice}>
-          <EmptyState
-            title="Check unavailable"
-            description="This check could not be found in your open audit engagements."
-            headingLevel={2}
-            actions={<ActionLink href={views.evidence.href} label="Back to checks" />}
-          />
+          <RecordNotFound title="Check not found" back={{ href: views.evidence.href, label: "Back to checks" }} />
         </Page>
       );
     }
     return (
       <Page type="register" notice={partialFailureNotice}>
         <EmptyState
-          title="No checks yet"
-          description="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
           headingLevel={2}
-        />
+          variant="first-use"
+          hint="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
+        >
+          No checks yet
+        </EmptyState>
       </Page>
     );
   }
@@ -481,12 +478,7 @@ export default function ReviewerSharedEvidence({
   );
 
   const detailPane = missingRequestedCheck ? (
-    <EmptyState
-      title="Check unavailable"
-      description="This check is not shared in your open audit engagements."
-      headingLevel={2}
-      actions={<ActionLink href={views.evidence.href} label="Back to checks" />}
-    />
+    <RecordNotFound title="Check not found" back={{ href: views.evidence.href, label: "Back to checks" }} />
   ) : activeItem ? (
     canInspectActive && checkQuery.isPending ? (
       <CheckDetailPending />

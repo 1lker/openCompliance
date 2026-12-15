@@ -452,7 +452,7 @@ test("the header menu links to Setup check, and Disconnect confirms before stopp
 
   const menu = page.getByRole("button", { name: "Okta connection actions" });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace?section=server-health");
   await page.getByRole("menuitem", { name: "Disconnect" }).click();
 
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Okta?" });

@@ -27,7 +27,7 @@ import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicPagePath } from "./routes/paths";
-import { isSettingsDialogView } from "./settings/sections";
+import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { trustCenterSiteSlug } from "./trust-center/public/embedded";
@@ -142,7 +142,8 @@ function WorkspaceApp({
   const [ripplingHeaderAction, setRipplingHeaderAction] = useState<ReactNode>(null);
 
   const setupCheck = useSetupCheck(
-    !notFound && view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
+    !notFound && view === "setup-check" && workspaceSectionId(search) === "server-health"
+      && access?.role === "operator" && !roleRestricted ? access : undefined,
     sessionKey,
     onAccessChange,
   );
@@ -240,6 +241,7 @@ function WorkspaceApp({
         (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "internal-audits" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "access-reviews" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "questionnaires" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "changes" && (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")

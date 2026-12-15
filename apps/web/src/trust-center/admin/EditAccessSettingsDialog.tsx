@@ -11,6 +11,22 @@ import {
 export interface EditAccessSettingsInput {
   ndaText: string | null;
   accessDays: number;
+  autoApproveDomains: string[];
+}
+
+const DOMAIN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z-][a-z0-9-]*$/;
+
+/** Domains typed one per line or separated by commas, lowercased, each once. */
+export function parseDomains(value: string): { domains: string[]; invalid: string[] } {
+  const entries = value
+    .split(/[\s,]+/)
+    .map((entry) => entry.trim().replace(/^@/, "").toLowerCase())
+    .filter(Boolean);
+  const unique = [...new Set(entries)];
+  return {
+    domains: unique.filter((entry) => DOMAIN.test(entry)),
+    invalid: unique.filter((entry) => !DOMAIN.test(entry)),
+  };
 }
 
 /**
@@ -19,12 +35,14 @@ export interface EditAccessSettingsInput {
  */
 export default function EditAccessSettingsDialog({
   settings,
+  emailAvailable,
   busy,
   error,
   onClose,
   onSubmit,
 }: {
   settings: TrustCenterSettings;
+  emailAvailable: boolean;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -32,12 +50,17 @@ export default function EditAccessSettingsDialog({
 }) {
   const [ndaText, setNdaText] = useState(settings.ndaText ?? "");
   const [days, setDays] = useState(String(settings.accessDays ?? 30));
-  const [problems, setProblems] = useState<{ ndaText?: string; days?: string }>({});
+  const [domains, setDomains] = useState(settings.autoApproveDomains.join("\n"));
+  const [problems, setProblems] = useState<{ ndaText?: string; days?: string; domains?: string }>({});
 
   function submit() {
     if (busy) return;
     const value = Number(days.trim());
+    const parsed = parseDomains(domains);
     const next = {
+      ...(parsed.invalid.length > 0
+        ? { domains: `Enter whole domains, like example.com. Check ${parsed.invalid.join(", ")}.` }
+        : {}),
       ...([...ndaText.trim()].length > TRUST_CENTER_NDA_MAX_CHARS
         ? { ndaText: `Enter up to ${TRUST_CENTER_NDA_MAX_CHARS.toLocaleString("en")} characters.` }
         : {}),
@@ -46,8 +69,8 @@ export default function EditAccessSettingsDialog({
         : {}),
     };
     setProblems(next);
-    if (next.ndaText || next.days) return;
-    onSubmit({ ndaText: ndaText.trim() || null, accessDays: value });
+    if (next.ndaText || next.days || next.domains) return;
+    onSubmit({ ndaText: ndaText.trim() || null, accessDays: value, autoApproveDomains: parsed.domains });
   }
 
   return (
@@ -86,6 +109,21 @@ export default function EditAccessSettingsDialog({
           if (problems.days) setProblems((current) => ({ ...current, days: undefined }));
         }}
         status={problems.days ? { type: "error", message: problems.days } : undefined}
+      />
+      <TextArea
+        label="Approve on arrival"
+        description={emailAvailable
+          ? "Requests from addresses at these work domains are approved at once and the link is emailed. One domain per line."
+          : "Requests from these work domains are approved at once once this server can send email. Until then they wait for you. One domain per line."}
+        value={domains}
+        rows={3}
+        isOptional
+        isDisabled={busy}
+        onChange={(value) => {
+          setDomains(value);
+          if (problems.domains) setProblems((current) => ({ ...current, domains: undefined }));
+        }}
+        status={problems.domains ? { type: "error", message: problems.domains } : undefined}
       />
     </FormDialog>
   );

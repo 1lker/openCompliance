@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -17,6 +16,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import {
+  EmptyState,
   Facts,
   InlineFacts,
   InlineRow,
@@ -531,11 +531,10 @@ export default function EmailDomains({ access }: {
       >
         <Region title="Domains">
           <EmptyState
-            isCompact
-            title="No email domains yet"
-            headingLevel={3}
-            description={EMPTY_DOMAINS_DESCRIPTION}
-            actions={(
+            variant="first-use"
+            placement="region"
+            hint={EMPTY_DOMAINS_DESCRIPTION}
+            action={(
               <Button
                 id={ADD_DOMAIN_BUTTON_ID}
                 label="Add domain"
@@ -544,7 +543,9 @@ export default function EmailDomains({ access }: {
                 onClick={() => openDrawer("add")}
               />
             )}
-          />
+          >
+            No email domains yet
+          </EmptyState>
         </Region>
       </Page>
     );
@@ -648,13 +649,14 @@ export default function EmailDomains({ access }: {
       >
         {testRows.length === 0 ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="Not checked yet"
-            description={running
+            variant="first-use"
+            placement="region"
+            hint={running
               ? "Results appear here when the run ends."
               : "Choose Run now to read each listed domain."}
-          />
+          >
+            Not checked yet
+          </EmptyState>
         ) : (
           <TestsTable
             rows={testRows}

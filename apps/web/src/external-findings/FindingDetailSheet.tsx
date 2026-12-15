@@ -8,6 +8,8 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
+import { meets } from "../workspace-session/capabilities";
+import { hrefForViewSearch } from "../routes/paths";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
@@ -18,7 +20,6 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
-  CursorPagination,
   DividerRows,
   Facts,
   InlineFacts,
@@ -34,11 +35,13 @@ import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
+import { Pager } from "../ui/states";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
 import { FindingRemediationSection } from "./FindingRemediationSection";
-import { findingStatus, type DetailState, type FindingsTab } from "./helpers";
+import { RecordRegression } from "./RecordRegression";
+import { buildFindingsRouteSearch, findingStatus, type DetailState, type FindingsTab } from "./helpers";
 import type { RecordReportDrawerProps } from "./RecordReportDrawer";
-import { reportFileHref, type Report } from "./transport";
+import { EXTERNAL_FINDINGS_PAGE_SIZE, reportFileHref, type Report } from "./transport";
 import type { FindingRemediation } from "./useFindingRemediation";
 
 function recorderFact(
@@ -268,6 +271,9 @@ export function FindingDetailSheet({
   const showRemediationTab = isOperator && access.workspaceId !== "demo";
   const effectiveTab: FindingsTab = activeTab === "remediation" && !showRemediationTab ? "reports" : activeTab;
   const status = findingStatus(details, latestReport ? [latestReport] : details.reports);
+  const verifiedAt = remediation.task?.verifiedAt;
+  const canRecordRegression = Boolean(onEdit && meets(access, "program_management:workspace") && !detailState.stale && (status === "resolved"
+    || (remediation.isVerified && verifiedAt && (!latestReport || Date.parse(verifiedAt) >= Date.parse(latestReport.recordedAt)))));
   const hasMultipleReportPages = reportPage > 1 || details.nextBeforeRevision != null;
   const reportHistoryMeta = hasMultipleReportPages
     ? `Showing ${details.reports.length} on page ${reportPage}`
@@ -343,6 +349,7 @@ export function FindingDetailSheet({
             headingId="report-history-heading"
             level={2}
             meta={reportHistoryMeta}
+            actions={canRecordRegression ? <RecordRegression key={details.id} access={access} previous={details} /> : undefined}
           >
             {details.reports.length === 0 ? (
               <EmptyState
@@ -375,9 +382,11 @@ export function FindingDetailSheet({
             )}
 
             {(reportPage > 1 || details.nextBeforeRevision != null) && (
-              <CursorPagination
+              <Pager
                 label="Report history pages"
                 page={reportPage}
+                pageSize={EXTERNAL_FINDINGS_PAGE_SIZE}
+                itemCount={details.reports.length}
                 hasMore={details.nextBeforeRevision != null}
                 isDisabled={loadingOlderReports}
                 onChange={onReportPageChange}
@@ -385,6 +394,23 @@ export function FindingDetailSheet({
             )}
           </Region>
 
+          {details.recurrences && details.recurrences.length > 0 && (
+            <Region title="Related findings" headingId="related-findings-heading" level={2}>
+              <DividerRows kind="log" aria-labelledby="related-findings-heading">
+                {details.recurrences.map((link) => (
+                  <TimelineEntry
+                    key={link.id}
+                    title={link.earlier ? "Regression of earlier finding" : "Recurred in a later finding"}
+                    meta={[<DateText key="date" value={link.recordedAt} withTime />]}
+                  >
+                    <Link hasUnderline href={hrefForViewSearch(buildFindingsRouteSearch({ findingId: link.id }))}>
+                      <bdi>{link.title}</bdi>
+                    </Link>
+                  </TimelineEntry>
+                ))}
+              </DividerRows>
+            </Region>
+          )}
           <Region title="Scope" headingId="finding-scope-heading" level={2}>
             <WrittenText as="p">{details.scope}</WrittenText>
           </Region>

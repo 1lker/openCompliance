@@ -664,9 +664,9 @@ test("the items under a control page by number, and a page that fails offers Ret
   const section = await openControl(page);
   const row = (name: string) => section.getByRole("listitem").filter({ hasText: name });
   await expect(row(first.name)).toBeVisible();
-  await expect(section.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(section.getByRole("button", { name: "Previous page" })).toBeDisabled();
 
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   const retry = section.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
   await expect(row(first.name)).toBeVisible();
@@ -674,9 +674,9 @@ test("the items under a control page by number, and a page that fails offers Ret
   await expect(row(third.name)).toBeVisible();
   await expect(row(first.name)).toHaveCount(0);
   await expect(retry).toHaveCount(0);
-  await expect(section.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(section.getByRole("button", { name: "Next page" })).toBeDisabled();
 
-  await section.getByRole("button", { name: "Go to previous page" }).click();
+  await section.getByRole("button", { name: "Previous page" }).click();
   await expect(row(first.name)).toBeVisible();
   await expect(row(third.name)).toHaveCount(0);
   expect(reads).toEqual([null, second.id, second.id]);
@@ -706,8 +706,8 @@ test("an item added to a list of several pages shows once, on the page that hold
   });
   const section = await openControl(page);
   const row = (name: string) => section.getByRole("listitem").filter({ hasText: name });
-  const next = section.getByRole("button", { name: "Go to next page" });
-  const previous = section.getByRole("button", { name: "Go to previous page" });
+  const next = section.getByRole("button", { name: "Next page" });
+  const previous = section.getByRole("button", { name: "Previous page" });
   async function addItem(name: string) {
     await section.getByRole("button", { name: "Add evidence", exact: true }).click();
     await page.getByRole("menuitem", { name: "Add item", exact: true }).click();

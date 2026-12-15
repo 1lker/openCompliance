@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -13,7 +12,7 @@ import { SHORT_REASON_MAX } from "../shared/limits";
 import { MAX_WHOLE_NUMBER, valueText, type ParameterValue, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, InlineRow, MachineText, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, EmptyState, InlineRow, MachineText, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -416,15 +415,16 @@ export function BitbucketRetrospectiveApprovalsSection({
     >
       {rows.length === 0 ? (
         <EmptyState
-          headingLevel={3}
-          isCompact
-          title="No retrospective approvals recorded"
-          description={
+          variant="first-use"
+          placement="region"
+          hint={
             connected
               ? "Record an independent retrospective approval after an emergency pull request is merged into a production branch."
               : "Connect a Bitbucket Cloud workspace to record retrospective approvals."
           }
-        />
+        >
+          No retrospective approvals recorded
+        </EmptyState>
       ) : (
         <RegisterTable
           kind="log"

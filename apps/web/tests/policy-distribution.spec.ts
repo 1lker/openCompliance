@@ -1474,11 +1474,11 @@ test("pages snapshot history with historyBefore cursors, loads older rounds, and
   await expect(historyTable).not.toContainText("Issued round 2 initial snapshot");
 
   const historyNav = historyRegion.getByRole("navigation", { name: "Round history pages" });
-  await historyNav.getByRole("button", { name: "Go to next page" }).click();
+  await historyNav.getByRole("button", { name: "Next page" }).click();
   await expect(historyTable).toContainText("Issued round 2 initial snapshot");
   expect(historyCursors).toEqual([null, "702"]);
 
-  await historyNav.getByRole("button", { name: "Go to previous page" }).click();
+  await historyNav.getByRole("button", { name: "Previous page" }).click();
   await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
   expect(historyCursors).toEqual([null, "702", null]);
 
@@ -1601,8 +1601,8 @@ test("pages a round's recipients and history by number and a page that fails kee
   const region = page.getByRole("region", { name: "Distribution", exact: true });
   const table = region.getByRole("table", { name: "Policy acknowledgement recipients" });
   const recipientPages = region.getByRole("navigation", { name: "Recipient pages" });
-  const next = recipientPages.getByRole("button", { name: "Go to next page" });
-  const previous = recipientPages.getByRole("button", { name: "Go to previous page" });
+  const next = recipientPages.getByRole("button", { name: "Next page" });
+  const previous = recipientPages.getByRole("button", { name: "Previous page" });
   await expect(table).toContainText("Marco Alvarez");
   await expect(table).not.toContainText("Samira Khan");
   await expect(previous).toBeDisabled();
@@ -1640,7 +1640,7 @@ test("pages a round's recipients and history by number and a page that fails kee
   const historyTable = historyRegion.getByRole("table", { name: "Round history" });
   const historyPages = historyRegion.getByRole("navigation", { name: "Round history pages" });
   await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
-  await historyPages.getByRole("button", { name: "Go to next page" }).click();
+  await historyPages.getByRole("button", { name: "Next page" }).click();
   const historyRetry = historyRegion.getByRole("button", { name: "Retry", exact: true });
   await expect(historyRetry).toBeVisible();
   await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
@@ -1648,7 +1648,7 @@ test("pages a round's recipients and history by number and a page that fails kee
   await historyRetry.click();
   await expect(historyTable).toContainText("Added the first recipient");
   await expect(historyRetry).toHaveCount(0);
-  await historyPages.getByRole("button", { name: "Go to previous page" }).click();
+  await historyPages.getByRole("button", { name: "Previous page" }).click();
   await expect(historyTable).toContainText("Sent reminder to Elena Rostova");
 });
 
@@ -1713,7 +1713,7 @@ test("pages direct assignments by number and a page that fails keeps the rows re
   const pages = region.getByRole("navigation", { name: "Direct assignment pages" });
   await expect(table).toContainText("Marco Alvarez");
 
-  await pages.getByRole("button", { name: "Go to next page" }).click();
+  await pages.getByRole("button", { name: "Next page" }).click();
   const retry = region.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeVisible();
   await expect(table).toContainText("Marco Alvarez");
@@ -1722,7 +1722,7 @@ test("pages direct assignments by number and a page that fails keeps the rows re
   await expect(table).not.toContainText("Marco Alvarez");
   await expect(retry).toHaveCount(0);
 
-  await pages.getByRole("button", { name: "Go to previous page" }).click();
+  await pages.getByRole("button", { name: "Previous page" }).click();
   await expect(table).toContainText("Marco Alvarez");
   expect(reads).toEqual([null, "20", "20", null]);
 });
@@ -2057,7 +2057,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
 
   await dirDrawer
     .getByRole("navigation", { name: "Audience group pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
   await expect(dirDrawer).toContainText("Security");
   expect(groupQueries).toContain("301");
@@ -2079,7 +2079,7 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(dirDrawer).not.toContainText("Omar Farooq");
   await dirDrawer
     .getByRole("navigation", { name: "Directory people pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
   await expect(dirDrawer).toContainText("Omar Farooq");
   expect(peopleQueries.some((entry) => entry.before === "502")).toBe(true);
@@ -2103,14 +2103,14 @@ test("pages directory groups, people, and exclusions via cursors, searches peopl
   await expect(dirDrawer).not.toContainText("On parental leave");
   await dirDrawer
     .getByRole("navigation", { name: "Directory exclusion pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
   await expect(dirDrawer).toContainText("On parental leave");
   expect(exclusionQueries).toContain("601");
 
   await dirDrawer
     .getByRole("navigation", { name: "Directory exclusion pages" })
-    .getByRole("button", { name: "Go to previous page" })
+    .getByRole("button", { name: "Previous page" })
     .click();
   await expect(dirDrawer).toContainText("External finance advisor");
   const endExclusionBtn = dirDrawer.getByRole("button", { name: "End exclusion", exact: true });

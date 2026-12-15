@@ -45,8 +45,7 @@ test.describe("Workflow navigation", () => {
     expect(reviewerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Workspace", keys: ["my-work"] },
       { title: "Evidence", keys: ["evidence", "tests", "vulnerabilities"] },
-      { title: "Program", keys: ["vendors", "incidents", "changes"] },
-      { title: "Privacy", keys: ["privacy"] },
+      { title: "Program", keys: ["vendors", "incidents", "changes", "privacy"] },
       { title: "Audits", keys: ["audits"] },
     ]);
 

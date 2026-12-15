@@ -16,6 +16,7 @@ import { pinnedStatementLabel, type TargetDispositionSummary } from "./helpers";
 import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
 import { readAuditStatement } from "./transport";
 import type { DispositionSelection } from "./types";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 
 type Props = {
   access: WorkspaceAccess;
@@ -68,6 +69,7 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
       )}
       <RecordPages label="Statement control pages" page={controls.pageNumber} hasMore={controls.hasMore}
         isDisabled={!controls.settled} onChange={controls.goTo}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={controls.page?.items.length ?? 0}
         failure={controls.page && controls.status === "error"
           ? { title: "Could not load more statement controls.", onRetry: controls.retry }
           : undefined} />
