@@ -5565,7 +5565,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["executeDataSubjectRequestErasure"];
         delete?: never;
         options?: never;
@@ -9845,7 +9845,7 @@ export interface paths {
         };
         get: operations["listLegalHolds"];
         put?: never;
-        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["placeLegalHold"];
         delete?: never;
         options?: never;
@@ -12248,6 +12248,7 @@ export interface components {
             /** Format: date-time */
             changedAt: string;
             classification: string[];
+            connectorScope?: components["schemas"]["AssetConnectorScope"] | null;
             description?: string | null;
             /** @description What the provider reports about it, such as an account's two-step verification state. */
             details: Record<string, never>;
@@ -12270,6 +12271,20 @@ export interface components {
             reviewDueOn?: string | null;
             scopeEntry?: components["schemas"]["AssetScopeEntry"] | null;
             state: components["schemas"]["AssetState"];
+        };
+        /**
+         * @description What the GitHub repositories screen decided for a repository.
+         * @enum {string}
+         */
+        AssetConnectorDecision: "selected" | "out_of_scope";
+        /**
+         * @description A GitHub repository's scope decision on the GitHub repositories screen. The inventory shows it
+         *     and never makes a second one.
+         */
+        AssetConnectorScope: {
+            decision: components["schemas"]["AssetConnectorDecision"];
+            /** @description Why the repository is out of scope. */
+            reason?: string | null;
         };
         /** @description How many assets need each decision, across the inventory. */
         AssetCounts: {
@@ -12379,6 +12394,10 @@ export interface components {
              * @description Manual assets only, and required for them.
              */
             reviewDueOn?: string | null;
+            /**
+             * @description A GitHub repository keeps the scope entry its decision on the GitHub repositories screen
+             *     gives it: send that one, or none when it has none.
+             */
             scopeEntryId?: string | null;
         };
         AssignAuditRequest: {
@@ -19559,9 +19578,9 @@ export interface components {
              *     `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
              *     `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
-             *     `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` (with
-             *     deterministic `:sha256:<64-hex>` compact form when a code-host key exceeds 256 characters
-             *     or starts with `sha256:`).
+             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or
+             *     `account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a
+             *     code-host key exceeds 256 characters or starts with `sha256:`).
              */
             recordId: string;
         };
@@ -20225,8 +20244,9 @@ export interface components {
          *       `gitlab_identity:<project_id>:<username_lower>`,
          *       `gitlab_mr_author:<project_id>:<merge_request_iid>`, and
          *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion
-         *       snapshots (`training_snapshot:<provider>`), and people-joins import rows
-         *       (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`). When a
+         *       snapshots (`training_snapshot:<provider>`), people-joins import rows
+         *       (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts
+         *       in the asset inventory (`account_asset:<asset_id>`). When a
          *       code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
          *       the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
          *     - `activity_log`: workspace activity events (`<event_id>`).
@@ -28934,8 +28954,8 @@ export interface components {
              *     `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
              *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
-             *     `people_joins_screening_import:<id>`, and `people_joins_training_import:<id>` (using
-             *     `:sha256:<64-hex>` for long code-host keys).
+             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and
+             *     `account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).
              */
             recordId?: string | null;
             requestId: string;
@@ -39514,8 +39534,17 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The manual asset, recorded once for its request ID */
+            /** @description The manual asset this member already recorded for an identical request */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetail"];
+                };
+            };
+            /** @description The manual asset, recorded once for its request ID */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -39681,7 +39710,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The asset is retired */
+            /** @description The asset is retired, or a GitHub repository was sent a scope entry other than the one its decision on the GitHub repositories screen gives it (`connector_scope_set_by_repository_selection`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -90904,7 +90933,7 @@ export interface operations {
             path: {
                 /** @description Evidence retention class */
                 evidence_class: components["schemas"]["EvidenceRetentionClass"];
-                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
                 record_id: string;
             };
             cookie?: never;

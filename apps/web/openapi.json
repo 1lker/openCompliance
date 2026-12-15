@@ -1445,6 +1445,16 @@
         },
         "responses": {
           "200": {
+            "description": "The manual asset this member already recorded for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "201": {
             "description": "The manual asset, recorded once for its request ID",
             "content": {
               "application/json": {
@@ -1647,7 +1657,7 @@
             }
           },
           "409": {
-            "description": "The asset is retired",
+            "description": "The asset is retired, or a GitHub repository was sent a scope entry other than the one its decision on the GitHub repositories screen gives it (`connector_scope_set_by_repository_selection`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -33695,7 +33705,7 @@
         "tags": [
           "data_subject_requests"
         ],
-        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "executeDataSubjectRequestErasure",
         "parameters": [
           {
@@ -65598,7 +65608,7 @@
         "tags": [
           "evidence_retention::legal_holds"
         ],
-        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "placeLegalHold",
         "requestBody": {
           "content": {
@@ -65950,7 +65960,7 @@
           {
             "name": "record_id",
             "in": "path",
-            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
+            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
             "required": true,
             "schema": {
               "type": "string"
@@ -78471,6 +78481,17 @@
               "type": "string"
             }
           },
+          "connectorScope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetConnectorScope",
+                "description": "A GitHub repository's decision on the GitHub repositories screen, where its scope is\ndecided; absent until that screen decides it, and for every other asset."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "type": [
               "string",
@@ -78533,7 +78554,8 @@
           "scopeEntry": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AssetScopeEntry"
+                "$ref": "#/components/schemas/AssetScopeEntry",
+                "description": "The scope entry it sits in. A GitHub repository's comes from its decision on the GitHub\nrepositories screen."
               },
               {
                 "type": "null"
@@ -78542,6 +78564,33 @@
           },
           "state": {
             "$ref": "#/components/schemas/AssetState"
+          }
+        }
+      },
+      "AssetConnectorDecision": {
+        "type": "string",
+        "description": "What the GitHub repositories screen decided for a repository.",
+        "enum": [
+          "selected",
+          "out_of_scope"
+        ]
+      },
+      "AssetConnectorScope": {
+        "type": "object",
+        "description": "A GitHub repository's scope decision on the GitHub repositories screen. The inventory shows it\nand never makes a second one.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/AssetConnectorDecision"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the repository is out of scope."
           }
         }
       },
@@ -78867,7 +78916,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "A GitHub repository keeps the scope entry its decision on the GitHub repositories screen\ngives it: send that one, or none when it has none."
           }
         },
         "additionalProperties": false
@@ -104166,7 +104216,7 @@
           },
           "recordId": {
             "type": "string",
-            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` (with\ndeterministic `:sha256:<64-hex>` compact form when a code-host key exceeds 256 characters\nor starts with `sha256:`).",
+            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or\n`account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
             "maxLength": 256,
             "minLength": 1
           }
@@ -106941,7 +106991,7 @@
       },
       "EvidenceRetentionClass": {
         "type": "string",
-        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion\n  snapshots (`training_snapshot:<provider>`), and people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
+        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
         "enum": [
           "connector_receipts",
           "uploaded_documents",
@@ -137797,7 +137847,7 @@
               "string",
               "null"
             ],
-            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, and `people_joins_training_import:<id>` (using\n`:sha256:<64-hex>` for long code-host keys).",
+            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and\n`account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).",
             "maxLength": 256,
             "minLength": 1
           },
