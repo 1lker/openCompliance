@@ -37,6 +37,7 @@ const pages = [
     await page.getByText("Minimum alert severity", { exact: true }).first().hover();
   }, [1728, 360]],
   ["reference-risks", "/risk-register", null, [1728, 360]],
+  ["isms-clauses", "/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses", null, [1728]],
 ];
 (async () => {
   const browser = await chromium.launch();
