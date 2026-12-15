@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { isPersonOf } from "../people/personRecord";
@@ -55,13 +55,24 @@ function validRevision(value: unknown, kind: Kind): value is Revision {
 
 const path = "/api/iso-27001/registers";
 
+function registerKey(access: WorkspaceAccess, kind: Kind, history?: string) {
+  return [...iso27001IsmsKeys.all(access), "registers", kind, history ?? "list"] as const;
+}
+
+export function refreshRegister(client: QueryClient, access: WorkspaceAccess, kind: Kind, id: string) {
+  // A changed review date or status can move a row between pages and filtered lists.
+  void client.invalidateQueries({ queryKey: registerKey(access, kind) });
+  client.removeQueries({ queryKey: registerKey(access, kind, id), type: "inactive" });
+}
+
 export function registerPage(access: WorkspaceAccess, kind: Kind, page: number, filters: { history?: string; q?: string; status?: Status }) {
   const params = new URLSearchParams({ kind, page: String(page), ...filters });
   return queryOptions({
-    queryKey: [...iso27001IsmsKeys.all(access), "registers", params.toString()],
+    queryKey: [...registerKey(access, kind, filters.history), params.toString()],
     queryFn: async ({ signal }) => {
       const { record } = await requestScopedJson(path + "?" + params, access, {}, signal);
-      if (!Array.isArray(record.records) || typeof record.hasMore !== "boolean") {
+      if (!Array.isArray(record.records) || typeof record.hasMore !== "boolean"
+        || (filters.history && !record.records.length)) {
         throw new Iso27001ScopeError("Invalid register page");
       }
       const records = record.records.map((item: unknown) => {

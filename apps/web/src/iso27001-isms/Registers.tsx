@@ -9,7 +9,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlHref } from "../controls/links";
-import type { ApiError } from "../shared/apiError";
+import { isTransientFailure } from "../data/queryClient";
+import { ApiError } from "../shared/apiError";
 import { isOneOf } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
@@ -22,7 +23,7 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import RegisterDrawer from "./RegisterDrawer";
-import { kinds, registerPage, registers, statuses, statusOptions, type Kind, type Revision } from "./registerApi";
+import { kinds, refreshRegister, registerPage, registers, statuses, statusOptions, type Kind, type Revision } from "./registerApi";
 import type { Iso27001Route } from "./route";
 
 type Props = {
@@ -100,6 +101,7 @@ function History({ access, kind, id, onClose, onEdit }: {
 }) {
   const [page, setPage] = useState(0);
   const query = useQuery(registerPage(access, kind, page, { history: id }));
+  const retain = query.data && isTransientFailure(query.error);
   const current = !page && !query.isError && query.data?.records[0];
   return (
     <InfoDrawer isOpen title={current ? current.title : "Revision history"} subtitle={registers[kind].label}
@@ -109,7 +111,11 @@ function History({ access, kind, id, onClose, onEdit }: {
           <Button label="Review" variant="primary" onClick={() => onEdit(current, true)} />
         </>
       ) : undefined}>
-      {query.isError ? (
+      {retain && <PageFailure kind="refresh" title="Could not refresh revision history"
+        loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
+      {query.error instanceof ApiError && query.error.status === 404 ? (
+        <EmptyState isCompact headingLevel={3} title="Record not found" description="This record is unavailable in this workspace." />
+      ) : query.isError && !retain ? (
         <PageFailure kind="load" title="Could not load revision history" onRetry={() => void query.refetch()} />
       ) : !query.data ? <RegionSkeleton label="Loading revision history" rows={3} /> : (
         <>
@@ -125,6 +131,7 @@ function History({ access, kind, id, onClose, onEdit }: {
 
 export default function Registers(props: Props) {
   const { route, access } = props;
+  if (!props.canManage) return null;
   const kind = isOneOf(kinds, route.register) ? route.register : "context";
   return <Register key={[access.workspaceId, access.memberId, kind, route.state, route.q].join(":")} {...props} kind={kind} />;
 }
@@ -141,6 +148,7 @@ function Register({ access, kind, route, canManage, onNavigate, onAccessChange }
     ...(route.q ? { q: route.q } : {}), ...(status ? { status } : {}),
   });
   const query = useQuery(options);
+  const retain = query.data && isTransientFailure(query.error);
   const labels = registers[kind];
   const filtered = Boolean(route.q || status);
   const add = canManage ? (
@@ -174,13 +182,15 @@ function Register({ access, kind, route, canManage, onNavigate, onAccessChange }
           value={kind} onChange={value => {
             if (isOneOf(kinds, value)) onNavigate({ register: value, q: null, state: null });
           }} />
-        <TextInput label="Search titles" value={search} onChange={value => setSearch(value.slice(0, TITLE_MAX))}
+        <TextInput label="Search titles" value={search} onChange={value => setSearch(Array.from(value).slice(0, TITLE_MAX).join(""))}
           onKeyDown={event => { if (event.key === "Enter") onNavigate({ q: search.trim() || null }, true); }} />
         <Button label="Search" variant="secondary" onClick={() => onNavigate({ q: search.trim() || null }, true)} />
         <FilterSelector label="Status" defaultValue="all" options={[{ value: "all", label: "All statuses" }, ...statusOptions]}
           value={status ?? "all"} onChange={value => onNavigate({ state: isOneOf(statuses, value) ? value : null }, true)} />
       </FilterBar>
-      {query.isError ? (
+      {retain && <PageFailure kind="refresh" title="Could not refresh the register"
+        loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
+      {query.isError && !retain ? (
         <PageFailure kind="load" title="Could not load the register" onRetry={() => void query.refetch()} />
       ) : !query.data ? <RegionSkeleton label="Loading register" rows={3} /> : (
         <>
@@ -201,8 +211,7 @@ function Register({ access, kind, route, canManage, onNavigate, onAccessChange }
         {active => <RegisterDrawer access={access} kind={kind} existing={active.record} review={active.review}
           onAccessChange={onAccessChange} onClose={() => setForm(null)}
           onSaved={id => {
-            void client.invalidateQueries({ queryKey: options.queryKey, exact: true });
-            client.removeQueries({ queryKey: registerPage(access, kind, 0, { history: id }).queryKey, exact: true });
+            refreshRegister(client, access, kind, id);
             setForm(null);
             setSelected(id);
             toast.done(active.review ? "Review recorded" : "Record saved");

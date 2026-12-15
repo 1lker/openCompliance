@@ -3255,3 +3255,67 @@ test("omits the stale-data refresh notice when a refetched engagement filter ret
   await expect(main.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
   await expect(main.getByLabel("ISO 27001 ISMS summary")).toHaveCount(0);
 });
+
+test("ISMS registers recover from a failed load and save a reviewed revision", { tag: "@matrix" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/iso-27001/readiness*", route =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/workspace/members*", route =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  let fail = true;
+  const writes: Record<string, unknown>[] = [];
+  const records: Record<string, unknown>[] = [];
+  await page.route("**/api/iso-27001/registers**", route => {
+    const request = route.request();
+    if (fail) {
+      fail = false;
+      return route.fulfill({ status: 500, json: { error: "database_unavailable" } });
+    }
+    if (request.method() === "GET") {
+      const params = new URL(request.url()).searchParams;
+      const rows = params.has("history") ? records : records.slice(0, 1);
+      return route.fulfill({ json: { access: operator, records: rows, hasMore: false } });
+    }
+    const body = request.postDataJSON();
+    writes.push(body);
+    const revision = records.length + 1;
+    records.unshift({
+      ...body, id: "45", revision, actor: priya, owner: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null,
+    });
+    return route.fulfill({ json: { access: operator, id: "45", revision } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=metrics");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("No records yet", { exact: true })).toBeVisible();
+  const add = page.getByRole("button", { name: "Add metric", exact: true });
+  await add.click();
+  const form = page.getByRole("dialog", { name: "Add metric" });
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(add).toBeFocused();
+  await add.click();
+  await form.getByLabel("Metric", { exact: true }).fill("Response time");
+  await form.getByLabel("Data source, calculation and frequency").fill("Monthly mean from tickets");
+  await form.getByLabel("Target and how results are evaluated").fill("Under two hours");
+  await form.getByLabel("Next review").fill("2027-04-01");
+  await form.getByRole("button", { name: "Add metric", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "Response time" });
+  await history.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit metric" });
+  await edit.getByLabel("Metric", { exact: true }).fill("First response time");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  const updated = page.getByRole("dialog", { name: "First response time" });
+  await updated.getByRole("button", { name: "Review", exact: true }).click();
+  const review = page.getByRole("dialog", { name: "Review metric" });
+  await review.getByLabel("Review findings and decision").fill("Keep the target");
+  await review.getByRole("button", { name: "Record review" }).click();
+  await expect(updated).toContainText("Keep the target");
+  expect(writes).toHaveLength(3);
+  expect(writes[0]).toMatchObject({ kind: "metrics", ownerMemberId: operator.memberId, reviewOn: "2027-04-01" });
+  expect(writes[1]).toMatchObject({ expectedRevision: 1, title: "First response time" });
+  expect(writes[2]).toMatchObject({ expectedRevision: 2, reviewNote: "Keep the target" });
+  expect(new Set(writes.map(write => write.requestId)).size).toBe(3);
+});

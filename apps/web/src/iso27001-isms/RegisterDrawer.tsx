@@ -1,7 +1,7 @@
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
@@ -13,7 +13,7 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { registers, saveRevision, statuses, statusOptions, type Draft, type Kind, type Revision } from "./registerApi";
+import { refreshRegister, registers, saveRevision, statuses, statusOptions, type Draft, type Kind, type Revision } from "./registerApi";
 
 export default function RegisterDrawer({ access, kind, existing, review, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
@@ -37,11 +37,17 @@ export default function RegisterDrawer({ access, kind, existing, review, onClose
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
+  const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: () => {
       const current = new AbortController();
       controller.current = current;
       return saveRevision(access, kind, existing, draft, request.current, current.signal);
+    },
+    onError: error => {
+      if (existing && apiErrorCode(error) === "revision_changed") {
+        refreshRegister(client, access, kind, existing.id);
+      }
     },
     onSuccess: id => { if (!controller.current?.signal.aborted) onSaved(id); },
   });
