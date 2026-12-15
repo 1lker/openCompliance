@@ -14954,11 +14954,11 @@ export interface components {
             /** @description The item's key: `system:<id>` or `connector:<provider/rule/target>`. */
             itemKey: string;
             memberId: string;
-            /** @description A ticket number, a link or another reference, up to 300 characters. */
-            reference: string;
+            /** @description A ticket number, link or other reference. Optional only when the checklist permits it. */
+            reference?: string;
             /**
              * Format: date
-             * @description The day access was removed (UTC), not in the future.
+             * @description The day access was removed or the item completed (UTC), not in the future.
              */
             removedOn: string;
             workspaceId: string;
@@ -16381,11 +16381,18 @@ export interface components {
             url: string;
         };
         CreateOffboardingSystem: {
-            /** @description `system` or `shared_account`. */
+            /**
+             * Format: int32
+             * @description Calendar days after the end date, 0 through 365.
+             */
+            dueOffsetDays?: number | null;
+            evidenceRequired?: boolean | null;
+            /** @description `system`, `shared_account` or `checklist`. Checklist items require ownerMemberId, dueOffsetDays and evidenceRequired. Omit these for access removals. */
             kind: components["schemas"]["OffboardingSystemKind"];
             memberId: string;
             /** @description Up to 160 characters, unique among the active systems. */
             name: string;
+            ownerMemberId?: string | null;
             workspaceId: string;
         };
         CreatePolicy: {
@@ -26924,7 +26931,7 @@ export interface components {
             /** @description The account, organisation or workspace the rule reads. */
             targetName: string;
         };
-        /** @description How many of a leaver's systems stand where. */
+        /** @description Counts across access removals and checklist items. */
         OffboardingCounts: {
             /** Format: int64 */
             late: number;
@@ -26942,10 +26949,15 @@ export interface components {
          * @enum {string}
          */
         OffboardingEvidence: "observed" | "confirmed" | "still_active" | "not_verified";
-        /** @description One system of one leaver. */
+        /** @description One access removal or checklist task for a leaver. */
         OffboardingItem: {
             confirmation: components["schemas"]["OffboardingConfirmation"] | null;
+            /** Format: date */
+            deadlineOn: string;
+            /** Format: int32 */
+            dueOffsetDays: number | null;
             evidence: components["schemas"]["OffboardingEvidence"];
+            evidenceRequired: boolean;
             /** @description `connector:<provider/rule/target>` or `system:<id>`. */
             key: string;
             kind: components["schemas"]["OffboardingSystemKind"];
@@ -26962,10 +26974,13 @@ export interface components {
             observedAt: string | null;
             /** @description The check recorded for that run. */
             observedCheckId: string | null;
+            owner: components["schemas"]["PersonRef"] | null;
+            /** @description Whether the named owner still has program management access. */
+            ownerEligible: boolean | null;
             provider: components["schemas"]["ConnectorProvider"] | null;
             /**
              * Format: date
-             * @description The day the removal counts on.
+             * @description The day the removal or checklist completion counts on.
              */
             removedOn: string | null;
             state: components["schemas"]["OffboardingState"];
@@ -27071,15 +27086,21 @@ export interface components {
             archivedAt: string | null;
             /** Format: date-time */
             createdAt: string;
+            /** Format: int32 */
+            dueOffsetDays: number | null;
+            evidenceRequired: boolean;
             id: string;
             kind: components["schemas"]["OffboardingSystemKind"];
             name: string;
+            owner: components["schemas"]["PersonRef"] | null;
+            /** @description Whether the named owner still has program management access. */
+            ownerEligible: boolean | null;
         };
         /**
          * @description What kind of system an item is.
          * @enum {string}
          */
-        OffboardingSystemKind: "connector" | "system" | "shared_account";
+        OffboardingSystemKind: "connector" | "system" | "shared_account" | "checklist";
         OffboardingSystemResponse: {
             access: components["schemas"]["Member"];
             system: components["schemas"]["OffboardingSystem"];
@@ -79710,7 +79731,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description System added; it applies to everyone who left on or after today and to earlier leavers until it is archived */
+            /** @description Checklist items apply only to new departures from creation until archive. Manual systems also apply to earlier departures. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -79791,7 +79812,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description System archived; it no longer applies to people who leave from today, and its confirmations stay */
+            /** @description Checklist items stop applying to new departures immediately. Manual systems apply through today UTC. Confirmations stay. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79931,7 +79952,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Removal confirmed; the leaver's record as it stands now */
+            /** @description Item confirmed; the leaver's record as it stands now */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -79985,7 +80006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Removal could not be confirmed */
+            /** @description Item could not be confirmed */
             500: {
                 headers: {
                     [name: string]: unknown;
