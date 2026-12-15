@@ -72402,7 +72402,7 @@
             }
           },
           "201": {
-            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval",
+            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed",
             "content": {
               "application/json": {
                 "schema": {
@@ -153748,6 +153748,33 @@
           }
         ]
       },
+      "ReviewSignals": {
+        "type": "object",
+        "description": "What the vendor's public signals showed when a review was recorded.",
+        "required": [
+          "met",
+          "total",
+          "readAt"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the oldest listed domain was last read; null when one had never been read."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ReviewState": {
         "type": "string",
         "description": "The review time state, computed on the server against its UTC date and the due-soon setting.",
@@ -169572,6 +169599,7 @@
           "documentsNotShared",
           "decision",
           "decisionNotes",
+          "publicSignals",
           "findings",
           "recordedAt"
         ],
@@ -169608,6 +169636,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "publicSignals": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewSignals",
+                "description": "What the vendor's public signals showed when the review was recorded, after its listed\ndomains were read again; null when it listed none, or for a review recorded before\nreviews kept them."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "questionnaire": {
             "oneOf": [
