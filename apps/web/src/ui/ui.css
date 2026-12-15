@@ -1059,8 +1059,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   font-family: var(--font-family-code);
 }
 
-/* A requirement code stays whole when it fits the line; only a code longer than the line breaks inside it. */
-.oc-requirement-code,
 .oc-setting-code {
   display: inline-block;
   max-inline-size: 100%;
