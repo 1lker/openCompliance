@@ -191,7 +191,7 @@ export default function LeaverList({
         ) : (
           <EmptyState variant="first-use"
             action={<Button label={hasChecklist ? "Offboarding settings" : "Systems & deadline"} variant="secondary" onClick={onOpenSetup} />}>
-            When someone leaves the directory, through the HR roster or the workspace, they appear here with each
+            When someone leaves the directory, through the HR roster or the workspace, they appear here with each{" "}
             {hasChecklist ? "access removal and checklist item." : "system their access must be removed from and the proof that it was."}
           </EmptyState>
         )
