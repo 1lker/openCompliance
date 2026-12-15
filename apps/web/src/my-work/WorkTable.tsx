@@ -289,7 +289,7 @@ function groupDate(item: QueueRow, asOf: string): ReactNode {
 }
 
 /** Some sources return a machine identifier in the display-name field too. */
-function accountLabel(account: Pick<FailedGroup, "targetName" | "targetId">): string {
+function accountLabel(account: NonNullable<WorkItem["checkAccount"]>): string {
   const name = account.targetName.trim();
   const machineName = /^(?:[0-9]+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i;
   if (name && !machineName.test(name) && !name.startsWith("example:")) return name;
