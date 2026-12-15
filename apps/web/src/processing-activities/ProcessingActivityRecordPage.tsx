@@ -8,7 +8,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useRouter } from "@tanstack/react-router";
@@ -95,6 +94,7 @@ import {
   type DpiaScreening,
   type ProcessingActivity,
 } from "./types";
+import { Pager, RecordNotFound } from "../ui/states";
 
 type RecordOverlay =
   | "edit"
@@ -854,10 +854,11 @@ function ActivityTab({
         )}
 
         {showPagination && (
-          <Pagination
-            variant="none"
+          <Pager
             label="Activity pages"
             page={page}
+            pageSize={CATALOG_PAGE_SIZE}
+            itemCount={pageEvents.length}
             hasMore={hasMore}
             isDisabled={loadingMore}
             onChange={setPage}
@@ -967,12 +968,7 @@ export default function ProcessingActivityRecordPage({
   if (notFound) {
     return (
       <Page type="record" title="Processing activity" breadcrumbs={breadcrumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Processing activity not found"
-          description="It may not exist in this workspace, or you may not have access to it."
-          actions={<Link href={backHref}>Back to processing activities</Link>}
-        />
+        <RecordNotFound title="Processing activity not found" back={{ href: backHref, label: "Back to processing activities" }} />
       </Page>
     );
   }

@@ -21,7 +21,9 @@ use crate::{
         catalogue::{self, PolicyNeed},
     },
     route_guard::{ADMINISTER, MANAGE_PROGRAM, OWN_CONTROLS},
-    setup_checklist::{self, ActivePack, Counted, JudgedPack, SCOPE_KINDS, StepKey},
+    setup_checklist::{
+        self, ActivePack, Counted, JudgedPack, RESPONSIBILITIES, SCOPE_KINDS, StepKey,
+    },
 };
 
 /// SQL predicate: the framework pack aliased `p` is active in its workspace.
@@ -414,7 +416,7 @@ async fn workspace_has_setup_policy(
     entries: &[String],
     unconditional: &[bool],
 ) -> Result<bool, AppError> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
              SELECT 1
              FROM unnest($2::text[], $3::boolean[]) AS req(entry_id, unconditional)
@@ -438,7 +440,7 @@ async fn workspace_has_setup_policy(
                )
          )",
         controls = current_control_definitions(),
-    ))
+    )))
     .bind(workspace)
     .bind(entries)
     .bind(unconditional)
@@ -561,6 +563,17 @@ fn derive_program_steps(
                 detail,
             });
         }
+    }
+    if counted.responsibilities_held < RESPONSIBILITIES {
+        steps.push(OpenStep {
+            key: StepKey::ResponsibilitiesAssigned,
+            parent_id: None,
+            title: "Name who is accountable".to_owned(),
+            detail: format!(
+                "{} of {RESPONSIBILITIES} responsibilities have a holder",
+                counted.responsibilities_held
+            ),
+        });
     }
     if counted.applicable > 0 && counted.scheduled < counted.applicable {
         steps.push(OpenStep {
@@ -746,6 +759,7 @@ mod tests {
             [
                 StepKey::FrameworksActive,
                 StepKey::ScopeRecorded,
+                StepKey::ResponsibilitiesAssigned,
                 StepKey::VendorsTiered,
                 StepKey::RisksAssessed,
                 StepKey::AuditorInvited,
@@ -767,6 +781,7 @@ mod tests {
             controls: 10,
             in_statement: 10,
             owned: 10,
+            responsibilities_held: RESPONSIBILITIES,
             applicable: 10,
             scheduled: 10,
             assigned: 1,
@@ -862,6 +877,7 @@ mod tests {
             assessed: 1,
             engagements: 1,
             with_auditor: 1,
+            responsibilities_held: RESPONSIBILITIES,
             packs: vec![JudgedPack {
                 pack: custom(4),
                 policies: (0, 0),

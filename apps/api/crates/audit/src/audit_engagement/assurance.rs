@@ -276,13 +276,13 @@ pub(super) async fn freeze_scope(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<(), AppError> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE audit_engagement_scope_entries a SET revision = s.revision, in_scope = ({})::jsonb
          FROM program_scope_current_entries s
          WHERE (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
            AND a.workspace_id = $1 AND a.engagement_id = $2",
         in_scope_sql()
-    ))
+    )))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .execute(connection)
@@ -377,7 +377,7 @@ pub(super) async fn store(
     }
     // The period's end is exclusive and the register's bounds inclusive, so the last day is the one
     // before it; a point-in-time engagement's period is its as-of date alone.
-    let refused = sqlx::query_scalar::<_, Option<sqlx::types::Json<Vec<ScopeEntryRef>>>>(&format!(
+    let refused = sqlx::query_scalar::<_, Option<sqlx::types::Json<Vec<ScopeEntryRef>>>>(sqlx::AssertSqlSafe(format!(
         "SELECT json_agg(json_build_object('id', s.id::text, 'kind', s.kind, 'name', s.name, 'inScope', {})
                          ORDER BY s.name, s.id)
          FROM (SELECT workspace_id, id AS scope_entry_id FROM program_scope_entries
@@ -385,7 +385,7 @@ pub(super) async fn store(
          JOIN program_scope_current_entries s ON (s.workspace_id, s.id) = (a.workspace_id, a.scope_entry_id)
          WHERE NOT program_scope_entry_in_scope(a.workspace_id, a.scope_entry_id, $3, $4::date - 1)",
         in_scope_sql()
-    ))
+    )))
     .bind(workspace_id)
     .bind(&attributes.scope_entry_ids)
     .bind(engagement.period_from)

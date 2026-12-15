@@ -234,7 +234,7 @@ async fn holds_request_upload(
                AND s.control_id = $3 AND s.evidence_request_id = $4 AND s.attempt = $5
                AND rev.decision IN ({ACCEPTING_DECISIONS}))"
     );
-    sqlx::query_scalar(&query)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(&query[..]))
         .bind(&engagement.workspace_id)
         .bind(&engagement.id)
         .bind(control_id)

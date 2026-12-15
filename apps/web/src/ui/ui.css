@@ -223,6 +223,7 @@ nav > ol > li:not(:first-child) > [aria-hidden="true"] {
 nav > ol > li > :is(a[href], button) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
   min-block-size: var(--spacing-6);
   min-inline-size: var(--spacing-6);
@@ -429,6 +430,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-actions-stretched {
   inline-size: 100%;
+}
+
+/* Line test: a row that opens with a ghost button starts its label on the text edge above (Astryx's ghost inline padding is --spacing-3). */
+.oc-actions-flush {
+  margin-inline-start: calc(-1 * var(--spacing-3));
 }
 
 .oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
@@ -709,6 +715,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   border-end-end-radius: var(--radius-container);
 }
 
+/* An empty register shows its one empty line where the first row would be, with no column names above it. */
+.oc-register-table[data-oc-empty="true"] thead {
+  display: none;
+}
+
 /* A focused row title rings the whole row, in the row's own shape, instead of the title alone. */
 .oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td,
 .oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td {
@@ -740,6 +751,23 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-indented-row {
   padding-inline-start: var(--spacing-4);
+}
+
+/* NestedWorkItemRow: state, person and due on one wrapping line; stacked in reading order on a phone. */
+.oc-nested-work-item-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+@media (width < 40rem) {
+  .oc-nested-work-item-facts {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-1);
+  }
 }
 
 .oc-row-trigger {
@@ -775,8 +803,126 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   padding-block: var(--spacing-3);
 }
 
+/* The text bars are sized in % of this column, which had no width of its own and drew nothing. */
+.oc-skeleton-row > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/*
+ * Placeholders read as examples, not as saved values: lighter than entered text (Astryx draws them in
+ * --color-text-secondary, #474747 on white, close to a filled value) and still 4.5:1 on the field.
+ */
+:root {
+  --oc-placeholder-ink: light-dark(#767676, #8a8a8a);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--oc-placeholder-ink) !important;
+}
+
+/* A connector tile's glyph keeps 4.5:1 on its tile in both modes. */
+.oc-mark-tile svg {
+  color: light-dark(#5e5e5e, #c6c6c6);
+}
+
+/* A heading that keeps the surrounding text's face (a notice title at outline level 4). */
+.oc-inherit-heading {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+/*
+ * The split skeleton (Evidence) stands where SplitView will: list and detail side by side from 1024 px, the detail
+ * taking the larger share (PANE_DEFAULT_SHARE), stacked below.
+ */
+.oc-skeleton-split {
+  display: grid;
+  gap: var(--spacing-6);
+}
+
+@media (min-width: 1024px) {
+  .oc-skeleton-split {
+    grid-template-columns: minmax(20rem, 42fr) minmax(20rem, 58fr);
+    gap: var(--spacing-8);
+  }
+}
+
 .oc-sign-in-content {
   min-inline-size: 0;
+}
+
+/* Sign-in brand panel: from 1024 px the start side of the window; narrower, one line in the top bar. */
+.oc-sign-in-split {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100dvh;
+}
+
+.oc-sign-in-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-sign-in-brand {
+  display: none;
+}
+
+@media (width >= 64rem) {
+  .oc-sign-in-split {
+    flex-direction: row;
+    block-size: 100dvh;
+  }
+
+  .oc-sign-in-brand {
+    position: relative;
+    display: flex;
+    flex: 0 0 42%;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--spacing-6);
+    padding: var(--spacing-8);
+    border-inline-end: 1px solid var(--color-border);
+    background-color: var(--color-background-body);
+    background-image:
+      linear-gradient(to right, var(--color-border) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--color-border) 1px, transparent 1px);
+    background-size: var(--spacing-8) var(--spacing-8);
+    background-position: -1px -1px;
+  }
+
+  /* The grid fades out towards the copy so the words sit on a clear canvas. */
+  .oc-sign-in-brand::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 30% 75%, var(--color-background-body) 30%, transparent 80%);
+    pointer-events: none;
+  }
+
+  .oc-sign-in-brand > * {
+    position: relative;
+  }
+
+  .oc-sign-in-brand-copy {
+    max-inline-size: 26rem;
+  }
+
+  .oc-sign-in-main {
+    block-size: 100dvh;
+  }
+
+  .oc-sign-in-header-brand {
+    visibility: hidden;
+  }
+
+  .oc-sign-in-header-line {
+    display: none;
+  }
 }
 
 .oc-written-text {
@@ -863,7 +1009,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex-wrap: wrap;
   column-gap: var(--oc-fact-slot);
   min-inline-size: 0;
-  overflow: hidden;
+  /*
+   * Only the inline axis clips (the separator slot before a line's first fact), and it leaves room for a focus ring:
+   * a link's outline above, below and at the ends of the line is drawn whole.
+   */
+  overflow-x: clip;
+  overflow-y: visible;
+  overflow-clip-margin: 3px;
 }
 
 .oc-status-facts {
@@ -948,7 +1100,14 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   overflow-wrap: anywhere;
 }
 
-.oc-register-table[data-oc-whole-words="true"] .oc-status-fact {
+/*
+ * While a stackable register shows columns, no text in it breaks inside a word: a box that may break anywhere also lets
+ * its column shrink to one letter, so the register would cut a word in two where it should stack instead. The cells
+ * themselves say so (`RegisterTable`); this keeps facts, names, links and written text inside them from taking it back.
+ * Only a machine value shown whole still breaks, at the separators `BreakAtSeparators` marks.
+ */
+.oc-register-table[data-oc-whole-words="true"] :is(th, td) :not(.oc-break-at-separators, .oc-break-at-separators *, :has(.oc-break-at-separators)) {
+  --_astryx-text-overflow-wrap: normal;
   overflow-wrap: normal;
 }
 
@@ -974,6 +1133,16 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /* A machine identifier in a list or summary: monospace at its line's size, with no chip (DESIGN.md 4.2). */
 .oc-machine-text {
   font-family: var(--font-family-code);
+}
+
+/* A hyphen of a requirement code with the character after it: the line never breaks between them (RequirementCode). */
+.oc-code-hyphen {
+  white-space: nowrap;
+}
+
+/* A CommaList reads as one sentence: its links are drawn inline, as Astryx draws a link inside a clamped Text, so the comma is plain text after a link's last word and a line breaks between items or inside a long title, never before a comma. */
+.oc-comma-item a {
+  display: inline;
 }
 
 .oc-setting-code {
@@ -1045,6 +1214,11 @@ a:has(.oc-break-at-separators) {
 .oc-region-menu {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/* A region whose title is not drawn keeps its hidden heading at its own top, where focus and a screen reader find it. */
+.oc-region[data-title-hidden="true"] {
+  position: relative;
 }
 
 .oc-region-title-row {
@@ -1233,12 +1407,20 @@ a:has(.oc-break-at-separators) {
 /*
  * A page strip's facts share one row with each column as wide as its fact needs, and the room left over is shared
  * between them. Equal columns crushed a long value onto three lines beside a short one; `Facts` turns a row that
- * still wraps a value into label and value pairs.
+ * still wraps a value into label and value pairs. A record's strip above its tabs tries equal columns first (`Facts`).
  */
 .oc-facts[data-oc-facts-row="true"] > dl {
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: auto;
+}
+
+/*
+ * Below 640 px the facts sit two by two in Astryx's even columns; a fact whose value does not fit its column (`Facts`
+ * measures it) takes the whole row, so no word or status breaks and nothing is cut.
+ */
+.oc-facts[data-oc-facts-narrow-grid="true"] > dl > [data-oc-fact-wide="true"] {
+  grid-column: 1 / -1;
 }
 
 /*
@@ -1253,8 +1435,8 @@ a:has(.oc-break-at-separators) {
 
 /*
  * The pairs: one fact per line, the label column as wide as the longest label so the values share one edge, the
- * same rhythm as the facts below 640 px. The facts keep their elements (each a label over its value), so changing
- * between row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
+ * same rhythm as a peek's facts. The facts keep their elements (each a label over its value), so changing between
+ * row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
  */
 .oc-facts[data-oc-facts-pairs="true"] > dl {
   grid-template-columns: max-content minmax(0, 1fr);
@@ -1306,7 +1488,25 @@ a:has(.oc-break-at-separators) {
   .oc-wrap-button {
     min-block-size: var(--spacing-11);
   }
+}
 
+/*
+ * A tab strip's scroll arrows are a mouse-only aid (Astryx hides them without hover, and they are aria-hidden;
+ * touch scrolls the strip, the keyboard moves through the tabs). Under the narrow touch rule they grew to 44px,
+ * wider than the 32px edge fade and the inset that keeps the selected tab clear, so an arrow covered a tab.
+ * With a fine pointer they keep Astryx's own size, centred on the taller narrow tabs. Matched by role and attributes
+ * (the arrows are the hidden buttons beside a tablist), as DESIGN.md 4.8 keeps Astryx's class names out of ui.css.
+ */
+@media (width < 40rem) and (pointer: fine) {
+  :where([role="tablist"]) ~ button[aria-hidden="true"] {
+    min-block-size: 0;
+    min-inline-size: 0;
+    inset-block: 0;
+    margin-block: auto;
+  }
+}
+
+@media (width < 40rem), (pointer: coarse) {
   a[href]:not(:is(p, span) a):has(.oc-break-at-separators) {
     min-inline-size: var(--spacing-11);
   }
@@ -1599,6 +1799,15 @@ a:has(.oc-break-at-separators) {
   overflow-wrap: anywhere;
 }
 
+/*
+ * DESIGN.md 1.6: a wide form drawer keeps its width for tables, pickers and long text, but a field stops at the
+ * 40rem field width, so a name or email box never stretches across a 760 px drawer. The theme's `field` style in
+ * `appearance.tsx` reads the variable.
+ */
+.oc-form-drawer-content {
+  --oc-field-max: 40rem;
+}
+
 .oc-peek-header-stacked {
   min-inline-size: 0;
   padding-inline: var(--spacing-4);
@@ -1717,4 +1926,74 @@ a:has(.oc-break-at-separators) {
   align-items: center;
   block-size: calc(var(--text-supporting-size) * var(--text-supporting-leading));
   flex-shrink: 0;
+}
+
+/*
+ * A whole-page state (FullPageState) sits in the middle of the content area, a third of
+ * the way down, so it reads as the page and not as a line above an empty list.
+ */
+.oc-full-page-state {
+  display: flex;
+  justify-content: center;
+  padding-block: clamp(var(--spacing-8), 14vh, calc(var(--spacing-12) * 3)) var(--spacing-8);
+  text-align: center;
+}
+
+.oc-full-page-state-code {
+  display: block;
+  color: var(--color-text-secondary);
+  opacity: 0.45;
+  font-size: calc(var(--text-heading-1-size) * 2.25);
+  line-height: 1;
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  user-select: none;
+}
+
+.oc-full-page-state-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-lg);
+  block-size: var(--size-element-lg);
+  border-radius: var(--radius-element);
+  background: var(--color-background-gray);
+  color: var(--color-icon-secondary);
+}
+
+.oc-full-page-state-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+/* ActionLink (DESIGN.md §4.4): keeps its own width in an action row at every width. */
+.oc-action-link {
+  display: inline-flex;
+  min-inline-size: 0;
+}
+
+/* RegisterTable: the visible label beside a one-column list's select-all checkbox. */
+.oc-select-all-label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
+.oc-wide-tile {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.oc-wide-tile-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-3);
+  row-gap: var(--spacing-1);
+  min-inline-size: 0;
 }

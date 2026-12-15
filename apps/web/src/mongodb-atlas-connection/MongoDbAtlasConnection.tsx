@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +15,7 @@ import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  EmptyState,
   Facts,
   MachineText,
   Page,
@@ -298,7 +298,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           provider="mongodb_atlas"
           labelledBy={headingId}
           access={access}
-          consequence="MongoDB Atlas tests cannot run until the server administrator configures a read-only OAuth 2.0 Service Account client secret file for this workspace."
+          consequence="MongoDB Atlas tests cannot run until an administrator configures a read-only OAuth 2.0 Service Account client secret file for this workspace."
         />
       </Page>
     );
@@ -521,11 +521,12 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           <TestsTable latestRun={latestRun} running={running} />
         ) : (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title={disconnected ? "Reconnect MongoDB Atlas" : "Connect MongoDB Atlas"}
-            description="Connect a MongoDB Atlas organization using a read-only OAuth 2.0 Service Account. The client secret stays in the server's secret file."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Connect a MongoDB Atlas organization using a read-only OAuth 2.0 Service Account. The client secret stays in the server's secret file."
+          >
+            {disconnected ? "Reconnect MongoDB Atlas" : "Connect MongoDB Atlas"}
+          </EmptyState>
         )}
       </Region>
 

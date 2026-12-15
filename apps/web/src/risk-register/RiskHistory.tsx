@@ -1,9 +1,7 @@
-import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
@@ -15,12 +13,14 @@ import { DateText } from "../ui/DateText";
 import {
   ContentStack,
   DividerRows,
+  EmptyState,
   Facts,
   InlineFact,
   InlineFacts,
   InlineRow,
-  MachineText,
+  RequirementCode,
   TightStack,
+  TimelineEntry,
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -106,7 +106,13 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
     label: "ISO 27001 Annex A codes",
     read: (risk) => ((risk.annexACodes?.length ?? 0) > 0 ? risk.annexACodes!.join(",") : null),
     show: (risk) => ((risk.annexACodes?.length ?? 0) > 0
-      ? <MachineText>{risk.annexACodes!.join(", ")}</MachineText>
+      ? (
+        <Text>
+          {risk.annexACodes!.map((code, index) => (
+            <Fragment key={code}>{index > 0 && ", "}<RequirementCode>{code}</RequirementCode></Fragment>
+          ))}
+        </Text>
+      )
       : <Absent />),
   },
 ];
@@ -169,46 +175,21 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
   );
 
   return (
-    <ContentStack>
-      <TightStack>
-        <InlineRow>
-          <Text weight="semibold">
-            Revision {risk.revision}
-            {risk.revision === 1 ? " · Created" : ""}
-          </Text>
-          {risk.treatment?.strategy === "accept" && (risk.acceptance || ownerAccepted) && (
-            <LifecycleText
-              kind="risk_acceptance"
-              state={risk.acceptance ? risk.acceptance.state : "approved"}
-              detail={!risk.acceptance && ownerAccepted ? "owner sign-off" : undefined}
-            />
-          )}
-        </InlineRow>
-        <InlineFacts>
-          <InlineFact>{actor}</InlineFact>
-          <InlineFact><DateText value={timestamp} withTime /></InlineFact>
-        </InlineFacts>
-      </TightStack>
-
-      {risk.revision > 1 && previous && changes.length > 0 && (
-        <Facts placement="stack" aria-label="Changed fields">
-          {changes.map((change) => (
-            <MetadataListItem key={change.key} label={change.label}>
-              <InlineRow vAlign="start">
-                {change.before}
-                <Text color="secondary">→</Text>
-                {change.after}
-              </InlineRow>
-            </MetadataListItem>
-          ))}
-        </Facts>
-      )}
-
+    <TimelineEntry
+      title={`Revision ${risk.revision}`}
+      status={risk.treatment?.strategy === "accept" && (risk.acceptance || ownerAccepted) ? (
+        <LifecycleText
+          kind="risk_acceptance"
+          state={risk.acceptance ? risk.acceptance.state : "approved"}
+          detail={!risk.acceptance && ownerAccepted ? "owner sign-off" : undefined}
+        />
+      ) : undefined}
+      meta={[risk.revision === 1 && "Created", actor, <DateText key="at" value={timestamp} withTime />]}
+      changes={risk.revision > 1 && previous ? changes : undefined}
+      noChanges={risk.revision > 1 && previous ? "No risk fields changed." : undefined}
+      full={<FullRevisionFacts risk={risk} />}
+    >
       {handoverReason !== undefined && <WrittenText as="p">{handoverReason}</WrittenText>}
-
-      {risk.revision > 1 && previous && changes.length === 0 && (
-        <Text as="p" color="secondary">No risk fields changed.</Text>
-      )}
 
       {hasAcceptanceFacts && (
         <Facts placement="stack" aria-label="Acceptance activity">
@@ -247,11 +228,7 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
           )}
         </Facts>
       )}
-
-      <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-        <FullRevisionFacts risk={risk} />
-      </Collapsible>
-    </ContentStack>
+    </TimelineEntry>
   );
 }
 
@@ -395,8 +372,14 @@ export default function RiskHistory({ current, access, onAccessError }: {
           ))}
         </DividerRows>
       ) : data && revisions.length === 0 && (
-        <EmptyState isCompact headingLevel={2} title="No risk revisions recorded"
-          description="Reassessing this risk records each revision here." />
+        <EmptyState
+          headingLevel={2}
+          variant="first-use"
+          placement="region"
+          hint="Reassessing this risk records each revision here."
+        >
+          No risk revisions recorded
+        </EmptyState>
       )}
       <ScopePageActions
         label="risk revisions"

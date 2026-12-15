@@ -400,10 +400,10 @@ pub async fn required(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let after = query.after.as_deref().map(positive_id).transpose()?;
-    let packs = sqlx::query_as::<_, (String, String, String)>(&format!(
+    let packs = sqlx::query_as::<_, (String, String, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT p.framework, p.edition, p.name FROM framework_packs p
          WHERE p.workspace_id = $1 AND p.origin = 'shipped' AND {PACK_ACTIVE} ORDER BY p.id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .fetch_all(&mut *tx)
     .await
@@ -436,8 +436,9 @@ pub async fn required(
         })
         .map(|(entry, _)| *entry)
         .collect();
-    let mut controls = sqlx::query_as::<_, (i64, i32, String, String, bool)>(&format!(
-        "SELECT c.id, c.revision, c.definition->>'title', entry.library_entry_id,
+    let mut controls =
+        sqlx::query_as::<_, (i64, i32, String, String, bool)>(sqlx::AssertSqlSafe(format!(
+            "SELECT c.id, c.revision, c.definition->>'title', entry.library_entry_id,
                 COALESCE(c.definition->>'applicability' = 'excluded', false)
          FROM ({definitions}) c
          JOIN control_adoption_entries entry
@@ -447,16 +448,16 @@ pub async fn required(
                 OR entry.library_entry_id = ANY($5))
            AND ($2::bigint IS NULL OR c.id > $2)
          ORDER BY c.id LIMIT $3",
-        definitions = current_control_definitions(),
-    ))
-    .bind(&member.workspace_id)
-    .bind(after)
-    .bind((PAGE_SIZE + 1) as i64)
-    .bind(&entries)
-    .bind(&unconditional)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+            definitions = current_control_definitions(),
+        )))
+        .bind(&member.workspace_id)
+        .bind(after)
+        .bind((PAGE_SIZE + 1) as i64)
+        .bind(&entries)
+        .bind(&unconditional)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let mut not_adopted = Vec::new();
     if after.is_none() {
         let adopted: Vec<String> = sqlx::query_scalar(
@@ -500,10 +501,10 @@ pub async fn required(
         })
         .collect();
     let ids: Vec<i64> = controls.iter().map(|(id, ..)| *id).collect();
-    let links = sqlx::query_as::<_, LinkRow>(&format!(
+    let links = sqlx::query_as::<_, LinkRow>(sqlx::AssertSqlSafe(format!(
         "{LINK_SELECT} AND link.control_id = ANY($2) AND link.unlinked_at IS NULL
          AND policy.retired_at IS NULL ORDER BY link.id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&ids)
     .fetch_all(&mut *tx)
@@ -661,9 +662,9 @@ pub async fn link(
         return Err(errors::invalid_code(ErrorCode::TooManyControls));
     }
     require_policy(&mut tx, &member, id, true).await?;
-    let replay = sqlx::query_as::<_, LinkRow>(&format!(
+    let replay = sqlx::query_as::<_, LinkRow>(sqlx::AssertSqlSafe(format!(
         "{LINK_SELECT} AND link.linked_by_member_id = $2 AND link.request_id = $3 ORDER BY link.id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.request_id)
@@ -732,9 +733,9 @@ pub async fn link(
         )
         .await?;
     }
-    let created = sqlx::query_as::<_, LinkRow>(&format!(
+    let created = sqlx::query_as::<_, LinkRow>(sqlx::AssertSqlSafe(format!(
         "{LINK_SELECT} AND link.linked_by_member_id = $2 AND link.request_id = $3 ORDER BY link.id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.request_id)
@@ -841,12 +842,14 @@ pub async fn unlink(
             .await?;
         }
     }
-    let row = sqlx::query_as::<_, LinkRow>(&format!("{LINK_SELECT} AND link.id = $2"))
-        .bind(&member.workspace_id)
-        .bind(link_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let row = sqlx::query_as::<_, LinkRow>(sqlx::AssertSqlSafe(format!(
+        "{LINK_SELECT} AND link.id = $2"
+    )))
+    .bind(&member.workspace_id)
+    .bind(link_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let link = assemble(&mut tx, &member, vec![row])
         .await?
         .pop()
@@ -937,18 +940,20 @@ pub async fn restore(
                 &member,
                 (id, policy_revision),
                 (control, control_revision),
-                "policy_control_linked",
+                "policy_control_link_restored",
             )
             .await?;
         }
         _ => return Err(errors::conflict(ErrorCode::LinkChanged)),
     }
-    let row = sqlx::query_as::<_, LinkRow>(&format!("{LINK_SELECT} AND link.id = $2"))
-        .bind(&member.workspace_id)
-        .bind(link_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let row = sqlx::query_as::<_, LinkRow>(sqlx::AssertSqlSafe(format!(
+        "{LINK_SELECT} AND link.id = $2"
+    )))
+    .bind(&member.workspace_id)
+    .bind(link_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let link = assemble(&mut tx, &member, vec![row])
         .await?
         .pop()
@@ -1164,10 +1169,10 @@ async fn link_page(
     id: i64,
     before: Option<i64>,
 ) -> Result<LinkPage, AppError> {
-    let mut rows = sqlx::query_as::<_, LinkRow>(&format!(
+    let mut rows = sqlx::query_as::<_, LinkRow>(sqlx::AssertSqlSafe(format!(
         "{LINK_SELECT} AND {column} = $2 AND ($3::bigint IS NULL OR link.id < $3)
          ORDER BY link.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -1236,14 +1241,14 @@ async fn requirements_of(
     member: &Member,
     controls: &[i64],
 ) -> Result<HashMap<i64, Vec<LinkedRequirement>>, AppError> {
-    let rows = sqlx::query_as::<_, LinkedRequirement>(&format!(
+    let rows = sqlx::query_as::<_, LinkedRequirement>(sqlx::AssertSqlSafe(format!(
         "SELECT m.control_id, p.framework, p.edition, p.name AS pack_name, r.identifier, r.title
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
          JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
          WHERE m.workspace_id = $1 AND m.control_id = ANY($2) AND m.unmapped_at IS NULL AND {PACK_ACTIVE}
          ORDER BY m.control_id, p.id, r.position"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(controls)
     .fetch_all(connection)
@@ -1266,13 +1271,14 @@ async fn standings(
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let summaries =
-        sqlx::query_as::<_, PolicySummary>(&format!("{SUMMARY_SELECT} AND policy.id = ANY($2)"))
-            .bind(&member.workspace_id)
-            .bind(&ids)
-            .fetch_all(connection)
-            .await
-            .map_err(errors::database_unavailable)?;
+    let summaries = sqlx::query_as::<_, PolicySummary>(sqlx::AssertSqlSafe(format!(
+        "{SUMMARY_SELECT} AND policy.id = ANY($2)"
+    )))
+    .bind(&member.workspace_id)
+    .bind(&ids)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
     summaries
         .into_iter()
         .map(|summary| {

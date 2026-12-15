@@ -4,6 +4,7 @@
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::collections::BTreeMap;
 
 use chrono::{Days, NaiveDate, TimeZone, Utc};
@@ -476,7 +477,7 @@ fn verify_export(check: &CheckResult) -> std::io::Result<portable::Verification>
         bytes.len(),
         portable::MAX_BYTES
     );
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+    let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
     let judges: Vec<_> = rules::JUDGES
         .into_iter()
         .chain(rules::IDENTITY_CENTER_JUDGES)

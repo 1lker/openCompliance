@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
@@ -11,18 +10,19 @@ import type { Control } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRead } from "../settings/workspaceReads";
 import { isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   InlineFacts,
   ItemLines,
-  PageFailure,
   Region,
   RegisterTable,
   TruncatedMachineValue,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -32,6 +32,7 @@ import {
   formatDrillPeekParam,
   parseDrillPeekParam,
 } from "./format";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { RecordRestoreDrillDrawer } from "./RecordRestoreDrillDrawer";
 import { RestoreDrillPeek } from "./RestoreDrillPeek";
 import type { RestoreDrill } from "./transport";
@@ -138,8 +139,8 @@ function RestoreDrillsSectionInner({
   const handleScopeFailure = useCallback(
     (err: unknown): boolean => {
       if (isAuthError(err)) {
-        setAttachingDrill(null);
-        onAccessChange(err);
+        // A refused attach stays in its drawer with the chosen control while the drawer holds the refusal.
+        refuseUnlessDeferred(onAccessChange, err, () => setAttachingDrill(null));
         return true;
       }
       return false;
@@ -172,7 +173,8 @@ function RestoreDrillsSectionInner({
     [toast],
   );
 
-  const coordinated = useWorkspaceRead("restoreDrills", {
+  // A failed read is the Workspace page's one banner; the region says only that its list is not available.
+  useWorkspaceRead("restoreDrills", {
     failed: Boolean(failure) && !unavailable,
     hasResult: Boolean(pageData),
     loadedAt: loadedAt || undefined,
@@ -180,7 +182,29 @@ function RestoreDrillsSectionInner({
     retry,
   });
 
-  if (unavailable) return null;
+  // The drawers stay mounted when the section withdraws: a drawer that holds a refused save keeps what was entered.
+  const drawers = (
+    <>
+      <RecordRestoreDrillDrawer
+        access={access}
+        isOpen={recordingDrill}
+        onClose={() => setRecordingDrill(false)}
+        onRecorded={handleRecorded}
+        onAccessChange={onAccessChange}
+      />
+      <AttachDrillDrawer
+        access={access}
+        drill={attachingDrill}
+        isOpen={attachingDrill !== null}
+        onClose={() => setAttachingDrill(null)}
+        onAttached={handleAttached}
+        onScopeFailure={handleScopeFailure}
+        onAccessRefresh={handleAccessRefresh}
+      />
+    </>
+  );
+
+  if (unavailable) return drawers;
 
   const canAttach = reachesSection(access, "attachRestoreDrill");
 
@@ -297,10 +321,11 @@ function RestoreDrillsSectionInner({
   ];
 
   const pagination = page > 1 || hasMore ? (
-    <Pagination
-      variant="none"
+    <Pager
       label="Restore drill pages"
       page={page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={drills.length}
       hasMore={hasMore}
       isDisabled={!settled}
       onChange={handlePageChange}
@@ -320,30 +345,7 @@ function RestoreDrillsSectionInner({
         )}
       >
         {loading && <RegionSkeleton label="Loading restore drills" rows={3} />}
-        {failure && !pageData && (
-          coordinated ? (
-            <Text color="secondary">Not available</Text>
-          ) : (
-            <PageFailure
-              kind="load"
-              headingLevel={3}
-              title="Restore drills could not be loaded"
-              isRetrying={isFetching}
-              onRetry={retry}
-            />
-          )
-        )}
-        {failure && pageData && !coordinated && (
-          <PageFailure
-            kind="refresh"
-            headingLevel={3}
-            title="Restore drills could not be loaded"
-            description={loadedAt ? undefined : "Showing the last loaded page."}
-            loadedAt={loadedAt || undefined}
-            isRetrying={isFetching}
-            onRetry={retry}
-          />
-        )}
+        {failure && !pageData && <Text color="secondary">Not available</Text>}
         {pageData && drills.length === 0 && page === 1 && (
           <EmptyState
             isCompact
@@ -394,22 +396,7 @@ function RestoreDrillsSectionInner({
         onNext={nextDrill ? () => openPeek(nextDrill.id, true) : undefined}
         hasNavigation={drills.length > 1 && peekIndex >= 0}
       />
-      <RecordRestoreDrillDrawer
-        access={access}
-        isOpen={recordingDrill}
-        onClose={() => setRecordingDrill(false)}
-        onRecorded={handleRecorded}
-        onAccessChange={onAccessChange}
-      />
-      <AttachDrillDrawer
-        access={access}
-        drill={attachingDrill}
-        isOpen={attachingDrill !== null}
-        onClose={() => setAttachingDrill(null)}
-        onAttached={handleAttached}
-        onScopeFailure={handleScopeFailure}
-        onAccessRefresh={handleAccessRefresh}
-      />
+      {drawers}
     </>
   );
 }

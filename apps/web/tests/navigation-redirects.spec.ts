@@ -70,7 +70,7 @@ const statementEntry: StatementEntry = {
 };
 
 const LEGACY_REDIRECT_CASES: readonly { from: string; toPath: string; expectedParams?: Record<string, string> }[] = [
-  { from: "/setup-check", toPath: "/settings/workspace" },
+  { from: "/setup-check", toPath: "/settings/workspace", expectedParams: { section: "server-health" } },
   { from: "/members", toPath: "/settings/members" },
   { from: "/tokens", toPath: "/settings/api-tokens" },
   { from: "/notifications?status=failed&after=10", toPath: "/settings/notifications", expectedParams: { status: "failed", after: "10" } },
@@ -123,7 +123,7 @@ test("every legacy path and ?view= query redirects cleanly with replace: true an
   // Legacy /?view=... query redirects also land on canonical paths with params intact.
   const legacyViewCases: readonly { from: string; toPath: string; params?: Record<string, string> }[] = [
     { from: "/?view=members", toPath: "/settings/members" },
-    { from: "/?view=setup-check", toPath: "/settings/workspace" },
+    { from: "/?view=setup-check", toPath: "/settings/workspace", params: { section: "server-health" } },
     { from: "/?view=connector-coverage&connector=aws", toPath: "/connectors/coverage", params: { connector: "aws" } },
     { from: "/?view=engagements&engagement=eng-1", toPath: "/audits/engagements", params: { engagement: "eng-1" } },
     {
@@ -201,6 +201,22 @@ test("legacy redirects use replace: true so Browser Back unwinds without bouncin
   expect(landedPeek.searchParams.get("tab")).toBe("applicability");
   expect(landedPeek.searchParams.get("peek")).toBe("statement:48");
   await expect(page.getByRole("dialog", { name: statement.title })).toBeVisible();
+});
+
+test("the old applicability statements address moves to the Frameworks tab without waiting for the framework read", async ({ page }) => {
+  await mockOperatorWorkspace(page);
+  await mockReadiness(page, operator);
+  // The framework list fails: the redirect does not depend on it, so the reader still lands on the tab.
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.route(/\/api\/program\/applicability-statements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, statements: [statement], nextBefore: null } }),
+  );
+  await page.goto("/applicability-statements?q=FY2026");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/frameworks");
+  const landed = new URL(page.url());
+  expect(landed.searchParams.get("tab")).toBe("applicability");
+  expect(landed.searchParams.get("q")).toBe("FY2026");
+  await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 });
 
 test("cold-loading moved legacy paths reads /api/session once without Page not found flash and SPA-intercepts legacy links", async ({ page }) => {
@@ -301,7 +317,7 @@ test("legacy redirects preserve role restrictions and make zero unauthorized API
   for (const [legacyPath, canonicalPath] of [
     ["/members", "/settings/members"],
     ["/tokens", "/settings/api-tokens"],
-    ["/setup-check", "/settings/workspace"],
+    ["/setup-check", "/settings/workspace\\?section=server-health"],
     ["/migrations", "/settings/import"],
   ] as const) {
     await page.goto(legacyPath);

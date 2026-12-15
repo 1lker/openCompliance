@@ -9,6 +9,7 @@ import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import {
   listStatements, readStatementDetailPage, type Statement, type StatementDetailPage, type StatementEntry,
 } from "./transport";
@@ -72,8 +73,9 @@ export function useStatementRegister(
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    withdraw(failure);
-    if (isAuthError(failure)) onAccessChange(failure);
+    // A refused save in the open New statement drawer: it holds the refusal with what was typed, and the list stays.
+    if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, () => withdraw(failure));
+    else withdraw(failure);
     return true;
   }, [onAccessChange, withdraw]);
 

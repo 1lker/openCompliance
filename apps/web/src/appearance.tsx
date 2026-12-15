@@ -2,6 +2,7 @@ import {
   DropdownMenu,
   DropdownMenuDivider,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
@@ -12,8 +13,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { flushSync } from "react-dom";
 import { isPublicTrustCenterPath } from "./routes/paths";
 import { APPEARANCE_MENU_MAX_HEIGHT, AppearanceAccentGrid } from "./ui/AppearanceAccentGrid";
+import {
+  AppearanceDialog,
+  openAppearanceDialog,
+  useAppearanceDialogOpen,
+} from "./ui/AppearancePicker";
 import type { ShellCommand } from "./ui/CommandMenu";
 import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeTransition";
+import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
 const storageKey = "open-compliance.appearance";
@@ -36,7 +43,8 @@ type Accent = keyof typeof accents;
 export type Appearance = { mode: Mode; accent: Accent };
 export type ThemeMode = Mode;
 
-const defaultAppearance: Appearance = { mode: "light", accent: "monochrome" };
+// A first visit follows the device (prefers-color-scheme) until the reader picks a mode.
+const defaultAppearance: Appearance = { mode: "system", accent: "monochrome" };
 const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
@@ -157,41 +165,73 @@ const skeletonComponents = {
   },
 } as const;
 
-const appComponents = { ...progressBarComponents, ...badgeComponents, ...statusDotComponents, ...skeletonComponents };
+/**
+ * Controls that read too faint or too loud on the neutral surfaces (IAN-919 contrast pass, 15 Dec 2026):
+ * - a checked CheckboxList or RadioList row is a quiet highlight, not the accent's full-width muted slab;
+ * - upcoming Stepper steps are secondary text, not disabled ink (1.94:1 in dark);
+ * - the chosen segment of a SegmentedControl stands clear of its track in dark mode too (it matched the page surface).
+ */
+const controlContrastComponents = {
+  "list-item": {
+    "selected:selected": {
+      backgroundColor: `light-dark(${neutralPalettes.neutral.light["95"]}, ${neutralPalettes.neutral.dark["20"]})`,
+    },
+  },
+  "step-indicator": {
+    "progress:not-started": { color: "var(--color-text-secondary)" },
+  },
+  "step-label": {
+    "progress:not-started": { color: "var(--color-text-secondary)" },
+  },
+  "segmented-control-item": {
+    "selected:selected": {
+      backgroundColor: `light-dark(${neutralPalettes.neutral.light["100"]}, ${neutralPalettes.neutral.dark["30"]})`,
+    },
+  },
+} as const;
+
+const appComponents = {
+  ...progressBarComponents,
+  ...badgeComponents,
+  ...statusDotComponents,
+  ...skeletonComponents,
+  ...controlContrastComponents,
+};
 
 /**
- * Values measured on claude.ai (12 Dec 2026, oc-claude-ui `references/tokens.md`) that Astryx has no token for. They are
+ * Values measured on claude.ai (12 Dec 2026) that Astryx has no token for. They are
  * defined once, here, for every accent theme, and nothing else in the app carries these numbers. The Astryx controls,
  * menus and dialogs read the radii and paddings through `controlRadiusTokens` and `overlayComponents` below, and the wide
  * side panels read the cap through `overlay/widths.ts`.
  */
 const measuredLocalTokens = {
-  /** Control radius (D2): claude.ai draws buttons, tabs, rail items, menu items, the search field and icon tiles at 8 px. */
+  /** Control radius: claude.ai draws buttons, tabs, rail items, menu items, the search field and icon tiles at 8 px. */
   "--oc-radius-control": "8px",
-  /** Menu and popover radius (D3): claude.ai's row menu, sort menu and filter menu measure 14 px. */
+  /** Menu and popover radius: claude.ai's row menu, sort menu and filter menu measure 14 px. */
   "--oc-radius-menu": "14px",
-  /** Dialog radius (D3): claude.ai's create dialog measures 16 px. */
+  /** Dialog radius: claude.ai's create dialog measures 16 px. */
   "--oc-radius-dialog": "16px",
   /**
-   * Meta text step (D4): claude.ai's row meta line, group labels and tooltips measure 13 px on a 17 px line. Astryx's
-   * supporting text is 12 px on 20, so a meta line takes these two tokens and not `Text type="supporting"`. Both are rem,
-   * as Astryx's own type steps are, so they follow the reader's text size.
+   * Meta text step: claude.ai's row meta line measures 13 px on a 17 px line, where Astryx's supporting text is 12 px on
+   * 20. A list row's meta line (`.oc-list-row-meta-line` in `ui/layout/page.css`) sets Astryx's supporting size and
+   * leading to these two. The size is rem and the leading a ratio (17 / 13), as Astryx's own type steps are, so both
+   * follow the reader's text size.
    */
   "--oc-text-meta-size": "0.8125rem",
-  "--oc-text-meta-leading": "1.0625rem",
-  /** Wide side panel cap: product owner decision D8, 12 Dec. The wide peek and the wide form drawer never grow past 760 px. */
+  "--oc-text-meta-leading": "1.3077",
+  /** Wide side panel cap, set by the product owner on 12 Dec 2026: the wide peek and the wide form drawer never grow past 760 px. */
   "--oc-panel-wide-max": "47.5rem",
   /** Dialog width: claude.ai's create dialog measures 520 px (`max-w 520`). */
   "--oc-dialog-width": "32.5rem",
 } as const;
 
-/** `--radius-element` is the radius every Astryx control reads (buttons, tabs, fields, selectors, rail items); it takes the D2 token. */
+/** `--radius-element` is the radius every Astryx control reads (buttons, tabs, fields, selectors, rail items); it takes the control radius above. */
 const controlRadiusTokens = {
   "--radius-element": "var(--oc-radius-control)",
 } satisfies Record<string, string>;
 
 /**
- * Menus, popovers and dialogs take the D3 radii. A menu's padding is claude.ai's 6 px and its items are 28 px high
+ * Menus, popovers and dialogs take the menu and dialog radii above. A menu's padding is claude.ai's 6 px and its items are 28 px high
  * (4 px above and below a 20 px line); the item corner follows from the menu radius minus its padding, which is the 8 px
  * claude.ai draws. A dialog's padding is claude.ai's 24 px.
  */
@@ -210,6 +250,10 @@ const overlayComponents = {
   },
   dialog: {
     base: { borderRadius: "var(--oc-radius-dialog)", padding: "var(--spacing-6)" },
+  },
+  /** A field stops at `--oc-field-max` where a wrapper sets it (a wide `FormDrawer`, DESIGN.md 1.6); elsewhere it fills its column. */
+  field: {
+    base: { maxInlineSize: "var(--oc-field-max, none)" },
   },
 } as const;
 
@@ -559,9 +603,12 @@ function ensureMenuItemVisible(menu: HTMLElement, item: HTMLElement) {
 export function AppearanceMenuItems({
   appearance,
   onChange,
+  showPreviews = false,
 }: {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
+  /** Adds `Show previews…`, which opens the Appearance dialog (the signed-in account menu only). */
+  showPreviews?: boolean;
 }) {
   return (
     <>
@@ -593,7 +640,41 @@ export function AppearanceMenuItems({
           if (isAccent(accent)) onChange({ ...appearance, accent });
         }}
       />
+      {showPreviews && (
+        <>
+          <DropdownMenuDivider />
+          <DropdownMenuItem label="Show previews…" onClick={openAppearanceDialog} />
+        </>
+      )}
     </>
+  );
+}
+
+/** The Appearance dialog, opened from the account menu's Appearance. Mounted once by the workspace shell. */
+export function AppearanceDialogHost() {
+  const [isOpen, close] = useAppearanceDialogOpen();
+  const { appearance, setAppearance } = useAppearance();
+  // Mounted only while open, so a closed dialog leaves nothing in the page.
+  return (
+    <OverlayPresence value={isOpen}>
+      <AppearanceDialog
+        isOpen
+        onClose={close}
+        modes={(Object.entries(modeLabels) as [Mode, string][]).map(([value, label]) => ({ value, label }))}
+        mode={appearance.mode}
+        onModeChange={(mode) => {
+          if (isMode(mode)) setAppearance((current) => ({ ...current, mode }));
+        }}
+        accents={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+          const [lightColor, darkColor] = accentColors(value);
+          return { value, label, color: `light-dark(${lightColor}, ${darkColor})` };
+        })}
+        accent={appearance.accent}
+        onAccentChange={(accent) => {
+          if (isAccent(accent)) setAppearance((current) => ({ ...current, accent }));
+        }}
+      />
+    </OverlayPresence>
   );
 }
 

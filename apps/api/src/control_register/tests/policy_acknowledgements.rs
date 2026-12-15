@@ -72,6 +72,9 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/authentication"
             || template == "/api/setup"
             || template.starts_with("/api/oidc/")
+            // An AI assistant's OAuth discovery, registration and token routes are public; see
+            // PUBLIC_ROUTES in route_guard_app/tests.rs.
+            || template.starts_with("/api/oauth/")
             || template.starts_with(MINE)
             || template == "/api/my-work"
             // A participant lists the trainings assigned to them and completes their own.
@@ -94,6 +97,14 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             }
             // IAN-930: every member reads the AI assistant switch and their own tokens.
             if method == "get" && template == "/api/ai-assistant" {
+                continue;
+            }
+            // Every member reads their own notification choices and inbox.
+            if method == "get"
+                && (template == "/api/me/notifications/preferences"
+                    || template == "/api/me/inbox"
+                    || template == "/api/me/inbox/unread")
+            {
                 continue;
             }
             let request = Request::builder()

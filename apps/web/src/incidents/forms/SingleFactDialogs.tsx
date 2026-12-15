@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -12,6 +11,8 @@ import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { formatDate } from "../../ui/format";
 import { PageFailure } from "../../ui/layout";
+import { Pager } from "../../ui/states";
+import { AUDIT_ENGAGEMENT_PAGE_SIZE } from "../../shared/limits";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
@@ -566,10 +567,11 @@ function PinEngagementDialog({
         />
       )}
       {(pageNumber > 1 || nextAfter !== null) && (
-        <Pagination
-          variant="none"
+        <Pager
           label="Audit engagement pages"
           page={pageNumber}
+          pageSize={AUDIT_ENGAGEMENT_PAGE_SIZE}
+          itemCount={engagements.length}
           hasMore={nextAfter !== null}
           isDisabled={write.busy || loading}
           onChange={goToPage}

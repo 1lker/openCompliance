@@ -17,7 +17,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Postgres, QueryBuilder};
 use utoipa::ToSchema;
 
-use crate::check_review;
+use crate::{
+    check_review,
+    record_comments::{RecordKind, record_sql},
+};
 
 pub mod export;
 pub mod filters;
@@ -250,6 +253,12 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) risk_lifecycle_reason: Option<String>,
+    /// The record a comment event is about. The comment's text stays with the record and is never
+    /// part of the activity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) record_comment: Option<ActivityRecordComment>,
     /// The restore drill recorded by a `restore_drill_recorded` event.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -415,6 +424,23 @@ pub(crate) struct ActivityRiskAcceptance {
     /// An approval by the proposer or the risk owner without an independent approver; false on a
     /// proposal, withdrawal, and rejection.
     pub(crate) single_operator: bool,
+}
+
+/// The record a comment was added to, or whose thread was resolved or reopened.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityRecordComment {
+    pub(crate) record_kind: RecordKind,
+    /// The record's ID: the rule ID of a test.
+    pub(crate) record_id: String,
+    /// The record's current title; null when the record no longer exists.
+    #[schema(required = true)]
+    pub(crate) record_title: Option<String>,
+    /// The control of an evidence request; null for every other kind.
+    #[schema(required = true)]
+    pub(crate) control_id: Option<String>,
+    /// The comment the event names: the comment added, or the one that opened the thread.
+    pub(crate) comment_id: String,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -628,6 +654,24 @@ pub(crate) const AUDIT_FEEDBACK_ITEM_TITLE: &str = "CASE
     ELSE NULL
 END";
 
+/// SQL: the title and control of the record the comment `commented` is on, as one row of `title`
+/// and `control_id`; no row when there is no comment or the record no longer exists. The record is
+/// read in the workspace `$1` binds.
+fn commented_record_sql() -> String {
+    RecordKind::ALL
+        .into_iter()
+        .map(|kind| {
+            format!(
+                "SELECT record.title,record.control_id FROM ({record}) record
+                 WHERE commented.record_kind='{kind}'",
+                record = record_sql(kind, "commented.record_id"),
+                kind = kind.as_str(),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" UNION ALL ")
+}
+
 fn select_prefix() -> String {
     format!(
         "SELECT a.id::text AS id, a.occurred_at AS recorded_at, a.kind, a.member_id, a.check_id,
@@ -692,6 +736,12 @@ fn select_prefix() -> String {
                 resolved.risk_title,
                 {risk_acceptance},
                 risk_lifecycle_event.reason AS risk_lifecycle_reason,
+                CASE WHEN commented.id IS NOT NULL THEN jsonb_build_object(
+                      'recordKind', commented.record_kind,
+                      'recordId', commented.record_id,
+                      'recordTitle', commented_record.title,
+                      'controlId', commented_record.control_id::text,
+                      'commentId', commented.id::text) END AS record_comment,
                 {restore_drill},
                 a.retention_due_at,
                 {lifecycle_event},
@@ -820,6 +870,9 @@ fn select_prefix() -> String {
          LEFT JOIN program_risk_lifecycle_events risk_lifecycle_event
            ON (risk_lifecycle_event.workspace_id, risk_lifecycle_event.risk_id, risk_lifecycle_event.id)
             = (a.workspace_id, a.risk_id, a.risk_lifecycle_event_id)
+         LEFT JOIN record_comments commented
+           ON (commented.workspace_id, commented.id) = (a.workspace_id, a.record_comment_id)
+         LEFT JOIN LATERAL ({commented_record}) commented_record ON true
          LEFT JOIN restore_drills restore_drill
            ON (restore_drill.workspace_id, restore_drill.id) = (a.workspace_id, a.restore_drill_id)
          LEFT JOIN evidence_lifecycle_event_details led
@@ -835,7 +888,8 @@ fn select_prefix() -> String {
             = (a.workspace_id, a.scope_entry_id, a.scope_first_day_correction_id)
          LEFT JOIN LATERAL (
               SELECT
-                CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')
+                CASE WHEN a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read',
+                                     'audit_vendor_comments_read')
                           AND a.audit_item_id ~ '^[0-9]+$'
                      THEN (SELECT revision.name FROM vendor_revisions revision
                            WHERE (revision.workspace_id, revision.vendor_id)
@@ -928,6 +982,7 @@ fn select_prefix() -> String {
          ) resolved ON true
          WHERE a.workspace_id = ",
         member = format_args!("{} AS member", person_json("a.workspace_id", "a.member_id")),
+        commented_record = commented_record_sql(),
         actor = format_args!(
             "{} AS actor",
             person_json("a.workspace_id", "a.actor_member_id")
@@ -998,7 +1053,7 @@ async fn fetch_activity_batch(
     before: Option<i64>,
     limit: i64,
 ) -> Result<Vec<ActivityEvent>, AppError> {
-    let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(select_prefix());
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(select_prefix());
     qb.push_bind(workspace_id);
     if let Some(id) = before {
         qb.push(" AND a.id < ");
@@ -1232,6 +1287,7 @@ mod tests {
             risk_title: None,
             risk_acceptance: None,
             risk_lifecycle_reason: None,
+            record_comment: None,
             restore_drill: None,
             sign_in_throttle: None,
             incident_id: None,

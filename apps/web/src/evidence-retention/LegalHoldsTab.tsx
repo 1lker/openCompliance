@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -11,6 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { apiErrorCode, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -24,6 +24,7 @@ import {
 } from "../ui/layout";
 import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "./formFocus";
@@ -323,7 +324,7 @@ export function LegalHoldsTab({
 
   const showPagination = pageNumber > 1 || hasMore;
   const countText = !unavailable && holdsQuery.data
-    ? `${showPagination ? "Showing " : ""}${holds.length.toLocaleString()} ${holds.length === 1 ? "hold" : "holds"}`
+    ? `${holds.length.toLocaleString()} ${holds.length === 1 ? "hold" : "holds"}`
     : undefined;
 
   useEffect(() => {
@@ -346,10 +347,11 @@ export function LegalHoldsTab({
   }
 
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <Pager
       label="Legal hold pages"
       page={pageNumber}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={holds.length}
       hasMore={hasMore}
       isDisabled={holdsQuery.isFetching || holdsQuery.isPlaceholderData}
       onChange={handlePageChange}

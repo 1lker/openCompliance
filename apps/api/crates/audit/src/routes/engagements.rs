@@ -4,7 +4,7 @@ use axum::extract::DefaultBodyLimit;
 use open_compliance_core::access::Role;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
-use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes, MANAGE_PROGRAM};
+use open_compliance_core::route_guard::{self, ADMINISTER, Admits, ApiRoutes, MANAGE_PROGRAM};
 
 use crate::{audit_engagement, handoff_package};
 
@@ -315,6 +315,135 @@ pub(super) fn routes() -> ApiRoutes {
             .delete(
                 Members(MANAGE_PROGRAM),
                 audit_engagement::risk_snapshots::remove,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/populations",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::populations::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::populations::generate,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/populations/{population_id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::populations::read,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/populations/{population_id}/release",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::populations::release,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/populations/{population_id}/draws",
+            route_guard::post(
+                Members(Admits::external(&[Role::Reviewer])),
+                audit_engagement::populations::draw_samples,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/audit-engagements/{id}/populations/{population_id}/export",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::populations::export,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/requests",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::requests::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::requests::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/import",
+            route_guard::post(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::requests::import,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::requests::read,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}/assign",
+            route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::requests::assign)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}/messages",
+            route_guard::post(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::requests::post_message,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}/withdraw",
+            route_guard::post(
+                Members(Admits::external(&[Role::Reviewer])),
+                audit_engagement::requests::withdraw,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}/answers",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::requests::prepare_answer,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/send",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::requests::send_answer,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/discard",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::requests::discard_answer,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/decision",
+            route_guard::post(
+                Members(Admits::external(&[Role::Reviewer])),
+                audit_engagement::requests::decide_answer,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/audit-engagements/{id}/requests/{request_id}/answers/{answer_id}/attachment",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::requests::download_attachment,
             ),
         )
 }

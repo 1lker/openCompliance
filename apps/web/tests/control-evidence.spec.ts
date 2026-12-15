@@ -186,11 +186,11 @@ test("pins an exact check in a FormDrawer, requires reselection after stale evid
 
   const links = await showLinks(page);
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
-  await links.getByRole("button", { name: "Go to next page" }).click();
+  await links.getByRole("button", { name: "Next page" }).click();
   await expect(links.getByText("October release review")).toBeVisible();
   await expect(links.getByText(priorLink.checkTitle)).toHaveCount(0);
-  await expect(links.getByRole("button", { name: "Go to next page" })).toBeDisabled();
-  await links.getByRole("button", { name: "Go to previous page" }).click();
+  await expect(links.getByRole("button", { name: "Next page" })).toBeDisabled();
+  await links.getByRole("button", { name: "Previous page" }).click();
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
   await expect(links.getByText("October release review")).toHaveCount(0);
 
@@ -290,7 +290,7 @@ test("discards a held preview on control switch and rejects results from another
     choiceAccess = { ...operator, memberId: "another-operator" };
     await page.getByRole("region", { name: "Evidence items", exact: true }).getByRole("button", { name: "Add evidence", exact: true }).click();
     await page.getByRole("menuitem", { name: "Link check", exact: true }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "View unavailable" })).toBeVisible();
     await expect(page.getByText(check.title)).toHaveCount(0);
     expect(writes).toBe(0);
   } finally {
@@ -874,20 +874,20 @@ test("linked checks page by number, and a page that fails offers Retry where the
 
   const links = await showLinks(page);
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
-  await expect(links.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
-  await links.getByRole("button", { name: "Go to next page" }).click();
+  await expect(links.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await links.getByRole("button", { name: "Next page" }).click();
   const retry = links.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
-  await expect(links.getByRole("button", { name: "Go to next page" })).toBeVisible();
+  await expect(links.getByRole("button", { name: "Next page" })).toBeVisible();
 
   await retry.click();
   await expect(links.getByText(older.checkTitle)).toBeVisible();
   await expect(links.getByText(priorLink.checkTitle)).toHaveCount(0);
   await expect(retry).toHaveCount(0);
-  await expect(links.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(links.getByRole("button", { name: "Next page" })).toBeDisabled();
 
-  await links.getByRole("button", { name: "Go to previous page" }).click();
+  await links.getByRole("button", { name: "Previous page" }).click();
   await expect(links.getByText(priorLink.checkTitle)).toBeVisible();
   await expect(links.getByText(older.checkTitle)).toHaveCount(0);
   expect(reads).toEqual([null, priorLink.id, priorLink.id, null]);

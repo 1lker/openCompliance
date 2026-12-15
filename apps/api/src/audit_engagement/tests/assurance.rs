@@ -272,7 +272,7 @@ impl Workspace {
 
     async fn sql(&self, statements: &[&str]) {
         for statement in statements {
-            if let Err(error) = sqlx::query(statement)
+            if let Err(error) = sqlx::query(sqlx::AssertSqlSafe(*statement))
                 .bind(&self.id)
                 .execute(&self.pool)
                 .await
@@ -382,7 +382,7 @@ async fn an_engagement_recorded_before_types_exports_the_same_handoff_after_the_
 }
 
 /// handoff.json of the legacy engagement as the release before types exported it.
-const LEGACY_HANDOFF: &str = r#"{"formatVersion":1,"engagement":{"id":"legacy-audit","workspaceId":"legacy","title":"Northwind SOC 2 fieldwork","periodFrom":"2025-01-01","periodUntil":"2025-07-01","periodState":"ended","state":"released","accessStartsOn":"2025-07-02","accessEndsOn":"2999-12-31","releasedAt":"2025-07-02T09:30:00Z","completedAt":null,"completedByMemberId":null,"activeReviewers":1,"removedReviewers":0,"reviewItems":0,"itemsToReview":0,"invitedByDisplayName":null,"createdByMemberId":"operator","createdByDisplayName":"Priya Shah","createdAt":"2025-07-02T09:00:00Z","revokedByMemberId":null,"revokedByDisplayName":null,"revokedAt":null},"auditTeam":[{"memberId":"auditor","displayName":"Daniel Okafor","lead":true,"invitedAt":"2025-07-02T09:00:00Z","invitedByMemberId":"operator","invitedByDisplayName":"Priya Shah","removedAt":null,"removedByDisplayName":null,"signedIn":false}],"checks":[],"reports":[],"feedback":[]}"#;
+const LEGACY_HANDOFF: &str = r#"{"formatVersion":1,"opinionNotice":"These records show evidence and the audit team's dispositions on it. The audit opinion or certification decision belongs to the independent auditor or certification body and is not recorded in Open Compliance.","engagement":{"id":"legacy-audit","workspaceId":"legacy","title":"Northwind SOC 2 fieldwork","periodFrom":"2025-01-01","periodUntil":"2025-07-01","periodState":"ended","state":"released","accessStartsOn":"2025-07-02","accessEndsOn":"2999-12-31","releasedAt":"2025-07-02T09:30:00Z","completedAt":null,"completedByMemberId":null,"activeReviewers":1,"removedReviewers":0,"reviewItems":0,"itemsToReview":0,"invitedByDisplayName":null,"createdByMemberId":"operator","createdByDisplayName":"Priya Shah","createdAt":"2025-07-02T09:00:00Z","revokedByMemberId":null,"revokedByDisplayName":null,"revokedAt":null},"auditTeam":[{"memberId":"auditor","displayName":"Daniel Okafor","lead":true,"invitedAt":"2025-07-02T09:00:00Z","invitedByMemberId":"operator","invitedByDisplayName":"Priya Shah","removedAt":null,"removedByDisplayName":null,"signedIn":false}],"checks":[],"reports":[],"feedback":[]}"#;
 
 const POINT_IN_TIME: [&str; 2] = ["soc2_type1", "iso27001_stage1"];
 const PERIOD: [&str; 4] = [

@@ -126,6 +126,26 @@ pub async fn gate(
     read_gate(database, connection, "FOR SHARE").await
 }
 
+/// Locks the workspace's GitHub inventory row for a write until the transaction ends, before a
+/// finishing job locks its claim. A claim holds the same row `FOR SHARE` ([`gate`]) and then
+/// updates the schedule row, so the inventory row comes first on both paths and a finishing job
+/// waits for a concurrent claim instead of deadlocking with it.
+pub async fn lock_for_finish(
+    transaction: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "SELECT 1 FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = $2
+         FOR NO KEY UPDATE",
+    )
+    .bind(workspace)
+    .bind(Provider::Github.as_str())
+    .execute(transaction)
+    .await?;
+    Ok(())
+}
+
 /// Whether GitHub collects now, for readers that start no work and so hold no lock.
 pub async fn collecting(
     database: &mut PgConnection,
@@ -149,7 +169,7 @@ async fn read_gate(
 ) -> Result<Gate, sqlx::Error> {
     // Once a repository is selected by ID, the selection is the repositories table and the
     // inventory row only says whether GitHub is connected.
-    let row = sqlx::query_as::<_, (bool, Vec<String>, bool)>(&format!(
+    let row = sqlx::query_as::<_, (bool, Vec<String>, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT inventory.disconnected_at IS NOT NULL, inventory.resources,
                 EXISTS (SELECT 1 FROM github_repositories repo
                         WHERE repo.workspace_id = inventory.workspace_id
@@ -157,7 +177,7 @@ async fn read_gate(
                           AND repo.decision = 'selected')
          FROM connector_inventory inventory
          WHERE inventory.workspace_id = $1 AND inventory.provider = $2 {locking}"
-    ))
+    )))
     .bind(connection.workspace())
     .bind(Provider::Github.as_str())
     .bind(connection.installation_id().to_string())

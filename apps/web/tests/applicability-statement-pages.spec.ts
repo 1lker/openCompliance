@@ -65,7 +65,7 @@ test("register rows link to the peek on desktop and straight to the statement pa
   await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, statement: statement48, entries: entries48, nextBefore: null } }));
 
-  await page.goto("/applicability-statements");
+  await page.goto("/frameworks?tab=applicability");
   const table = page.getByRole("table", { name: "Applicability statements" });
   await expect(table).toBeVisible();
   const rowLink = table.getByRole("link", { name: statement48.title, exact: true });
@@ -73,7 +73,8 @@ test("register rows link to the peek on desktop and straight to the statement pa
   const href = await rowLink.getAttribute("href");
   expect(href).not.toBeNull();
   const target = new URL(href!, "http://localhost");
-  expect(target.pathname).toBe("/applicability-statements");
+  expect(target.pathname).toBe("/frameworks");
+  expect(target.searchParams.get("tab")).toBe("applicability");
   expect(target.searchParams.get("peek")).toBe("statement:48");
   await rowLink.click();
   await expect.poll(() => new URL(page.url()).searchParams.get("peek")).toBe("statement:48");
@@ -84,7 +85,7 @@ test("register rows link to the peek on desktop and straight to the statement pa
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Priya Shah");
   const fullRecord = peek.getByRole("link", { name: "Open full record" });
-  await expect(fullRecord).toHaveAttribute("href", "/applicability-statements?statement=48");
+  await expect(fullRecord).toHaveAttribute("href", "/frameworks?tab=applicability&statement=48");
 
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
@@ -100,9 +101,9 @@ test("register rows link to the peek on desktop and straight to the statement pa
   // Below 640 px, register rows link straight to the full statement page.
   await page.setViewportSize({ width: 360, height: 800 });
   const narrowLink = table.getByRole("link", { name: statement48.title, exact: true });
-  await expect(narrowLink).toHaveAttribute("href", "/applicability-statements?statement=48");
+  await expect(narrowLink).toHaveAttribute("href", "/frameworks?tab=applicability&statement=48");
   await narrowLink.click();
-  await expect(page).toHaveURL(/\/applicability-statements\?statement=48$/);
+  await expect(page).toHaveURL(/\/frameworks\?tab=applicability&statement=48$/);
   await expect(page.getByRole("heading", { name: statement48.title, level: 1 })).toBeVisible();
 });
 
@@ -113,14 +114,14 @@ test("opens a dedicated statement page from the peek with Export statement in th
   await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, statement: statement48, entries: entries48, nextBefore: null } }));
 
-  await page.goto("/applicability-statements?peek=statement%3A48");
+  await page.goto("/frameworks?tab=applicability&peek=statement%3A48");
   const peek = page.getByRole("dialog", { name: statement48.title });
   await expect(peek).toBeVisible();
   await peek.getByRole("link", { name: "Open full record" }).click();
 
-  await expect(page).toHaveURL("/applicability-statements?statement=48");
+  await expect(page).toHaveURL("/frameworks?tab=applicability&statement=48");
   const nav = page.getByRole("navigation", { name: "Statement navigation" });
-  await expect(nav.getByRole("link", { name: "Applicability statements" })).toHaveAttribute("href", "/applicability-statements");
+  await expect(nav.getByRole("link", { name: "Applicability statements" })).toHaveAttribute("href", "/frameworks?tab=applicability");
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   const header = page.locator("header").filter({ has: page.getByRole("heading", { name: statement48.title, level: 1 }) });
@@ -165,10 +166,10 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
     return route.fulfill({ json: { access: operator, statements: [statement48], nextBefore: "48" } });
   });
 
-  await page.goto("/applicability-statements");
+  await page.goto("/frameworks?tab=applicability");
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   await expect(listTable).toContainText(statement48.title);
-  await page.getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByRole("alert").locator("time")).toHaveCount(1);
   await expect(listTable).toContainText(statement48.title);
@@ -176,7 +177,7 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   failListPage2 = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(listTable).toContainText(statement47.title);
-  await page.getByRole("button", { name: "Go to previous page" }).click();
+  await page.getByRole("button", { name: "Previous page" }).click();
   await expect(listTable).toContainText(statement48.title);
 
   const largeHeader: Header = { ...statement48, entryCount: 31 };
@@ -198,28 +199,28 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   await page.route(/\/api\/program\/applicability-statements\/999(?:\?|$)/, (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));
 
-  await page.goto("/applicability-statements?statement=48");
+  await page.goto("/frameworks?tab=applicability&statement=48");
   const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
-  await page.getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(controlsTable).toContainText("Pinned control 31");
 
   failControlsPage2 = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(controlsTable).toContainText("Final pinned control 1");
-  await expect(page.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
 
-  await page.goto("/applicability-statements?statement=999");
+  await page.goto("/frameworks?tab=applicability&statement=999");
   await expect(page.getByRole("heading", { name: "Statement not found" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Applicability statements" }).first()).toHaveAttribute("href", "/applicability-statements");
+  await expect(page.getByRole("link", { name: "Applicability statements" }).first()).toHaveAttribute("href", "/frameworks?tab=applicability");
 
   // A later page out of the member's scope withdraws the list, and no page is read again.
   page2Missing = true;
   reads = [];
-  await page.goto("/applicability-statements");
-  await page.getByRole("button", { name: "Go to next page" }).click();
-  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await page.goto("/frameworks?tab=applicability");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await settleReads(page);
   expect(reads).toEqual([null, "48"]);
 });
@@ -233,13 +234,16 @@ test("names New statement in the empty list and blocks restricted roles from sta
     return route.fulfill({ json: { access: operator, statements: [], nextBefore: null } });
   });
 
-  await page.goto("/applicability-statements");
+  await page.goto("/frameworks?tab=applicability");
   const emptyHeading = page.getByRole("heading", { name: "No applicability statements yet" });
   await expect(emptyHeading).toBeVisible();
-  await expect(emptyHeading.locator("..")).toContainText(/New statement/);
+  // On the Frameworks tab the page header carries New statement beside the empty list.
+  await expect(page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) })
+    .getByRole("button", { name: "New statement", exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Applicability statements" })).toHaveCount(0);
   const operatorReads = apiReads;
 
+  // The old address keeps its own sign-in and refusal for whoever may not read Frameworks.
   active = undefined;
   await page.goto("/applicability-statements?statement=48");
   await expect(page.getByRole("heading", { name: "Sign in to view the Statement of Applicability" })).toBeVisible();
@@ -314,14 +318,14 @@ test("keeps paging and export verification working when opening a peek-cached st
   await page.route("**/api/program/applicability-statements/48/export", (route) =>
     route.fulfill({ status: 200, headers: attachment, body: tamperedPayload }));
 
-  await page.goto("/applicability-statements?peek=statement%3A48");
+  await page.goto("/frameworks?tab=applicability&peek=statement%3A48");
   const peek = page.getByRole("dialog", { name: largeHeader.title });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Pinned control 31");
 
   page1Mode = "fail";
   await peek.getByRole("link", { name: "Open full record" }).click();
-  await expect(page).toHaveURL("/applicability-statements?statement=48");
+  await expect(page).toHaveURL("/frameworks?tab=applicability&statement=48");
 
   const main = page.getByRole("main");
   const alert = main.getByRole("alert");
@@ -335,30 +339,30 @@ test("keeps paging and export verification working when opening a peek-cached st
   await expect(controlsTable).toContainText("Pinned control 31");
   await expect(main).toContainText("Showing 1–30 of 31 controls");
 
-  await page.getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(controlsTable).toContainText("Final pinned control 1");
   await expect(main).toContainText("Showing 31–31 of 31 controls");
-  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Export statement", exact: true }).click();
   await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(controlsTable).toHaveCount(0);
   expect(downloads).toBe(0);
 
   page1Mode = "ok";
-  await page.goto("/applicability-statements?peek=statement%3A48");
+  await page.goto("/frameworks?tab=applicability&peek=statement%3A48");
   await expect(peek).toContainText("Pinned control 31");
 
   page1Mode = "hold";
   try {
     await peek.getByRole("link", { name: "Open full record" }).click();
     await heldRequestEntered;
-    await expect(page).toHaveURL("/applicability-statements?statement=48");
+    await expect(page).toHaveURL("/frameworks?tab=applicability&statement=48");
     await expect(controlsTable).toContainText("Pinned control 31");
     await page.getByRole("button", { name: "Export statement", exact: true }).click();
     await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     expect(downloads).toBe(0);
   } finally {
     releaseHold();
@@ -435,14 +439,14 @@ test("keeps the displayed controls range accurate while another page loads and a
     return route.fulfill({ json: { access: operator, statement: largeHeader, entries: page1Entries, nextBefore: "2" } });
   });
 
-  await page.goto("/applicability-statements?statement=48");
+  await page.goto("/frameworks?tab=applicability&statement=48");
   const main = page.getByRole("main");
   const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
   await expect(main).toContainText("Showing 1–30 of 31 controls");
 
   try {
-    await page.getByRole("button", { name: "Go to next page" }).click();
+    await page.getByRole("button", { name: "Next page" }).click();
     await page2HoldEntered;
     await expect(controlsTable).toContainText("Pinned control 31");
     await expect(main).toContainText("Showing 1–30 of 31 controls");
@@ -462,11 +466,11 @@ test("keeps the displayed controls range accurate while another page loads and a
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(controlsTable).toContainText("Final pinned control 1");
   await expect(main).toContainText("Showing 31–31 of 31 controls");
-  await expect(page.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   page1Mode = "hold-then-ok";
   try {
-    await page.getByRole("button", { name: "Go to previous page" }).click();
+    await page.getByRole("button", { name: "Previous page" }).click();
     await page1HoldEntered;
     await expect(controlsTable).toContainText("Pinned control 31");
     await expect(main).toContainText("Showing 1–30 of 31 controls");
@@ -496,7 +500,7 @@ test("opening a statement record route directly requests only the statement deta
     return route.fulfill({ json: { access: operator, statement: statement48, entries: entries48, nextBefore: null } });
   });
 
-  await page.goto("/applicability-statements?statement=48");
+  await page.goto("/frameworks?tab=applicability&statement=48");
   await expect(page.getByRole("heading", { name: statement48.title, level: 1 })).toBeVisible();
   const controls = page.getByRole("list", { name: "Statement controls" });
   await expect(controls).toContainText("Production change approval");
@@ -535,7 +539,7 @@ test("keeps pinned control scope visible alongside rationale in narrow statement
   await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, statement: narrowStatement, entries: narrowEntries, nextBefore: null } }));
 
-  await page.goto("/applicability-statements?statement=48");
+  await page.goto("/frameworks?tab=applicability&statement=48");
   const controls = page.getByRole("list", { name: "Statement controls" });
   await expect(controls).toBeVisible();
 
@@ -560,7 +564,7 @@ test("StatementPeek shows a refresh notice with load time instead of a load fail
       : route.fulfill({ json: { access: operator, statement: statement48, entries: entries48, nextBefore: null } }),
   );
 
-  await page.goto("/applicability-statements?peek=statement%3A48");
+  await page.goto("/frameworks?tab=applicability&peek=statement%3A48");
   const peek = page.getByRole("dialog", { name: statement48.title });
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Production change approval");
@@ -680,7 +684,7 @@ test("pinned controls open ControlPeek from StatementPeek and StatementDetail (w
 
   // Open StatementPeek from Row 2 (non-first row), then open ControlPeek from it.
   // Row 2 keeps aria-current while ControlPeek is open and regains focus on Escape.
-  await page.goto("/applicability-statements");
+  await page.goto("/frameworks?tab=applicability");
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   const row2Link = listTable.getByRole("link", { name: statement47.title, exact: true });
   await expect(row2Link).toBeVisible();
@@ -706,7 +710,7 @@ test("pinned controls open ControlPeek from StatementPeek and StatementDetail (w
 
   // On StatementDetail at >= 640 px, clicking a pinned control opens ControlPeek and sets
   // aria-current="true" instead of navigating away.
-  await page.goto("/applicability-statements?statement=47");
+  await page.goto("/frameworks?tab=applicability&statement=47");
   const stackedTable = page.getByRole("list", { name: "Statement controls" });
   const stackedControlLink = stackedTable.getByRole("link", { name: control93.title, exact: true });
   await expect(stackedControlLink).toHaveAttribute("href", "/controls/93?revision=2");
@@ -723,7 +727,7 @@ test("pinned controls open ControlPeek from StatementPeek and StatementDetail (w
   await expect(stackedControlLink).toBeFocused();
 
   // On StatementDetail (desktop wide layout), clicking a pinned control opens ControlPeek with stepping and Escape unwind.
-  await page.goto("/applicability-statements?statement=48");
+  await page.goto("/frameworks?tab=applicability&statement=48");
   const controlsTable = page.getByRole("list", { name: "Statement controls" });
   const detailControlLink = controlsTable.getByRole("link", { name: control93.title, exact: true });
   await expect(detailControlLink).toHaveAttribute("href", "/controls/93?revision=2");

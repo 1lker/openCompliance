@@ -612,7 +612,7 @@ test("west-of-UTC PolicyHistory lookup and PolicyReviewForm date validation hand
     await expect(page.getByText("1 version in force on 12 Dec 2026")).toBeVisible();
 
     await page.getByRole("radio", { name: "In period" }).click();
-    await expect(page.getByText("Start date must be on or before the end date.")).toHaveCount(0);
+    await expect(page.getByText("Start date must be on or before the end date")).toHaveCount(0);
     await expect.poll(() => timelineQueries.some((qs) => qs.includes("from=2026-12-12") && qs.includes("to=2026-12-12"))).toBe(true);
 
     // 2. PolicyDraftForm switching from Minor (with reason) to Material clears changeReason on submit (586-9).

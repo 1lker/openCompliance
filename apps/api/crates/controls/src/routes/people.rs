@@ -14,6 +14,15 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), people_register::list),
         )
         .route(
+            "/program/people/org-chart",
+            route_guard::get(Members(MANAGE_PROGRAM), people_register::org_chart),
+        )
+        .route(
+            "/program/people/{id}/manager",
+            route_guard::put(Members(MANAGE_PROGRAM), people_register::set_manager)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/program/trainings",
             route_guard::get(Members(MANAGE_PROGRAM), training::list)
                 .post(Members(MANAGE_PROGRAM), training::create)
@@ -24,6 +33,14 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), training::detail)
                 .put(Members(MANAGE_PROGRAM), training::update)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/program/training-files",
+            route_guard::post(Members(MANAGE_PROGRAM), training::upload_material),
+        )
+        .route(
+            "/program/trainings/{id}/material",
+            route_guard::get(Members(MANAGE_PROGRAM), training::download_material),
         )
         .route(
             "/program/trainings/{id}/archive",
@@ -80,6 +97,10 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/trainings/mine",
             route_guard::get(Members(ANY_MEMBER), training::list_mine),
+        )
+        .route(
+            "/trainings/{id}/material",
+            route_guard::get(Members(ANY_MEMBER), training::download_my_material),
         )
         .route(
             "/trainings/{id}/complete",

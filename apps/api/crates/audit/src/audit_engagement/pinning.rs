@@ -258,7 +258,7 @@ pub(super) async fn engagement_in_scope(
          FROM audit_engagements e
          WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e"
     );
-    sqlx::query_as::<_, AuditEngagement>(&query)
+    sqlx::query_as::<_, AuditEngagement>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)
@@ -282,6 +282,10 @@ pub(super) enum AuditTarget<'a> {
     /// A member of the audit team, or a logged change to the access window or the assurance, by
     /// its ID.
     TeamRecord(&'a str, &'a str),
+    /// A population of the engagement, by its ID.
+    Population(&'a str, &'a str),
+    /// A request of the audit team, by its ID.
+    Request(&'a str, &'a str),
 }
 
 pub(super) async fn event(
@@ -309,9 +313,10 @@ pub(super) async fn event_returning_id(
             (Some(id), None, Some(finding), Some(report), None)
         }
         AuditTarget::Feedback(id, feedback) => (Some(id), None, None, Some(feedback), None),
-        AuditTarget::ManualEvidence(id, evidence) | AuditTarget::TeamRecord(id, evidence) => {
-            (Some(id), None, None, Some(evidence), None)
-        }
+        AuditTarget::ManualEvidence(id, evidence)
+        | AuditTarget::TeamRecord(id, evidence)
+        | AuditTarget::Population(id, evidence)
+        | AuditTarget::Request(id, evidence) => (Some(id), None, None, Some(evidence), None),
         AuditTarget::ApplicabilityStatement(id, statement) => {
             (Some(id), None, None, None, Some(statement))
         }

@@ -27,6 +27,7 @@ use crate::{
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     crowdstrike_falcon, datadog, deel, digitalocean_connector,
     entra::rules as entra,
+    fleet,
     framework_packs::catalogue,
     github_tests,
     gitlab::rules as gitlab,
@@ -226,6 +227,11 @@ pub const SHIPPED: &[CatalogRule] = &[
     gcp::CATALOG_SQL_AUTOMATED_BACKUPS,
     gcp::CATALOG_KMS_KEY_NOT_PUBLIC,
     gcp::CATALOG_BQ_DATASET_NOT_PUBLIC,
+    gcp::CATALOG_ESSENTIAL_CONTACTS_SECURITY,
+    gcp::CATALOG_SCC_THREAT_DETECTION_ENABLED,
+    gcp::CATALOG_SCC_THREAT_FINDINGS_TRIAGED,
+    gcp::CATALOG_LOGGING_SINKS_AND_ALERTS,
+    gcp::CATALOG_LOGGING_BUCKET_AND_SINK_IMMUTABILITY,
     CatalogRule {
         rule: slack::ADMINS_TWO_FACTOR,
         resource_scope: "Active owners and admins of the connected Slack workspace.",
@@ -593,6 +599,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     jamf_pro::rules::CATALOG[0],
     jamf_pro::rules::CATALOG[1],
     kandji::rules::CATALOG[0],
+    fleet::rules::CATALOG[0],
     ado::CATALOG[0],
     ado::CATALOG[1],
     ado::CATALOG[2],
@@ -701,6 +708,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(intune::rules::V1_RULES)
     .chain(jamf_pro::rules::RULES)
     .chain(kandji::rules::RULES)
+    .chain(fleet::rules::RULES)
     .chain(crate::crowdstrike_falcon::RULES)
     .chain([
         crate::datadog::RULE,
@@ -718,7 +726,12 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(pagerduty_connector::RULES)
     .chain(crate::onepassword::RULES)
     .chain(crate::onepassword::V1_RULES)
-    .chain([slack::LEAVERS_DEACTIVATED])
+    .chain([
+        slack::ADMINS_TWO_FACTOR,
+        slack::MEMBERS_TWO_FACTOR,
+        slack::OWNER_ADMIN_COUNT,
+        slack::LEAVERS_DEACTIVATED,
+    ])
     .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(crate::jumpcloud_connector::rules::V1_RULES)
     .chain(github_tests::rules::REPOSITORY_RULES)
@@ -778,6 +791,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
+        .chain(fleet::rules::PARAMETERS)
         .chain(github_tests::rules::PARAMETERS)
         .chain(aws::PARAMETERS)
         .chain(aws::IDENTITY_CENTER_PARAMETERS)
@@ -885,6 +899,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)
+        .chain(fleet::rules::JUDGES)
         .chain(github_tests::rules::JUDGES)
         .chain(aws::JUDGES)
         .chain(aws::IDENTITY_CENTER_JUDGES)

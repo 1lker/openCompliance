@@ -11,7 +11,7 @@ import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { peopleSearch } from "../people-register/route";
 import { hrefForViewSearch, viewForPath, workspaceHref } from "../routes/paths";
-import { TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
@@ -39,6 +39,7 @@ import PolicyPeek from "./PolicyPeek";
 import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption } from "./PolicyRegister";
 import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyFacets, type PolicyListTab } from "./policyRoute";
 import { policyLinkKeys, useLinkQuery } from "./queries";
+import { shippedPlaceholders } from "./templatePlaceholders";
 import RequiredPolicies, { requiredCounts, type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
@@ -135,6 +136,7 @@ export default function PolicyLibrary({
   );
   const canUseTemplates = reachesSection(access, "policyTemplates");
   const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), undefined, canUseTemplates);
+  const placeholders = useMemo(() => shippedPlaceholders(templates.data), [templates.data]);
   const library = useLinkQuery(starterKeys.library(access), (signal) => readLibrary(access, signal), undefined, canUseTemplates);
   const toast = useActionToast();
   const filterKey = JSON.stringify([activeQuery, stateFilter, ownerFilter, reviewFilter]);
@@ -611,6 +613,7 @@ export default function PolicyLibrary({
               error={vm.error}
               onCancel={vm.cancel}
               returnFocusFallbackRef={newButton}
+              placeholders={placeholders}
               onSave={(draft) => {
                 vm.createDraft(draft, (revision) => {
                   setPolicyRecordHandoff(sessionKey, revision.policyId, {
@@ -701,6 +704,7 @@ export default function PolicyLibrary({
               notice={skippedBanner}
               pagination={(
                 <RecordPages label="Policy pages" page={records.pageNumber} hasMore={records.hasNext}
+                  pageSize={REGISTER_PAGE_SIZE} itemCount={policies.length}
                   isDisabled={records.busy || vm.writing || vm.creating} onChange={records.goTo}
                   failure={records.pageFailed
                     ? { title: "Could not load this page of policies.", onRetry: records.retryPage, isRetrying: records.busy }

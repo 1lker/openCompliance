@@ -157,7 +157,7 @@ test("the control page is titled by the control under a Controls breadcrumb, and
   const crumbs = page.getByRole("navigation", { name: "Control navigation" });
   await expect(crumbs.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/controls");
   // The control's sections sit one level under its title.
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Reviews", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Edit control", exact: true }).click();
@@ -229,7 +229,7 @@ test("a not applicable review on a page opened from a revision link follows the 
 
   await page.goto("/controls?control=12&revision=2");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await drawer.getByRole("radio", { name: /Exclude control/ }).check();
@@ -256,7 +256,7 @@ test("a changed review on a page opened from a revision link follows the revisio
 
   await page.goto("/controls?control=12&revision=2");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(control.title);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await page.getByRole("region", { name: "Reviews", exact: true }).getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await drawer.getByRole("radio", { name: /Changed/ }).check();
@@ -471,7 +471,7 @@ test("on the control page section forms open in drawers from level-2 sections", 
   await manualDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(manualDrawer).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   const references = page.getByRole("region", { name: "Framework requirements", exact: true });
   await expect(references.getByRole("heading", { level: 2, name: "Framework requirements" })).toBeVisible();
   await references.getByRole("button", { name: "Add mapping", exact: true }).click();
@@ -484,7 +484,7 @@ test("an unknown check keeps the Evidence sections and offers no upload", async 
   await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
 
   await page.goto("/evidence?check=not-a-check");
-  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
@@ -502,7 +502,7 @@ test("a vendor link with a malformed or empty ID reads as not found, with a head
     detailReads.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 400, json: { error: "invalid_request" } });
   });
-  const notFound = page.getByRole("heading", { name: "Vendor not found", level: 1 });
+  const notFound = page.getByRole("heading", { name: "Vendor not found", level: 2 });
 
   for (const link of ["/vendors?vendor=not-a-vendor", "/vendors?vendor=00000000-0000-0000-0000-000000000000", "/vendors?vendor="]) {
     await page.goto(link);
@@ -534,8 +534,8 @@ test("a framework link that cannot name a framework says so instead of showing t
   });
 
   await page.goto("/frameworks?pack=not-a-framework");
-  await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "All frameworks" })).toHaveAttribute("href", "/frameworks");
+  await expect(page.getByRole("heading", { name: "Framework not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to frameworks" })).toHaveAttribute("href", "/frameworks");
   await expect(page.getByRole("button", { name: "Import custom pack" })).toHaveCount(0);
   expect(packReads).toEqual([]);
 });

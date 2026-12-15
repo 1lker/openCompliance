@@ -110,6 +110,17 @@
   .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control {
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
+
+  /*
+   * WCAG 1.4.4 / 1.4.10: on a phone, and with large text, a filter's chosen value wraps onto a second line rather than
+   * being cut ("Active frameworks", "Any review date"). Its trigger already grows to the touch target's height.
+   */
+  .oc-filter-ghost-control button span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    text-align: start;
+  }
 }
 
 /*
@@ -199,15 +210,28 @@
   text-decoration: none;
 }
 
-.oc-register-table tbody td:not(:first-child):not(.oc-selection-cell + td) a[href]:hover,
-.oc-divider-row a[href]:hover {
+.oc-register-table tbody td:not(:first-child):not(.oc-selection-cell + td) a[href]:not(.astryx-button):hover,
+.oc-divider-row a[href]:not(.astryx-button):hover {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
 /*
+ * R5: A row-title button in a register cell (a row that opens a dialog rather than a page) sits on the
+ * cell's content line like a row-title link: no button padding or fill of its own, because the row
+ * already paints the hover fill. Its supporting lines and the next column then share its top and left edge.
+ */
+.oc-register-table tbody td .oc-row-trigger,
+.oc-register-table tbody td .oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
+  padding: 0;
+  background-color: transparent;
+  background-image: none;
+}
+
+/*
  * R5: Hover- and focus-revealed trailing row controls (row MoreMenu "⋯" or one quiet row action on
- * rows without a page of their own). Always visible on coarse pointers, narrow screens, or when open.
+ * rows without a page of their own). Always visible on coarse pointers, narrow screens, when open, or
+ * while one of their actions is busy (`data-busy`, set by `RowHoverActions`).
  */
 .oc-row-hover-actions {
   display: inline-flex;
@@ -229,7 +253,10 @@
   .oc-divider-row:is(:hover, :focus-within) .oc-row-hover-actions,
   .oc-divider-row:has([aria-expanded="true"]) .oc-row-hover-actions,
   .oc-list-row-item:is(:hover, :focus-within) .oc-row-hover-actions,
-  .oc-list-row-item:has([aria-expanded="true"]) .oc-row-hover-actions {
+  .oc-list-row-item:has([aria-expanded="true"]) .oc-row-hover-actions,
+  .oc-register-table tbody tr .oc-row-hover-actions[data-busy="true"],
+  .oc-divider-row .oc-row-hover-actions[data-busy="true"],
+  .oc-list-row-item .oc-row-hover-actions[data-busy="true"] {
     opacity: 1;
   }
 }
@@ -384,6 +411,9 @@ ol.oc-rows:has(> .oc-list-row-item) {
 
 .oc-list-row-meta-line {
   align-items: baseline;
+  /* claude.ai's row meta line: 13 px on a 17 px line, the theme's meta step, in place of Astryx's 12 / 20 supporting step. */
+  --text-supporting-size: var(--oc-text-meta-size);
+  --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
 .oc-list-row-title {
@@ -411,8 +441,32 @@ ol.oc-rows:has(> .oc-list-row-item) {
     flex-basis: 100%;
   }
 
+  /* A row that only goes somewhere (count and chevron) keeps its end slot on the title line. */
+  .oc-list-row-head > .oc-list-row-status:has(> .oc-row-go-end) {
+    order: 0;
+    flex-basis: auto;
+  }
+
   .oc-list-row-head > .oc-list-row-menu {
     margin-inline-start: auto;
+    /*
+     * The 44 px "⋯" and title link keep their touch area but no longer set the title line's height, so a one-line
+     * title sits as close to its status as a wrapped one (the area reaches over the line under it, which holds no
+     * other control at that end).
+     */
+    margin-block: calc((var(--spacing-6) - var(--spacing-11)) / 2);
+  }
+
+  .oc-list-row-head > .oc-list-row-title a[href] {
+    position: relative;
+    min-block-size: 0;
+  }
+
+  .oc-list-row-head > .oc-list-row-title a[href]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0px, calc(50% - var(--spacing-11) / 2));
   }
 
   .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) > .oc-list-row-menu {
@@ -471,7 +525,7 @@ button.oc-list-row-trigger {
   margin: 0;
   font: inherit;
   cursor: pointer;
-  min-block-size: var(--spacing-6);
+  min-block-size: 0;
   border-radius: var(--radius-inner);
 }
 
@@ -502,6 +556,27 @@ button.oc-list-row-trigger {
   margin-block: calc(var(--spacing-1) * -1);
 }
 
+/*
+ * A list row's title line is one text line whatever is on it: a button, a link or plain text, with or without a "⋯"
+ * menu. The title button takes no minimum height (the row is the click target, so the 44 px control minimum of
+ * `ui.css` is not wanted on it), and the menu's box takes no height, so its button, centred on the line, reaches past
+ * the line into the row's padding. A row that cannot be opened and has no menu is then as tall as its neighbours.
+ * The exception is a text button that has dropped under the status on a narrow screen: it is alone on its own line,
+ * which keeps the height of the button, so it never overlaps the status or the metadata line.
+ */
+.oc-list-row-item .oc-list-row-menu {
+  block-size: 0;
+  margin-block: 0;
+}
+
+@media (width < 40rem) {
+  .oc-list-row-item .oc-list-row-head:has(> .oc-list-row-status):has(.oc-list-row-menu button:not([aria-haspopup]))
+    > .oc-list-row-menu {
+    block-size: auto;
+    margin-block: calc(var(--spacing-1) * -1);
+  }
+}
+
 /* A row without a "⋯" in a list whose other rows have one keeps the menu button's width. */
 .oc-list-row-menu[data-empty="true"] {
   inline-size: var(--size-element-md);
@@ -513,7 +588,10 @@ button.oc-list-row-trigger {
   align-items: center;
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow: hidden;
+  /* Clip only the inline axis, with the facts line's room for a focus ring, so a link's outline is drawn whole. */
+  overflow-x: clip;
+  overflow-y: visible;
+  overflow-clip-margin: 3px;
 }
 
 .oc-list-row-meta > * {
@@ -534,7 +612,10 @@ button.oc-list-row-trigger {
   flex: 1 1 auto;
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow: hidden;
+  /* Clip only the inline axis, with the room the facts line leaves for a focus ring, so a link's outline is drawn whole. */
+  overflow-x: clip;
+  overflow-y: visible;
+  overflow-clip-margin: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -590,7 +671,7 @@ button.oc-list-row-trigger {
   --_astryx-text-overflow-wrap: normal;
 }
 
-.oc-list-row a[href]:not(.oc-list-row-trigger):hover {
+.oc-list-row a[href]:not(.oc-list-row-trigger):not(.astryx-button):hover {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
@@ -608,4 +689,80 @@ button.oc-list-row-trigger {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* The end slot of a row that goes somewhere: its count, then a quiet chevron (RecordSections). */
+.oc-row-go-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/*
+ * Below 40rem a register's own toolbar is one line: the search takes the room that is left, and the "Filters" button
+ * and the sort button sit beside it (wrapping only with large text). Its count and other controls follow on the same
+ * flow. A bar nested in another bar or in a popover keeps one control per line.
+ */
+@media (width < 40rem) {
+  .oc-filter-bar[data-narrow-row="true"] {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--spacing-2);
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls,
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-end {
+    display: contents;
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item,
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-end > .oc-filter-bar-item {
+    flex: none;
+    inline-size: auto;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input[type="search"])) > *,
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-controls .oc-filter-ghost-control {
+    inline-size: auto;
+    width: auto;
+    margin-inline-start: 0;
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input[type="search"]) {
+    flex: 1 1 10rem;
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input[type="search"]) > * {
+    inline-size: 100%;
+  }
+
+  .oc-filter-popover {
+    min-inline-size: min(calc(100vw - var(--spacing-8)), calc(var(--spacing-12) * 5));
+  }
+}
+
+/*
+ * DESIGN.md 1.3: while a side peek is open beside the page (`usePeekReservesPage` sets `data-oc-peek-open` and
+ * `--oc-peek-overlap` on the root), the outermost page frame takes the peek's width as end padding, so the centred
+ * column moves left out from under the peek. The padding never exceeds the room beside the column and its gutters,
+ * so the column keeps its width (no reflow); a page without room to spare stays where it is, or moves as far as it can.
+ */
+.oc-page-layout {
+  --oc-page-column: 960px;
+  transition: padding-inline-end var(--duration-medium) var(--ease-standard);
+}
+
+.oc-page-layout-narrow {
+  --oc-page-column: 640px;
+}
+
+:root[data-oc-peek-open] .oc-page-layout:not(.oc-page-layout .oc-page-layout) {
+  padding-inline-end: min(
+    calc(var(--oc-peek-overlap, 0px) + var(--spacing-4)),
+    max(0px, calc(100% - var(--oc-page-column) - 2 * var(--spacing-6)))
+  );
 }

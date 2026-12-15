@@ -104,6 +104,7 @@ export function listSearchWithoutPeek(canonicalSearch: string): { hasPeek: boole
   if (params.has("peek")) {
     hasPeek = true;
     params.delete("peek");
+    if (view === "frameworks" && params.get("section") === "clauses") params.delete("historyPage");
   }
   if (view === "connector-coverage" && params.has("connector")) {
     hasPeek = true;

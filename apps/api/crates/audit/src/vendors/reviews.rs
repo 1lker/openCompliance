@@ -1,7 +1,10 @@
 //! Vendor reviews: what was examined (received document versions from the library and a
 //! certificate with its expiry), the decision, and findings linked to risks.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
 use axum::{
     Extension, Json,
@@ -9,13 +12,16 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use open_compliance_email_domain::public_signals::PublicSignalReader;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
     Change, ExaminedKind, Revise, Vendor, VendorChange, VendorRevisionBinding, at_revision,
-    begin_revision, due_soon_days, insert_revision, request_digest, tiering, today, writer,
+    begin_revision, due_soon_days, insert_revision,
+    public_signals::{self, ReviewSignals},
+    request_digest, tiering, today, writer,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -229,6 +235,12 @@ pub(crate) struct VendorReview {
     decision: VendorReviewDecision,
     #[schema(required = true)]
     decision_notes: Option<String>,
+    /// What the vendor's public signals showed when the review was recorded, after its listed
+    /// domains were read again; null when it listed none, or for a review recorded before
+    /// reviews kept them.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    public_signals: Option<ReviewSignals>,
     #[sqlx(json)]
     findings: Vec<VendorFinding>,
     recorded_at: DateTime<Utc>,
@@ -388,7 +400,7 @@ fn review_fields(
              'name',r.certificate_name,'expiresOn',r.certificate_expires_on,'document',{certificate}
          ) END AS certificate,
          {not_shared} AS documents_not_shared,
-         r.decision,r.decision_notes,
+         r.decision,r.decision_notes,r.public_signals,
          COALESCE((
              SELECT jsonb_agg(jsonb_build_object(
                  'id',f.id::text,'title',f.title,'description',f.description,
@@ -424,11 +436,11 @@ pub(super) async fn latest(
     vendor_id: i64,
 ) -> Result<Vec<VendorReview>, AppError> {
     let (all_risks, risk_owner, risk_acceptances) = risk_read_binds(member);
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id)=($1,$2) ORDER BY r.reviewed_on DESC,r.id DESC LIMIT $3",
         review_fields("$4", "$5", "$6", "$7", "$8")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(PAGE_SIZE as i64)
@@ -449,11 +461,11 @@ async fn by_revision(
     revision: i32,
 ) -> Result<VendorReview, AppError> {
     let (all_risks, risk_owner, risk_acceptances) = risk_read_binds(member);
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id,r.vendor_revision)=($1,$2,$3)",
         review_fields("$4", "$5", "$6", "$7", "$8")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(revision)
@@ -509,12 +521,59 @@ pub(super) async fn lock_versions_ordered(
     Ok(parsed)
 }
 
+/// Before the vendor's domains are read for a review: the refusals that need no network (a
+/// stale revision, an ended vendor, no tier, a future date, missing evidence), so a refused
+/// review reads nothing. Returns the domains to read; none for a replayed request.
+async fn before_reading(
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+    id: i64,
+    change: &Change<'_>,
+    input: &RecordVendorReview,
+) -> Result<Vec<public_signals::VendorSignalDomain>, AppError> {
+    let mut check = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut check, state, headers, member).await?;
+    let listed = match begin_revision(&mut check, member, id, change.binding, &change.digest)
+        .await?
+    {
+        Revise::Replayed(_) => Vec::new(),
+        Revise::Current(draft, _) => {
+            draft.require_open()?;
+            let tier = draft
+                .tier
+                .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
+            if input.reviewed_on > today(&mut check).await? {
+                return Err(errors::invalid_code(ErrorCode::ReviewDateInFuture));
+            }
+            // A saved questionnaire draft may add the questionnaire; the write checks it.
+            let mut examined = input.examined();
+            if input.use_questionnaire_draft && !examined.contains(&ExaminedKind::Questionnaire) {
+                examined.push(ExaminedKind::Questionnaire);
+            }
+            if !tiering::rule()?.review_complete(tier, &examined) {
+                return Err(errors::invalid_code(ErrorCode::ReviewEvidenceRequired));
+            }
+            public_signals::listed(&mut check, &member.workspace_id, id).await?
+        }
+    };
+    check
+        .rollback()
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(listed)
+}
+
 #[utoipa::path(
     post, path = "/api/vendors/{id}/reviews", operation_id = "recordVendorReview",
     params(("id" = String, Path, description = "Vendor ID")), request_body = RecordVendorReview,
     responses(
         (status = 200, description = "Original review for the exact request", body = VendorReviewResponse),
-        (status = 201, description = "VendorReview recorded; the vendor's next review date moves by its tier's interval", body = VendorReviewResponse),
+        (status = 201, description = "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed", body = VendorReviewResponse),
         (status = 400, description = "Invalid fields, a review date after today (review_date_in_future), or a review that does not examine what the vendor's tier requires (review_evidence_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
@@ -527,10 +586,13 @@ pub async fn record(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     Path(id): Path<String>,
+    reader: Option<Extension<Arc<dyn PublicSignalReader>>>,
     headers: HeaderMap,
     payload: Result<Json<RecordVendorReview>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorReviewResponse>), AppError> {
-    let (mut tx, member) = writer(&state, &headers).await?;
+    // Reading the vendor's domains reaches the network, so it happens before the transaction
+    // that writes opens, and that transaction checks it still serves the same member.
+    let reading = access::current_member(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.normalize()?;
     let id = positive_id(&id)?;
@@ -541,6 +603,15 @@ pub async fn record(
         reopen_reason: None,
         require_active_owner: false,
     };
+    let fresh = match reader {
+        Some(Extension(reader)) => {
+            let listed = before_reading(&state, &headers, &reading, id, &change, &input).await?;
+            public_signals::read_for_review(&reader, listed).await
+        }
+        None => HashMap::new(),
+    };
+    let (mut tx, member) = writer(&state, &headers).await?;
+    access::require_same_member(&mut tx, &state, &headers, &reading).await?;
     let (status, revision) = match begin_revision(
         &mut tx,
         &member,
@@ -649,13 +720,17 @@ pub async fn record(
                 &change.digest,
             )
             .await?;
-            let review_id = sqlx::query_scalar::<_, i64>(
+            public_signals::store_reads(&mut tx, &member.workspace_id, id, &fresh).await?;
+            let review_id = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO vendor_reviews (workspace_id,vendor_id,vendor_revision,reviewed_on,
                          reviewer_member_id,report_document_id,report_version,questionnaire_document_id,
                          questionnaire_version,questionnaire_answers,certificate_name,certificate_expires_on,
-                         certificate_document_id,certificate_version,decision,decision_notes)
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id",
-                )
+                         certificate_document_id,certificate_version,decision,decision_notes,public_signals)
+                     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,{signals}
+                     FROM vendor_current v WHERE (v.workspace_id,v.vendor_id)=($1,$2)
+                     RETURNING id",
+                    signals = public_signals::review_snapshot_sql("v"),
+                )))
                 .bind(&member.workspace_id)
                 .bind(id)
                 .bind(revision)

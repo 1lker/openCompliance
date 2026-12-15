@@ -92,7 +92,14 @@ async function expectStaticSkeletons(
   expect(skeletons.map((entry) => entry.animationCount)).toEqual(Array(skeletons.length).fill(0));
 }
 
-test("PageSkeleton and SigningKeySection RegionSkeleton render as static placeholders with no pulse or shimmer", async ({ page }) => {
+/** The placeholder as a whole pulses once a load takes a moment (DESIGN.md Motion: Skeletons); its bars never animate on their own. */
+async function expectPlaceholderPulses(scope: Locator) {
+  const names = await scope.locator(".oc-skeleton-pulse").evaluateAll((elements) =>
+    elements.map((element) => getComputedStyle(element).animationName));
+  expect(names).toContain("oc-skeleton-pulse");
+}
+
+test("PageSkeleton and SigningKeySection RegionSkeleton draw bars with no animation of their own, and the placeholder pulses as one", async ({ page }) => {
   await mockSession(page);
   const setupGate = deferred();
   const keysGate = deferred();
@@ -122,9 +129,10 @@ test("PageSkeleton and SigningKeySection RegionSkeleton render as static placeho
     await expect(page.getByRole("status", { name: "Running the setup check", exact: true })).toBeAttached();
     const main = page.getByRole("main");
     await expectStaticSkeletons(main, { minCount: 6 });
+    await expectPlaceholderPulses(main);
 
-    // Once setup probes land, SigningKeySection renders its own RegionSkeleton while signing keys load.
     setupGate.resolve();
+    await page.goto("/settings/workspace?section=audits");
     const signingRegion = page.getByRole("region", { name: "Audit handoff signing", exact: true });
     await expect(signingRegion).toBeVisible();
     await expect(signingRegion.getByRole("status", { name: "Loading signing keys", exact: true })).toBeAttached();

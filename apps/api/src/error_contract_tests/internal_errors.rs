@@ -20,10 +20,10 @@ async fn assert_constraint_returns_500_and_logs(
 ) {
     let tag = &workspace[..12];
     let constraint = format!("fixture_500_{}_{tag}", case.label);
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "ALTER TABLE {} ADD CONSTRAINT {constraint} CHECK ({}) NOT VALID",
         case.table, case.check_expr
-    ))
+    )))
     .execute(pool.pool())
     .await
     .unwrap();
@@ -32,10 +32,10 @@ async fn assert_constraint_returns_500_and_logs(
     let (status, answer) = send_request(app, case.method, case.path, case.cookie, case.body)
         .with_subscriber(subscriber)
         .await;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "ALTER TABLE {} DROP CONSTRAINT IF EXISTS {constraint}",
         case.table
-    ))
+    )))
     .execute(pool.pool())
     .await
     .unwrap();
@@ -93,24 +93,24 @@ async fn not_null_violation_returns_500_and_logs_error_in_scratch(scratch: Scrat
 
     // A BEFORE INSERT trigger scoped strictly to this workspace nulls a NOT NULL column so
     // PostgreSQL itself raises genuine SQLSTATE 23502 (not_null_violation) on a client-input write.
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "CREATE OR REPLACE FUNCTION {trigger_fn}() RETURNS trigger AS $$
          BEGIN
              NEW.title := NULL;
              RETURN NEW;
          END;
          $$ LANGUAGE plpgsql"
-    ))
+    )))
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "CREATE TRIGGER {trigger}
          BEFORE INSERT ON program_controls
          FOR EACH ROW
          WHEN (NEW.workspace_id = '{workspace}')
          EXECUTE FUNCTION {trigger_fn}()"
-    ))
+    )))
     .execute(pool)
     .await
     .unwrap();
@@ -137,16 +137,18 @@ async fn not_null_violation_returns_500_and_logs_error_in_scratch(scratch: Scrat
     .with_subscriber(subscriber)
     .await;
 
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "DROP TRIGGER IF EXISTS {trigger} ON program_controls"
-    ))
+    )))
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query(&format!("DROP FUNCTION IF EXISTS {trigger_fn}()"))
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP FUNCTION IF EXISTS {trigger_fn}()"
+    )))
+    .execute(pool)
+    .await
+    .unwrap();
 
     assert_eq!(
         (status, answer["error"].as_str()),

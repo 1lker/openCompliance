@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -31,7 +30,10 @@ import {
 } from "./labels";
 import { FindingsTable, SourceLinksTable } from "./MigrationTables";
 import { migrationHref } from "./route";
+import { MIGRATION_REPORT_PAGE_SIZE } from "./transport";
 import { useMigrationReport } from "./useMigrations";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { Pager, RecordNotFound } from "../ui/states";
 
 /**
  * DESIGN.md pattern 1 (record detail):
@@ -68,11 +70,7 @@ export default function MigrationReportView({
   if (!importId || vm.status === "not_found") {
     return (
       <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
-        <EmptyState
-          headingLevel={2}
-          title="Import report unavailable"
-          description="This import report was not found in this workspace."
-        />
+        <RecordNotFound title="Import report not found" description="This import report was not found in this workspace." />
       </Page>
     );
   }
@@ -80,13 +78,7 @@ export default function MigrationReportView({
   if (vm.status === "unavailable") {
     return (
       <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Import report unavailable"
-          description="Could not confirm program management access for this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable back={{ href: migrationHref({ kind: "list" }), label: "Back to Import" }} />
       </Page>
     );
   }
@@ -149,7 +141,7 @@ export default function MigrationReportView({
     <Banner
       status="info"
       role="status"
-      title="Existing import reused."
+      title="Existing import reused"
       description="This export had already been imported. Existing records were reused without creating duplicate evidence."
     />
   ) : undefined;
@@ -206,7 +198,7 @@ export default function MigrationReportView({
             status="error"
             role="alert"
             collapsible={false}
-            title="Could not export the import report."
+            title="Could not export the import report"
             description="Some remaining pages could not be loaded."
             endContent={<Button label="Retry" variant="secondary" onClick={() => void exportReportJson()} />}
           />
@@ -304,10 +296,11 @@ export default function MigrationReportView({
               sourcePlatform={summary.sourcePlatform}
               isBusy={vm.loadingLinks}
               pagination={vm.linkPage > 1 || vm.hasMoreLinks ? (
-                <Pagination
-                  variant="none"
+                <Pager
                   label="Migrated record pages"
                   page={vm.linkPage}
+                  pageSize={MIGRATION_REPORT_PAGE_SIZE}
+                  itemCount={report.sourceLinks.length}
                   hasMore={vm.hasMoreLinks}
                   isDisabled={vm.loadingLinks}
                   onChange={vm.goToLinksPage}
@@ -345,10 +338,11 @@ export default function MigrationReportView({
               showCategory
               isBusy={vm.loadingUnresolved}
               pagination={vm.unresolvedPage > 1 || vm.hasMoreUnresolved ? (
-                <Pagination
-                  variant="none"
+                <Pager
                   label="Unresolved item pages"
                   page={vm.unresolvedPage}
+                  pageSize={MIGRATION_REPORT_PAGE_SIZE}
+                  itemCount={report.unresolvedItems.length}
                   hasMore={vm.hasMoreUnresolved}
                   isDisabled={vm.loadingUnresolved}
                   onChange={vm.goToUnresolvedPage}

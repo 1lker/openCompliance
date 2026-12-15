@@ -1,5 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,7 +11,7 @@ import { workspaceHref } from "../routes/paths";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { PageFailure } from "../ui/layout";
+import { EmptyState, PageFailure } from "../ui/layout";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import {
   RecordPicker, SelectionTray, usePickerSelection, type PickerRecord, type TrayItem,
@@ -22,6 +20,7 @@ import { CoverageText } from "../ui/status/CoverageText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { requirementKey, type ControlRequirement } from "./controlRequirementTransport";
 import type { ReloadOutcome } from "./useControlRequirements";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type CoverageFilter = "no_control" | "mapped";
 
@@ -329,12 +328,13 @@ export default function MapRequirementDrawer({
       )}
       {noActivePacks && (
         <EmptyState
-          isCompact
-          headingLevel={3}
-          title="No active frameworks"
-          description="Activate a framework to map requirements to this control."
-          actions={<Link href={workspaceHref("frameworks")} hasUnderline>Open Frameworks</Link>}
-        />
+          variant="first-use"
+          placement="region"
+          hint="Activate a framework to map requirements to this control."
+          action={<ActionLink href={workspaceHref("frameworks")} label="Open Frameworks" />}
+        >
+          No active frameworks
+        </EmptyState>
       )}
       {!noActivePacks && (
         <>

@@ -18,9 +18,9 @@ fn app_for(pool: &PgPool) -> Router {
     crate::app(state, Path::new("unused"))
 }
 
-async fn run(pool: &PgPool, workspace: &str, statements: &[&str]) {
+async fn run(pool: &PgPool, workspace: &str, statements: &[&'static str]) {
     for statement in statements {
-        sqlx::query(statement)
+        sqlx::query(*statement)
             .bind(workspace)
             .execute(pool)
             .await
@@ -611,7 +611,7 @@ async fn the_record_filter_offers_only_what_the_members_own_registers_show() {
             );
         }
     };
-    let owned_by = async |statement: &str| -> Vec<String> {
+    let owned_by = async |statement: &'static str| -> Vec<String> {
         sqlx::query_scalar(statement)
             .bind(&workspace)
             .fetch_all(&pool)

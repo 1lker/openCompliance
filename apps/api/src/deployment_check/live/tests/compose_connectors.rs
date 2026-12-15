@@ -382,6 +382,9 @@ fn compose_forwards_all_missing_connectors_and_gcp_settings() {
         .chain(crate::snowflake::SETTINGS.iter())
         .chain(crate::tenable_vm::SETTINGS.iter())
         .chain(crate::qualys_vmdr::SETTINGS.iter())
+        .chain(crate::snyk::SETTINGS.iter())
+        .chain(crate::sophos_central::SETTINGS.iter())
+        .chain(crate::fleet::SETTINGS.iter())
     {
         assert_self_passthrough("compose.yaml", &entries, setting);
     }
@@ -636,6 +639,30 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/fleet.yaml",
+            &[(
+                "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE",
+                "fleet_api_token",
+                "/run/secrets/fleet_api_token",
+            )],
+        ),
+        (
+            "deploy/compose/snyk.yaml",
+            &[(
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                "snyk_api_token",
+                "/run/secrets/snyk_api_token",
+            )],
+        ),
+        (
+            "deploy/compose/sophos-central.yaml",
+            &[(
+                "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
+                "sophos_central_client_secret",
+                "/run/secrets/sophos_central_client_secret",
+            )],
+        ),
+        (
             "deploy/compose/supabase.yaml",
             &[(
                 "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
@@ -698,6 +725,87 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             );
         }
     }
+}
+
+/// Connectors with no server setup step on their page (they render no `ConnectorNotSetUp`), so
+/// no Compose overlay.
+const PROVIDERS_WITHOUT_OVERLAY: &[&str] = &["email_domain", "people_joins"];
+
+#[test]
+fn every_connector_page_names_an_overlay_that_exists() {
+    // `apps/web/src/connectors/serverSetup.ts` tells operators to add
+    // `deploy/compose/<provider with dashes>.yaml` for every connector, so each one must exist and
+    // be documented. The provider list is the API contract's, which CI keeps in step with the code.
+    let openapi: serde_json::Value = serde_json::from_str(&read_repo_file("apps/web/openapi.json"))
+        .expect("parse apps/web/openapi.json");
+    let providers: Vec<&str> = openapi["components"]["schemas"]["ConnectorProvider"]["enum"]
+        .as_array()
+        .expect("apps/web/openapi.json lists ConnectorProvider values")
+        .iter()
+        .map(|provider| provider.as_str().expect("provider is a string"))
+        .collect();
+    assert!(
+        providers.len() > 30,
+        "expected the full connector list, found {providers:?}"
+    );
+    for exempt in PROVIDERS_WITHOUT_OVERLAY {
+        assert!(
+            providers.contains(exempt),
+            "{exempt} is no longer a connector; drop it from PROVIDERS_WITHOUT_OVERLAY"
+        );
+    }
+
+    let server_setup = read_repo_file("apps/web/src/connectors/serverSetup.ts");
+    assert!(
+        server_setup.contains("overlay: provider.replaceAll(\"_\", \"-\")")
+            && server_setup.contains("`-f deploy/compose/${overlay}.yaml`"),
+        "apps/web/src/connectors/serverSetup.ts changed how it names a connector's overlay; update this test"
+    );
+    // Connectors with more than one kind of credentials name each overlay by hand: each must exist.
+    let mut missing_choices = Vec::new();
+    for named in server_setup.split("overlay: \"").skip(1) {
+        let overlay = format!(
+            "deploy/compose/{}.yaml",
+            named.split('"').next().unwrap_or_default()
+        );
+        if !repo_root().join(&overlay).is_file() {
+            missing_choices.push(overlay);
+        }
+    }
+    assert!(
+        missing_choices.is_empty(),
+        "apps/web/src/connectors/serverSetup.ts names overlays that do not exist: {missing_choices:?}"
+    );
+
+    let guide = read_repo_file("docs/connector-setup.md");
+    let mut missing = Vec::new();
+    for provider in providers
+        .iter()
+        .filter(|provider| !PROVIDERS_WITHOUT_OVERLAY.contains(provider))
+    {
+        let overlay = format!("deploy/compose/{}.yaml", provider.replace('_', "-"));
+        if !repo_root().join(&overlay).is_file() {
+            missing.push(format!("{provider}: {overlay} does not exist"));
+            continue;
+        }
+        if !guide.contains(&overlay) {
+            missing.push(format!(
+                "{provider}: docs/connector-setup.md does not mention {overlay}"
+            ));
+        }
+        let content = read_repo_file(&overlay);
+        let app_keys = compose_service_env_entries(&content);
+        if app_keys.is_empty() {
+            missing.push(format!(
+                "{provider}: {overlay} sets nothing on the app service"
+            ));
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "connector pages point at Compose overlays that are missing or undocumented:\n{}",
+        missing.join("\n")
+    );
 }
 
 #[test]

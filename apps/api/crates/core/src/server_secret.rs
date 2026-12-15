@@ -54,12 +54,14 @@ pub enum Purpose {
     NotificationDestinationUrl,
     /// The workspace custom webhook signing secrets.
     NotificationWebhookSecret,
+    /// The connector secrets (tokens, keys, passwords) an administrator saved in the app.
+    ConnectorSetting,
 }
 
 impl Purpose {
     /// Every AEAD sealing purpose.
     #[cfg(test)]
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::HandoffSigningKey,
         Self::GoogleRefreshToken,
         Self::SlackUserToken,
@@ -74,6 +76,7 @@ impl Purpose {
         Self::NotificationSmtpPassword,
         Self::NotificationDestinationUrl,
         Self::NotificationWebhookSecret,
+        Self::ConnectorSetting,
     ];
 
     /// The HKDF info string that binds a derived AES-256-GCM key to this use.
@@ -93,6 +96,7 @@ impl Purpose {
             Self::NotificationSmtpPassword => b"open-compliance/notification-smtp-password/v1",
             Self::NotificationDestinationUrl => b"open-compliance/notification-destination-url/v1",
             Self::NotificationWebhookSecret => b"open-compliance/notification-webhook-secret/v1",
+            Self::ConnectorSetting => b"open-compliance/connector-setting/v1",
         }
     }
 }
@@ -151,6 +155,17 @@ impl EncryptionSecret {
             .expect("an HMAC-SHA256 key length is a valid HKDF-SHA256 output length")
     }
 
+    /// The HMAC-SHA256 tag of `data` under the key for `purpose`.
+    pub fn sign(&self, purpose: HmacPurpose, data: &[u8]) -> Vec<u8> {
+        hmac::sign(&self.hmac_key(purpose), data).as_ref().to_vec()
+    }
+
+    /// Whether `tag` is the HMAC-SHA256 tag of `data` under the key for `purpose`, compared in
+    /// constant time.
+    pub fn verify(&self, purpose: HmacPurpose, data: &[u8], tag: &[u8]) -> bool {
+        hmac::verify(&self.hmac_key(purpose), data, tag).is_ok()
+    }
+
     /// Returns true when `sealed` opens under this secret's derived key for `purpose` and `aad`,
     /// wiping the plaintext buffer immediately without exposing any secret bytes.
     pub fn can_open(&self, purpose: Purpose, aad: &[u8], sealed: &[u8]) -> bool {
@@ -174,7 +189,8 @@ impl EncryptionSecret {
             | Purpose::GitlabToken
             | Purpose::NotificationSmtpPassword
             | Purpose::NotificationDestinationUrl
-            | Purpose::NotificationWebhookSecret => (!plain.is_empty()).then_some(()),
+            | Purpose::NotificationWebhookSecret
+            | Purpose::ConnectorSetting => (!plain.is_empty()).then_some(()),
         })
         .is_some()
     }

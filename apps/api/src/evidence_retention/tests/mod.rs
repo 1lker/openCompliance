@@ -478,10 +478,12 @@ impl IsolatedDb {
         let suffix = &access::random_token().unwrap()[..16];
         let db_name = format!("oc_ian75_{suffix}");
         let admin_pool = crate::test_support::connect_test_pool(&admin_url).await;
-        sqlx::query(&format!(r#"CREATE DATABASE "{db_name}""#))
-            .execute(&admin_pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            r#"CREATE DATABASE "{db_name}""#
+        )))
+        .execute(&admin_pool)
+        .await
+        .unwrap();
         admin_pool.close().await;
 
         let mut db_parsed = Url::parse(&base_url).unwrap();
@@ -517,9 +519,12 @@ impl IsolatedDb {
             .bind(&self.db_name)
             .execute(&admin_pool)
             .await;
-            let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{}""#, self.db_name))
-                .execute(&admin_pool)
-                .await;
+            let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
+                r#"DROP DATABASE IF EXISTS "{}""#,
+                self.db_name
+            )))
+            .execute(&admin_pool)
+            .await;
             admin_pool.close().await;
         }
     }

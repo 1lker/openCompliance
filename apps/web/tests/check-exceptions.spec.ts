@@ -7,7 +7,7 @@ import { check as pinnedCheck, digest as pinnedDigest, mockReviewerWorld, priya,
 import { routeChecks } from "./support/checkRoutes";
 import { fieldError } from "./support/fields";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -295,6 +295,7 @@ test("an internal approver decides while Failed and the legacy disposition remai
   const section = governance(page);
   await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   await expect(form).toHaveCount(0);
+  await dismissToasts(page);
   await page.getByRole("button", { name: "Disposition history (1 revision)" }).click();
   await page.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
   await expect(page.getByRole("button", { name: "Hide snapshot", exact: true })).toBeVisible();
@@ -961,7 +962,7 @@ test("requires a deliberate live evidence reload after a stale proposal", async 
   const form = await enterProposal(page);
   await form.getByRole("button", { name: "Propose exception" }).click();
   const section = governance(page);
-  await expect(section.getByRole("alert").filter({ hasText: "The evidence revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The evidence revision changed" })).toBeVisible();
   await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
   expect(readRevisions.every((value) => value === digest)).toBe(true);
   await section.getByRole("button", { name: "Reload latest revision" }).click();
@@ -1088,7 +1089,7 @@ test("rechecks the workspace when the check is gone before a decision", async ({
   await page.goto(route);
   const form = await enterDecision(page);
   await form.getByRole("button", { name: "Save exception decision" }).click();
-  await expect(page.getByRole("heading", { name: "Check unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check not found" })).toBeVisible();
   await expect(governance(page)).toHaveCount(0);
   await expect(page.getByText(proposal.reason, { exact: true })).toHaveCount(0);
 });

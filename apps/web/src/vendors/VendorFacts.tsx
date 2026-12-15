@@ -23,6 +23,9 @@ export function ReviewDue({ vendor, prefix }: { vendor: Vendor; prefix?: string 
   );
 }
 
+/** The one cue, in the same words on the vendor list, the peek and the record, that no document backs a certificate. */
+export const NO_DOCUMENT = "No document";
+
 /**
  * The certificate from the latest review that recorded one, with its expiry state and, unless `showDocument` is off,
  * the cue that no document backs it. A record's summary strip shows the date alone; the review keeps the cue.
@@ -40,7 +43,7 @@ export function CertificateText({ vendor, showDocument = true }: { vendor: Vendo
     return (
       <InlineFacts
         tone="body"
-        items={[due, <Text key="undoc" as="span" type="supporting" color="secondary">No document</Text>]}
+        items={[due, <Text key="undoc" as="span" type="supporting" color="secondary">{NO_DOCUMENT}</Text>]}
       />
     );
   }
@@ -80,7 +83,7 @@ export function CertificateFact({ vendor }: { vendor: Vendor }) {
         ? <>Certificate expired {date}</>
         : <>Certificate valid until {date}</>;
   if (vendor.certificateDocumented === false) {
-    return <InlineFacts items={[fact, "No document"]} />;
+    return <InlineFacts items={[fact, NO_DOCUMENT]} />;
   }
   return fact;
 }

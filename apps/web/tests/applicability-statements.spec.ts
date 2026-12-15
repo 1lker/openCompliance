@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { mockOperatorWorkspace, operator as northwind } from "./support/headerViews";
 import { person } from "./support/people";
+import { refusedSave } from "./support/refusedSave";
 import { dismissToasts, notifications } from "./support/toast";
 
 type Create = components["schemas"]["CreateApplicabilityStatement"];
@@ -145,7 +146,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   });
   expect(catalogCursors).toEqual([null, "64", "34", "4"]);
 
-  await expect(page).toHaveURL("/applicability-statements?statement=48");
+  await expect(page).toHaveURL("/frameworks?tab=applicability&statement=48");
   await expect(page.getByRole("heading", { name: header.title, level: 1 })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Priya Shah");
   const controlsTable = page.getByRole("list", { name: "Statement controls" });
@@ -155,7 +156,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(historicRow).toContainText("Not implemented");
   await expect(historicRow).toContainText("Excluded");
   for (const range of ["31–60 of 93", "61–90 of 93", "91–93 of 93"]) {
-    await page.getByRole("button", { name: "Go to next page" }).click();
+    await page.getByRole("button", { name: "Next page" }).click();
     await expect(page.getByRole("main")).toContainText(`Showing ${range} controls`);
   }
   expect(detailCursors).toEqual([null, "64", "34", "4"]);
@@ -197,7 +198,7 @@ test("pages statement headers and aborts a previous detail response when another
     await page.keyboard.press("Escape");
     await expect(peek).toBeHidden();
     await expect(table).toContainText(header.title);
-    await page.getByRole("button", { name: "Go to next page" }).click();
+    await page.getByRole("button", { name: "Next page" }).click();
     await expect(table).toContainText(earlier.title);
     await expect(table).not.toContainText(header.title);
     await openStatementFromList(page, earlier.title);
@@ -231,8 +232,8 @@ test("requires the cumulative statement count at the end and below the total whe
   });
   await page.goto("/?view=applicability-statements");
   const open = () => openStatementFromList(page, header.title);
-  const next = () => page.getByRole("button", { name: "Go to next page" }).click();
-  const unavailable = page.getByRole("heading", { name: "Applicability statements unavailable" });
+  const next = () => page.getByRole("button", { name: "Next page" }).click();
+  const unavailable = page.getByRole("heading", { name: "View unavailable" });
   const reopen = async () => {
     await page.getByRole("button", { name: "Recheck access" }).click();
     await expect(page.getByRole("list", { name: "Statement controls" })).toBeVisible();
@@ -260,7 +261,7 @@ test("requires the cumulative statement count at the end and below the total whe
   await reopen();
   await next();
   await expect(page.getByRole("main")).toContainText("Showing 31–31 of 31 controls");
-  await expect(page.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
 });
 
 test("clears statement details on an unreadable older success and blocks restricted reads", async ({ page }) => {
@@ -283,8 +284,8 @@ test("clears statement details on an unreadable older success and blocks restric
   await page.goto("/?view=applicability-statements");
   await openStatementFromList(page, header.title);
   await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
-  await page.getByRole("button", { name: "Go to next page" }).click();
-  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
   const operatorReads = reads;
   active = undefined;
@@ -341,7 +342,7 @@ test("selects, saves, and reads a statement covering more than 250 controls", as
     });
   });
 
-  await page.goto("/applicability-statements");
+  await page.goto("/frameworks?tab=applicability");
   await page.getByRole("button", { name: "New statement", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "New statement", exact: true });
   await drawer.getByRole("textbox", { name: /^Title/ }).fill("Full 255-control statement");
@@ -362,7 +363,7 @@ test("selects, saves, and reads a statement covering more than 250 controls", as
   expect(writes).toHaveLength(1);
   expect(writes[0]?.entries).toHaveLength(255);
 
-  await expect(page).toHaveURL("/applicability-statements?statement=49");
+  await expect(page).toHaveURL("/frameworks?tab=applicability&statement=49");
   await expect(page.getByRole("heading", { name: "Full 255-control statement", level: 1 })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("255 controls");
   await expect(page.getByRole("main")).toContainText("Showing 1–30 of 255 controls");
@@ -372,6 +373,37 @@ test("selects, saves, and reads a statement covering more than 250 controls", as
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   await expect(listTable).toContainText("Full 255-control statement");
   await expect(listTable).toContainText("255 controls");
+});
+
+test("a refused save keeps the New statement drawer with what was typed, and the retry after signing in again saves it", async ({ page }) => {
+  await sessions(page);
+  const refusal = await refusedSave(page, operator);
+  await page.route(statementsPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, statements: [], nextBefore: null } });
+    return refusal.answer(route, () => route.fulfill({ status: 201, json: { access: operator, statement: { ...header, title: "Refused statement" } } }));
+  });
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [current], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator, statement: { ...header, title: "Refused statement" },
+      entries: [entry(current, { controlId: current.id, controlRevision: current.revision })], nextBefore: null,
+    },
+  }));
+
+  await page.goto("/frameworks?tab=applicability");
+  await page.getByRole("button", { name: "New statement", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New statement", exact: true });
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Refused statement");
+  await drawer.getByRole("button", { name: "Continue", exact: true }).click();
+  const control = drawer.getByRole("table").getByRole("checkbox", { name: current.title, exact: true });
+  await control.check();
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Save statement", exact: true }).click(),
+    expectKept: () => expect(control).toBeChecked(),
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({ title: "Refused statement", entries: [{ controlId: current.id }] });
 });
 
 test("searches a framework's statements, keeps the search through a reload, and clears a search that matches none", async ({ page }) => {

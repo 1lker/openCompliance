@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
 import type { Control } from "../controls/transport";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -27,9 +27,9 @@ import {
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { StatusMark } from "../ui/status/StatusMark";
 import { CHANGE_CONTROL_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import {
   frameworkDisplayName,
@@ -75,11 +75,11 @@ const COLUMN_WIDTHS = {
 function SuggestionStatusText({ status }: { status: ProwlerSuggestionStatus }) {
   switch (status) {
     case "pending":
-      return <StatusMark form="progress" label="Pending review" />;
+      return <LifecycleText kind="prowler_suggestion" state="pending" />;
     case "confirmed":
-      return <StatusMark form="done" label="Confirmed" />;
+      return <LifecycleText kind="prowler_suggestion" state="confirmed" />;
     case "dismissed":
-      return <LifecycleText kind="record" state="dismissed" />;
+      return <LifecycleText kind="prowler_suggestion" state="dismissed" />;
   }
 }
 
@@ -542,10 +542,10 @@ export function ProwlerFrameworkSuggestionsRegion({
 
       {suggestions.state.kind === "unauthorized" && (
         <PageFailure
-          kind="load"
+          kind="denied"
           headingLevel={3}
-          title="Sign-in required"
-          description="Your session expired. Sign in again to view framework suggestions for this scan."
+          title="Framework suggestions unavailable"
+          description="Your access to this workspace changed while this page was open."
           action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
@@ -638,10 +638,11 @@ export function ProwlerFrameworkSuggestionsRegion({
             verticalAlign="top"
             emptyState={emptyState}
             pagination={showPagination ? (
-              <Pagination
-                variant="none"
+              <Pager
                 label="Framework suggestion pages"
                 page={suggestions.pageNumber}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={rows.length}
                 hasMore={suggestions.hasMore}
                 isDisabled={!suggestions.settled}
                 onChange={suggestions.goTo}

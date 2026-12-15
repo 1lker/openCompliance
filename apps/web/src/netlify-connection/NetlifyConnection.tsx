@@ -418,7 +418,7 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
           provider="netlify"
           labelledBy={headingId}
           access={access}
-          consequence="Netlify security checks cannot run until the server administrator connects a Netlify team with a Personal Access Token."
+          consequence="Netlify security checks cannot run until an administrator connects a Netlify team with a Personal Access Token."
         />
       </Page>
     );

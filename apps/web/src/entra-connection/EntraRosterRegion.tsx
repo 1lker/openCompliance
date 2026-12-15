@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -11,12 +10,12 @@ import { TimedExcludeDrawer, todayUtc } from "../connectors/TimedExcludeDrawer";
 import { sessionScopeKey } from "../shared/access";
 import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { EmptyState, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
-import { StatusMark } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
 import {
   EntraAccountIdentity,
@@ -343,15 +342,15 @@ function DifferencesRegion({
     return (
       <TightStack>
         {row.nonMemberKind !== null ? (
-          <StatusMark
-            form="attention"
-            label="Not evaluated"
+          <LifecycleText
+            kind="entra_roster"
+            state="not_evaluated"
             detail={NON_MEMBER_LABELS[row.nonMemberKind]}
           />
         ) : (
-          <StatusMark
-            form="attention"
-            label={row.kind === "unexpected" ? "Outside roster" : "Holds no role"}
+          <LifecycleText
+            kind="entra_roster"
+            state={row.kind === "unexpected" ? "outside_roster" : "holds_no_role"}
           />
         )}
         {pending && <Text type="supporting" color="secondary">{pending}</Text>}
@@ -497,30 +496,30 @@ function RosterTable({
   const statusCell = (row: RosterRow) => {
     if (row.nonMemberKind !== null) {
       return (
-        <StatusMark
-          form="attention"
-          label="Not evaluated"
+        <LifecycleText
+          kind="entra_roster"
+          state="not_evaluated"
           detail={NON_MEMBER_LABELS[row.nonMemberKind]}
         />
       );
     }
     if (row.decision === "expected") {
-      return <StatusMark form="done" label="Checked" />;
+      return <LifecycleText kind="entra_roster" state="checked" />;
     }
     const expired = row.expiresOn !== null && row.expiresOn < today;
     if (expired) {
       return (
-        <StatusMark
-          form="attention"
-          label="Exclusion expired"
+        <LifecycleText
+          kind="entra_roster"
+          state="exclusion_expired"
           detail={row.expiresOn ? <>Ended <DateText value={row.expiresOn} /></> : undefined}
         />
       );
     }
     return (
-      <StatusMark
-        form="plain"
-        label="Excluded"
+      <LifecycleText
+        kind="entra_roster"
+        state="excluded"
         detail={row.expiresOn ? <>Until <DateText value={row.expiresOn} /></> : undefined}
       />
     );
@@ -547,20 +546,20 @@ function RosterTable({
     const decidedAtNode = <DateText value={row.decidedAt} withTime />;
     if (row.nonMemberKind !== null) {
       return (
-        <StatusMark
+        <LifecycleText
           size="supporting"
-          form="attention"
-          label="Not evaluated"
+          kind="entra_roster"
+          state="not_evaluated"
           detail={joinSupportingParts([NON_MEMBER_LABELS[row.nonMemberKind], actorName, decidedAtNode])}
         />
       );
     }
     if (row.decision === "expected") {
       return (
-        <StatusMark
+        <LifecycleText
           size="supporting"
-          form="done"
-          label="Checked"
+          kind="entra_roster"
+          state="checked"
           detail={joinSupportingParts([actorName, decidedAtNode])}
         />
       );
@@ -568,10 +567,10 @@ function RosterTable({
     const expired = row.expiresOn !== null && row.expiresOn < today;
     if (expired) {
       return (
-        <StatusMark
+        <LifecycleText
           size="supporting"
-          form="attention"
-          label="Exclusion expired"
+          kind="entra_roster"
+          state="exclusion_expired"
           detail={joinSupportingParts([
             row.expiresOn && <>Ended <DateText value={row.expiresOn} /></>,
             actorName,
@@ -581,10 +580,10 @@ function RosterTable({
       );
     }
     return (
-      <StatusMark
+      <LifecycleText
         size="supporting"
-        form="plain"
-        label="Excluded"
+        kind="entra_roster"
+        state="excluded"
         detail={joinSupportingParts([
           row.expiresOn && <>Until <DateText value={row.expiresOn} /></>,
           actorName,
@@ -885,11 +884,12 @@ export function useEntraRosterPanel(
     >
       {empty ? (
         <EmptyState
-          headingLevel={3}
-          isCompact
-          title="No accounts in the roster yet"
-          description="Run the check to list directory role holders, then add or exclude each administrator."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Run the check to list directory role holders, then add or exclude each administrator."
+        >
+          No accounts in the roster yet
+        </EmptyState>
       ) : (
         <>
           {differenceRows.length > 0 && (

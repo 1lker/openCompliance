@@ -1,6 +1,7 @@
 //! Streaming Prowler JSON-OCSF parser with bounded byte hashing, strict UTF-8 checking,
 //! loose allow-listed deserialization, secret hygiene, and deterministic error priority.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{HashMap, HashSet},
     fmt,
@@ -411,7 +412,7 @@ impl<R> BoundedHashingReader<R> {
 
     fn into_digest_and_bytes(self) -> (String, usize, Option<Vec<u8>>) {
         (
-            format!("{:x}", self.hasher.finalize()),
+            hex_lower(self.hasher.finalize()),
             self.bytes_read,
             self.raw_bytes,
         )

@@ -27,10 +27,15 @@ import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { GuardedReloadButton } from "./GuardedReloadButton";
 import {
+  correctiveActionsPath,
   homePath,
+  isCorrectiveActionQuery,
+  workspaceHref,
   hrefForViewSearch,
   isKnownLegacyViewSearch,
   isUnknownLegacyViewSearch,
+  publicTrustCenterAccessPath,
+  unsubscribePath,
   publicTrustCenterPath,
   viewPaths,
   viewSearchForLocation,
@@ -121,6 +126,15 @@ function PublicTrustCenterRouteError() {
   );
 }
 
+/** Both old setup-check addresses named the probes, now under Server health. */
+function legacyViewHref(search: string) {
+  const params = new URLSearchParams(search);
+  if (params.get("view") === "setup-check" && !params.has("section")) {
+    params.set("section", "server-health");
+  }
+  return hrefForViewSearch(params.toString());
+}
+
 const loadOverview = START_SCREEN_LOADERS.overview;
 const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
 
@@ -152,7 +166,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     beforeLoad: (options) => {
       if (isKnownLegacyViewSearch(options.location.searchStr)) {
         throw redirect({
-          href: `${hrefForViewSearch(options.location.searchStr)}${hashSuffix(options.location.hash)}`,
+          href: `${legacyViewHref(options.location.searchStr)}${hashSuffix(options.location.hash)}`,
           replace: true,
         });
       }
@@ -226,17 +240,39 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("finding", "peek", "tab", "q", "status", "after"),
     ...screenOptions("findings", START_SCREEN_LOADERS["findings"]),
   });
+  const governanceSearch = searchParams("section", "audit", "review", "nonconformity", "peek", "tab", "status", "source", "q", "before", "page", "revision", "engagementId", "new");
+  const loadGovernance = () => import("./screens/InternalAuditsScreen");
   const internalAuditsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["internal-audits"],
-    validateSearch: searchParams("section", "audit", "review", "nonconformity", "peek", "tab", "status", "source", "q", "before", "page", "revision", "engagementId", "new"),
-    ...screenOptions("internal-audits", () => import("./screens/InternalAuditsScreen")),
+    validateSearch: governanceSearch,
+    ...screenOptions("internal-audits", loadGovernance),
+    beforeLoad: (args) => {
+      const query = new URLSearchParams(args.location.searchStr);
+      if (isCorrectiveActionQuery(query)) {
+        throw redirect({ href: workspaceHref("internal-audits", query) + hashSuffix(args.location.hash), replace: true });
+      }
+      guardView("internal-audits")(args);
+    },
   });
+  const correctiveActionsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: correctiveActionsPath,
+    validateSearch: governanceSearch,
+    ...screenOptions("internal-audits", loadGovernance),
+  });
+  const legacyAccessReviewsRoute = legacyRedirectRoute("/audits/access-reviews", viewPaths["access-reviews"]);
   const accessReviewsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["access-reviews"],
     validateSearch: searchParams("review", "status", "page"),
     ...screenOptions("access-reviews", () => import("./screens/AccessReviewsScreen")),
+  });
+  const questionnairesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.questionnaires,
+    validateSearch: searchParams("questionnaire", "status", "page", "q"),
+    ...screenOptions("questionnaires", () => import("./screens/QuestionnairesScreen")),
   });
   const controlsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -259,6 +295,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("show", "entry"),
     ...screenOptions("program-scope", () => import("./screens/ProgramScopeScreen")),
   });
+  const responsibilitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.responsibilities,
+    validateSearch: searchParams(),
+    ...screenOptions("responsibilities", () => import("./screens/ResponsibilitiesScreen")),
+  });
+  const programProfileRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["program-profile"],
+    validateSearch: searchParams(),
+    ...screenOptions("program-profile", () => import("./screens/ProgramProfileScreen")),
+  });
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.people,
@@ -268,7 +316,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "sort", "page"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -340,6 +388,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("code", "state", "tests"),
     ...screenOptions("github", () => import("./screens/GitHubScreen")),
   });
+  const inboxRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.inbox,
+    ...screenOptions("inbox", () => import("./screens/InboxScreen")),
+  });
   const myWorkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["my-work"],
@@ -370,7 +423,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(
       "pack", "tab", "section", "requirement", "starter", "missing", "period", "state", "q",
       "baseline", "level", "riskClass", "role", "specificationType", "appliesFrom",
-      "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId", "statement", "peek",
+      "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId", "statement", "peek", "page", "historyPage",
     ),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });
@@ -611,7 +664,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
-    validateSearch: searchParams("peek"),
+    validateSearch: searchParams("peek", "section"),
     ...screenOptions("setup-check", () => import("./screens/SetupCheckScreen")),
   });
   const migrationsRoute = createRoute({
@@ -623,7 +676,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const connectorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.connectors,
-    validateSearch: searchParams("q", "status"),
+    validateSearch: searchParams("q", "status", "category", "mode", "catalogueQ", "catalogueCategory"),
     ...screenOptions("connectors", () => import("./screens/ConnectorsScreen")),
   });
   const notificationsRoute = createRoute({
@@ -635,7 +688,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const testsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.tests,
-    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "page", "peek", "tab"),
+    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "show", "owner", "page", "peek", "tab"),
     ...screenOptions("tests", () => import("./screens/TestsScreen")),
   });
   const prowlerScansRoute = createRoute({
@@ -743,7 +796,15 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ...screenOptions("trust-center", () => import("./screens/TrustCenterScreen")),
   });
   // Legacy moved paths: every bookmark and email link redirects with `replace: true`, preserving query params and hash.
-  const legacySetupCheckRoute = legacyRedirectRoute("/setup-check", viewPaths["setup-check"]);
+  const legacySetupCheckRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/setup-check",
+    beforeLoad: ({ location }) => {
+      const params = new URLSearchParams(location.searchStr);
+      params.set("view", "setup-check");
+      throw redirect({ href: legacyViewHref(params.toString()) + hashSuffix(location.hash), replace: true });
+    },
+  });
   const legacyMembersRoute = legacyRedirectRoute("/members", viewPaths.members);
   const legacyApiTokensRoute = legacyRedirectRoute("/tokens", viewPaths["api-tokens"]);
   const legacyNotificationsRoute = legacyRedirectRoute("/notifications", viewPaths.notifications);
@@ -794,13 +855,43 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ),
     errorComponent: PublicTrustCenterRouteError,
   });
+  const publicTrustCenterAccessRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: publicTrustCenterAccessPath,
+    component: lazyRouteComponent(() => import("./screens/PublicTrustCenterAccessScreen").catch((cause: unknown) => {
+      throw new Error("The shared Trust Center documents could not be loaded", { cause });
+    })),
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <PublicTrustCenterPending />
+      </LazyRoutePending>
+    ),
+    errorComponent: PublicTrustCenterRouteError,
+  });
+  const unsubscribeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: unsubscribePath,
+    validateSearch: searchParams("token"),
+    component: lazyRouteComponent(() => import("./screens/UnsubscribeScreen").catch((cause: unknown) => {
+      throw new Error("The unsubscribe page could not be loaded", { cause });
+    })),
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <PublicTrustCenterPending />
+      </LazyRoutePending>
+    ),
+  });
   const unknownPathRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "$",
     beforeLoad: ({ location }) => {
       if (isKnownLegacyViewSearch(location.searchStr)) {
         throw redirect({
-          href: `${hrefForViewSearch(location.searchStr)}${hashSuffix(location.hash)}`,
+          href: `${legacyViewHref(location.searchStr)}${hashSuffix(location.hash)}`,
           replace: true,
         });
       }
@@ -812,6 +903,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     routeTree: rootRoute.addChildren([
       homeRoute,
       overviewRoute,
+      inboxRoute,
       settingsRoute,
       privacyRoute,
       auditsRoute,
@@ -820,10 +912,15 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       engagementsRoute,
       findingsRoute,
       internalAuditsRoute,
+      correctiveActionsRoute,
+      legacyAccessReviewsRoute,
       accessReviewsRoute,
+      questionnairesRoute,
       controlsRoute,
       controlRecordRoute,
       programScopeRoute,
+      responsibilitiesRoute,
+      programProfileRoute,
       riskRegisterRoute,
       peopleRoute,
       incidentsRoute,
@@ -911,6 +1008,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       legacyInternalAuditsRoute,
       legacyExternalFindingsRoute,
       publicTrustCenterRoute,
+      publicTrustCenterAccessRoute,
+      unsubscribeRoute,
       unknownPathRoute,
     ]),
     context: { session: {} },

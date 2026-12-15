@@ -4,7 +4,7 @@
 //! the records are public and are read through the system resolver.
 
 mod catalog;
-mod gather;
+pub(crate) mod gather;
 pub mod records;
 pub mod resolver;
 pub mod routes;

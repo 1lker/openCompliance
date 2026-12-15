@@ -250,8 +250,8 @@ test("the Frameworks page says what is active, counts requirements with a contro
   await mockWorkspace(page);
   await page.goto("/frameworks");
   await expect(page.getByText(/^3 frameworks, 0 active$/)).toBeVisible();
-  await page.getByRole("button", { name: "Actions for GDPR" }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("button", { name: "View GDPR", exact: true }).click();
+  await page.getByRole("dialog", { name: "GDPR", exact: true }).getByRole("button", { name: "Activate GDPR", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
   await confirm.getByRole("button", { name: "Activate GDPR" }).click();
   await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
@@ -528,12 +528,13 @@ test("403 and 404 when activating or deactivating from the Frameworks list close
     status = code;
     await page.goto("/frameworks");
     await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
-    await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
-    await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+    await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+    await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
     const activateConfirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
     await activateConfirm.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
-    await expect(accessPathShown(page, code), `activate ${code}`).toBeVisible();
     await expect(activateConfirm, `activate ${code}`).toBeHidden();
+    if (code === 404) await page.keyboard.press("Escape");
+    await expect(accessPathShown(page, code), `activate ${code}`).toBeVisible();
 
     await page.goto("/frameworks");
     await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();

@@ -26,7 +26,7 @@ export function ItemLines({ lead, supporting, body, children }: ItemLinesProps) 
       {lead !== undefined && lead !== null && lead !== false && (
         typeof lead === "string" || typeof lead === "number"
           ? <Text weight="semibold">{format(String(lead))}</Text>
-          : format(lead)
+          : <div>{format(lead)}</div>
       )}
       {supporting !== undefined && supporting !== null && supporting !== false && (
         typeof supporting === "string" || typeof supporting === "number"

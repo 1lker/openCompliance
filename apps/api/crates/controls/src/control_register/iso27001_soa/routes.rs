@@ -168,14 +168,14 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let mut versions = sqlx::query_as::<_, Iso27001SoaHeader>(&format!(
+    let mut versions = sqlx::query_as::<_, Iso27001SoaHeader>(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_SELECT}
          FROM iso27001_soa_versions v
          {HEADER_COUNTS_JOIN}
          WHERE v.workspace_id = $1 AND ($2::bigint IS NULL OR v.id < $2)
          ORDER BY v.id DESC
          LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)

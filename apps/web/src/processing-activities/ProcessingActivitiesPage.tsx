@@ -1,17 +1,16 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { PrivacyListTabs } from "../privacy/PrivacyShell";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -21,6 +20,7 @@ import {
   FilterBar,
   FilterSelector,
   InlineFacts,
+  NarrowFilters,
   Page,
   PageFailure,
   RegisterTable,
@@ -31,6 +31,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonFact } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
@@ -165,20 +166,10 @@ export default function ProcessingActivitiesPage({
 
   const searchBox = useDebouncedSearch(route.q, (committed) => {
     navigateRoute({ q: committed, before: null, page: 1 });
-  });
-  const { discardPending } = searchBox;
-  const prevBeforeRef = useRef(route.before);
-  useEffect(() => {
-    if (prevBeforeRef.current !== route.before) {
-      prevBeforeRef.current = route.before;
-      discardPending();
-    }
-  }, [discardPending, route.before]);
+  }, { discardOn: `${route.before}|${route.peekId}` });
 
-  function updateFilters(patch: Partial<ProcessingActivitiesRoute>) {
-    const q = "q" in patch ? (patch.q ?? "") : searchBox.takeCommittedDraft();
-    if ("q" in patch) searchBox.reset(q);
-    navigateRoute({ ...patch, q, before: null, page: 1 });
+  function updateFilters(patch: Partial<Omit<ProcessingActivitiesRoute, "q">>) {
+    navigateRoute({ ...patch, q: searchBox.takeCommittedDraft(), before: null, page: 1 });
   }
 
   // Support arrival link `?new=processing-activity` (DESIGN.md 1.4), then clear `new` from the URL.
@@ -201,7 +192,6 @@ export default function ProcessingActivitiesPage({
   const nextActivity = peekIndex >= 0 && peekIndex < activities.length - 1 ? activities[peekIndex + 1] : undefined;
 
   function openPeek(activityId: string, replace = route.peekId !== null) {
-    searchBox.discardPending();
     navigateRoute({ peekId: activityId }, { replace, settled: true });
   }
 
@@ -537,18 +527,9 @@ export default function ProcessingActivitiesPage({
     >
       {searchInput}
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={activeFacetCount > 0}
-          trigger={(
-            <Text as="span" type="label">
-              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {facetSelectors}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={activeFacetCount}>
+{facetSelectors}
+</NarrowFilters>
       ) : facetSelectors}
     </FilterBar>
   );
@@ -768,12 +749,12 @@ export default function ProcessingActivitiesPage({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(route.before || query.nextBefore) ? (
-              <Pagination
-                variant="none"
+              <Pager
                 label="Processing activity pages"
                 page={route.page}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={activities.length}
                 hasMore={query.nextBefore !== null}
-                onChange={() => undefined}
                 getPageHref={(target) =>
                   processingActivitiesHref({
                     ...route,

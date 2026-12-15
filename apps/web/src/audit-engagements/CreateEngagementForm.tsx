@@ -18,10 +18,11 @@ import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { utcTodayIso } from "../policies/dateHelpers";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, FormRow, InlineRow, PageFailure, TightStack } from "../ui/layout";
-import { FormDrawer, FormDrawerFooterContent, useFormDrawerRefusalHeld } from "../ui/overlay/FormDrawer";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import type { TrayItem } from "../ui/pickers/RecordPicker";
@@ -72,6 +73,7 @@ import {
   type RecordPeriod,
   type RestrictedExportClass,
 } from "./types";
+import { CreateEngagementVendors, type ChosenVendor } from "./CreateEngagementVendors";
 import { useAssuranceChoices } from "./useAssuranceChoices";
 import { useReviewerDirectory } from "./useReviewerDirectory";
 import { useStableRequestId } from "./useStableRequestId";
@@ -261,38 +263,6 @@ function asDate(value: string) {
 /** The two steps of the create drawer: what the engagement covers and who may see it, then the evidence it holds. */
 type Step = "scope" | "evidence";
 
-const BACK_HELD_NOTE_ID = "create-engagement-back-held";
-
-/**
- * Back on the evidence step. While a refused create holds the drawer, leaving the step would settle the refusal and
- * close the drawer with everything entered, so Back waits and `BackHeldNote` says why.
- */
-function BackButton({ isDisabled, onClick }: { isDisabled: boolean; onClick: () => void }) {
-  const refusalHeld = useFormDrawerRefusalHeld();
-  return (
-    <Button
-      type="button"
-      label="Back"
-      variant="ghost"
-      isDisabled={isDisabled || refusalHeld}
-      aria-describedby={refusalHeld ? BACK_HELD_NOTE_ID : undefined}
-      onClick={onClick}
-    />
-  );
-}
-
-function BackHeldNote() {
-  const refusalHeld = useFormDrawerRefusalHeld();
-  if (!refusalHeld) return null;
-  return (
-    <FormDrawerFooterContent>
-      <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
-        Back is unavailable while this save is refused. Create engagement tries again, and Cancel closes the drawer.
-      </Text>
-    </FormDrawerFooterContent>
-  );
-}
-
 /** The create form in its side drawer. The drawer opens from the page header's primary action. */
 export function CreateEngagementDrawer({ isOpen, ...props }: {
   isOpen: boolean;
@@ -333,6 +303,8 @@ function CreateEngagementForm({
   const [browsingIso27001, setBrowsingIso27001] = useState(false);
   const [selectedIsoSoa, setSelectedIsoSoa] = useState<LabeledSelection | null>(null);
   const [selectedRiskSnapshots, setSelectedRiskSnapshots] = useState<LabeledSelection[]>([]);
+  const [browsingVendors, setBrowsingVendors] = useState(false);
+  const [selectedVendors, setSelectedVendors] = useState<ChosenVendor[]>([]);
   const iso27001SoaVersionId = selectedIsoSoa?.id ?? null;
   const riskSnapshotIds = useMemo(
     () => selectedRiskSnapshots.map((item) => item.id),
@@ -395,6 +367,8 @@ function CreateEngagementForm({
   isoSoaRef.current = iso27001SoaVersionId;
   const riskSnapshotIdsRef = useRef(riskSnapshotIds);
   riskSnapshotIdsRef.current = riskSnapshotIds;
+  const vendorCountRef = useRef(selectedVendors.length);
+  vendorCountRef.current = selectedVendors.length;
 
   const [selectionLabels, setSelectionLabels] = useState<SelectionTitles>(new Map());
   const rememberSelectionLabel = useCallback((selection: AuditSelection, label: string) => {
@@ -408,6 +382,7 @@ function CreateEngagementForm({
       if (
         prev.selections.some((entry) => selectionMatches(entry, selection))
         || countEvidenceSelections(next, windowSampleRef.current, isoSoaRef.current, riskSnapshotIdsRef.current)
+          + vendorCountRef.current
           + frozenPolicyCountRef.current
           + scopeCountRef.current
           > MAX_ENGAGEMENT_SELECTIONS
@@ -513,6 +488,10 @@ function CreateEngagementForm({
     () => [...riskSnapshotIds].sort(),
     [riskSnapshotIds],
   );
+  const sortedVendorIds = useMemo(
+    () => selectedVendors.map(({ id }) => id).sort(),
+    [selectedVendors],
+  );
   const normalizedTitle = title.trim();
   const normalizedReviewer = leadMemberId ?? "";
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
@@ -524,7 +503,10 @@ function CreateEngagementForm({
   const firm = assurance.firm.trim();
   const assuranceValid = assurance.type !== undefined && firm.length <= TITLE_MAX;
   const pack = parsePackKey(assurance.pack ?? null);
-  const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn;
+  // The server refuses an access window that already ended (UTC); say so before submit.
+  const accessEndsInPast = isValidIsoDate(accessEndsOn) && accessEndsOn < utcTodayIso();
+  const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn
+    && !accessEndsInPast;
   const reviewerOptions = reviewerDirectory.status === "ready"
     ? reviewerDirectory.reviewers.filter((member) => member.deactivatedAt === null && member.memberId !== access.memberId)
       .map((member): PickerPerson => ({
@@ -535,6 +517,7 @@ function CreateEngagementForm({
     : [];
   const titleValid = isValidTitle(normalizedTitle);
   const evidenceCount = countEvidenceSelections(pinned, windowSample, iso27001SoaVersionId, riskSnapshotIds)
+    + selectedVendors.length
     + policyVersions.length
     + policyRosters.length;
   const committedCount = evidenceCount + assurance.scopeEntries.length;
@@ -658,7 +641,13 @@ function CreateEngagementForm({
       detail: <Text type="supporting" color="secondary">Risk assessment snapshot</Text>,
       onRemove: () => setSelectedRiskSnapshots((prev) => prev.filter((item) => item.id !== snap.id)),
     })),
-  ], [selectedIsoSoa, selectedRiskSnapshots]);
+    ...selectedVendors.map((vendor): TrayItem => ({
+      key: `vendor:${vendor.id}`,
+      label: vendor.label,
+      detail: <Text type="supporting" color="secondary">Vendor</Text>,
+      onRemove: () => setSelectedVendors((prev) => prev.filter((item) => item.id !== vendor.id)),
+    })),
+  ], [selectedIsoSoa, selectedRiskSnapshots, selectedVendors]);
 
   const windowSampleTrayItems: TrayItem[] = useMemo(
     () => (windowSample
@@ -751,6 +740,7 @@ function CreateEngagementForm({
         applicabilityStatementId: pinned.statement?.id,
         ...(iso27001SoaVersionId ? { iso27001SoaVersionId } : {}),
         ...(sortedRiskSnapshotIds.length ? { riskSnapshotIds: sortedRiskSnapshotIds } : {}),
+        ...(sortedVendorIds.length ? { vendorIds: sortedVendorIds } : {}),
         githubWindowSample: canonicalWindow,
         documentVersionSelections: canonicalDocumentSelections,
         evidenceRequestUploadSelections: canonicalRequestUploadSelections,
@@ -789,13 +779,17 @@ function CreateEngagementForm({
       sortedRiskIds,
       sortedRiskSnapshotIds,
       sortedScopeIds,
+      sortedVendorIds,
     ],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
   async function handleSubmit() {
     const signal = lifetimeRef.current?.signal;
-    if (!signal || signal.aborted || scopeInvalid.current || submittingRef.current || !canSubmit) return;
+    if (!signal || signal.aborted || submittingRef.current || !canSubmit) return;
+    // A scope lookup refused while this drawer stays open (it holds what was typed) does not block the next save: the
+    // server judges the create again, and a refusal reaches the session as before.
+    scopeInvalid.current = false;
 
     submittingRef.current = true;
     setSubmitting(true);
@@ -832,6 +826,7 @@ function CreateEngagementForm({
           ...(pinned.statement ? { applicabilityStatementId: pinned.statement.id } : {}),
           ...(iso27001SoaVersionId ? { iso27001SoaVersionId } : {}),
           ...(sortedRiskSnapshotIds.length ? { riskSnapshotIds: sortedRiskSnapshotIds } : {}),
+          ...(sortedVendorIds.length ? { vendorIds: sortedVendorIds } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
           ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
           ...(canonicalRequestUploadSelections.length
@@ -930,13 +925,11 @@ function CreateEngagementForm({
       isSubmitting={onEvidenceStep && submitting}
       isDirty={isDirty} isSubmitDisabled={onEvidenceStep && !canSubmit}
       disabledReason={disabledReason}
-      secondaryActions={onEvidenceStep ? (
-        <BackButton isDisabled={submitting || pendingCheckCount > 0} onClick={backToScope} />
-      ) : undefined}
+      onBack={onEvidenceStep ? backToScope : undefined}
+      isBackDisabled={onEvidenceStep ? pendingCheckCount > 0 : undefined}
       error={submitError || undefined} formRef={formRef}>
       {onEvidenceStep ? (
         <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label="Evidence">
-          <BackHeldNote />
           {refused.length > 0 && (
             <ContentStack containerRef={refusalBannerRef} tabIndex={-1}>
               <Banner
@@ -1046,6 +1039,7 @@ function CreateEngagementForm({
                 + Number(Boolean(pinned.statement))
                 + Number(Boolean(iso27001SoaVersionId))
                 + riskSnapshotIds.length
+                + selectedVendors.length
                 + assurance.scopeEntries.length
                 + pendingCheckCount
                 < MAX_ENGAGEMENT_SELECTIONS}
@@ -1053,6 +1047,7 @@ function CreateEngagementForm({
                 if (windowSample) return;
                 if (
                   countEvidenceSelections(pinned, sample, iso27001SoaVersionId, riskSnapshotIds)
+                  + vendorCountRef.current
                   + frozenPolicyCountRef.current
                   + assurance.scopeEntries.length
                   + pendingCheckCountRef.current
@@ -1126,51 +1121,61 @@ function CreateEngagementForm({
             )}
           />
 
-          <FormRow>
-            <DateField
-              label="Access starts"
-              description="UTC, first day of access."
-              value={asDate(accessStartsOn)}
-              onChange={(next) => setAccessStartsOn(next ?? "")}
-              isDisabled={submitting}
-            />
-            <DateField
-              label="Access ends"
-              description="UTC, last day included."
-              value={asDate(accessEndsOn)}
-              onChange={(next) => setAccessEndsOn(next ?? "")}
-              isDisabled={submitting}
-              status={
-                isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
-                  ? { type: "error", message: "Access must end on or after the day it starts." }
-                  : undefined
-              }
-            />
-          </FormRow>
+          <Divider />
 
-          <PersonPicker
-            label="Lead reviewer"
-            description={reviewerDirectory.status === "error"
-              ? "Reviewers could not be loaded. Invite the audit team after creating the engagement."
-              : "Can complete the engagement."}
-            placeholder={reviewerOptions.length > 0 ? "Search by name" : "No reviewers in this workspace yet"}
-            people={reviewerOptions}
-            value={leadMemberId ?? ""}
-            onChange={(value) => setLeadMemberId(value || undefined)}
-            isOptional
-            isDisabled={submitting || reviewerOptions.length === 0}
-          />
+          <ContentStack as="section" aria-labelledby="engagement-access-heading">
+            <TightStack>
+              <Heading id="engagement-access-heading" level={3} accessibilityLevel={2}>Audit team access</Heading>
+              <Text as="p" color="secondary">When the audit team can open this engagement, and what they can export.</Text>
+            </TightStack>
+            <FormRow>
+              <DateField
+                label="Access starts"
+                description="UTC, first day of access."
+                value={asDate(accessStartsOn)}
+                onChange={(next) => setAccessStartsOn(next ?? "")}
+                isDisabled={submitting}
+              />
+              <DateField
+                label="Access ends"
+                description="UTC, last day included. It cannot be in the past."
+                value={asDate(accessEndsOn)}
+                onChange={(next) => setAccessEndsOn(next ?? "")}
+                isDisabled={submitting}
+                status={
+                  accessEndsInPast
+                    ? { type: "error", message: "Access cannot end before today (UTC)." }
+                    : isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
+                      ? { type: "error", message: "Access must end on or after the day it starts." }
+                      : undefined
+                }
+              />
+            </FormRow>
 
-          <CheckboxList
-            label="Restrict export to redacted copies"
-            description="Optional. Reviewers and handoff packages receive redacted copies only."
-            value={restrictedExportClasses}
-            onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
-            isDisabled={submitting}
-          >
-            <CheckboxListItem value="document_versions" label="Uploaded documents" />
-            <CheckboxListItem value="check_receipts" label="Connector check receipts" />
-          </CheckboxList>
+            <PersonPicker
+              label="Lead reviewer"
+              description={reviewerDirectory.status === "error"
+                ? "Reviewers could not be loaded. Invite the audit team after creating the engagement."
+                : "Can complete the engagement."}
+              placeholder={reviewerOptions.length > 0 ? "Search by name" : "No reviewers in this workspace yet"}
+              people={reviewerOptions}
+              value={leadMemberId ?? ""}
+              onChange={(value) => setLeadMemberId(value || undefined)}
+              isOptional
+              isDisabled={submitting || reviewerOptions.length === 0}
+            />
+
+            <CheckboxList
+              label="Restrict export to redacted copies"
+              description="Optional. For the chosen record types, reviewers and handoff packages receive redacted copies only."
+              value={restrictedExportClasses}
+              onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
+              isDisabled={submitting}
+            >
+              <CheckboxListItem value="document_versions" label="Uploaded documents" />
+              <CheckboxListItem value="check_receipts" label="Connector check receipts" />
+            </CheckboxList>
+          </ContentStack>
 
           <Divider />
 
@@ -1181,7 +1186,7 @@ function CreateEngagementForm({
                   ISO 27001 Statement of Applicability and risk snapshots
                 </Heading>
                 <Text as="p" color="secondary">
-                  Optional. Approved SoA version and frozen risk snapshots.
+                  Optional. Reviewers see the versions you pick here, even if they change later.
                 </Text>
               </TightStack>
               <Actions stretchBelow="narrow">
@@ -1207,6 +1212,42 @@ function CreateEngagementForm({
                 canFitSnapshots={(nextCount) => effectiveCount - riskSnapshotIds.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
                 onChangeSoa={setSelectedIsoSoa}
                 onChangeSnapshots={setSelectedRiskSnapshots}
+              />
+            )}
+          </ContentStack>
+
+          <Divider />
+
+          <ContentStack as="section" aria-labelledby="engagement-vendors-heading">
+            <InlineRow justify="between">
+              <TightStack>
+                <Heading id="engagement-vendors-heading" level={3} accessibilityLevel={2}>Vendors</Heading>
+                <Text as="p" color="secondary">
+                  {selectedVendors.length > 0
+                    ? `Optional. ${selectedVendors.length} selected.`
+                    : "Optional. Vendors whose records the audit team can read."}
+                </Text>
+              </TightStack>
+              <Actions stretchBelow="narrow">
+                <Button
+                  type="button"
+                  label={browsingVendors ? "Hide vendors" : "Choose vendors"}
+                  variant="secondary"
+                  aria-expanded={browsingVendors}
+                  aria-controls={browsingVendors ? "create-engagement-vendor-choices" : undefined}
+                  isDisabled={submitting || (!browsingVendors && effectiveCount >= MAX_ENGAGEMENT_SELECTIONS)}
+                  onClick={() => setBrowsingVendors((open) => !open)}
+                />
+              </Actions>
+            </InlineRow>
+            {browsingVendors && (
+              <CreateEngagementVendors
+                id="create-engagement-vendor-choices"
+                access={access}
+                selected={selectedVendors}
+                disabled={submitting}
+                canFit={(nextCount) => effectiveCount - selectedVendors.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
+                onChange={setSelectedVendors}
               />
             )}
           </ContentStack>

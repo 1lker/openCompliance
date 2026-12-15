@@ -1,11 +1,10 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Facts } from "../ui/layout";
+import { EmptyState, Facts } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -100,11 +99,12 @@ function TombstonePeekBody({
         focusKey={`missing-${peekId}`}
       >
         <EmptyState
-          isCompact
-          headingLevel={3}
-          title="This deletion receipt is not on this page"
-          description="The receipt may be on another page or outside the current evidence class filter."
-        />
+          variant="first-use"
+          placement="region"
+          hint="The receipt may be on another page or outside the current evidence class filter."
+        >
+          This deletion receipt is not on this page
+        </EmptyState>
       </PeekPanel>
     );
   }

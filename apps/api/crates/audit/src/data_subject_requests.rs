@@ -1139,14 +1139,14 @@ pub async fn remove_from_engagement(
     post,
     path = "/api/data-subject-requests/{id}/erasure/execute",
     operation_id = "executeDataSubjectRequestErasure",
-    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
     params(("id" = String, Path, description = "Data subject request ID")),
     request_body = ExecuteDsrErasureRequest,
     responses(
         (status = 200, description = "Erasure executed through the shared deletion-to-tombstone path; retained held records carry their recorded legal basis", body = DsrErasureResultResponse),
         (status = 400, description = "Invalid ID, targets, or legal basis input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Privacy capability or session binding required", body = ApiError),
+        (status = 403, description = "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused", body = ApiError),
         (status = 404, description = "Data subject request or targeted evidence record not found in this workspace", body = ApiError),
         (status = 409, description = "Request closed, not an erasure request, held item missing legal basis (retention_legal_basis_required), already tombstoned, or requestId reused with different payload", body = DsrErasureBlockedError),
         (status = 500, description = "Erasure execution failed", body = ApiError)

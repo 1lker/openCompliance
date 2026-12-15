@@ -19,12 +19,13 @@ function decodeRoster(value: unknown): ExampleRoster {
   if (!isRecord(value)) {
     throw new Error("Invalid example roster");
   }
-  const { workspaceId, members } = value;
+  const { workspaceId, members, readOnly } = value;
   if (typeof workspaceId !== "string" || !Array.isArray(members) || members.length === 0) {
     throw new Error("Invalid example roster");
   }
   return {
     workspaceId,
+    readOnly: readOnly === true,
     members: members.map((member: unknown) => {
       const { memberId, role } = decodeWorkspaceAccess({ workspaceId, ...(member as object) });
       const { displayName } = member as Record<string, unknown>;

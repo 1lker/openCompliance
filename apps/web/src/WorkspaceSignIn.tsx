@@ -7,6 +7,7 @@ import { useAccessEndedNotice } from "./access-ended/accessEnded";
 import { returnedSessionEnded, sessionEndedNotice, withoutReturnedReason } from "./connector-return/connectorReturn";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
+import { useExampleRoster } from "./example-roles/useExampleRoster";
 import FirstSetup from "./first-setup/FirstSetup";
 import { loadSetupNeeded, type FirstAdministrator } from "./first-setup/transport";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
@@ -26,8 +27,11 @@ const signInHeadings: Record<ProtectedView, string> = {
   findings: "Sign in to view external findings",
   "internal-audits": "Sign in to view internal audits",
   "access-reviews": "Sign in to view access reviews",
+  questionnaires: "Sign in to view security questionnaires",
   controls: "Sign in to view controls",
   "program-scope": "Sign in to view program scope",
+  responsibilities: "Sign in to view program responsibilities",
+  "program-profile": "Sign in to set up your company profile",
   "risk-register": "Sign in to view risks",
   people: "Sign in to view people",
   incidents: "Sign in to view incidents",
@@ -40,6 +44,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "api-tokens": "Sign in to manage API tokens",
   "ai-assistants": "Sign in to connect an AI assistant",
   "my-work": "Sign in to view my work",
+  inbox: "Sign in to view your inbox",
   activity: "Sign in to view the activity log",
   frameworks: "Sign in to view frameworks",
   "iso27001-isms": "Sign in to view ISO 27001 ISMS",
@@ -143,6 +148,8 @@ export default function WorkspaceSignIn({
   const requested = sessionEnded ? withoutReturnedReason(search, sessionEnded) : search;
   const unknownHref = notFound ? locationHref : undefined;
   const notice = sessionEnded ? sessionEndedNotice(sessionEnded) : returnNotice;
+  const roster = useExampleRoster(false).state;
+  const publicExample = roster.kind === "ready" && roster.roster.readOnly;
   const signedIn = () => {
     if (sessionEnded) onNavigateSearch(requested, { replace: true });
     onSuccess();
@@ -172,8 +179,11 @@ export default function WorkspaceSignIn({
         ? <AccessEndedBanner accessEnded={accessEnded.accessEnded} />
         : notice && <Banner status="warning" role="alert" {...notice} />}
       <ExampleRoleChooser requested={requested} unknownHref={unknownHref} />
-      <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
-        invitationCode={invitationCode} />
+      {/* The public example accepts no sign-in link or code: its roles are the way in. */}
+      {!publicExample && (
+        <EvidenceSignIn onSuccess={signedIn} showHeading={false} returnTo={oidcReturnTo(requested, unknownHref)}
+          invitationCode={invitationCode} />
+      )}
     </SignInFrame>
   );
 }

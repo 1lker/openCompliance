@@ -1,8 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
@@ -31,6 +29,7 @@ import {
 import type { TemplateDraft } from "./TemplateDrawer";
 import type { PolicyDetail } from "./transport";
 import { usePolicyRecord } from "./usePolicyRecord";
+import { RecordNotFound } from "../ui/states";
 
 export default function PolicyRecordPage({
   access,
@@ -90,12 +89,7 @@ export default function PolicyRecordPage({
   if (state.kind === "missing") {
     return (
       <Page type="record" title="Policy" breadcrumbs={crumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Policy not found"
-          description="It may not exist in this workspace, or you may not have access to it."
-          actions={<Link href={backHref} hasUnderline>Back to policies</Link>}
-        />
+        <RecordNotFound title="Policy not found" back={{ href: backHref, label: "Back to policies" }} />
       </Page>
     );
   }
@@ -135,7 +129,7 @@ export default function PolicyRecordPage({
         <Banner
           status="warning"
           role="alert"
-          title="The policy revision changed."
+          title="The policy revision changed"
           description="Load the current policy before continuing."
           endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />}
         />
@@ -209,8 +203,8 @@ function TemplateDraftNotice({
       isDismissable
       onDismiss={onDismiss}
       title={count > 0
-        ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft.`
-        : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}.`}
+        ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft`
+        : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}`}
       description={count > 0
         ? "Edit the draft and replace each bracketed placeholder. Submitting is refused while one is left."
         : undefined}

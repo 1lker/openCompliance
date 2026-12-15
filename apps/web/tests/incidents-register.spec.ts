@@ -14,6 +14,7 @@ import type {
   IncidentSummary,
 } from "../src/incidents/types";
 import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
 import { settleReads } from "./support/settledReads";
 
 const operator: WorkspaceAccess = {
@@ -513,7 +514,7 @@ test("pages server-side by cursor and keeps loaded rows under the error banner o
   reads = [];
   await page.goto("/incidents");
   await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
-  await expect(page.getByRole("heading", { name: "Incidents unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await settleReads(page);
   expect(reads).toEqual([null, "cursor-page-2"]);
 });
@@ -888,3 +889,62 @@ test(
     expect(Math.abs(shared.sortRight - shared.bar.right)).toBeLessThanOrEqual(1);
   },
 );
+
+test("an operator reassigns the selected incidents in one batch and is told which closed or already-owned incidents were left unchanged", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const oldOutage: IncidentSummary = {
+    ...securityIncident,
+    id: "104",
+    reference: "INC-0004",
+    title: "Expired status page certificate",
+    state: "closed",
+    closedAt: "2026-12-02T10:00:00Z",
+  };
+  let incidents = [breachIncident, securityIncident, oldOutage];
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => route.fulfill({ json: pagePayload(operator, incidents) }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: memberPage(operator, [[priya.id, priya.displayName], [omar.id, omar.displayName]]),
+  }));
+  const writes: unknown[] = [];
+  await page.route("**/api/incidents/reassign-owner", (route) => {
+    writes.push(route.request().postDataJSON());
+    incidents = incidents.map((incident) => (incident.id === breachIncident.id
+      ? { ...incident, ownerMemberId: omar.id, owner: omar }
+      : incident));
+    return route.fulfill({
+      status: 201,
+      json: {
+        access: operator,
+        updated: [{ id: breachIncident.id }],
+        skipped: [{ id: securityIncident.id, reason: "unchanged" }, { id: oldOutage.id, reason: "closed" }],
+      },
+    });
+  });
+
+  await page.goto("/incidents");
+  const table = page.getByRole("table", { name: "Incidents" });
+  for (const incident of [breachIncident, securityIncident, oldOutage]) {
+    await table.getByRole("checkbox", { name: incident.title }).check();
+  }
+  const toolbar = page.getByRole("toolbar", { name: "Selected incidents" });
+  await toolbar.getByRole("button", { name: "Reassign owner", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Reassign incident owner" });
+  await dialog.getByRole("combobox", { name: /^New owner\b/ }).click();
+  await page.getByRole("option", { name: /^Omar Haddad/ }).click();
+  await dialog.getByRole("button", { name: "Reassign 3 incidents", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(toolbar).toHaveCount(0);
+  expect(writes).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    requestId: expect.stringMatching(/^incident-owner/),
+    incidentIds: [breachIncident.id, securityIncident.id, oldOutage.id],
+    ownerMemberId: omar.id,
+  }]);
+  await expect(table.getByRole("row").filter({ hasText: breachIncident.title })).toContainText(omar.displayName);
+  const notice = page.getByRole("status").filter({ hasText: securityIncident.title });
+  await expect(notice).toContainText(oldOutage.title);
+  await expect(notice).not.toContainText(breachIncident.title);
+});

@@ -20,16 +20,16 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
-    crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, github_inventory as github,
-    gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji,
-    knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword,
+    crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, fleet,
+    github_inventory as github, gitlab, google_cloud, heroku_connector, intune, jamf_pro, jira,
+    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    pagerduty_connector, qualys_vmdr, render_connector, rippling, snowflake, snyk, sophos_central,
-    supabase, tenable_vm,
+    pagerduty_connector, people, qualys_vmdr, render_connector, rippling, snowflake, snyk,
+    sophos_central, supabase, tenable_vm,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
-    vercel,
+    test_owners, vercel,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -60,6 +60,7 @@ pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connecto
 pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
+pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
 pub(crate) type GitlabConfig = Option<Extension<Arc<gitlab::Config>>>;
@@ -84,6 +85,7 @@ pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 /// extractor so handlers stay within Axum's extractor limit.
 #[derive(Clone, Default)]
 pub struct PlatformConfigs {
+    pub google_cloud: GoogleCloudConfig,
     pub supabase: SupabaseConfig,
     pub vercel: VercelConfig,
     pub cloudflare: CloudflareConfig,
@@ -95,6 +97,7 @@ pub struct PlatformConfigs {
     pub intune: IntuneConfig,
     pub jamf_pro: JamfProConfig,
     pub kandji: KandjiConfig,
+    pub fleet: FleetConfig,
     pub azure_devops: AzureDevopsConfig,
     pub bitbucket: BitbucketConfig,
     pub gitlab: GitlabConfig,
@@ -120,6 +123,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         Ok(Self {
+            google_cloud: parts
+                .extensions
+                .get::<Arc<google_cloud::Config>>()
+                .cloned()
+                .map(Extension),
             supabase: parts
                 .extensions
                 .get::<Arc<supabase::Config>>()
@@ -173,6 +181,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             kandji: parts
                 .extensions
                 .get::<Arc<kandji::Config>>()
+                .cloned()
+                .map(Extension),
+            fleet: parts
+                .extensions
+                .get::<Arc<fleet::Config>>()
                 .cloned()
                 .map(Extension),
             azure_devops: parts
@@ -296,9 +309,9 @@ async fn inventory_connector_health_and_schedule(
         HealthState::NotConfigured
     };
     let interval = if state != HealthState::NotConfigured {
-        sqlx::query_scalar::<_, i32>(&format!(
+        sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(format!(
             "SELECT interval_hours FROM {schedule_table} WHERE workspace_id = $1 AND enabled"
-        ))
+        )))
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
@@ -375,30 +388,16 @@ pub(crate) async fn sources(
     .fetch_optional(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let google_cloud = google_cloud
-        .as_ref()
-        .map(|Extension(config)| config)
-        .filter(|config| config.workspace == workspace);
-    let cloud = match google_cloud {
-        Some(_) => match health::current(tx, workspace, Provider::GoogleCloud)
-            .await
-            .map_err(errors::database_unavailable)?
-        {
-            HealthState::NotConfigured => HealthState::Configured,
-            recorded => recorded,
-        },
-        None => HealthState::NotConfigured,
-    };
-    let google_cloud_interval_hours = match google_cloud {
-        Some(_) => sqlx::query_scalar::<_, i32>(
-            "SELECT interval_hours FROM google_cloud_schedules WHERE workspace_id = $1 AND enabled",
-        )
-        .bind(workspace)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(errors::database_unavailable)?,
-        None => None,
-    };
+    let (cloud, google_cloud_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::GoogleCloud,
+        google_cloud
+            .as_ref()
+            .is_some_and(|Extension(config)| config.workspace == workspace),
+        "google_cloud_schedules",
+    )
+    .await?;
     let email_domain = health::current(tx, workspace, Provider::EmailDomain)
         .await
         .map_err(errors::database_unavailable)?;
@@ -750,6 +749,14 @@ pub(crate) async fn sources(
         Provider::Kandji,
         kandji::routes::configured_for(&platforms.kandji, workspace).is_some(),
         "kandji_check_schedules",
+    )
+    .await?;
+    let (fleet, fleet_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Fleet,
+        fleet::routes::configured_for(&platforms.fleet, workspace).is_some(),
+        "fleet_check_schedules",
     )
     .await?;
     let azure_devops_row =
@@ -1291,7 +1298,7 @@ pub(crate) async fn sources(
     } else {
         None
     };
-    Ok(Sources {
+    let mut sources = Sources {
         health: vec![
             (Provider::Github, github),
             (Provider::GoogleWorkspace, google),
@@ -1337,6 +1344,7 @@ pub(crate) async fn sources(
             (Provider::PeopleJoins, people_joins),
             (Provider::TenableVm, tenable_vm),
             (Provider::QualysVmdr, qualys_vmdr),
+            (Provider::Fleet, fleet),
         ],
         github_installation,
         github_interval_hours,
@@ -1377,7 +1385,21 @@ pub(crate) async fn sources(
         snowflake_interval_hours,
         tenable_vm_interval_hours,
         qualys_vmdr_interval_hours,
-    })
+        fleet_interval_hours,
+    };
+    if state.access.approval_example {
+        let mut recorded = Vec::new();
+        for provider in connector_inventory::example::PROVIDERS {
+            recorded.push((
+                provider,
+                health::current(tx, workspace, provider)
+                    .await
+                    .map_err(errors::database_unavailable)?,
+            ));
+        }
+        sources.fill_example(&recorded);
+    }
+    Ok(sources)
 }
 
 #[utoipa::path(
@@ -1425,6 +1447,21 @@ pub async fn list(
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, direct)
         .await
         .map_err(errors::database_unavailable)?;
+    if !member.is_reviewer() {
+        let mut owners = test_owners::owners(&mut tx, &member.workspace_id, SHIPPED)
+            .await
+            .map_err(errors::database_unavailable)?;
+        for entry in &mut catalog.entries {
+            entry.owner = owners.remove(entry.rule_id);
+        }
+        people::as_seen_by(
+            member.role,
+            catalog
+                .entries
+                .iter_mut()
+                .filter_map(|entry| entry.owner.as_mut()),
+        );
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     catalog.access = Some(member);
     Ok(Json(catalog))
@@ -1505,6 +1542,14 @@ pub async fn read(
             crate::test_settings_routes::read(&mut tx, &member.workspace_id, &rule_id, member.role)
                 .await
                 .map_err(errors::database_unavailable)?;
+        let rule = std::slice::from_ref(
+            crate::test_catalog::find(SHIPPED, &rule_id).ok_or_else(errors::not_found)?,
+        );
+        detail.entry.owner = test_owners::owners(&mut tx, &member.workspace_id, rule)
+            .await
+            .map_err(errors::database_unavailable)?
+            .remove(rule[0].rule.id);
+        people::as_seen_by(member.role, detail.entry.owner.iter_mut());
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     detail.access = Some(member);

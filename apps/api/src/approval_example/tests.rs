@@ -340,6 +340,44 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_request_list_shows_ready_stale_and_not_applicable_requests() {
+    let (pool, _turn) = shared_example_pool().await;
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+    let operator = session_cookie(&switch_to(&app, None, roster::OPERATOR).await);
+    let list = json_body(
+        send(
+            &app,
+            "GET",
+            "/api/audit-request-lists/soc2-security",
+            Some(&operator),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let readiness = |id: &str| {
+        list["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|request| request["id"] == id)
+            .unwrap()["readiness"]
+            .clone()
+    };
+    // Evidence ages only forward, so these hold whatever the clock says.
+    assert_eq!(readiness("emergency-changes"), "not_applicable");
+    assert_eq!(readiness("vulnerability-scans"), "stale");
+    assert_ne!(readiness("physical-security"), "missing");
+    assert!(list["counts"]["notApplicable"].as_u64().unwrap() >= 1);
+    assert!(list["counts"]["stale"].as_u64().unwrap() >= 1);
+    assert!(
+        list["counts"]["ready"].as_u64().unwrap() + list["counts"]["dueSoon"].as_u64().unwrap()
+            >= 1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_example_role_starts_with_assigned_content() {
     let (pool, _turn) = shared_example_pool().await;
     let state = state(&pool, true);
@@ -491,9 +529,9 @@ async fn member_call(app: &Router, cookie: &str, path: &str, body: Value) -> (St
 }
 
 async fn workspace_count(pool: &PgPool, table: &str) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-    ))
+    )))
     .bind(WORKSPACE)
     .fetch_one(pool)
     .await
@@ -744,7 +782,13 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 39] = [
+const SEEDED_TABLES: [&str; 58] = [
+    "vulnerabilities",
+    "incidents",
+    "change_records",
+    "trust_center_documents",
+    "program_policy_publications",
+    "vendor_signal_domains",
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",
@@ -769,6 +813,8 @@ const SEEDED_TABLES: [&str; 39] = [
     "evidence_documents",
     "evidence_document_versions",
     "control_document_pins",
+    "control_evidence_item_revisions",
+    "control_evidence_item_documents",
     "program_applicability_statements",
     "applicability_statement_entries",
     "applicability_statement_receipt_links",
@@ -784,6 +830,17 @@ const SEEDED_TABLES: [&str; 39] = [
     "audit_engagement_internal_audits",
     "audit_engagement_management_reviews",
     "audit_engagement_nonconformities",
+    "policy_directory_people",
+    "audit_engagement_populations",
+    "audit_engagement_population_rows",
+    "audit_engagement_population_draws",
+    "processing_activities",
+    "processing_activity_revisions",
+    "gdpr_workspace_profiles",
+    "audit_engagement_requests",
+    "audit_engagement_request_messages",
+    "audit_engagement_request_answers",
+    "test_owners",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
@@ -814,10 +871,79 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
         crate::evidence_store::EvidenceStore::create(documents.path().join("evidence")).unwrap(),
     );
     content::seed(&state).await.unwrap();
+    for (table, minimum) in [
+        ("vulnerabilities", 3),
+        ("incidents", 2),
+        ("change_records", 2),
+        ("trust_center_documents", 2),
+        ("program_policy_publications", 7),
+    ] {
+        assert!(workspace_count(&pool, table).await >= minimum, "{table}");
+    }
     let first = seeded_counts(&pool).await;
     super::seed(&pool, None).await.unwrap();
     content::seed(&state).await.unwrap();
     assert_eq!(seeded_counts(&pool).await, first);
+    // The audit team has shared populations to sample, and has drawn from one.
+    assert!(workspace_count(&pool, "audit_engagement_populations").await >= 2);
+    assert!(workspace_count(&pool, "audit_engagement_population_draws").await >= 1);
+    // The pull request population is named and covers the period up to the last collection.
+    let (label, completeness): (String, String) = sqlx::query_as(
+        "SELECT source_label, completeness FROM audit_engagement_populations
+         WHERE workspace_id = $1 AND kind = 'github_merged_pull_requests'",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!label.starts_with("Repository "), "{label}");
+    assert_eq!(completeness, "complete");
+    // The audit team's request list has a request in every state but withdrawn, two of them
+    // about sampled rows.
+    let states: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT state, count(*), count(sample_ordinal) FROM audit_engagement_requests
+         WHERE workspace_id = $1 GROUP BY state ORDER BY state",
+    )
+    .bind(WORKSPACE)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        states,
+        [
+            ("accepted".to_owned(), 1, 1),
+            ("in_review".to_owned(), 1, 0),
+            ("open".to_owned(), 3, 0),
+            ("returned".to_owned(), 1, 1),
+            ("submitted".to_owned(), 1, 0),
+        ],
+    );
+
+    // The operator owns a failing test, and the task the job opens for it is already open. The
+    // task's owner is not compared: another test in this file ends the operator's membership,
+    // which clears the owner of their tasks, as it does when someone leaves.
+    let owner: (String, String) =
+        sqlx::query_as("SELECT rule_id, owner_member_id FROM test_owners WHERE workspace_id = $1")
+            .bind(WORKSPACE)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        owner,
+        (
+            "aws-iam-admin-users-mfa".to_owned(),
+            roster::OPERATOR.to_owned()
+        )
+    );
+    let automatic: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM remediation_tasks
+         WHERE workspace_id = $1 AND opened_automatically AND fixed_at IS NULL",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(automatic, 1);
 
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;
@@ -832,6 +958,23 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     );
     assert!(active.iter().all(|pack| pack["origin"] == "shipped"));
 
+    for pack in active {
+        let figure = &pack["readiness"];
+        let percent = figure["percent"].as_i64().unwrap();
+        assert!(
+            (1..100).contains(&percent),
+            "{}: {figure}",
+            pack["framework"]
+        );
+    }
+    let trust = get(&app, &operator, "/api/trust-center").await;
+    for access in ["public", "on_request"] {
+        assert!(
+            items(&trust, "documents")
+                .iter()
+                .any(|row| row["access"] == access && row["status"] == "published")
+        );
+    }
     let controls = get(&app, &operator, "/api/controls").await;
     assert!(!items(&controls, "controls").is_empty());
     let adopted: i64 = sqlx::query_scalar(
@@ -858,7 +1001,7 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     );
     assert_eq!(
         items(&get(&app, &operator, "/api/program/scope").await, "entries").len(),
-        4
+        5
     );
     assert_eq!(
         items(&get(&app, &operator, "/api/vendors").await, "vendors").len(),
@@ -874,6 +1017,14 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     .await
     .unwrap();
     assert!(linked.0 > 0 && linked.1 > 0 && linked.2 >= 5, "{linked:?}");
+
+    // The GDPR overview reads the project's own records of processing and its role.
+    let gdpr = get(&app, &operator, "/api/gdpr/readiness").await;
+    assert_eq!(gdpr["packActivated"], true);
+    assert_eq!(gdpr["processing"]["totalActive"], 3);
+    assert_eq!(gdpr["processing"]["neverReviewed"], 1);
+    assert_eq!(gdpr["profile"]["role"], "controller");
+    assert!(gdpr["requests"]["total"].as_i64().unwrap() > 0);
 
     let statements = get(&app, &operator, "/api/program/applicability-statements").await;
     let statements = items(&statements, "statements");
@@ -912,11 +1063,13 @@ async fn the_example_starts_with_overdue_work_by_the_example_clock() {
     let state = state(&pool, true);
     content::seed(&state).await.unwrap();
     let first_day = super::program::first_day(&pool).await.unwrap();
-    let today: chrono::NaiveDate =
-        sqlx::query_scalar(&format!("SELECT {}", crate::control_register::TODAY_UTC))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: chrono::NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        crate::control_register::TODAY_UTC
+    )))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;
 
@@ -949,6 +1102,67 @@ async fn the_example_starts_with_overdue_work_by_the_example_clock() {
         .find(|listed| listed["id"] == request["id"])
         .unwrap();
     assert_eq!(listed["overdue"], first_day < today);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_starts_two_policies_from_templates() {
+    let (pool, _turn) = shared_example_pool().await;
+    let state = state(&pool, true);
+    content::seed(&state).await.unwrap();
+    let app = crate::app(state, Path::new("unused"));
+    let operator = operator(&app).await;
+
+    let page = get(&app, &operator, "/api/program/policies").await;
+    let started = |template: &str| {
+        items(&page, "policies")
+            .iter()
+            .find(|policy| policy["template"]["id"] == template)
+            .unwrap_or_else(|| panic!("no example policy from {template}: {page}"))
+            .clone()
+    };
+    // The incident response policy is filled in, approved and in force.
+    let incident = started("incident-response-policy");
+    assert_eq!(incident["template"]["version"], 1);
+    assert_eq!(incident["template"]["latestVersion"], 1);
+    assert_eq!(incident["currentState"], "in_force");
+    let id = incident["id"].as_str().unwrap();
+    let detail = get(&app, &operator, &format!("/api/program/policies/{id}")).await;
+    let text = detail["currentRevision"]["content"].as_str().unwrap();
+    assert!(text.contains("Open Compliance"), "{text}");
+    assert!(!text.contains("[Organization Name]"), "{text}");
+    let links = get(
+        &app,
+        &operator,
+        &format!("/api/program/policies/{id}/controls"),
+    )
+    .await;
+    assert!(!items(&links, "links").is_empty(), "{links}");
+
+    // The access control policy is a draft that still has two placeholders, so submitting it
+    // lists them.
+    let access = started("access-control-policy");
+    assert_eq!(access["currentState"], "draft");
+    let id = access["id"].as_str().unwrap();
+    let (status, refused) = member_call(
+        &app,
+        &operator,
+        &format!("/api/program/policies/{id}/revisions/1/submit"),
+        json!({
+            "workspaceId": super::WORKSPACE,
+            "memberId": roster::OPERATOR,
+            "requestId": "test-submit-template-draft",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(
+        refused["placeholders"],
+        json!([
+            "[Identity Provider Name]",
+            "[Offboarding Revocation Target - set by the operator]"
+        ])
+    );
 }
 
 #[tokio::test]
@@ -1166,5 +1380,80 @@ async fn example_controls_evidence_items_and_freshness_tell_one_story() {
         change_prowler["catalogRuleIds"],
         json!([]),
         "{change_prowler}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_public_example_shows_everything_and_refuses_every_change() {
+    let (pool, _turn) = shared_example_pool().await;
+    let mut public = state(&pool, true);
+    public.access.read_only = true;
+    let app = crate::app(public, Path::new("unused"));
+
+    let roster_response = json_body(send(&app, "GET", ROSTER_PATH, None, None).await).await;
+    assert_eq!(roster_response["readOnly"], true);
+    let private_roster = json_body(
+        send(
+            &crate::app(state(&pool, true), Path::new("unused")),
+            "GET",
+            ROSTER_PATH,
+            None,
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(private_roster["readOnly"], false);
+
+    // Every role can still be entered, and reads the pages the private example shows.
+    let cookie = operator(&app).await;
+    get(&app, &cookie, "/api/framework-packs").await;
+
+    let members_before = workspace_count(&pool, "workspace_members").await;
+    let (status, refused) = member_call(
+        &app,
+        &cookie,
+        "/api/members",
+        member_write(
+            roster::OPERATOR,
+            json!({ "newMemberId": "visitor", "displayName": "Visitor", "role": "operator" }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(refused["error"], "example_read_only");
+    assert_eq!(
+        workspace_count(&pool, "workspace_members").await,
+        members_before
+    );
+
+    // A refused change is refused before sign-in too, and access codes cannot be used.
+    let anonymous = send(
+        &app,
+        "POST",
+        "/api/session",
+        None,
+        Some(json!({ "code": "x" })),
+    )
+    .await;
+    assert_eq!(anonymous.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(anonymous).await["error"], "example_read_only");
+
+    // The role switch and sign-out still work.
+    let switched = switch_to(&app, Some(&cookie), roster::REVIEWER).await;
+    assert_eq!(switched.status(), StatusCode::NO_CONTENT);
+    let reviewer = session_cookie(&switched);
+    assert_eq!(
+        send(
+            &app,
+            "DELETE",
+            "/api/session",
+            Some(&reviewer),
+            Some(json!({}))
+        )
+        .await
+        .status(),
+        StatusCode::NO_CONTENT
     );
 }

@@ -1,6 +1,8 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
+import { ControlScopeError } from "../controls/transport";
+import { ApiError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { listPacks, packKey, readGaps, readReadiness, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
@@ -16,6 +18,9 @@ export const packKeys = {
   /** Keyed by the mapped controls too, so mapping a control reads the tests again. */
   controlTests: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
     [...packKeys.all(access), "control-tests", packKey(pack), identifier, ...controlIds] as const,
+  /** Keyed by the mapped controls too, so mapping a control reads the linked requirements again. */
+  crosswalks: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
+    [...packKeys.all(access), "crosswalks", packKey(pack), identifier, ...controlIds] as const,
   /** Every reading of one framework's readiness: today's and each closed audit period's. */
   readinessReadings: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "readiness", packKey(pack)] as const,
   readiness: (access: WorkspaceAccess, pack: PackKey, period: string | null) =>
@@ -69,6 +74,15 @@ export function packsQuery(access: WorkspaceAccess | undefined) {
     },
     enabled: Boolean(access),
     staleTime: PACKS_STALE_TIME_MS,
+    // With no data, a late observer retries through retryOnMount, bypassing refetchOnMount.
+    // Errors also set isInvalidated, so use the navigation to distinguish a new visit.
+    retryOnMount: ({ state }) => {
+      const unavailable = state.error instanceof ControlScopeError
+        || (state.error instanceof ApiError && state.error.status === 404);
+      if (!unavailable) return true;
+      notePacksNavigation(currentBrowserLocation());
+      return lastPacksFetchNavigation.get(scopeId) !== currentPacksNavigation;
+    },
     refetchOnMount: (query) => {
       notePacksNavigation(currentBrowserLocation());
       if (query.state.isInvalidated || query.state.status === "error" || query.state.data === undefined) {

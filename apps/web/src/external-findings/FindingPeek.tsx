@@ -93,7 +93,7 @@ export function FindingPeek({
   const reportCountText = !details
     ? undefined
     : details.nextBeforeRevision != null
-      ? `Showing ${details.reports.length} newest`
+      ? `${details.reports.length} newest`
       : details.reports.length === 1
         ? "1 revision"
         : `${details.reports.length} revisions`;

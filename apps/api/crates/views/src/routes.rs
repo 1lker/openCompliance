@@ -3,17 +3,18 @@
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{Members, Token};
+use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
     READ_TESTS, SET_TEST_SETTINGS,
 };
 
 use crate::{
-    api_status, check_routes, connector_coverage, connector_inventory_routes, custom_rule_view,
-    invitation_email, iso27001_isms, member_handover, my_work, needs_attention, notifications,
-    policy_reminders, record_comments, setup_checklist, test_catalog_routes, test_settings,
-    test_settings_routes, workspace_activity,
+    api_status, check_routes, connector_coverage, connector_inventory_routes,
+    connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email, iso27001_isms,
+    member_handover, my_work, needs_attention, notifications, policy_reminders, record_comments,
+    setup_checklist, test_catalog_routes, test_owners, test_settings, test_settings_routes,
+    workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -34,6 +35,22 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/connectors/inventory",
             route_guard::get(Members(ADMINISTER), connector_inventory_routes::list),
+        )
+        .route(
+            "/connectors/server-setup",
+            route_guard::get(
+                Members(ADMINISTER),
+                connector_inventory_routes::server_setup,
+            ),
+        )
+        .route(
+            "/connectors/{provider}/settings",
+            route_guard::get(Members(ADMINISTER), connector_settings_routes::read)
+                .put(Members(ADMINISTER), connector_settings_routes::save),
+        )
+        .route(
+            "/connectors/{provider}/switch",
+            route_guard::put(Members(ADMINISTER), connector_settings_routes::switch),
         )
         .route(
             "/connectors/inventory/{provider}/validate",
@@ -115,6 +132,10 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(test_settings::BODY_LIMIT)),
         )
         .route(
+            "/test-catalog/{ruleId}/owner",
+            route_guard::put(Members(MANAGE_PROGRAM), test_owners::change),
+        )
+        .route(
             "/connector-coverage",
             route_guard::get(
                 Members(ADMINISTER_OR_MANAGE_PROGRAM),
@@ -136,17 +157,43 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/comments",
-            route_guard::get(Members(record_comments::COMMENTERS), record_comments::list)
-                .post(
-                    Members(record_comments::COMMENTERS),
-                    record_comments::create,
-                )
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+            route_guard::get(
+                Members(record_comments::COMMENT_READERS),
+                record_comments::list,
+            )
+            .post(
+                Members(record_comments::COMMENTERS),
+                record_comments::create,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/comments/open-threads",
+            route_guard::get(
+                Members(record_comments::COMMENT_READERS),
+                record_comments::open_threads,
+            ),
         )
         .route(
             "/comments/{id}/done",
             route_guard::post(Members(record_comments::COMMENTERS), record_comments::done)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/comments/{id}/resolve",
+            route_guard::post(
+                Members(record_comments::COMMENTERS),
+                record_comments::resolve,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/comments/{id}/reopen",
+            route_guard::post(
+                Members(record_comments::COMMENTERS),
+                record_comments::reopen,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/my-work",
@@ -186,6 +233,49 @@ pub fn routes() -> ApiRoutes {
                 notifications::routes::retry_delivery,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/me/notifications/preferences",
+            route_guard::get(Members(ANY_MEMBER), notifications::preferences::read_mine)
+                .put(Members(ANY_MEMBER), notifications::preferences::save_mine)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/me/inbox",
+            route_guard::get(Members(ANY_MEMBER), notifications::inbox::list),
+        )
+        .route(
+            "/me/inbox/unread",
+            route_guard::get(Members(ANY_MEMBER), notifications::inbox::count_unread),
+        )
+        .route(
+            "/me/inbox/read",
+            route_guard::post(Members(ANY_MEMBER), notifications::inbox::mark_read)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/notifications/unsubscribe",
+            route_guard::get(
+                Public("an email's unsubscribe link shows what it turns off before anyone signs in"),
+                notifications::unsubscribe::describe,
+            )
+            .post(
+                Public("an email's one-click unsubscribe link turns that email off; the signed link proves the member"),
+                notifications::unsubscribe::confirm,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/notifications/defaults",
+            route_guard::get(
+                Members(ADMINISTER),
+                notifications::preferences::read_workspace_defaults,
+            )
+            .put(
+                Members(ADMINISTER),
+                notifications::preferences::save_workspace_defaults,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/notifications/settings",
@@ -231,5 +321,9 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/iso-27001/readiness",
             route_guard::get(Members(MANAGE_PROGRAM), iso27001_isms::read),
+        )
+        .route(
+            "/gdpr/readiness",
+            route_guard::get(Members(MANAGE_PROGRAM), gdpr_readiness::read),
         )
 }

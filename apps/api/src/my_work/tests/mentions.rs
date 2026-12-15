@@ -92,15 +92,14 @@ async fn a_mention_on_a_record_asks_the_member_until_they_reply_or_mark_it_done(
     let control_id = control["control"]["id"].as_str().unwrap().to_owned();
     let path = thread_path("control", &control_id);
 
-    // Who may read the record may comment; everyone else is refused or sees nothing.
-    assert_eq!(
-        call(&app, &path, Some(&reviewer), None).await.0,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        call(&app, &path, Some(&contributor), None).await,
-        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
-    );
+    // Who may read the record may comment; everyone else sees nothing. A reviewer reads no
+    // control, so no control's comments either.
+    for cookie in [&reviewer, &contributor] {
+        assert_eq!(
+            call(&app, &path, Some(cookie), None).await,
+            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+        );
+    }
     assert_eq!(
         call(&app, &path, Some(&foreign), None).await,
         (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
@@ -204,7 +203,7 @@ async fn a_mention_on_a_record_asks_the_member_until_they_reply_or_mark_it_done(
     let (_, manager_work) = call(&app, MY_WORK, Some(&manager), None).await;
     assert!(mentions(&manager_work).is_empty());
     let (_, owner_thread) = call(&app, &path, Some(&owner), None).await;
-    assert_eq!(owner_thread["comments"][0]["mentionOpen"], true);
+    assert_eq!(owner_thread["threads"][0]["comment"]["mentionOpen"], true);
 
     // Replying on the record answers the mention.
     let (status, reply) = call(
@@ -258,14 +257,15 @@ async fn a_mention_on_a_record_asks_the_member_until_they_reply_or_mark_it_done(
     let (_, work) = call(&app, MY_WORK, Some(&owner), None).await;
     assert!(mentions(&work).is_empty(), "{work}");
 
-    // The thread reads newest first, with the count of every comment.
+    // Each comment opens a thread; threads read newest first, with the count of every comment.
     let (_, thread) = call(&app, &path, Some(&owner), None).await;
     assert_eq!(thread["total"], 3);
-    let bodies: Vec<&str> = thread["comments"]
+    assert_eq!(thread["openThreads"], 3);
+    let bodies: Vec<&str> = thread["threads"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|comment| comment["body"].as_str().unwrap())
+        .map(|thread| thread["comment"]["body"].as_str().unwrap())
         .collect();
     assert_eq!(
         bodies,
@@ -274,5 +274,116 @@ async fn a_mention_on_a_record_asks_the_member_until_they_reply_or_mark_it_done(
             "Attached it.",
             "@owner can you attach the release log?"
         ]
+    );
+}
+
+/// The open thread counts of `kind` that `cookie`'s member reads, as `(record ID, open threads)`.
+async fn open_counts(app: &Router, cookie: &str, kind: &str) -> Vec<(String, i64)> {
+    let (status, body) = call(
+        app,
+        &format!("{COMMENTS}/open-threads?recordKind={kind}"),
+        Some(cookie),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut counts: Vec<(String, i64)> = body["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| {
+            (
+                record["recordId"].as_str().unwrap().to_owned(),
+                record["openThreads"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    counts.sort();
+    counts
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn open_thread_counts_cover_only_the_records_the_member_reads() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let sofia = sign_in(&pool, &app, &workspace, "sofia", Role::Participant).await;
+    let omar = sign_in(&pool, &app, &workspace, "omar", Role::Participant).await;
+    let due = NaiveDate::from_ymd_opt(2027, 3, 1).unwrap();
+
+    let control = seed::control(&pool, &workspace, "manager", "Change approval", due).await;
+    let risk = seed::risk(&pool, &workspace, "manager", "Payments outage").await;
+    let policy: i64 = sqlx::query_scalar(
+        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id)
+         VALUES ($1,'manager','policy','manager') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id)
+         VALUES ($1,$2,1,'Acceptable use policy','Synthetic policy text','manager')",
+    )
+    .bind(&workspace)
+    .bind(policy)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let sofias =
+        seed::evidence_request(&pool, &workspace, control, "sofia", "Release log", due).await;
+    let omars =
+        seed::evidence_request(&pool, &workspace, control, "omar", "Access review", due).await;
+
+    let records = [
+        ("control", control),
+        ("policy", policy),
+        ("risk", risk),
+        ("evidence_request", sofias),
+        ("evidence_request", omars),
+    ];
+    for (index, (kind, id)) in records.into_iter().enumerate() {
+        let (status, created) = call(
+            &app,
+            COMMENTS,
+            Some(&manager),
+            Some(json!({
+                "workspaceId":workspace,"memberId":"manager","requestId":format!("open-{index}"),
+                "recordKind":kind,"recordId":id.to_string(),"body":"Is this current?",
+                "mentionMemberIds":[]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{kind} {created}");
+    }
+    let one = |id: i64| (id.to_string(), 1);
+
+    // The operator reads every record, so every open thread counts.
+    assert_eq!(open_counts(&app, &manager, "control").await, [one(control)]);
+    assert_eq!(open_counts(&app, &manager, "policy").await, [one(policy)]);
+    assert_eq!(open_counts(&app, &manager, "risk").await, [one(risk)]);
+    let mut both = vec![one(sofias), one(omars)];
+    both.sort();
+    assert_eq!(open_counts(&app, &manager, "evidence_request").await, both);
+
+    // A reviewer reads none of these records, so none of their threads.
+    for kind in ["control", "policy", "risk", "evidence_request"] {
+        assert!(
+            open_counts(&app, &reviewer, kind).await.is_empty(),
+            "{kind}"
+        );
+    }
+
+    // A participant counts only the threads on the evidence requests assigned to them.
+    assert_eq!(
+        open_counts(&app, &sofia, "evidence_request").await,
+        [one(sofias)]
+    );
+    assert_eq!(
+        open_counts(&app, &omar, "evidence_request").await,
+        [one(omars)]
     );
 }

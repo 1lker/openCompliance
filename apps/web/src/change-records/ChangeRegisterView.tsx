@@ -1,9 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,6 +9,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
@@ -19,6 +18,7 @@ import {
   ContentStack,
   FilterBar,
   InlineFacts,
+  NarrowFilters,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -28,6 +28,7 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
@@ -74,6 +75,8 @@ import type {
   ChangeType,
   CsvImportResult,
 } from "./types";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -168,11 +171,10 @@ export default function ChangeRegisterView({
       }),
       { replace: true, settled: true },
     );
-  });
+  }, { discardOn: `${route.after}|${route.page}|${route.peekId}` });
 
-  function updateFilters(patch: Partial<ChangeRegisterRoute>) {
-    const q = "q" in patch ? (patch.q ?? "") : searchBox.takeCommittedDraft();
-    if ("q" in patch) searchBox.reset(q);
+  function updateFilters(patch: Partial<Omit<ChangeRegisterRoute, "q">>) {
+    const q = searchBox.takeCommittedDraft();
     onNavigateSearch(
       buildChangeRegisterSearch({
         ...route,
@@ -207,7 +209,6 @@ export default function ChangeRegisterView({
   }
 
   function openPeek(changeId: string, replace = route.peekId !== null) {
-    searchBox.discardPending();
     onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: changeId }), { replace, settled: true });
   }
 
@@ -230,7 +231,6 @@ export default function ChangeRegisterView({
   }
 
   function goToPage(targetPage: number) {
-    searchBox.discardPending();
     if (!sorted && targetPage > route.page && list.nextAfter) {
       const nextStack = [...pageCursorsRef.current.cursors.slice(0, route.page), list.nextAfter];
       pageCursorsRef.current = { filterSig, cursors: nextStack };
@@ -567,12 +567,7 @@ export default function ChangeRegisterView({
         type="register"
         overlays={formDrawerOpen || activeAction !== null ? overlays : undefined}
       >
-        <PageFailure
-          kind="denied"
-          title="Changes unavailable"
-          description="Could not confirm your access to this workspace's change register."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -603,19 +598,10 @@ export default function ChangeRegisterView({
         endContent={toolbarEndContent}
       >
         {searchInput}
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={(
-            <Text as="span" type="label">
-              {activeSecondaryFilterCount > 0 ? `Filters (${activeSecondaryFilterCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {periodFilters(false)}
+        <NarrowFilters activeCount={activeSecondaryFilterCount}>
+{periodFilters(false)}
             {facetSelectors}
-          </FilterBar>
-        </Collapsible>
+</NarrowFilters>
       </FilterBar>
     ) : (
       <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>
@@ -666,10 +652,11 @@ export default function ChangeRegisterView({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(route.page > 1 || hasMore) ? (
-              <Pagination
-                variant="none"
+              <Pager
                 label="Change register pages"
                 page={route.page}
+                pageSize={REGISTER_PAGE_SIZE}
+                totalItems={list.total}
                 hasMore={hasMore}
                 onChange={goToPage}
                 getPageHref={(target) => changeRegisterHref(targetPageRoute(target))}
@@ -682,7 +669,7 @@ export default function ChangeRegisterView({
             headingLevel={2}
             title="No changes on this page"
             description="The list changed since this page was opened."
-            actions={<Link href={changeRegisterHref(targetPageRoute(1))}>Go to the first page</Link>}
+            actions={<ActionLink href={changeRegisterHref(targetPageRoute(1))} label="Go to the first page" />}
           />
         ) : filtered ? (
           <EmptyState

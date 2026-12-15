@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -10,6 +9,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import {
   classificationLabels,
@@ -20,6 +20,7 @@ import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { ContentStack, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./constants";
 import {
@@ -543,10 +544,11 @@ export function ChangeImplementationDrawer({
         )}
 
         {(docPage > 1 || olderDocuments !== null) && !docsError && (
-          <Pagination
-            variant="none"
+          <Pager
             label="Evidence document pages"
             page={docPage}
+            pageSize={REGISTER_PAGE_SIZE}
+            itemCount={documents?.length ?? 0}
             hasMore={olderDocuments !== null}
             isDisabled={busy || loadingDocs}
             onChange={handleDocumentPageChange}

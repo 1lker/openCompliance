@@ -11,6 +11,8 @@ use serde::Serialize;
 use sqlx::{PgConnection, PgPool};
 use utoipa::ToSchema;
 
+use open_compliance_core::release::release;
+
 use crate::{AppState, evidence_store::EvidenceStore};
 
 #[cfg(test)]
@@ -25,6 +27,10 @@ pub(crate) enum Health {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub(crate) struct HealthResponse {
     pub(crate) status: Health,
+    /// The release this server runs: the image's tag (`0.1.2`), `main-<commit>` for a build of
+    /// main, or `dev` for a build the image workflow did not make.
+    #[schema(value_type = String)]
+    pub(crate) version: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -72,6 +78,9 @@ pub(crate) struct ReadinessChecks {
 pub(crate) struct ReadinessResponse {
     pub(crate) status: ReadinessState,
     pub(crate) checks: ReadinessChecks,
+    /// The release this server runs, as on `/api/health/live`.
+    #[schema(value_type = String)]
+    pub(crate) version: &'static str,
 }
 
 #[utoipa::path(
@@ -83,7 +92,10 @@ pub(crate) struct ReadinessResponse {
     )
 )]
 pub(crate) async fn live() -> Json<HealthResponse> {
-    Json(HealthResponse { status: Health::Ok })
+    Json(HealthResponse {
+        status: Health::Ok,
+        version: release(),
+    })
 }
 
 #[utoipa::path(
@@ -137,6 +149,7 @@ async fn evaluate_readiness(state: &AppState) -> (StatusCode, Json<ReadinessResp
                 migrations,
                 evidence_directory,
             },
+            version: release(),
         }),
     )
 }

@@ -100,9 +100,10 @@
   border-color: var(--color-border-emphasized);
 }
 
-/* Search and Collapse share the open rail's heading row with the product name, so each takes 24 px there. */
+/* Inbox, Search and Collapse share the open rail's heading row with the product name, so each takes 24 px there. */
 @media (pointer: fine) {
   .oc-rail-heading-actions > * > button,
+  .oc-rail-heading-actions > * > a,
   .oc-rail-heading-actions > button {
     inline-size: var(--spacing-6);
     block-size: var(--spacing-6);
@@ -110,8 +111,101 @@
   }
 }
 
+/*
+ * With the inbox in the heading row, Collapse sits over the brand mark (8 px in, as the mark is) so the product name
+ * keeps its full width. It shows when the row is hovered or the button has keyboard focus, and the mark steps back;
+ * on a touch screen, which cannot hover, it always shows.
+ */
+.workspace-rail-heading:has(.oc-rail-collapse-over-mark) {
+  position: relative;
+}
+
+.oc-rail-collapse-over-mark {
+  position: absolute;
+  inset-inline-start: var(--spacing-2);
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  display: inline-flex;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.oc-rail-collapse-over-mark .rail-collapse-btn {
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+  min-inline-size: var(--spacing-6);
+  background-color: var(--oc-rail-bg);
+}
+
+.oc-brand-mark {
+  transition: opacity 120ms ease;
+}
+
+.workspace-rail-heading:has(.oc-rail-collapse-over-mark):hover .oc-rail-collapse-over-mark,
+.oc-rail-collapse-over-mark:focus-within {
+  opacity: 1;
+}
+
+.workspace-rail-heading:has(.oc-rail-collapse-over-mark):hover .oc-brand-mark,
+.workspace-rail-heading:has(.oc-rail-collapse-over-mark):has(.oc-rail-collapse-over-mark:focus-within) .oc-brand-mark {
+  opacity: 0;
+}
+
+@media (hover: none) {
+  .oc-rail-collapse-over-mark {
+    opacity: 1;
+  }
+
+  .workspace-rail-heading:has(.oc-rail-collapse-over-mark) .oc-brand-mark {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-rail-collapse-over-mark,
+  .oc-brand-mark {
+    transition: none;
+  }
+}
+
 .oc-command-trigger-icon {
   color: var(--color-icon-secondary);
+}
+
+/* The inbox beside Search: its unread count sits on the icon's top end corner, as a small tinted pill. */
+.oc-inbox-trigger {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.oc-inbox-trigger[data-selected="true"] > a,
+.oc-inbox-trigger[data-selected="true"] > button {
+  background-color: var(--color-overlay-pressed);
+}
+
+.oc-inbox-count {
+  position: absolute;
+  inset-block-start: calc(-1 * var(--spacing-1));
+  inset-inline-end: calc(-1 * var(--spacing-1));
+  min-inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+  padding-inline: var(--spacing-1);
+  border-radius: 999px;
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: var(--spacing-4);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .oc-inbox-count {
+    border: var(--border-width) solid CanvasText;
+  }
 }
 
 /* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
@@ -127,8 +221,15 @@ dialog.oc-command-menu {
   padding-block: 0;
 }
 
+/* Keep the full section gap when Privacy ends Program so Audits starts below the fold on short laptops. */
 .workspace-sidebar-section-grouped {
-  margin-block-start: var(--spacing-3);
+  margin-block-start: var(--spacing-5);
+}
+
+@media (max-height: 800px) {
+  .workspace-rail-nav-scope:not(:has(a[href="/privacy"])) .workspace-sidebar-section-grouped {
+    margin-block-start: var(--spacing-3);
+  }
 }
 
 .workspace-sidebar-pinned-section {
@@ -151,6 +252,14 @@ dialog.oc-command-menu {
 
 .workspace-rail-nav-scope:not([data-rail-collapsed="true"]) .workspace-sidebar-link {
   padding-inline: var(--spacing-2);
+}
+
+/* Keep both Audits links in view on the full desktop rail without shrinking the section gaps. */
+@media (pointer: fine) and (width >= 64rem) and (height > 800px) {
+  .workspace-rail-items:has(a[href="/access-reviews"]):has(a[href="/corrective-actions"]) .workspace-sidebar-link {
+    min-block-size: var(--size-element-sm);
+    padding-block: var(--spacing-1);
+  }
 }
 
 .workspace-rail-nav-scope,
@@ -468,6 +577,21 @@ dialog.oc-command-menu {
 .workspace-tab-bar-item:focus-visible {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
   outline-offset: calc(-1 * var(--focus-outline-width));
+}
+
+/*
+ * WCAG 1.4.4: with large text (the phone is under 20rem wide, which no phone is at the default text size) an item keeps
+ * only its word, centred and free to take a second line, as icon and word no longer fit side by side.
+ */
+@media (width < 20rem) {
+  .workspace-tab-bar-item {
+    padding-inline: var(--spacing-1);
+    text-align: center;
+  }
+
+  .workspace-tab-bar-item > :first-child:not(:only-child) {
+    display: none;
+  }
 }
 
 /* The current item, as in the rail: the selected fill alone, with the hover fill layered over it. */

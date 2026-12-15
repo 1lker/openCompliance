@@ -268,3 +268,41 @@ test("a saved change of remediation owner shows the remediation task as the serv
 
   await expect(page.getByRole("region", { name: "Remediation", exact: true }).getByText("Oskar Two").first()).toBeVisible();
 });
+
+test("recording a regression starts with fresh assignments and links back to the resolved record", { tag: "@matrix" }, async ({ page }) => {
+  await signIn(page, operator);
+  const resolved = { ...awaiting, latestOutcome: "resolved" as const };
+  await serveFinding(page, { finding: resolved, reports: [{ ...report, outcome: "resolved" }], tasks: [] });
+  const child = { ...awaiting, id: "later", title: "Recurring finding", remediationOwnerMemberId: oskar.id };
+  let sent;
+  await page.route("**/api/external-findings", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    sent = route.request().postDataJSON();
+    return route.fulfill({ status: 201, json: child });
+  });
+  await page.route("**/api/external-findings/later*", (route) => route.fulfill({
+    json: { ...details(child, []), recurrences: [{ id: resolved.id, title: resolved.title, earlier: true, recordedAt: child.createdAt }] },
+  }));
+  await page.goto(`/audits/findings?finding=${resolved.id}`);
+  const open = page.getByRole("button", { name: "Record regression", exact: true });
+  await open.click();
+  const drawer = page.getByRole("dialog", { name: "Record regression" });
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toHaveCount(0);
+  await open.click();
+  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue(resolved.title);
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill(child.title);
+  await drawer.getByRole("combobox", { name: /^Tester/ }).click();
+  await page.getByRole("option", { name: /^Tessa One/ }).click();
+  await drawer.getByRole("combobox", { name: /^Remediation owner/ }).click();
+  await page.getByRole("option", { name: /^Oskar Two/ }).click();
+  await drawer.getByRole("button", { name: "Record regression" }).click();
+  if (page.viewportSize()!.width >= 640) {
+    await expect(page).toHaveURL(/peek=later/);
+    await page.getByRole("link", { name: "Open full record" }).click();
+  }
+  await expect(page).toHaveURL(/finding=later/);
+  expect(sent).toMatchObject({ regressionOf: resolved.id, title: child.title, scope: resolved.scope, testerMemberId: "tester-1", remediationOwnerMemberId: oskar.id });
+  await page.getByRole("region", { name: "Related findings" }).getByRole("link", { name: resolved.title }).click();
+  await expect(page).toHaveURL(/finding=finding-edit/);
+});

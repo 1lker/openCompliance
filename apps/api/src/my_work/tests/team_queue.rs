@@ -87,7 +87,7 @@ async fn api_activity_after(app: &Router, cookie: &str, after_id: i64) -> Vec<Va
 }
 
 async fn count_where(pool: &PgPool, sql: &str, workspace: &str, id: i64) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(workspace)
         .bind(id)
         .fetch_one(pool)

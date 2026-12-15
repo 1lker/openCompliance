@@ -359,7 +359,7 @@ async fn record_event(
 }
 
 async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
-    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(connection)
         .await
         .map_err(errors::database_unavailable)
@@ -466,9 +466,9 @@ async fn lock_activity(
     } else {
         "FOR SHARE"
     };
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT true FROM processing_activities WHERE workspace_id = $1 AND id = $2 {lock}"
-    ))
+    )))
     .bind(workspace_id)
     .bind(activity_id)
     .fetch_optional(connection)
@@ -650,7 +650,7 @@ pub async fn read_activity(
     due_soon_days: Option<i32>,
 ) -> Result<ProcessingActivity, AppError> {
     let fields = activity_select_fields("$4");
-    sqlx::query_as::<_, ProcessingActivity>(&format!(
+    sqlx::query_as::<_, ProcessingActivity>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activities a
          JOIN processing_activity_revisions r
@@ -659,7 +659,7 @@ pub async fn read_activity(
          WHERE a.workspace_id = $1 AND a.id = $2
            AND ($3::int IS NULL OR r.revision = $3)
          ORDER BY r.revision DESC LIMIT 1"
-    ))
+    )))
     .bind(workspace_id)
     .bind(activity_id)
     .bind(revision)
@@ -677,7 +677,7 @@ pub async fn register_summary(
     due_soon_days: Option<i32>,
 ) -> Result<ProcessingRegisterSummary, AppError> {
     let review_state = review_state_sql("$2");
-    sqlx::query_as::<_, ProcessingRegisterSummary>(&format!(
+    sqlx::query_as::<_, ProcessingRegisterSummary>(sqlx::AssertSqlSafe(format!(
         "WITH active_rows AS (
              SELECT r.role, r.legal_basis, r.retention_period, r.last_reviewed_on,
                     ({review_state}) AS review_state,
@@ -704,7 +704,7 @@ pub async fn register_summary(
               AND count(*) FILTER (WHERE last_reviewed_on IS NULL) = 0)
                  AS all_active_reviewed_within_interval
          FROM active_rows"
-    ))
+    )))
     .bind(workspace_id)
     .bind(due_soon_days)
     .fetch_one(connection)
@@ -744,7 +744,7 @@ pub async fn list_activities(
     };
     let fields = activity_select_fields("$2");
     let review_state = review_state_sql("$2");
-    let mut rows = sqlx::query_as::<_, ProcessingActivity>(&format!(
+    let mut rows = sqlx::query_as::<_, ProcessingActivity>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activities a
          JOIN processing_activity_current r
@@ -763,7 +763,7 @@ pub async fn list_activities(
                 OR strpos(lower(r.purpose), lower($10)) > 0
                 OR (r.controller_details IS NOT NULL AND strpos(lower(r.controller_details), lower($10)) > 0))
          ORDER BY a.id DESC LIMIT $11"
-    ))
+    )))
     .bind(workspace_id)
     .bind(due_soon_days)
     .bind(before)
@@ -979,7 +979,7 @@ pub async fn list_revisions(
 ) -> Result<(Vec<ProcessingActivity>, Option<String>), AppError> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
     let fields = activity_select_fields("$4");
-    let mut rows = sqlx::query_as::<_, ProcessingActivity>(&format!(
+    let mut rows = sqlx::query_as::<_, ProcessingActivity>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activities a
          JOIN processing_activity_revisions r
@@ -988,7 +988,7 @@ pub async fn list_revisions(
          WHERE a.workspace_id = $1 AND a.id = $2
            AND ($3::int IS NULL OR r.revision < $3)
          ORDER BY r.revision DESC LIMIT $5"
-    ))
+    )))
     .bind(workspace_id)
     .bind(activity_id)
     .bind(before)
@@ -1604,12 +1604,12 @@ pub async fn latest_screening(
     activity_id: i64,
 ) -> Result<Option<DpiaScreening>, AppError> {
     let fields = screening_select_fields();
-    sqlx::query_as::<_, DpiaScreening>(&format!(
+    sqlx::query_as::<_, DpiaScreening>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpia_screenings s
          WHERE s.workspace_id = $1 AND s.activity_id = $2
          ORDER BY s.id DESC LIMIT 1"
-    ))
+    )))
     .bind(workspace_id)
     .bind(activity_id)
     .fetch_optional(connection)
@@ -1624,12 +1624,12 @@ pub async fn latest_dpia_for_screening(
     screening_id: i64,
 ) -> Result<Option<DpiaRecord>, AppError> {
     let fields = dpia_select_fields();
-    sqlx::query_as::<_, DpiaRecord>(&format!(
+    sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpias d
          WHERE d.workspace_id = $1 AND d.activity_id = $2 AND d.screening_id = $3
          ORDER BY d.version DESC LIMIT 1"
-    ))
+    )))
     .bind(workspace_id)
     .bind(activity_id)
     .bind(screening_id)
@@ -1646,13 +1646,13 @@ pub async fn list_dpia_screenings(
 ) -> Result<(Vec<DpiaScreening>, Option<String>), AppError> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
     let fields = screening_select_fields();
-    let mut rows = sqlx::query_as::<_, DpiaScreening>(&format!(
+    let mut rows = sqlx::query_as::<_, DpiaScreening>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpia_screenings s
          WHERE s.workspace_id = $1 AND s.activity_id = $2
            AND ($3::bigint IS NULL OR s.id < $3)
          ORDER BY s.id DESC LIMIT $4"
-    ))
+    )))
     .bind(workspace_id)
     .bind(activity_id)
     .bind(before)
@@ -1677,12 +1677,12 @@ async fn has_other_active_dpia_approver(
     member_id: &str,
 ) -> Result<bool, AppError> {
     let eligible = DPIA_APPROVERS.member_sql("m");
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
              SELECT 1 FROM workspace_members m
              WHERE m.workspace_id = $1 AND m.member_id <> $2 AND {eligible}
          )"
-    ))
+    )))
     .bind(workspace_id)
     .bind(member_id)
     .fetch_one(connection)
@@ -1754,10 +1754,10 @@ pub async fn record_dpia_screening(
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         let fields = screening_select_fields();
-        let screening = sqlx::query_as::<_, DpiaScreening>(&format!(
+        let screening = sqlx::query_as::<_, DpiaScreening>(sqlx::AssertSqlSafe(format!(
             "SELECT {fields} FROM processing_activity_dpia_screenings s
              WHERE s.workspace_id = $1 AND s.id = $2"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(existing_id)
         .fetch_one(&mut *connection)
@@ -1853,10 +1853,10 @@ pub async fn record_dpia_screening(
     .await?;
 
     let fields = screening_select_fields();
-    let screening = sqlx::query_as::<_, DpiaScreening>(&format!(
+    let screening = sqlx::query_as::<_, DpiaScreening>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields} FROM processing_activity_dpia_screenings s
          WHERE s.workspace_id = $1 AND s.id = $2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(screening_id)
     .fetch_one(&mut *connection)
@@ -1881,13 +1881,13 @@ pub async fn list_dpia_records(
 ) -> Result<(Vec<DpiaRecord>, Option<String>), AppError> {
     lock_activity(&mut *connection, workspace_id, activity_id, false).await?;
     let fields = dpia_select_fields();
-    let mut rows = sqlx::query_as::<_, DpiaRecord>(&format!(
+    let mut rows = sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpias d
          WHERE d.workspace_id = $1 AND d.activity_id = $2
            AND ($3::int IS NULL OR d.version < $3)
          ORDER BY d.version DESC LIMIT $4"
-    ))
+    )))
     .bind(workspace_id)
     .bind(activity_id)
     .bind(before)
@@ -1955,10 +1955,10 @@ pub async fn record_dpia(
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         let fields = dpia_select_fields();
-        let record = sqlx::query_as::<_, DpiaRecord>(&format!(
+        let record = sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
             "SELECT {fields} FROM processing_activity_dpias d
              WHERE d.workspace_id = $1 AND d.id = $2"
-        ))
+        )))
         .bind(&member.workspace_id)
         .bind(existing_id)
         .fetch_one(&mut *connection)
@@ -2075,10 +2075,10 @@ pub async fn record_dpia(
     .await?;
 
     let fields = dpia_select_fields();
-    let record = sqlx::query_as::<_, DpiaRecord>(&format!(
+    let record = sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields} FROM processing_activity_dpias d
          WHERE d.workspace_id = $1 AND d.id = $2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(dpia_id)
     .fetch_one(&mut *connection)
@@ -2109,7 +2109,7 @@ pub async fn build_export(
 ) -> Result<RenderedExport, AppError> {
     let cutoff_ts = cutoff.map(AsOfCutoff::inclusive_bound);
     let owner_name_sql = profile_display_name_sql!("p");
-    let rows = sqlx::query_as::<_, ExportSourceRow>(&format!(
+    let rows = sqlx::query_as::<_, ExportSourceRow>(sqlx::AssertSqlSafe(format!(
         "SELECT r.activity_id::text AS id, r.revision, r.name, r.purpose, r.role,
                 r.legal_basis, r.legal_basis_notes, r.controller_details,
                 r.categories_of_data_subjects, r.categories_of_personal_data,
@@ -2200,7 +2200,7 @@ pub async fn build_export(
          ) ld ON TRUE
          WHERE a.workspace_id = $1 AND r.role = $2 AND r.status = 'active'
          ORDER BY a.id ASC"
-    ))
+    )))
     .bind(workspace_id)
     .bind(processing_role)
     .bind(cutoff_ts)
@@ -2372,10 +2372,10 @@ async fn read_export_summary(
     export_id: i64,
 ) -> Result<ProcessingActivityExportSummary, AppError> {
     let fields = export_summary_fields();
-    sqlx::query_as::<_, ProcessingActivityExportSummary>(&format!(
+    sqlx::query_as::<_, ProcessingActivityExportSummary>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields} FROM processing_activity_exports e
          WHERE e.workspace_id = $1 AND e.id = $2"
-    ))
+    )))
     .bind(workspace_id)
     .bind(export_id)
     .fetch_optional(connection)
@@ -2390,17 +2390,18 @@ pub async fn list_saved_exports(
     before: Option<i64>,
 ) -> Result<(Vec<ProcessingActivityExportSummary>, Option<String>), AppError> {
     let fields = export_summary_fields();
-    let mut rows = sqlx::query_as::<_, ProcessingActivityExportSummary>(&format!(
-        "SELECT {fields} FROM processing_activity_exports e
+    let mut rows =
+        sqlx::query_as::<_, ProcessingActivityExportSummary>(sqlx::AssertSqlSafe(format!(
+            "SELECT {fields} FROM processing_activity_exports e
          WHERE e.workspace_id = $1 AND ($2::bigint IS NULL OR e.id < $2)
          ORDER BY e.id DESC LIMIT $3"
-    ))
-    .bind(workspace_id)
-    .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+        )))
+        .bind(workspace_id)
+        .bind(before)
+        .bind((PAGE_SIZE + 1) as i64)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
     let next_before = if rows.len() > PAGE_SIZE {
         rows.truncate(PAGE_SIZE);
         rows.last().map(|row| row.id.clone())
@@ -2455,11 +2456,13 @@ async fn require_engagement_in_scope(
         return Err(route_guard::wrong_role_error());
     }
     let lock = if for_update { "UPDATE" } else { "SHARE" };
-    sqlx::query_as::<_, (Option<DateTime<Utc>>, Option<DateTime<Utc>>)>(&format!(
-        "SELECT e.revoked_at, e.completed_at
+    sqlx::query_as::<_, (Option<DateTime<Utc>>, Option<DateTime<Utc>>)>(sqlx::AssertSqlSafe(
+        format!(
+            "SELECT e.revoked_at, e.completed_at
          FROM audit_engagements e
          WHERE {ENGAGEMENT_SCOPE} AND e.id = $4
          FOR {lock} OF e"
+        ),
     ))
     .bind(&member.workspace_id)
     .bind(member.is_operator())
@@ -2479,7 +2482,7 @@ pub async fn list_engagement_exports(
 ) -> Result<(Vec<EngagementProcessingExport>, Option<String>), AppError> {
     require_engagement_in_scope(&mut *connection, member, engagement_id, false).await?;
     let mut rows: Vec<EngagementProcessingExport> = sqlx::query_as::<_, EngagementExportRow>(
-        &format!(
+        sqlx::AssertSqlSafe(format!(
             "SELECT sel.engagement_id, e.id::text AS export_id, e.role,
                     CASE WHEN e.role = 'controller' THEN 'GDPR Art. 30(1)' ELSE 'GDPR Art. 30(2)' END AS article,
                     e.format, e.as_of, e.state_revised_at, e.activity_count, e.content_digest,
@@ -2494,7 +2497,7 @@ pub async fn list_engagement_exports(
              ORDER BY sel.export_id DESC LIMIT $4",
             created_by = person_json("e.workspace_id", "e.created_by_member_id"),
             selected_by = person_json("sel.workspace_id", "sel.selected_by_member_id"),
-        ),
+        )),
     )
     .bind(&member.workspace_id)
     .bind(engagement_id)
@@ -2572,7 +2575,7 @@ pub async fn select_engagement_export(
         StatusCode::OK
     };
 
-    let row = sqlx::query_as::<_, EngagementExportRow>(&format!(
+    let row = sqlx::query_as::<_, EngagementExportRow>(sqlx::AssertSqlSafe(format!(
         "SELECT sel.engagement_id, e.id::text AS export_id, e.role,
                 CASE WHEN e.role = 'controller' THEN 'GDPR Art. 30(1)' ELSE 'GDPR Art. 30(2)' END AS article,
                 e.format, e.as_of, e.state_revised_at, e.activity_count, e.content_digest,
@@ -2585,7 +2588,7 @@ pub async fn select_engagement_export(
          WHERE sel.workspace_id = $1 AND sel.engagement_id = $2 AND sel.export_id = $3",
         created_by = person_json("e.workspace_id", "e.created_by_member_id"),
         selected_by = person_json("sel.workspace_id", "sel.selected_by_member_id"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(engagement_id)
     .bind(export_id)

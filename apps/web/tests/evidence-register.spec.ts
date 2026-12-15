@@ -1139,8 +1139,9 @@ test("bulk toolbar mutations refresh an open request peek, and peek and row More
 test("an empty register keeps Request evidence once in the header and opens the create drawer from it", async ({ page }) => {
   await mockRegister(page, () => []);
   await page.goto("/evidence?section=requests");
-  await expect(page.getByRole("status").filter({ hasText: /No evidence requests/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Request evidence", exact: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "Request evidence", exact: true }).click();
+  const requestEvidence = page.getByRole("button", { name: "Request evidence", exact: true });
+  // The empty state must not add a second Request evidence beside the header's.
+  await expect(requestEvidence).toHaveCount(1);
+  await requestEvidence.click();
   await expect(page.getByRole("dialog", { name: "Request evidence", exact: true })).toBeVisible();
 });

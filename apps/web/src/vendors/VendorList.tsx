@@ -2,22 +2,23 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useMemo, type ReactNode, type RefObject } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFacts,
   Page,
   PageFailure,
   RegisterTable,
   RowSummary,
+  SelectionToolbarSlot,
   ViewTabs,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -46,6 +47,7 @@ import {
 } from "./transport";
 import type { Loaded } from "./useVendors";
 import { CertificateFact, ReviewFact, VendorStatusText } from "./VendorFacts";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** A list change (search, filter, list or order) starts again on the first page. */
 const FIRST_PAGE = { before: null, page: 1 } as const;
@@ -64,6 +66,10 @@ export function VendorList({
   overlays,
   recentlySavedRowId,
   onRecentlySavedEnd,
+  tableRef,
+  tablePlugins,
+  selectionToolbar,
+  batchNotice,
   onRetry,
   onRoute,
 }: {
@@ -75,10 +81,17 @@ export function VendorList({
   overlays?: ReactNode;
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
+  tableRef?: RefObject<HTMLTableElement | null>;
+  /** Row selection for Reassign owner, when the member may change owners in a batch. */
+  tablePlugins?: { selection: TablePlugin<Vendor> };
+  selectionToolbar?: ReactNode;
+  /** The notice naming selected vendors a batch left as they were. */
+  batchNotice?: ReactNode;
   onRetry: () => void;
   onRoute: (next: Partial<VendorRoute>, replace?: boolean) => void;
 }) {
   const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const page = state.data;
   const vendors = page?.vendors ?? [];
   const noun = route.view === "subprocessors" ? "subprocessors" : "vendors";
@@ -94,16 +107,7 @@ export function VendorList({
 
   const searchBox = useDebouncedSearch(route.search, (committed) => {
     onRoute({ search: committed, ...FIRST_PAGE }, true);
-  });
-  const { discardPending } = searchBox;
-  const prevNavRef = useRef({ peekId: route.peekId, before: route.before, page: route.page });
-  useEffect(() => {
-    const previous = prevNavRef.current;
-    if (previous.peekId !== route.peekId || previous.before !== route.before || previous.page !== route.page) {
-      prevNavRef.current = { peekId: route.peekId, before: route.before, page: route.page };
-      discardPending();
-    }
-  }, [discardPending, route.before, route.page, route.peekId]);
+  }, { discardOn: `${route.peekId}|${route.before}|${route.page}` });
 
   const updateListRoute = (patch: Partial<VendorRoute>) => {
     const search = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
@@ -152,6 +156,8 @@ export function VendorList({
               personInSentence(vendor.owner),
               vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier",
               <ReviewFact key="review" vendor={vendor} />,
+              // A count of public facts, never a rating; vendors without a listed domain say nothing.
+              vendor.publicSignals ? `${vendor.publicSignals.met} of ${vendor.publicSignals.total} signals` : false,
             ]}
           />
         )}
@@ -255,7 +261,7 @@ export function VendorList({
     />
   );
 
-  const notice = state.status === "failed" ? (
+  const failure = state.status === "failed" ? (
     <PageFailure
       kind={page ? "refresh" : "load"}
       announcement="alert"
@@ -264,12 +270,23 @@ export function VendorList({
       onRetry={onRetry}
     />
   ) : undefined;
+  const notice = failure && batchNotice ? (
+    <ContentStack>
+      {failure}
+      {batchNotice}
+    </ContentStack>
+  ) : (failure ?? batchNotice);
+
+  // While vendors are selected, their toolbar takes the place of the lists row (DESIGN.md 4.3, bulk actions).
+  const listToolbar = (
+    <SelectionToolbarSlot filterBar={tabs} selectionToolbar={!isAutoHeight ? selectionToolbar : undefined} />
+  );
 
   return (
     <Page
       type="register"
       primaryAction={primaryAction}
-      tabs={tabs}
+      toolbar={listToolbar}
       notice={notice}
       overlays={overlays}
     >
@@ -277,19 +294,21 @@ export function VendorList({
         {!page && state.status === "loading" ? (
           <RegionSkeleton label="Loading vendors" rows={3} />
         ) : vendors.length > 0 ? (
+          <>
           <RegisterTable
             kind="records"
             aria-label={route.view === "subprocessors" ? "Subprocessors" : "Vendors"}
             aria-busy={state.status === "loading"}
+            tableRef={tableRef}
             data={vendors}
             idKey="id"
             columns={columns}
             isOneColumnList
+            plugins={tablePlugins}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={onRecentlySavedEnd}
             pagination={(pastFirstPage || hasMore) ? (
-              <Pagination
-                variant="none"
+              <CursorPagination
                 label="Vendor pages"
                 page={pageNumber}
                 hasMore={hasMore}
@@ -300,13 +319,15 @@ export function VendorList({
               />
             ) : undefined}
           />
+          {isAutoHeight && selectionToolbar}
+          </>
         ) : page && pastFirstPage && page.total > 0 ? (
           <EmptyState
             isCompact
             headingLevel={2}
             title={`No ${noun} on this page`}
             description="The register changed since this page was read; it starts again on the first page."
-            actions={<Link href={vendorListHref(route, { ...FIRST_PAGE, peekId: null })}>Go to the first page</Link>}
+            actions={<ActionLink href={vendorListHref(route, { ...FIRST_PAGE, peekId: null })} label="Go to the first page" />}
           />
         ) : page && hasFilters ? (
           <EmptyState

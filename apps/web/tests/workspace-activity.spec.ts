@@ -154,12 +154,14 @@ test("reads activity only after authorization and retries history by exact curso
 
   await expect(rows).toHaveCount(2);
   const pinned = rows.filter({ hasText: "Pinned check viewed" });
-  // The check is named by its title; an engagement the server could not name is an identifier, shortened with a copy button.
+  // The check is named by its title; an engagement the server could not name is an identifier, shortened, as plain
+  // monospace text in the row (its copy button is in the peek).
   await expect(pinned).toContainText("Check: Production change approval");
   await expect(pinned).not.toContainText(longCheckId);
   await expect(pinned).toContainText("Audit engagement");
   await expect(pinned).toContainText(truncateMiddle("engagement-fixture"));
-  await expect(pinned.getByRole("button", { name: "Copy audit engagement" })).toBeVisible();
+  await expect(pinned.getByRole("button", { name: "Copy audit engagement" })).toHaveCount(0);
+  await expect(pinned.locator(".oc-machine-text", { hasText: truncateMiddle("engagement-fixture") })).toBeVisible();
   await expect(pinned).not.toContainText("sha256:");
   const unnamed = rows.filter({ hasText: "Recorded activity" });
   await expect(unnamed).toContainText("External finding");
@@ -686,7 +688,9 @@ test("hides Activity navigation and blocks direct reads for anonymous, demo and 
     access = current;
     await page.goto("/?view=activity");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+    // Settings holds every member's own AI assistants, so only the demo workspace leaves it out.
+    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Settings", exact: true }))
+      .toHaveCount(current.workspaceId === "demo" ? 0 : 1);
   }
   expect(activityReads).toBe(0);
 });
@@ -776,7 +780,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await expect(page.getByText("Pinned check viewed")).toHaveCount(0);
 
   await nextActivityPage(page).click();
-  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(activityTable(page)).toHaveCount(0);
   await expect(page.getByText("mismatched-member", { exact: true })).toHaveCount(0);
 
@@ -784,7 +788,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
   await expect(activityTable(page)).toContainText("Signed in");
   await nextActivityPage(page).click();
-  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(activityTable(page)).toHaveCount(0);
 
   nextStartsEmpty = true;
@@ -850,7 +854,7 @@ test("clears recorded activity when the next successful response is unreadable",
   await page.goto("/?view=activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   await nextActivityPage(page).click();
-  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(activityTable(page)).toHaveCount(0);
   await expect(page.getByText("Access revoked")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
@@ -920,8 +924,8 @@ test("names the GitHub repository each repository decision is about", async ({ p
   await page.goto("/?view=activity");
   const rows = activityRows(page);
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).locator("code")).toHaveText("northwind/archive-2019");
-  await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
+  await expect(rows.nth(0)).toContainText("northwind/archive-2019");
+  await expect(rows.nth(1)).toContainText("northwind/payments-api");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -2144,7 +2148,7 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(rowById("505")).not.toContainText("Audit item");
   await expect(rowById("503").locator('a[href="/audits/internal?section=audits&audit=61"]')).toBeVisible();
   await expect(rowById("502").locator('a[href="/audits/internal?section=reviews&review=62"]')).toBeVisible();
-  await expect(rowById("501").locator('a[href="/audits/internal?section=corrective-actions&nonconformity=63"]'))
+  await expect(rowById("501").locator('a[href="/corrective-actions?nonconformity=63"]'))
     .toBeVisible();
 
   // Gone-incident audit_incident_read renders unlinked Incident ID + No longer exists, zero Audit item, zero dead link.
@@ -2154,7 +2158,7 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(goneIncidentRow).toContainText("Incident");
   await expect(goneIncidentRow).toContainText("55");
   await expect(goneIncidentRow).toContainText("No longer exists");
-  await expect(goneIncidentRow.getByRole("button", { name: "Copy incident", exact: true })).toBeVisible();
+  await expect(goneIncidentRow.getByRole("button", { name: "Copy incident", exact: true })).toHaveCount(0);
   await expect(goneIncidentRow.locator('a[href="/incidents/55"]')).toHaveCount(0);
   await expect(goneIncidentRow).not.toContainText("Audit item");
 
@@ -2164,7 +2168,13 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(goneExportRow).toContainText("Audit engagement");
   await expect(goneExportRow).toContainText("eng-gone");
   await expect(goneExportRow).toContainText("No longer exists");
-  await expect(goneExportRow.getByRole("button", { name: "Copy audit engagement", exact: true })).toBeVisible();
+  await expect(goneExportRow.getByRole("button", { name: "Copy audit engagement", exact: true })).toHaveCount(0);
+  // The peek is the details view: there the identifier keeps its copy button.
+  await table.locator('a[href*="peek=500"]').click();
+  const goneExportRowPeek = page.getByRole("dialog").filter({ hasText: "eng-gone" });
+  await expect(goneExportRowPeek.getByRole("button", { name: "Copy audit engagement", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(goneExportRowPeek).toHaveCount(0);
   await expect(goneExportRow.locator('a[href="/audits/engagements?engagement=eng-gone"]')).toHaveCount(0);
   await expect(goneExportRow.getByRole("link", { name: "Processing activities" })).toHaveCount(0);
   await expect(goneExportRow).not.toContainText("Audit item");

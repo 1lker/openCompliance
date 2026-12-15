@@ -399,7 +399,7 @@ test("create engagement selection tray matches every chosen type, keeps policies
   await drawer.getByLabel("Audit period start").fill("2025-01-01");
   await drawer.getByLabel("Audit period end").fill("2025-07-01");
   await drawer.getByLabel("Access starts").fill("2025-07-05");
-  await drawer.getByLabel("Access ends").fill("2026-07-05");
+  await drawer.getByLabel("Access ends").fill("2027-07-05");
   await continueToEvidence(drawer);
 
   // Policies are picked inside one Evidence section without a competing top-level frozen-policy heading.
@@ -476,7 +476,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     periodUntil: "2025-07-01",
     state: "draft",
     accessStartsOn: "2025-07-05",
-    accessEndsOn: "2026-07-05",
+    accessEndsOn: "2027-07-05",
   });
   const draftAdd = engagementRecord({
     id: "eng-add",
@@ -485,7 +485,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     periodUntil: "2025-07-01",
     state: "draft",
     accessStartsOn: "2025-07-05",
-    accessEndsOn: "2026-07-05",
+    accessEndsOn: "2027-07-05",
   });
 
   const soaV1 = makeApprovedSoaHeader("1");
@@ -497,7 +497,7 @@ test("add evidence on a draft offers every type Create offers, disables held ite
     periodUntil: "2025-07-01",
     state: "draft",
     accessStartsOn: "2025-07-05",
-    accessEndsOn: "2026-07-05",
+    accessEndsOn: "2027-07-05",
   });
 
   const addWrites: Array<Record<string, unknown>> = [];
@@ -1050,7 +1050,7 @@ test("completed and revoked engagements make follow-up threads read-only for ope
     return route.fulfill({ json: raceEngagement });
   });
 
-  // 1. Completed engagement as Operator: closed access in header + team section, and read-only follow-up thread.
+  // 1. Completed engagement as Operator: closed access in the record facts on every tab, and read-only follow-up thread.
   await page.goto("/?view=engagements&engagement=eng-completed&followUp=10");
   const detail = page.locator("#engagement-detail");
   await expect(detail.getByRole("heading", { name: "Completed SOC 2 Audit" })).toBeVisible();
@@ -1066,9 +1066,10 @@ test("completed and revoked engagements make follow-up threads read-only for ope
 
   const engagementNav = page.getByRole("navigation", { name: "Audit engagement sections", exact: true });
   await engagementNav.getByRole("link", { name: "Audit team", exact: true }).click();
-  const completedTeam = detail.getByRole("region", { name: "Audit team" });
-  await expect(completedTeam.locator('time[datetime="2026-11-20T15:00:00Z"]')).toBeVisible();
-  await expect(completedTeam).toContainText(/closed/i);
+  await expect(detail.getByRole("region", { name: "Audit team" })).toBeVisible();
+  const accessFact = detail.getByRole("term").filter({ hasText: /^Access$/ }).locator("+ dd");
+  await expect(accessFact.locator('time[datetime="2026-11-20T15:00:00Z"]')).toBeVisible();
+  await expect(accessFact).toContainText(/closed/i);
 
   // 2. Revoked engagement as Operator: closed/revoked access status and read-only follow-up thread.
   await page.goto("/?view=engagements&engagement=eng-revoked&followUp=10");
@@ -1084,9 +1085,9 @@ test("completed and revoked engagements make follow-up threads read-only for ope
   await expect(revokedThread).toContainText(/closed/i);
 
   await engagementNav.getByRole("link", { name: "Audit team", exact: true }).click();
-  const revokedTeam = detail.getByRole("region", { name: "Audit team" });
-  await expect(revokedTeam.locator('time[datetime="2026-11-25T12:00:00Z"]')).toBeVisible();
-  await expect(revokedTeam).toContainText(/closed/i);
+  await expect(detail.getByRole("region", { name: "Audit team" })).toBeVisible();
+  await expect(accessFact.locator('time[datetime="2026-11-25T12:00:00Z"]')).toBeVisible();
+  await expect(accessFact).toContainText(/closed/i);
 
   // 3. Completed engagement as Reviewer: follow-up resolution controls are hidden and access reads closed.
   const reviewerPage = await page.context().newPage();
@@ -1454,7 +1455,7 @@ test("command dialogs and Raise nonconformity validate inline with disabled reas
   await expect(reopen).toHaveCount(0);
 
   // 5. Raise nonconformity (ExceptionToNonconformityDrawer): default due date shown ONCE, inline validation + disabled reason.
-  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Feedback/ }).click();
   const ledger = detail.getByRole("region", { name: "Reviewer feedback" });
   await ledger.getByRole("button", { name: /^Actions for / }).first().click();
   await page.getByRole("menuitem", { name: "Raise nonconformity" }).click();
@@ -1582,7 +1583,7 @@ test(
     await drawer.getByLabel("Audit period start").fill("2025-01-01");
     await drawer.getByLabel("Audit period end").fill("2025-07-01");
     await drawer.getByLabel("Access starts").fill("2025-07-05");
-    await drawer.getByLabel("Access ends").fill("2026-07-05");
+    await drawer.getByLabel("Access ends").fill("2027-07-05");
     await continueToEvidence(drawer);
     await drawer
       .getByRole("table", { name: "Evidence records", exact: true })

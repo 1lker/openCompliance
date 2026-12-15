@@ -38,6 +38,7 @@ import {
   type SnykSlaAssessment,
   type VulnerabilityFeedSyncSummary,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export type SnykTestRow = {
   ruleId: string;
@@ -393,7 +394,7 @@ export function SnykRepositoriesRegion({
   return (
     <Region
       title="Scanned repositories"
-      actions={<Link href={testRecordHref(MONITORED_RULE_ID, "settings")} hasUnderline>Monitoring settings</Link>}
+      actions={<ActionLink href={testRecordHref(MONITORED_RULE_ID, "settings")} label="Monitoring settings" />}
     >
       {!hasRun && (
         <Text as="p" color="secondary">

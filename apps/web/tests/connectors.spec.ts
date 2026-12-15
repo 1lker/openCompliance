@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
-import { NOT_ENABLED, providerDisplay } from "../src/connectors/providerDisplay";
+import { providerDisplay } from "../src/connectors/providerDisplay";
 import type { components } from "../src/generated/schema";
 import { viewForPath } from "../src/routes/paths";
 import { viewRequirements } from "../src/workspace-session/capabilities";
 import { scanAccessibility } from "./support/accessibility";
 import { coverage as sampleCoverage, mockConnectorCoverage, nothingConnected } from "./support/connectorCoverage";
+import { refusedSave } from "./support/refusedSave";
 import { dismissToasts, notifications } from "./support/toast";
 import { revealFilterCombobox } from "./support/filterBar";
 import { settleReads } from "./support/settledReads";
@@ -29,7 +30,7 @@ const peopleJoinsPath = /\/api\/people-joins$/;
 const contractProviders = (JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8")) as {
   components: { schemas: { ConnectorProvider: { enum: string[] } } };
 }).components.schemas.ConnectorProvider.enum;
-const screenlessProviders = new Set(["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr"]);
+const screenlessProviders = new Set(["sophos_central", "snowflake", "tenable_vm", "qualys_vmdr", "fleet"]);
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 
@@ -179,13 +180,32 @@ const pagerduty: Connector = {
   secretReference: { source: "file", reference: "/run/secrets/pagerduty_oauth_client_secret" },
 };
 
-const googleCloudOff: GoogleCloud = {
-  access: operator, configured: false, tests: [], scopeKind: null, scope: [], serviceAccount: null,
-  credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
+/** Google Cloud reads two projects through a service account it impersonates; the inventory names the setting that chooses it. */
+const googleCloud: Connector = {
+  provider: "google_cloud",
+  collection: "connected",
+  health: "healthy",
+  healthReason: null,
+  resources: ["northwind-prod-421", "northwind-staging-422"],
+  secretReference: { source: "setting", reference: "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-04T08:59:00Z",
+  lastCompleteRunAt: "2026-12-04T09:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-05T09:00:00Z",
+  collectedResource: null,
+  secretProblem: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
 };
-const googleCloudOn: GoogleCloud = {
-  ...googleCloudOff,
+
+/** What the Google Cloud page reads for itself. */
+const googleCloudPage: GoogleCloud = {
+  access: operator,
+  schedule: null,
   configured: true,
+  disconnected: false,
   tests: [{ ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public" }],
   scopeKind: "projects",
   scope: ["northwind-prod-421"],
@@ -295,9 +315,8 @@ const peopleJoinsReady: PeopleJoinsStatus = {
 };
 
 /** What each connector the inventory does not report on reads on its own screen. */
-type OwnReads = { googleCloud: GoogleCloud; slack: Slack; emailDomains: EmailDomains; peopleJoins: PeopleJoinsStatus };
+type OwnReads = { slack: Slack; emailDomains: EmailDomains; peopleJoins: PeopleJoinsStatus };
 const ownDefaults: OwnReads = {
-  googleCloud: googleCloudOff,
   slack: slackOff,
   emailDomains: noEmailDomains,
   peopleJoins: noPeopleJoins,
@@ -323,7 +342,6 @@ async function expectAccessible(page: Page) {
 
 async function routeOwnReads(page: Page, own: Partial<OwnReads> = {}) {
   const reads = { ...ownDefaults, ...own };
-  await page.route(googleCloudPath, (route) => route.fulfill({ json: reads.googleCloud }));
   await page.route(slackPath, (route) => route.fulfill({ json: reads.slack }));
   await page.route(emailDomainsPath, (route) => route.fulfill({ json: reads.emailDomains }));
   await page.route(peopleJoinsPath, (route) => route.fulfill({ json: reads.peopleJoins }));
@@ -509,6 +527,32 @@ test("rotates a secret reference in a drawer and keeps the previous one until a 
   await expect(await secretFact(page, "GitHub")).toContainText("Previous reference kept");
 });
 
+test("a refused rotation keeps the drawer with the typed reference, and the retry after signing in again saves it", async ({ page }) => {
+  await mockConnectorCoverage(page, everyConnectorCoverage());
+  await openInventory(page, [github]);
+  const refusal = await refusedSave(page, operator);
+  await page.route("**/api/connectors/inventory/github/secret-reference", (route) => refusal.answer(route, () => route.fulfill({
+    json: {
+      access: operator,
+      connector: { ...github, secretReference: { source: "file", reference: "github_app_key_2026" } },
+      resources: lostAccess.slice(0, 1),
+    },
+  })));
+  await openMenu(page, "GitHub");
+  await page.getByRole("menuitem", { name: "Rotate secret" }).click();
+  const drawer = page.getByRole("dialog", { name: "Rotate secret" });
+  const reference = drawer.getByRole("textbox", { name: "Secret reference" });
+  await reference.fill("github_app_key_2026");
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Rotate secret" }).click(),
+    expectKept: () => expect(reference).toHaveValue("github_app_key_2026"),
+  });
+  expect(refusal.bodies.at(-1)).toEqual({ reference: "github_app_key_2026" });
+  await expect(page.getByRole("table", { name: "Connectors" })).toBeVisible();
+});
+
 test("disconnect asks first, names the consequence and keeps the row", async ({ page }) => {
   await openInventory(page, [github, google]);
   let disconnected = 0;
@@ -560,7 +604,8 @@ test("lists every connector with its state, and its name opens its own page", as
     collection: "disconnected", health: "disconnected", lastRunCoverage: null,
     disconnected: { at: "2026-12-01T11:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
   };
-  await openInventory(page, [github, azure], { googleCloud: googleCloudOn });
+  await openInventory(page, [github, azure, googleCloud]);
+  await page.route(googleCloudPath, (route) => route.fulfill({ json: googleCloudPage }));
   const table = page.getByRole("table", { name: "Connectors" });
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();
@@ -590,11 +635,11 @@ test("lists every connector with its state, and its name opens its own page", as
       await expect(row(name).getByText(notEnabled, { exact: true })).toBeVisible();
       await expect(state(name)).toHaveCount(0);
     }
-    await expect(row(name).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   }
-  await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 5);
-  // Only a connector the inventory reports on carries its actions here; the others are set up on their own page.
-  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(2);
+  // Every connector with no live connection says "Not connected", whether this server has its keys or not: only GitHub and Google Cloud are connected.
+  await expect(table.getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 2);
+  // A connector the inventory reports on carries its actions here, and one without its own page its Connect; the others are set up on their own page.
+  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(3 + screenlessProviders.size);
   await expectAccessible(page);
 
   await row("Google Cloud").getByRole("link", { name: "Google Cloud", exact: true }).click();
@@ -608,7 +653,6 @@ test("Okta is listed from the inventory: its name opens its page, and its health
   await openInventory(page, [github, okta]);
   const row = connectorRow(page, "Okta");
   await expect(row.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
-  await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "done");
   await expect(row).toContainText("1 org");
   await expect(row.locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
@@ -648,9 +692,8 @@ test("Rippling is listed from the inventory, never from its own page's read, wit
 
   await openInventory(page, [github]);
   await expect(statusOf(page, "Rippling")).toHaveCount(0);
-  await expect(connectorRow(page, "Rippling").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(connectorRow(page, "Rippling").getByText(notEnabled, { exact: true })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 3);
+  await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length - 1);
   await expect(page.getByRole("button", { name: "Actions for Rippling" })).toHaveCount(0);
   expect(ownReads).toBe(0);
 });
@@ -683,6 +726,55 @@ test("Rippling disconnects and reconnects through the inventory from its actions
     "/api/connectors/inventory/rippling/disconnect", "/api/connectors/inventory/rippling/reconnect",
   ]);
   await expect(statusOf(page, "Rippling")).toHaveAttribute("data-status-form", "done");
+});
+
+test("Google Cloud is listed from the inventory, never from its own page's read, and disconnects and reconnects there", async ({ page }) => {
+  let ownReads = 0;
+  await page.route(googleCloudPath, (route) => {
+    ownReads += 1;
+    return route.fulfill({ status: 500, json: { error: "internal" } });
+  });
+  await mockConnectorCoverage(page, everyConnectorCoverage());
+  await openInventory(page, [github, googleCloud]);
+  const row = connectorRow(page, "Google Cloud");
+  await expect(row.getByRole("link", { name: "Google Cloud", exact: true })).toHaveAttribute("href", "/google-cloud");
+  await expect(statusOf(page, "Google Cloud")).toHaveAttribute("data-status-form", "done");
+  await expect(row).toContainText("2 projects");
+  await expect(row.locator("time[datetime='2026-12-04T09:00:00Z']")).toHaveCount(1);
+  const peek = await openPeek(page, "Google Cloud");
+  await expect(peekFact(peek, "Next run").locator("time[datetime='2026-12-05T09:00:00Z']")).toHaveCount(1);
+  await expect(peekFact(peek, "Secret reference")).toContainText("OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT");
+  await closePeek(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  const posted: string[] = [];
+  await page.route(/\/api\/connectors\/inventory\/[a-z_]+\/(disconnect|reconnect)$/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    posted.push(path);
+    const connector: Connector = path.endsWith("/disconnect")
+      ? {
+        ...googleCloud, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-05T10:00:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+      }
+      : googleCloud;
+    return route.fulfill({ json: { access: operator, connector } });
+  });
+  await openMenu(page, "Google Cloud");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect Google Cloud?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(statusOf(page, "Google Cloud")).toHaveAttribute("data-status-form", "plain");
+  await expect(row).toContainText("Priya Shah");
+  expect(posted).toEqual(["/api/connectors/inventory/google_cloud/disconnect"]);
+
+  await openMenu(page, "Google Cloud");
+  await page.getByRole("menuitem", { name: "Reconnect" }).click();
+  await expect.poll(() => posted).toEqual([
+    "/api/connectors/inventory/google_cloud/disconnect", "/api/connectors/inventory/google_cloud/reconnect",
+  ]);
+  await expect(statusOf(page, "Google Cloud")).toHaveAttribute("data-status-form", "done");
+  expect(ownReads).toBe(0);
 });
 
 test("Microsoft Intune and Jamf Pro are listed from the inventory, never from their own pages, and disconnect and reconnect through the inventory", async ({ page }) => {
@@ -834,7 +926,6 @@ test("Azure DevOps, Bitbucket Cloud and GitLab are listed from the inventory wit
   for (const [label, href, expectedSelection, expectedSecret] of cases) {
     const row = connectorRow(page, label);
     await expect(row.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", href);
-    await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
     await expect(statusOf(page, label)).toHaveAttribute("data-status-form", "done");
     await expect(row).toContainText(expectedSelection);
     await expect(page.getByRole("button", { name: `Actions for ${label}` })).toBeVisible();
@@ -971,8 +1062,7 @@ test("Azure DevOps, Bitbucket Cloud and GitLab warn that disconnect removes cred
 });
 
 test("no cell of the connectors table is left blank, whether the connector is connected, read on its own page or not enabled", { tag: "@narrow" }, async ({ page }) => {
-  await openInventory(page, [github, google], {
-    googleCloud: googleCloudOn,
+  await openInventory(page, [github, google, googleCloud], {
     slack: slackConnected,
     emailDomains: listedEmailDomains(true),
     peopleJoins: peopleJoinsReady,
@@ -996,7 +1086,7 @@ test("every connector in the contract has a row, and the rail links to none of t
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
   const links = table.getByRole("row").getByRole("link");
-  // Screenless connectors (Sophos Central, Snowflake, Tenable VM, Qualys VMDR) have no standalone connection screen yet, so they render plain text with no /connectors self-link.
+  // Screenless connectors (Sophos Central, Snowflake, Tenable VM, Qualys VMDR, Fleet) have no standalone connection screen yet, so they render plain text with no /connectors self-link.
   await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
   const connectorPages = new Set(await links.evaluateAll((items) => items.map((item) => item.getAttribute("href"))));
   expect(connectorPages.size).toBe(contractProviders.length - screenlessProviders.size);
@@ -1114,12 +1204,11 @@ test("an Administrator, who holds only workspace administration, reads every con
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await mockSession(page, administrator);
   await routeOwnReads(page, {
-    googleCloud: { ...googleCloudOn, access: administrator },
     slack: slackConnected,
     emailDomains: { ...listedEmailDomains(true), access: administrator },
     peopleJoins: { ...peopleJoinsReady, access: administrator },
   });
-  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google, okta, pagerduty] } }));
+  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: administrator, connectors: [github, google, googleCloud, okta, pagerduty] } }));
   await page.goto("/connectors");
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   // Every read was answered, so no row says it could not be read.
@@ -1172,7 +1261,7 @@ for (const [who, access] of withoutAdministration) {
 }
 
 /** What a connector's row says while this server has not enabled it. */
-const notEnabled = "Not enabled";
+const notEnabled = "Not connected";
 
 /** A coverage read that names every connector, so each row's test count opens its peek. */
 function everyConnectorCoverage() {
@@ -1218,12 +1307,10 @@ async function closePeek(page: Page) {
 test("an enabled Slack connector reads as connected with its last run, and one nobody connected as not connected", async ({ page }) => {
   await openInventory(page, [github], { slack: slackConnected });
   await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "done");
-  await expect(connectorRow(page, "Slack").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(connectorRow(page, "Slack").locator("time[datetime='2026-12-04T09:00:00Z']")).toHaveCount(1);
 
   await openInventory(page, [github], { slack: slackNotConnected });
   await expect(statusOf(page, "Slack")).toHaveAttribute("data-status-form", "plain");
-  await expect(connectorRow(page, "Slack").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(connectorRow(page, "Slack").locator("time")).toHaveCount(0);
 });
 
@@ -1260,14 +1347,13 @@ test("a connector whose own read has not answered says nothing about its secret 
 
 test("only a read that failed says Not available for its secret reference, and Retry replaces it with what the read says", async ({ page }) => {
   const answered = {
-    googleCloud: googleCloudOn,
     slack: slackConnected,
     emailDomains: listedEmailDomains(true),
     peopleJoins: peopleJoinsReady,
   };
   await mockConnectorCoverage(page, everyConnectorCoverage());
   await openInventory(page, [github], answered);
-  for (const name of ["Google Cloud", "Slack", "Email domains", "People joins"]) {
+  for (const name of ["Slack", "Email domains", "People joins"]) {
     const peek = await openPeek(page, name);
     await expect(peek, name).not.toContainText("Not available");
     await closePeek(page);
@@ -1280,7 +1366,7 @@ test("only a read that failed says Not available for its secret reference, and R
   await expect(await secretFact(page, "Slack")).toHaveText("Not available");
   await closePeek(page);
   // The other connectors that answered keep what they read.
-  for (const name of ["Google Cloud", "Email domains", "People joins"]) {
+  for (const name of ["Email domains", "People joins"]) {
     const peek = await openPeek(page, name);
     await expect(peek, name).not.toContainText("Not available");
     await closePeek(page);
@@ -1292,27 +1378,9 @@ test("only a read that failed says Not available for its secret reference, and R
   await expect(secret).not.toContainText("Not available");
 });
 
-test("Google Cloud's secret reference names where its credential comes from", async ({ page }) => {
-  await mockConnectorCoverage(page, everyConnectorCoverage());
-  const texts: string[] = [];
-  for (const credentialSource of ["application_default", "host_identity", "key_file"] as const) {
-    await openInventory(page, [github], { googleCloud: { ...googleCloudOn, credentialSource } });
-    const secret = await secretFact(page, "Google Cloud");
-    await expect(secret).toHaveText(/\S/);
-    texts.push((await secret.innerText()).trim());
-  }
-  // Each source reads differently, and none reads as a missing or unknown value.
-  expect(new Set(texts).size).toBe(3);
-  for (const text of texts) expect(text).not.toMatch(/^(|Not available|No secret reference|On the .* page)$/);
-});
-
 test("with no connector enabled in the inventory, a connector read on its own page still shows its secret reference", async ({ page }) => {
   await mockConnectorCoverage(page, everyConnectorCoverage());
-  // Google Cloud is set up on this server, or Slack is connected; no connector the inventory reports is enabled.
-  await openInventory(page, [], { googleCloud: googleCloudOn });
-  const googleCloud = await secretFact(page, "Google Cloud");
-  await expect(googleCloud).toHaveText(/\S/);
-  await expect(googleCloud).not.toHaveText(/^(Not available|No secret reference|On the .* page)$/);
+  // Slack is connected; no connector the inventory reports is enabled.
   await openInventory(page, [], { slack: slackConnected });
   await expect((await secretFact(page, "Slack")).getByRole("link", { name: "On the Slack page" })).toBeVisible();
 });
@@ -1330,17 +1398,16 @@ test("with no connector enabled in the inventory, the secret reference waits for
   await openInventory(page, []);
   let answer: () => void = () => {};
   const held = new Promise<void>((resolve) => { answer = resolve; });
-  await page.route(googleCloudPath, async (route) => {
+  await page.route(slackPath, async (route) => {
     await held;
-    await route.fulfill({ json: googleCloudOn });
+    await route.fulfill({ json: slackConnected });
   });
   await page.reload();
-  // Google Cloud has not answered yet, so its peek names no secret reference until it does.
-  const secret = await secretFact(page, "Google Cloud");
+  // Slack has not answered yet, so its peek names no secret reference until it does.
+  const secret = await secretFact(page, "Slack");
   await expect(secret).toHaveCount(0);
   answer();
-  await expect(secret).toHaveText(/\S/);
-  await expect(secret).not.toHaveText(/^(Not available|No secret reference|On the .* page)$/);
+  await expect(secret.getByRole("link", { name: "On the Slack page" })).toBeVisible();
 });
 
 test("a connector with no credential, or none stored yet, names no secret reference", async ({ page }) => {
@@ -1354,7 +1421,6 @@ test("a connector with no credential, or none stored yet, names no secret refere
   }
   // Okta is not set up on this server, so it is not in the inventory and has no credential here either.
   await expect(connectorRow(page, "Okta").getByText(notEnabled, { exact: true })).toBeVisible();
-  await expect(connectorRow(page, "Okta").getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(await secretFact(page, "Okta")).toHaveCount(0);
 });
 
@@ -1383,7 +1449,7 @@ test("a connector that cannot be read says so, the page names it, and Retry read
   // The read failed, so the row shows no connection status.
   await expect(statusOf(page, "Slack")).toHaveCount(0);
   // Only the connector that failed is named; the others were read.
-  await expect(notice).not.toContainText("Google Cloud");
+  await expect(notice).not.toContainText("Email domains");
   const readsBeforeRetry = reads;
   readable = true;
   await page.getByRole("button", { name: "Retry" }).click();
@@ -1398,13 +1464,13 @@ test("a connector read the workspace scope refuses reads as not available and is
   await openInventory(page, [github]);
   let reads = 0;
   // An answer for another workspace is refused by the scope check, which is not a response the app retries.
-  await page.route(googleCloudPath, (route) => {
+  await page.route(emailDomainsPath, (route) => {
     reads += 1;
-    return route.fulfill({ json: { ...googleCloudOn, access: { ...operator, workspaceId: "other" } } });
+    return route.fulfill({ json: { ...listedEmailDomains(true), access: { ...operator, workspaceId: "other" } } });
   });
   await page.reload();
-  await expect(page.getByRole("alert").filter({ hasText: "Google Cloud" })).toBeVisible();
-  await expect(statusOf(page, "Google Cloud")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "Email domains" })).toBeVisible();
+  await expect(statusOf(page, "Email domains")).toHaveCount(0);
   // No second read follows: a refused read is not retried on the backoff the app gives a read that failed.
   const settled = reads;
   await page.clock.fastForward(2_500);
@@ -1453,7 +1519,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
-  await expect(page.getByRole("table", { name: "Connectors" }).getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
+  await expect(connectorRow(page, "GitHub")).not.toContainText("Not available");
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length);
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
@@ -1484,7 +1550,6 @@ test("Heroku, Render, DigitalOcean and MongoDB Atlas are listed from the invento
   for (const item of cases) {
     const row = connectorRow(page, item.label);
     await expect(row.getByRole("link", { name: item.label, exact: true })).toHaveAttribute("href", item.href);
-    await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
     await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "done");
     await expect(row).toContainText(item.resourceText);
     await expect(page.getByRole("button", { name: `Actions for ${item.label}` })).toBeVisible();
@@ -1610,7 +1675,6 @@ test("CrowdStrike Falcon, Microsoft Defender for Endpoint, Datadog, KnowBe4, 1Pa
   for (const item of cases) {
     const row = connectorRow(page, item.label);
     await expect(row.getByRole("link", { name: item.label, exact: true })).toHaveAttribute("href", item.href);
-    await expect(row.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
     await expect(statusOf(page, item.label)).toHaveAttribute("data-status-form", "done");
     await expect(row).toContainText(item.resourceText);
     await expect(page.getByRole("button", { name: `Actions for ${item.label}` })).toBeVisible();
@@ -1675,10 +1739,6 @@ test("loading connector cells stay decorative without unnamed status live region
   const ownReadsHeld = new Promise<void>((resolve) => { releaseOwnReads = resolve; });
   await mockSession(page, operator);
   await page.route(inventoryPath, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
-  await page.route(googleCloudPath, async (route) => {
-    await ownReadsHeld;
-    return route.fulfill({ json: ownDefaults.googleCloud });
-  });
   await page.route(slackPath, async (route) => {
     await ownReadsHeld;
     return route.fulfill({ json: ownDefaults.slack });
@@ -1694,17 +1754,15 @@ test("loading connector cells stay decorative without unnamed status live region
 
   await page.goto("/?view=connectors");
   const table = page.getByRole("table", { name: "Connectors" });
-  const googleCloudRow = table.getByRole("row").filter({ hasText: "Google Cloud" });
   const slackRow = table.getByRole("row").filter({ hasText: "Slack" });
   const emailDomainsRow = table.getByRole("row").filter({ hasText: "Email domains" });
   const peopleJoinsRow = table.getByRole("row").filter({ hasText: "People joins" });
-  await expect(googleCloudRow).toBeVisible();
   await expect(slackRow).toBeVisible();
   await expect(emailDomainsRow).toBeVisible();
   await expect(peopleJoinsRow).toBeVisible();
 
   try {
-    for (const loadingRow of [googleCloudRow, slackRow, emailDomainsRow, peopleJoinsRow]) {
+    for (const loadingRow of [slackRow, emailDomainsRow, peopleJoinsRow]) {
       await expect(loadingRow.getByRole("status")).toHaveCount(0);
       await expect(loadingRow.locator('[aria-busy="true"]')).toHaveCount(0);
     }
@@ -1713,7 +1771,7 @@ test("loading connector cells stay decorative without unnamed status live region
     releaseOwnReads();
   }
 
-  await expect(googleCloudRow).toContainText(notEnabled);
+  await expect(slackRow).toContainText(notEnabled);
 });
 
 test("loads a not_configured inventory connector without offering a Disconnect action", async ({ page }) => {
@@ -1744,10 +1802,54 @@ test("loads a not_configured inventory connector without offering a Disconnect a
   await expect(herokuStatus).toHaveAttribute("data-status-form", "plain");
   await expect(herokuStatus).toHaveText("Not connected");
   await expect(herokuRow.getByText("Not checked yet")).toHaveCount(0);
-  await expect(herokuRow.getByText(NOT_ENABLED, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions for GitHub" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Actions for Heroku" })).toHaveCount(0);
   await expect(herokuRow.getByRole("button", { name: /Disconnect/i })).toHaveCount(0);
+  // Its only action is turning it off: there is no connection to disconnect.
+  await page.getByRole("button", { name: "Actions for Heroku" }).click();
+  await expect(page.getByRole("menuitem", { name: "Turn off" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Disconnect/i })).toHaveCount(0);
+});
+
+test("a connector without its own page is connected from its row, and the key is sent once", async ({ page }) => {
+  await openInventory(page, [github]);
+  const saves: unknown[] = [];
+  const settings = {
+    access: operator,
+    provider: "fleet",
+    fields: [
+      { key: "OPEN_COMPLIANCE_FLEET_URL", label: "Server address", hint: "", secret: false, optional: false, source: "unset" },
+      { key: "OPEN_COMPLIANCE_FLEET_TEAM_ID", label: "Team ID", hint: "", secret: false, optional: true, source: "unset" },
+      { key: "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE", label: "API token", hint: "", secret: true, optional: false, source: "unset" },
+    ],
+    turnedOff: false,
+    canSaveSecrets: true,
+    singleSignOn: true,
+    unreadable: [],
+  };
+  await page.route("**/api/connectors/fleet/settings", async (route) => {
+    if (route.request().method() === "PUT") saves.push(route.request().postDataJSON());
+    await route.fulfill({ json: settings });
+  });
+
+  await expect(connectorRow(page, "Fleet").getByText(notEnabled, { exact: true })).toBeVisible();
+  await openMenu(page, "Fleet");
+  await expect(page.getByRole("menuitem")).toHaveText(["Connect"]);
+  await page.getByRole("menuitem", { name: "Connect" }).click();
+  const drawer = page.getByRole("dialog", { name: "Connect Fleet" });
+  await drawer.getByLabel("Server address").fill("https://fleet.example.com");
+  await drawer.getByLabel("API token").fill("fleet-example-token");
+  await drawer.getByRole("button", { name: "Save and connect" }).click();
+  await expect(drawer).toBeHidden();
+  expect(saves).toEqual([{
+    changes: [
+      { key: "OPEN_COMPLIANCE_FLEET_URL", value: "https://fleet.example.com" },
+      { key: "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE", value: "fleet-example-token" },
+    ],
+  }]);
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText("Fleet settings saved. The server is connecting it.")).toBeVisible();
+
+  // A connector with its own page is still connected there, so its row offers no Connect.
+  await expect(page.getByRole("button", { name: "Actions for Kandji" })).toHaveCount(0);
 });
 
 test("People joins reports local HR roster and import sources and links its name to its screen on Connectors", async ({ page }) => {
@@ -1794,12 +1896,13 @@ test("searches connectors via URL ?q=, restores the filter across reload, and re
   await search.fill("zzzz-no-match");
   await expect(page).toHaveURL(/\/connectors\?q=zzzz-no-match$/);
   await expect(page.getByRole("heading", { name: "No connectors match" })).toBeVisible();
-  expect(await table.getByRole("columnheader").allInnerTexts()).toEqual(initialHeaders);
+  await expect(table.getByRole("columnheader")).toHaveCount(0);
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
 
   await expect(page).toHaveURL(/\/connectors$/);
   await expect(search).toHaveValue("");
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
+  expect(await table.getByRole("columnheader").allInnerTexts()).toEqual(initialHeaders);
 });
 
 test("pins active and zero-setup connectors first, filters by status and category, and inspects coverage in place", async ({ page }) => {
@@ -1820,6 +1923,8 @@ test("pins active and zero-setup connectors first, filters by status and categor
   const coversLink = githubRow.getByRole("link", { name: /^View tests for GitHub/ });
   await expect(coversLink).toHaveAttribute("href", "/connectors/coverage?peek=connector%3Agithub");
   await expect(githubRow).toContainText("1 test");
+  await expect(githubRow).toContainText("3 requirements");
+  await expect(connectorRow(page, "Email domains")).toContainText("No credentials required");
   // The active frameworks' requirement counts are named with the test count; the peek lists each one.
   await expect(coversLink).toHaveAccessibleName(/2 SOC 2/);
   await coversLink.click();
@@ -2011,8 +2116,8 @@ test("invalidates connector coverage after connector actions and framework chang
   const rail = await openNavigation(page);
   await rail.getByRole("link", { name: "Frameworks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Frameworks", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+  await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
@@ -2043,4 +2148,68 @@ test("invalidates connector coverage after connector actions and framework chang
   failBoth = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(connectorRow(page, "GitHub").getByRole("link", { name: /^View tests for GitHub/ })).toBeVisible();
+});
+
+test("only a failed coverage read reports unavailable tests", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/connector-coverage(?:\?|$)/, async (route) => {
+    await pending;
+    await route.fulfill({ status: 500, json: { error: "internal" } });
+  });
+  await openInventory(page, [github]);
+  const row = connectorRow(page, "GitHub");
+  await expect(row).toContainText("Private key");
+  await expect(row).not.toContainText("Not available");
+  release();
+  await expect(row).toContainText("Tests: Not available");
+  const view = sampleCoverage();
+  await mockConnectorCoverage(page, {
+    ...view, frameworks: [], connectors: view.connectors.map((item) => ({
+      ...item, manualWithout: [], tests: item.tests.map((entry) => ({ ...entry, requirements: [] })),
+    })),
+  });
+  await page.reload();
+  await expect(row).toContainText("1 test");
+  await expect(row).not.toContainText("Not available");
+  await expect(row).not.toContainText("0 requirements");
+});
+
+test("the connector catalogue survives reload, returns to the filtered inventory on Back and closes from the rail", async ({ page }) => {
+  await mockConnectorCoverage(page);
+  await openInventory(page, [github, google]);
+  const search = page.getByRole("textbox", { name: "Search connectors" });
+  await search.fill("github");
+  await expect(page).toHaveURL(/q=github/);
+  await (await revealFilterCombobox(page, /^Category/)).click();
+  await page.getByRole("option", { name: "Code & delivery", exact: true }).click();
+  await expect(page).toHaveURL(/category=code/);
+  const inventory = page.url();
+  await page.getByRole("link", { name: "Add connector" }).click();
+  const grid = page.getByRole("group", { name: "Available connectors" });
+  await expect(grid).toBeVisible();
+  await expect(search).toHaveValue("");
+  const identity = page.getByRole("button", { name: "Identity & workspace" });
+  await identity.click();
+  await expect(identity).toHaveAttribute("aria-pressed", "true");
+  await search.fill("okta");
+  await expect(grid.getByRole("link", { name: "Connect Okta" })).toBeVisible();
+  await expect(grid.getByRole("link")).toHaveCount(1);
+  const catalogue = page.url();
+
+  await page.reload();
+  await expect(search).toHaveValue("okta");
+  await expect(identity).toHaveAttribute("aria-pressed", "true");
+  await expect(grid.getByRole("link", { name: "Connect Okta" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(inventory);
+  await expect(search).toHaveValue("github");
+  await expect(connectorRow(page, "GitHub")).toBeVisible();
+
+  await page.goto(catalogue);
+  await expect(search).toHaveValue("okta");
+  await (await openNavigation(page)).getByRole("link", { name: "Connectors", exact: true }).click();
+  await expect(page).toHaveURL(/\/connectors$/);
+  await expect(page.getByRole("table", { name: "Connectors" })).toBeVisible();
+  await expect(search).toHaveValue("");
 });

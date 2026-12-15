@@ -287,8 +287,12 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 22] = [
+const SHIPPED: [(&str, &str); 28] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
+    shipped_pack!("aicpa-soc2-availability-2017.json"),
+    shipped_pack!("aicpa-soc2-confidentiality-2017.json"),
+    shipped_pack!("aicpa-soc2-processing-integrity-2017.json"),
+    shipped_pack!("aicpa-soc2-privacy-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
     shipped_pack!("tr-kvkk-6698-2024.json"),
@@ -310,6 +314,8 @@ const SHIPPED: [(&str, &str); 22] = [
     shipped_pack!("ccpa-cpra-2026.json"),
     shipped_pack!("nydfs-500-23nycrr500-2023.json"),
     shipped_pack!("ftc-safeguards-16cfr314-2024.json"),
+    shipped_pack!("pci-dss-4.0.1.json"),
+    shipped_pack!("ca-pipeda-2025-03-04.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -352,11 +358,16 @@ mod tests {
 
     /// Packs none of whose requirements asks for a policy document: they list no required policies.
     /// The NCSC Cyber Essentials requirements describe what to do, not which documents to hold.
-    const PACKS_ASKING_FOR_NO_POLICY: [&str; 2] = ["au-essential-eight", "uk-cyber-essentials"];
+    const PACKS_ASKING_FOR_NO_POLICY: [&str; 3] = [
+        "au-essential-eight",
+        "uk-cyber-essentials",
+        "aicpa-soc2-processing-integrity",
+    ];
 
     /// Packs whose policies no shipped template fits yet: a template written for another law would
     /// contradict theirs, so they list no required policies until templates of their own ship.
-    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 2] = ["tr-kvkk", "ccpa-cpra"];
+    /// KVKK lists only the three templates written for it.
+    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 2] = ["ccpa-cpra", "ca-pipeda"];
 
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED
@@ -466,109 +477,133 @@ mod tests {
                 (
                     "aicpa-soc2-security",
                     "2017",
-                    "72f1001b82241c57c5d7ef15a6fafa615a9eac5ddf8e17b134d3b478afcd1b67",
+                    "e8c860bee295bb0f21f5096f85af21f3194f47782e2c7a6508b37c48b1c771fe",
                     33
+                ),
+                (
+                    "aicpa-soc2-availability",
+                    "2017",
+                    "e5e07efc1017bafc96a7f56fe3463350915bb4d2c10cb90707b300816e0420ec",
+                    3
+                ),
+                (
+                    "aicpa-soc2-confidentiality",
+                    "2017",
+                    "1f813e9e93cb987b056ead8a6f72a373f6762c057279d9261ffc5605794f1a55",
+                    2
+                ),
+                (
+                    "aicpa-soc2-processing-integrity",
+                    "2017",
+                    "b529339e0280404a4e404d42ab2138d20f46e97329a6d96eebb153c3b09b664c",
+                    5
+                ),
+                (
+                    "aicpa-soc2-privacy",
+                    "2017",
+                    "14bd5f875d03df4ef2bab5f190e04c0a617159f8e939633bfc92f73bec3d77a0",
+                    18
                 ),
                 (
                     "iso-iec-27001",
                     "2022",
-                    "b252fd82e167bd1d69f334d86b4eeb29f4faaee20349471f7085b4ed78870bab",
+                    "aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d",
                     100
                 ),
                 (
                     "eu-gdpr",
                     "2016-679",
-                    "d9fb9053f3600298250df5c88dd15f9c61591c807555397f55bd7aacfd5c027f",
+                    "357b29264909adb9391f0ce3773bb2a75d17f6863cc4ddf408499100b3319795",
                     43
                 ),
                 (
                     "tr-kvkk",
                     "6698-2024",
-                    "9262f086047061d1034e29f312bd110988a7071135515b83e7bd81653b1d1ba1",
+                    "89982dae0d27a07dd5d0287db0cb064b4ad1156565b29e9f2a799c2ab05395f1",
                     61
                 ),
                 (
                     "tr-big-rehberi",
                     "1.1-2026-03",
-                    "2d14fecbf8a3fa9123199a2a0a90bb8f7c922bcc8a292eeb99b34b93a478820d",
+                    "96fd1151ad1937c47f58bf846e694e148a37dae4558db819602da5cc16263976",
                     661
                 ),
                 (
                     "au-essential-eight",
                     "2023-11-ism-2026.09.4",
-                    "4325a3c3396152d70323a4e2e3799266ba3bc6d8ed14fd997d107d18344493aa",
+                    "c4bc8785faa9220e9fb2ebf4be2fb20728b99dda5e7a62ab8905e4e6e15022a4",
                     126
                 ),
                 (
                     "eu-nis2",
                     "2022-2555-2024-2690",
-                    "5c9e69e9d687993c9f88ab764b7cb63aaa6e1db8182d1af49b7097c077740ff5",
+                    "6b37853b7fade9842d4fa4311bb569839620b6d9779d517d35033ffc9e14ed9f",
                     258
                 ),
                 (
                     "eu-dora",
                     "2022-2554-l2-2024-2025",
-                    "4cd54238036234541029f0590dd6de1f80b605c660ab1021d3b17e4b71fd77e3",
+                    "0b7136684c42cfc1c828856f7b217108c70fed9a3728c6e274fe7026d6739fea",
                     174
                 ),
                 (
                     "eu-ai-act",
                     "2024-1689-2026-07-27",
-                    "0737c1e4bfce6e0bd20458091c56f5152b5b3b29471f189012f6cbe5a9b3f2f6",
+                    "b48cba5f74c90183b8d64b805d2b81a007dc3e27499ac69e69009d5b76c90a64",
                     178
                 ),
                 (
                     "eu-cra",
                     "2024-2847",
-                    "6519a76919d084d77912f18a5c701913963f70f9ab5eb9211da1cbe91fa941cf",
+                    "34def6b6e8b95e937ac0ed46cfe41e4ee8c98d6e2bf47297e6dff5468ac1b6e5",
                     116
                 ),
                 (
                     "uk-gdpr",
                     "2016-679-uk-2026-09-30",
-                    "62711f84db90388ac2c63d7a62decd2cfd5b30d4ca9b175755ff4c6c2601ceb1",
+                    "788df908839a1238aa66f00925b008855bc4da4c395ce97f5dd5965d849967bb",
                     60
                 ),
                 (
                     "uk-cyber-essentials",
                     "v3.3",
-                    "a053a6ef539de5fcc21fe79bed030d799ea4d25c1eb75dc6a57e9d614e6d6a76",
+                    "7b78f6bc50a4a44fc67c5a5ce20e2f13bf0c35a3468d7dd4f1788a7f263f9016",
                     40
                 ),
                 (
                     "nist-csf",
                     "2.0",
-                    "612e5c110f1ce34f9f38305d8dab7e4125719f57b69a2151318d22100067e83c",
+                    "30aa5340f9be04751d07f3e7f98b5b4c2f7cccf82ecac36f3f2da05869b14a80",
                     106
                 ),
                 (
                     "nist-sp-800-53",
                     "r5-5.2.0",
-                    "0f9d72e8980ca3b22bbeb88fd82849a13e57ccf2a9334f144879e404130cafd9",
+                    "fdbf2b24293eab8d534e2bee5ea78400b1ab6977e5024665829265717cb5d662",
                     1014
                 ),
                 (
                     "nist-sp-800-171",
                     "r3",
-                    "c421d3adb4d0b15796038208dcacde253578162a9b480bd5c6b2fb8b55fd3093",
+                    "e61a2c3e028b9e879e232052d6d9db47cfdef3d4783f61f49ec2e93496bec3af",
                     97
                 ),
                 (
                     "cmmc",
                     "2.0-32cfr170",
-                    "c11ce6d10ea1dc9c94ffb5929e1c472f23e6af46c162010e33c16178135d71e6",
+                    "ba26f93d839764f2f629b443b3c82a26740341e21cb2eb50a2c816ecb6746c32",
                     149
                 ),
                 (
                     "fedramp",
                     "cr26-v33",
-                    "8301e6fea69d803c22c58cd2ae06337ee34102225fd8bc58ca8ff1c83714857a",
+                    "212c6b5ad55e6adf06b8323e0d7bcf2f27c37ca1d661d90a8928d8a5a2d0284f",
                     289
                 ),
                 (
                     "nist-ai-rmf",
                     "1.0",
-                    "8df6bd19c29593b67c62faddac2d18a09e3f813414526aa2046dcb5f0252d2c5",
+                    "c5483109d905e5257aa712ffc9b82a155c08acc758464822fe8a4b0ae6fc6a7e",
                     72
                 ),
                 (
@@ -580,20 +615,32 @@ mod tests {
                 (
                     "ccpa-cpra",
                     "2026",
-                    "d0c7d351c09638fef40b05a3378d8abd15201fb242bb593c73c416d423f1bf5d",
+                    "2059bb0f076a1ee0af875a1e4733ad9057ab67f463754275cf4a9ea150178b5e",
                     67
                 ),
                 (
                     "nydfs-500",
                     "23nycrr500-2023",
-                    "94bfdfde3d53610517f3011d8acdc41a1a006ef0f2749e0a3b3e26f1015f6cb9",
+                    "aee4e5759b435bfeda4aa4e3afb6d8614f8b7224661df933b5817542aff55fba",
                     75
                 ),
                 (
                     "ftc-safeguards",
                     "16cfr314-2024",
-                    "ae20c1edbe736f5c2b56d01e8d580325630ff90964fdd66eb7fc131981223ff1",
+                    "382fadddd5dea573c0e9814413c680c60e3d35b2d210415e6808230ce0ba69d0",
                     43
+                ),
+                (
+                    "pci-dss",
+                    "4.0.1",
+                    "7581395135c16a70031b6dc5264ad7355bbb1e9e6abec80f0f59e5cdbad3ab65",
+                    279
+                ),
+                (
+                    "ca-pipeda",
+                    "2025-03-04",
+                    "6634a73075e08aa4011691f5d7b2b0380e4bbd505458ae8f8e33c56151bffd0e",
+                    29
                 ),
             ]
         );
@@ -686,6 +733,26 @@ mod tests {
     }
 
     #[test]
+    fn pipeda_covers_all_ten_principles_and_breach_duties_with_references() {
+        let pack = pack_of("ca-pipeda");
+        let requirements = mappable_requirements(pack);
+        for id in [
+            "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "4.10", "10.1(1)",
+            "10.1(3)", "10.2", "10.3",
+        ] {
+            assert!(requirements.iter().any(|r| r.identifier == id), "{id}");
+        }
+        for entry in requirements {
+            let description = entry.description.as_deref().unwrap();
+            assert!(
+                description.contains(&entry.identifier),
+                "{}",
+                entry.identifier
+            );
+        }
+    }
+
+    #[test]
     fn every_requirement_of_the_guide_and_the_maturity_model_states_its_level() {
         let guide = pack_of("tr-big-rehberi");
         let model = pack_of("au-essential-eight");
@@ -726,6 +793,121 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The four SOC 2 categories beside Security ship as packs of their own, so a team turns on
+    /// only the categories its report covers and each choice keeps its activation history. They
+    /// carry the criteria identifiers, the official category headings and this project's own
+    /// titles and summaries, never AICPA text.
+    #[test]
+    fn the_added_soc2_categories_load_with_their_criteria_and_the_aicpa_notice() {
+        let expected: [(&str, &str, &[&str]); 4] = [
+            ("aicpa-soc2-availability", "A1", &["A1.1", "A1.2", "A1.3"]),
+            ("aicpa-soc2-confidentiality", "C1", &["C1.1", "C1.2"]),
+            (
+                "aicpa-soc2-processing-integrity",
+                "PI1",
+                &["PI1.1", "PI1.2", "PI1.3", "PI1.4", "PI1.5"],
+            ),
+            (
+                "aicpa-soc2-privacy",
+                "P",
+                &[
+                    "P1.1", "P2.1", "P3.1", "P3.2", "P4.1", "P4.2", "P4.3", "P5.1", "P5.2", "P6.1",
+                    "P6.2", "P6.3", "P6.4", "P6.5", "P6.6", "P6.7", "P7.1", "P8.1",
+                ],
+            ),
+        ];
+        let mut total = 0;
+        for (framework, prefix, criteria) in expected {
+            let pack = pack_of(framework);
+            assert_eq!(pack.file.edition, "2017", "{framework}");
+            assert!(pack.file.legacy_framework.is_none(), "{framework}");
+            let mut leaves: Vec<&str> = mappable_requirements(pack)
+                .iter()
+                .map(|requirement| requirement.identifier.as_str())
+                .collect();
+            leaves.sort_unstable();
+            assert_eq!(leaves, criteria, "{framework}");
+            for requirement in &pack.file.requirements {
+                assert!(requirement.identifier.starts_with(prefix), "{framework}");
+                assert!(
+                    requirement
+                        .description
+                        .as_deref()
+                        .is_some_and(|text| !text.is_empty()),
+                    "{framework} {}",
+                    requirement.identifier
+                );
+            }
+            assert!(
+                pack.file.licence_note.contains("copyrighted by the AICPA")
+                    && pack
+                        .file
+                        .licence_note
+                        .contains("reproduces none of their text"),
+                "{framework}"
+            );
+            assert!(
+                pack.file.source_note.contains("own words")
+                    || pack.file.source_note.contains("written for this project")
+            );
+            total += criteria.len();
+        }
+        assert_eq!(total, 28);
+    }
+
+    #[test]
+    fn the_pci_dss_pack_keeps_official_headings_only_and_its_own_summaries() {
+        let pack = pack_of("pci-dss");
+        assert_eq!(pack.file.edition, "4.0.1");
+        assert!(pack.file.legacy_framework.is_none());
+        assert_eq!(pack.file.requirements.len(), 365);
+        assert_eq!(pack.requirement_count(), 279);
+        let principal: Vec<&str> = pack
+            .file
+            .requirements
+            .iter()
+            .filter(|requirement| requirement.parent.is_none())
+            .map(|requirement| requirement.identifier.as_str())
+            .collect();
+        assert_eq!(
+            principal,
+            [
+                "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "A1", "A2", "A3"
+            ]
+        );
+        for requirement in mappable_requirements(pack) {
+            assert!(
+                requirement
+                    .description
+                    .as_deref()
+                    .is_some_and(|text| !text.is_empty() && text.len() <= 400),
+                "{}",
+                requirement.identifier
+            );
+        }
+        for requirement in &pack.file.requirements {
+            let written = serde_json::to_value(requirement).unwrap();
+            if let Some(role) = written.get("role") {
+                assert!(
+                    [
+                        "service_provider",
+                        "multi_tenant_service_provider",
+                        "issuer",
+                        "designated_entity"
+                    ]
+                    .contains(&role.as_str().unwrap()),
+                    "{}",
+                    requirement.identifier
+                );
+            }
+        }
+        let licence = &pack.file.licence_note;
+        assert!(licence.contains("PCI Security Standards Council"));
+        assert!(licence.contains("reproduces none of its requirement text"));
+        assert!(licence.contains("not endorsed by PCI SSC"));
+        assert!(pack.file.source_note.contains("written for this project"));
     }
 
     #[test]

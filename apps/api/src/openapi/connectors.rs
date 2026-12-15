@@ -2,7 +2,7 @@
 
 use crate::{
     aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare, crowdstrike_falcon,
-    datadog, deel, digitalocean_connector, email_domain, entra, github_remediation,
+    datadog, deel, digitalocean_connector, email_domain, entra, fleet, github_remediation,
     github_repositories, github_routes, github_schedule, github_tests, gitlab, google_cloud,
     google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
@@ -129,6 +129,9 @@ define_openapi! {
         kandji::routes::read,
         kandji::routes::run_now,
         kandji::routes::configure_schedule,
+        fleet::routes::read,
+        fleet::routes::run_now,
+        fleet::routes::configure_schedule,
         azure_devops::routes::read,
         azure_devops::routes::connect,
         azure_devops::routes::disconnect,

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { mockNotificationChoices } from "./support/notificationChoices";
 
 type Notifications = components["schemas"]["Notifications"];
 type Delivery = components["schemas"]["Delivery"];
@@ -145,6 +146,7 @@ function makeLog(overrides: Partial<Notifications> = {}): Notifications {
 async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockNotificationChoices(page, () => operator);
 }
 
 test("shows only the failure banner's Retry button on initial load and refresh errors", async ({ page }) => {
@@ -210,6 +212,7 @@ test("clears Send test feedback on refresh, navigation, and workspace switch, ke
   let failSendTest = false;
 
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await mockNotificationChoices(page, () => currentAccess);
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const method = route.request().method();
@@ -485,5 +488,36 @@ test("decodes policy acknowledgement reminders and unknown delivery kinds withou
   await expect(unknownRow.getByRole("cell").first()).toContainText(/\S/);
   await expect(unknownRow).not.toContainText("future_notification_event");
 
-  await expect(table.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Daily digest");
+  await expect(table.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Digest");
+});
+
+test("the delivery log shows every column whole at laptop and tablet widths, the time each message was created included", { tag: "@tablet" }, async ({ page }) => {
+  await mockSession(page);
+  await page.route(notificationsPath, (route) => route.fulfill({ json: makeLog() }));
+  // Chromium at 1440 checks the laptop width the log once cut at, the tablet project its own width.
+  const width = page.viewportSize()!.width >= 1024 ? 1024 : page.viewportSize()!.width;
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/notifications");
+  const log = page.getByRole("table", { name: "Delivery log", exact: true });
+  await expect(log.getByRole("row")).toHaveCount(populatedDeliveries.length + 1);
+
+  // Nothing the log draws reaches past the edge of the box that shows it: a column the box cuts off is lost,
+  // because the box clips instead of scrolling. A column name kept only for screen readers (a stacked list's header)
+  // is clipped to one pixel and draws nothing, so it is not counted.
+  const cut = await log.evaluate((table) => {
+    let box: Element = table;
+    while (box.parentElement && getComputedStyle(box.parentElement).overflowX === "visible") box = box.parentElement;
+    const shown = (box.parentElement ?? box).getBoundingClientRect();
+    return [...table.querySelectorAll("th, td, th *, td *")]
+      .filter((element) => element.childElementCount === 0 && element.textContent?.trim())
+      .map((element) => ({ text: element.textContent!.trim(), box: element.getBoundingClientRect() }))
+      .filter(({ box: drawn }) => drawn.width > 1 || drawn.height > 1)
+      .filter(({ box: drawn }) => drawn.right > shown.right + 1 || drawn.left < shown.left - 1)
+      .map(({ text, box: drawn }) => `${text} at ${Math.round(drawn.left)}–${Math.round(drawn.right)} px, shown ${Math.round(shown.left)}–${Math.round(shown.right)} px`);
+  });
+  expect(cut, `cut off at ${width} px`).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), "the page does not scroll sideways").toBeLessThanOrEqual(width);
+  const first = log.getByRole("row").nth(1);
+  await expect(first.locator("time")).toHaveAttribute("datetime", /^2026-12-09/);
+  await expect(first.locator("time")).toBeVisible();
 });

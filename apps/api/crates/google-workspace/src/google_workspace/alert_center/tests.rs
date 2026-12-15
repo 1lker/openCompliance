@@ -741,6 +741,20 @@ async fn drop_wipe_guards_cover_jwt_assertions_token_responses_and_rejected_toke
     wipe_bytes(&mut raw);
     assert!(raw.iter().all(|byte| *byte == 0));
 
+    // The wiped string keeps its buffer, so the bytes it held can be read back: all of them,
+    // spare capacity included, must be zero.
+    let mut secret = String::from("ya29.secret-access-token");
+    secret.reserve(16);
+    let capacity = secret.capacity();
+    wipe_string(&mut secret);
+    assert!(secret.is_empty());
+    assert_eq!(secret.capacity(), capacity);
+    let mut buffer = std::mem::take(&mut secret).into_bytes();
+    // SAFETY: `zeroize` wrote zeroes over the whole capacity of this same allocation, so every
+    // byte up to `capacity` is initialized.
+    unsafe { buffer.set_len(capacity) };
+    assert!(buffer.iter().all(|byte| *byte == 0));
+
     assert_eq!(
         AccessToken::new(String::new()).unwrap_err(),
         AlertCenterError::Authentication

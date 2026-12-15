@@ -4,7 +4,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -24,8 +23,10 @@ import {
   InlineRow,
   Page,
   PageFailure,
+  DividerRows,
   Rows,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { OwnerField } from "../ui/people/OwnerField";
 import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -49,6 +50,7 @@ import {
 import { EffectivenessOutcomeText, NonconformityStatusText } from "./StatusBadges";
 import { listNonconformityRevisions } from "./transport";
 import type { EffectivenessReview, Nonconformity, NonconformityDetail, PinnedGovernanceRead } from "./types";
+import { Pager, RecordNotFound } from "../ui/states";
 
 const TABS: readonly NonconformityRecordTab[] = ["details", "effectiveness", "history"];
 
@@ -124,7 +126,7 @@ function NonconformityHistory({
             <RegionSkeleton label="Loading revision history" rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <Rows kind="log" aria-label="Corrective action revisions">
+              <DividerRows kind="log" aria-label="Corrective action revisions">
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [nc];
                   const byRev = new Map<number, Nonconformity>();
@@ -139,12 +141,15 @@ function NonconformityHistory({
                     />
                   ));
                 })()}
-              </Rows>
+              </DividerRows>
               {revisions.totalPages > 1 && (
-                <Pagination
+                <Pager
                   label="Corrective action revision pages"
                   page={page}
+                  pageSize={revisions.pageSize}
+                  itemCount={revisions.revisions.length}
                   totalPages={revisions.totalPages}
+                  hasMore={revisions.hasMore}
                   isDisabled={revisions.busy}
                   onChange={setPage}
                 />
@@ -206,6 +211,7 @@ export default function NonconformityRecord({
   const detail = detailQuery.data;
   const nc = detail?.nonconformity;
   useRecordTitle(nc?.title);
+  const { tabId, panelId } = useTabPanelIds<NonconformityRecordTab>();
 
   useEffect(() => {
     if (nc?.id) headingRef.current?.focus();
@@ -230,16 +236,8 @@ export default function NonconformityRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Corrective action not found"
-            description="It may not exist or may not be shared with you."
-            actions={<Button label="Back to corrective actions" variant="secondary" onClick={onBack} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Corrective action" breadcrumbs={crumbs} overlays={overlays}>
+        <RecordNotFound title="Corrective action not found" back={{ href: listHref, label: "Back to corrective actions" }} />
       </Page>
     );
   }
@@ -294,17 +292,20 @@ export default function NonconformityRecord({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={tab}
       onChange={(value) => onTab(value as NonconformityRecordTab)}
       aria-label="Corrective action sections"
     >
-      <Tab value="details" label="Details" />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       <Tab
+        id={tabId("effectiveness")}
+        panelId={panelId("effectiveness")}
         value="effectiveness"
         label={narrow ? "Reviews" : "Effectiveness reviews"}
         endContent={<Text type="supporting">{detail.effectivenessReviews.length}</Text>}
       />
-      <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
     </TabList>
   );
 
@@ -373,8 +374,10 @@ export default function NonconformityRecord({
         />
       ) : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
       facts={tab === "details" ? facts : undefined}
+      factsOnTab
       overlays={overlays}
     >
       {tab === "details" && (

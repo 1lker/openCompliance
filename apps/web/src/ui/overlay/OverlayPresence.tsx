@@ -169,7 +169,13 @@ function isVisiblePopupElement(element: Element): boolean {
 /** True when any menu, combobox popup, or listbox is currently open on screen. */
 export function hasOpenMenuOrListbox(): boolean {
   if (typeof document === "undefined") return false;
-  if (document.querySelector(EXPANDED_POPUP_TRIGGER_SELECTOR) !== null) return true;
+  // A trigger can still say `aria-expanded="true"` after a click elsewhere dismissed its popup;
+  // when the popup it controls is in the page, whether that popup is on screen decides.
+  for (const trigger of document.querySelectorAll(EXPANDED_POPUP_TRIGGER_SELECTOR)) {
+    const popupId = trigger.getAttribute("aria-controls");
+    const popup = popupId ? document.getElementById(popupId) : null;
+    if (popup === null || isVisiblePopupElement(popup)) return true;
+  }
   for (const popup of document.querySelectorAll('[role="menu"], [role="listbox"]')) {
     if (isVisiblePopupElement(popup)) return true;
   }

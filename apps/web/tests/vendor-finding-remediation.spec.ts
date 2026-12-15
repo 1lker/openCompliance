@@ -34,6 +34,7 @@ function review(remediation: FindingRemediation | null): VendorReview {
     reviewer: priya, report: { documentId: "7", version: 2, title: "SOC 2 Type II report 2026", fileName: "soc2.pdf" },
     questionnaire: null, certificate: null, documentsNotShared: 0, decision: "continue_with_conditions",
     decisionNotes: "Continue while the notice window is agreed.",
+    publicSignals: null,
     findings: [{
       id: "54", title: "No breach notice window in the contract", description: null, riskId: null, riskTitle: null, remediation,
     }],

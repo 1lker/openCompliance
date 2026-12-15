@@ -152,20 +152,22 @@ impl ActivityRecordType {
 
     fn type_sql(self) -> &'static str {
         match self {
-            Self::Control => "a.control_id IS NOT NULL",
-            Self::Policy => "a.policy_id IS NOT NULL",
+            Self::Control => "(a.control_id IS NOT NULL OR commented.record_kind = 'control')",
+            Self::Policy => "(a.policy_id IS NOT NULL OR commented.record_kind = 'policy')",
             Self::Document => "(a.document_id IS NOT NULL OR a.kind = 'document_access_denied')",
             Self::Check => "a.check_id IS NOT NULL",
             Self::Engagement => "a.audit_engagement_id IS NOT NULL",
             Self::Finding => "a.external_finding_id IS NOT NULL",
             Self::Statement => "a.applicability_statement_id IS NOT NULL",
             Self::ScopeEntry => "a.scope_entry_id IS NOT NULL",
-            Self::Risk => "a.risk_id IS NOT NULL",
+            Self::Risk => "(a.risk_id IS NOT NULL OR commented.record_kind = 'risk')",
             Self::Incident => "a.incident_id IS NOT NULL",
             Self::Vulnerability => {
                 "(a.vulnerability_id IS NOT NULL OR a.kind IN ('vulnerability_policy_updated', 'vulnerability_imported'))"
             }
-            Self::Vendor => "a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read')",
+            Self::Vendor => {
+                "(a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read', 'audit_vendor_comments_read') OR commented.record_kind = 'vendor')"
+            }
             Self::Dsr => "(a.kind LIKE 'dsr_%' OR a.kind = 'audit_dsr_read')",
             Self::InternalAudit => {
                 "(a.kind LIKE 'internal_audit_%' OR a.kind = 'audit_internal_audit_read')"
@@ -189,9 +191,9 @@ impl ActivityRecordType {
                 "a.kind IN ('access_issued', 'access_revoked', 'member_added', 'member_role_changed', 'signed_in', 'signed_out', 'oidc_identity_linked', 'example_role_switched', 'sign_in_throttled', 'oidc_policy_invalidated')"
             }
             Self::Connector => {
-                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%')"
+                "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%' OR a.kind LIKE 'fleet_%')"
             }
-            Self::Test => "a.test_rule_id IS NOT NULL",
+            Self::Test => "(a.test_rule_id IS NOT NULL OR commented.record_kind = 'test')",
             Self::RestoreDrill => "a.restore_drill_id IS NOT NULL",
         }
     }
@@ -406,7 +408,7 @@ impl ParsedActivityFilters {
 
     /// Appends all active filter predicates to a `QueryBuilder` whose `WHERE` already binds
     /// `a.workspace_id`.
-    pub fn push_where<'a>(&'a self, qb: &mut QueryBuilder<'a, Postgres>) {
+    pub fn push_where(&self, qb: &mut QueryBuilder<Postgres>) {
         match self.effective_reads() {
             ActivityReadFilter::Exclude => {
                 qb.push(" AND NOT (a.kind = ANY(");
@@ -585,6 +587,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "vulnerability.title",
     "resolved.vendor_name",
     "resolved.risk_title",
+    "commented_record.title",
     "resolved.dsr_ref",
     "resolved.internal_audit_title",
     "resolved.management_review_title",
@@ -614,25 +617,37 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "restore_drill.notes",
 ];
 
-fn push_search_contains(qb: &mut QueryBuilder<'_, Postgres>, expr: &str) {
+fn push_search_contains(qb: &mut QueryBuilder<Postgres>, expr: &str) {
     qb.push(" OR strpos(lower(");
     qb.push(expr);
     qb.push("), search_term.q) > 0");
 }
 
-fn push_record_id_predicate<'a>(
-    qb: &mut QueryBuilder<'a, Postgres>,
+/// Closes a record ID predicate opened with ` AND (<column> = <id>`, also matching the comment
+/// events on the record of `kind` whose ID is `id`.
+fn push_commented_record(qb: &mut QueryBuilder<Postgres>, kind: &'static str, id: String) {
+    qb.push(" OR (commented.record_kind = '");
+    qb.push(kind);
+    qb.push("' AND commented.record_id = ");
+    qb.push_bind(id);
+    qb.push("))");
+}
+
+fn push_record_id_predicate(
+    qb: &mut QueryBuilder<Postgres>,
     record_type: ActivityRecordType,
-    id: &'a RecordIdFilter,
+    id: &RecordIdFilter,
 ) {
     match (record_type, id) {
         (ActivityRecordType::Control, RecordIdFilter::BigInt(v)) => {
-            qb.push(" AND a.control_id = ");
+            qb.push(" AND (a.control_id = ");
             qb.push_bind(*v);
+            push_commented_record(qb, "control", v.to_string());
         }
         (ActivityRecordType::Policy, RecordIdFilter::BigInt(v)) => {
-            qb.push(" AND a.policy_id = ");
+            qb.push(" AND (a.policy_id = ");
             qb.push_bind(*v);
+            push_commented_record(qb, "policy", v.to_string());
         }
         (ActivityRecordType::Document, RecordIdFilter::BigInt(v)) => {
             qb.push(" AND a.document_id = ");
@@ -647,8 +662,9 @@ fn push_record_id_predicate<'a>(
             qb.push_bind(*v);
         }
         (ActivityRecordType::Risk, RecordIdFilter::BigInt(v)) => {
-            qb.push(" AND a.risk_id = ");
+            qb.push(" AND (a.risk_id = ");
             qb.push_bind(*v);
+            push_commented_record(qb, "risk", v.to_string());
         }
         (ActivityRecordType::Incident, RecordIdFilter::BigInt(v)) => {
             qb.push(" AND a.incident_id = ");
@@ -682,9 +698,13 @@ fn push_record_id_predicate<'a>(
             qb.push(" AND a.external_finding_id = ");
             qb.push_bind(v);
         }
+        (ActivityRecordType::Vendor, RecordIdFilter::Text(v)) => {
+            qb.push(" AND (a.audit_item_id = ");
+            qb.push_bind(v);
+            push_commented_record(qb, "vendor", v.clone());
+        }
         (
-            ActivityRecordType::Vendor
-            | ActivityRecordType::Dsr
+            ActivityRecordType::Dsr
             | ActivityRecordType::InternalAudit
             | ActivityRecordType::ManagementReview
             | ActivityRecordType::Nonconformity,
@@ -708,8 +728,9 @@ fn push_record_id_predicate<'a>(
             qb.push(")");
         }
         (ActivityRecordType::Test, RecordIdFilter::Text(v)) => {
-            qb.push(" AND a.test_rule_id = ");
+            qb.push(" AND (a.test_rule_id = ");
             qb.push_bind(v);
+            push_commented_record(qb, "test", v.clone());
         }
         _ => {
             qb.push(" AND FALSE");
@@ -977,10 +998,11 @@ mod tests {
             ..Default::default()
         })
         .expect("valid search filter");
-        let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
         qb.push_bind("ws-1");
         parsed.push_where(&mut qb);
         let sql = qb.sql();
+        let sql = sql.as_str();
 
         // $1 = workspace_id, $2 = VIEWED_EVENT_KINDS, $3 = search_lower (bound once).
         assert!(sql.contains("SELECT $3::text AS q) search_term"));
@@ -1008,10 +1030,10 @@ mod tests {
     fn default_changes_excludes_example_role_switched_until_member_all_or_kind_requested() {
         let sql_for = |params: RawActivityFilterParams<'_>| {
             let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
-            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
             qb.push_bind("ws-1");
             parsed.push_where(&mut qb);
-            qb.sql().to_owned()
+            qb.sql().as_str().to_owned()
         };
 
         let default_sql = sql_for(RawActivityFilterParams::default());
@@ -1071,10 +1093,10 @@ mod tests {
     fn excluded_kinds_leave_those_events_out_and_must_be_known_kinds() {
         let sql_for = |params: RawActivityFilterParams<'_>| {
             let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
-            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
             qb.push_bind("ws-1");
             parsed.push_where(&mut qb);
-            qb.sql().to_owned()
+            qb.sql().as_str().to_owned()
         };
 
         let default_sql = sql_for(RawActivityFilterParams::default());
@@ -1165,10 +1187,11 @@ mod tests {
                 ..Default::default()
             })
             .expect("valid retention scheduler text search");
-            let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
+            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
             qb.push_bind("ws-1");
             parsed.push_where(&mut qb);
             let sql = qb.sql();
+            let sql = sql.as_str();
             assert!(
                 sql.contains("OR COALESCE(a.actor_member_id, a.member_id) = $"),
                 "expected retention scheduler actor match in search SQL for {query:?}: {sql}"

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -20,6 +19,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  EmptyState,
   Facts,
   MachineText,
   Page,
@@ -57,6 +57,7 @@ import {
   type JumpcloudRunFailure,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const JUMPCLOUD_MARK = { kind: "connector", id: "jumpcloud" } as const;
 
@@ -496,7 +497,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           provider="jumpcloud"
           labelledBy={headingId}
           access={access}
-          consequence="JumpCloud tests cannot run until the server administrator configures a JumpCloud API key file for this workspace."
+          consequence="JumpCloud tests cannot run until an administrator configures a JumpCloud API key file for this workspace."
           permissions={connection.scopes.length > 0 && (
             <Region
               title="Access"
@@ -729,11 +730,13 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       {!details && (!disconnected || !run) && (
         <EmptyState
           headingLevel={2}
-          title={disconnected ? "No active JumpCloud connection" : "Connect JumpCloud"}
-          description={disconnected
+          variant="first-use"
+          hint={disconnected
             ? "Reconnect JumpCloud first, then connect again to read the API key from the server file and resume tests."
             : "Connect reads the administrator API key from the server's configured file, verifies your JumpCloud organization and seals the key at rest."}
-        />
+        >
+          {disconnected ? "No active JumpCloud connection" : "Connect JumpCloud"}
+        </EmptyState>
       )}
 
       {(details || run) && (
@@ -763,7 +766,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         <Region
           title="Managed computers"
           description="Managed macOS, Windows and Linux computers evaluated for full-disk encryption (sleeping laptops stay in scope). Check-in age window and excluded systems come from Disk encryption Settings."
-          actions={<Link href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} hasUnderline>Disk encryption Settings</Link>}
+          actions={<ActionLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} label="Disk encryption Settings" />}
         >
           {systemsUnreadable && diskEncryptionInScope.length === 0 ? (
             <Text color="secondary">

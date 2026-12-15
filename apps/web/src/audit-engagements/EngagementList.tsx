@@ -1,6 +1,5 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent, ReactNode } from "react";
@@ -13,6 +12,8 @@ import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement, EngagementListParams } from "./types";
+import { AUDIT_ENGAGEMENT_PAGE_SIZE } from "../shared/limits";
+import { Pager } from "../ui/states";
 
 /** The audit team as people counts, with removals kept visible as their own fact: `2 reviewers`, `1 removed`. */
 export function teamFacts({ activeReviewers, removedReviewers }: AuditEngagement): string[] {
@@ -42,17 +43,19 @@ export function accessEndFacts(engagement: AuditEngagement): ReactNode[] {
 
 /** The engagement's access window as one concise line, or its closed access state. */
 export function AccessWindowText({ engagement }: { engagement: AuditEngagement }) {
-  if (engagement.revokedAt) return <>Closed · revoked <DateText value={engagement.revokedAt} /></>;
-  if (engagement.completedAt) return <>Closed · completed <DateText value={engagement.completedAt} /></>;
+  // Two parts are `InlineFacts`, so a line that wraps never starts or ends with the "·".
+  const closed = (when: ReactNode) => <InlineFacts tone="body" items={["Closed", when]} />;
+  if (engagement.revokedAt) return closed(<>revoked <DateText value={engagement.revokedAt} /></>);
+  if (engagement.completedAt) return closed(<>completed <DateText value={engagement.completedAt} /></>);
   if (engagement.state === "completed") return <>Closed</>;
   if (engagement.state === "access_ended") {
     return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-      ? <>Closed · ended <DateText value={engagement.accessEndsOn} /></>
+      ? closed(<>ended <DateText value={engagement.accessEndsOn} /></>)
       : <>Closed</>;
   }
   if (!engagement.accessStartsOn || !engagement.accessEndsOn) return <>No access window</>;
   if (isOpenEnded(engagement.accessEndsOn)) {
-    return <>From <DateText value={engagement.accessStartsOn} /> · {NO_END_DATE}</>;
+    return <InlineFacts tone="body" items={[<>From <DateText value={engagement.accessStartsOn} /></>, NO_END_DATE]} />;
   }
   return <><DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>;
 }
@@ -160,7 +163,7 @@ export function EngagementList({
     {
       key: "engagement",
       header: "Engagement",
-      width: proportional(2),
+      width: proportional(1.8),
       renderCell: (engagement) => {
         const selected = engagement.id === activePeekId;
         return (
@@ -217,7 +220,7 @@ export function EngagementList({
     {
       key: "status",
       header: "Status",
-      width: proportional(1.3),
+      width: proportional(1.5),
       renderCell: (engagement) => (
         <TightStack>
           <EngagementLifecycleState engagement={engagement} />
@@ -228,10 +231,11 @@ export function EngagementList({
   ];
 
   const pagination = (page > 1 || hasMore) ? (
-    <Pagination
-      variant="none"
+    <Pager
       label="Audit engagement pages"
       page={page}
+      pageSize={AUDIT_ENGAGEMENT_PAGE_SIZE}
+      itemCount={engagements.length}
       hasMore={hasMore}
       onChange={onPageChange}
       isDisabled={loadingPage}

@@ -56,6 +56,7 @@ import { meets } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
+import { OPINION_FACT } from "./opinionNotice";
 import { loadHandoffExports } from "../handoff-package/transport";
 import { readinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
@@ -65,6 +66,8 @@ import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeE
 import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, REASON_DESCRIPTION, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
+import EngagementPopulations from "./EngagementPopulations";
+import EngagementRequests from "./EngagementRequests";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { AccessWindowText } from "./EngagementList";
@@ -133,6 +136,7 @@ import { useStableRequestId } from "./useStableRequestId";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export type { EngagementSectionId } from "./helpers";
 
@@ -861,7 +865,7 @@ export function EngagementDetailSheet({
               title="Engagement unavailable"
               description="This engagement could not be found or is no longer active in your scope."
               headingLevel={1}
-              actions={<Link href={workspaceHref("engagements")} hasUnderline>Back to engagements</Link>}
+              actions={<ActionLink href={workspaceHref("engagements")} label="Back to engagements" />}
             />
           </ContentStack>
         </Page>
@@ -1118,7 +1122,7 @@ export function EngagementDetailSheet({
 
       {revoked && access.role === "operator" && (
         <Banner
-          status="warning"
+          status="info"
           title="Engagement revoked"
           description="Assigned reviewer access has been revoked. You retain read-only inspection of pinned evidence and feedback history."
         />
@@ -1586,6 +1590,15 @@ export function EngagementDetailSheet({
     || hasGitHubWindowSection,
   );
   const hasFeedbackSection = hasFeedbackTargets;
+  const hasSamplesSection = canReadPinned && !draft && !isPointInTime(engagement.assuranceType);
+  const hasRequestsSection = canReadPinned && !draft;
+
+  // The ledger's total from the detail, so the tab carries it on first paint; the ledger is append-only, so entries it
+  // has read since the detail loaded only raise it. Without a total (an older server), the entries read so far, with
+  // "+" while older pages are unread.
+  const feedbackTabCount = detail.feedbackCount !== undefined
+    ? Math.max(detail.feedbackCount, feedbackEntries.length)
+    : feedbackEntries.length > 0 && feedbackNextBefore !== null ? `${feedbackEntries.length}+` : feedbackEntries.length;
 
   const govRecordCount = canReadPinned
     ? (detail.internalAudits?.length ?? 0)
@@ -1611,7 +1624,18 @@ export function EngagementDetailSheet({
         endContent: <Text type="supporting" hasTabularNumbers>{govRecordCount}</Text>,
       }]
       : []),
-    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Reviewer feedback" }] : []),
+    ...(hasRequestsSection ? [{ id: "requests" as const, label: "Requests" }] : []),
+    ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples" }] : []),
+    ...(hasFeedbackSection
+      ? [{
+        id: "feedback" as const,
+        label: "Feedback",
+        // None when the ledger is empty, or while it loads without a total.
+        endContent: feedbackTabCount !== 0
+          ? <Text type="supporting" hasTabularNumbers>{feedbackTabCount}</Text>
+          : undefined,
+      }]
+      : []),
     { id: "details", label: "Details" },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
@@ -1630,6 +1654,8 @@ export function EngagementDetailSheet({
   const showGovernance = activeSection === "governance" && hasGovernanceSection;
   const showRecords = activeSection === "records" && hasGovernanceRecords;
   const showFeedback = activeSection === "feedback" && hasFeedbackSection;
+  const showSamples = activeSection === "samples" && hasSamplesSection;
+  const showRequests = activeSection === "requests" && hasRequestsSection;
   const showDetails = activeSection === "details";
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
@@ -1666,6 +1692,7 @@ export function EngagementDetailSheet({
     pinnedPolicies.length > 0 ? pluralCount(pinnedPolicies.length, "policy", "policies") : false,
     pinnedPolicyRosters.length > 0 ? pluralCount(pinnedPolicyRosters.length, "policy roster") : false,
     detail.risks && detail.risks.length > 0 ? pluralCount(detail.risks.length, "risk") : false,
+    detail.vendorIds && detail.vendorIds.length > 0 ? pluralCount(detail.vendorIds.length, "vendor") : false,
     govRecordCount > 0 ? pluralCount(govRecordCount, "governance record") : false,
     scopeCount > 0 ? pluralCount(scopeCount, "scope entry", "scope entries") : false,
     assuranceChangeCount > 0 ? pluralCount(assuranceChangeCount, "assurance change") : false,
@@ -1934,7 +1961,7 @@ export function EngagementDetailSheet({
         )}
 
         {isOverview && (
-          <Region title="Overview" headingId="engagement-overview-heading" level={2}>
+          <Region title="Overview" headingId="engagement-overview-heading" level={2} isTitleHidden={!hasReviewSummary}>
             <Facts placement="page" aria-label="Engagement status summary">
               <MetadataListItem label="Audit team">
                 <InlineFacts tone="body" items={teamSummaryItems} />
@@ -1944,6 +1971,9 @@ export function EngagementDetailSheet({
                   tone="body"
                   items={includedRecordParts.length > 0 ? includedRecordParts : ["None selected yet"]}
                 />
+              </MetadataListItem>
+              <MetadataListItem label="Audit opinion">
+                <Text>{OPINION_FACT}</Text>
               </MetadataListItem>
               {restrictedClasses.length > 0 && (
                 <MetadataListItem label="Export restrictions">
@@ -2007,6 +2037,7 @@ export function EngagementDetailSheet({
             engagement={engagement}
             reviewers={detail.reviewers}
             currentMemberId={access.memberId}
+            hasContentAbove={hasReviewSummary}
             canManage={operator && !locked}
             busy={team.busy}
             inviteButtonRef={inviteButton}
@@ -2028,6 +2059,7 @@ export function EngagementDetailSheet({
             title={`Selected evidence (${selectedEvidenceCount})`}
             headingId="selected-evidence-heading"
             level={2}
+            isTitleHidden={!hasReviewSummary || Boolean(addEvidence)}
             isFocusTarget
             actions={addEvidence}
           >
@@ -2421,6 +2453,28 @@ export function EngagementDetailSheet({
           </>
         )}
 
+        {showRequests && (
+          <EngagementRequests
+            key={`requests:${engagement.id}`}
+            access={access}
+            engagement={engagement}
+            controls={pinnedControls.map((control) => ({ controlId: control.controlId, title: control.title }))}
+            locked={locked}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+
+        {showSamples && (
+          <EngagementPopulations
+            key={`populations:${engagement.id}`}
+            access={access}
+            engagement={engagement}
+            controls={pinnedControls.map((control) => ({ controlId: control.controlId, title: control.title }))}
+            locked={locked}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+
         {showRecords && hasGovernanceRecords && (
           <PinnedGovernanceRecords
             engagementId={engagement.id}
@@ -2452,6 +2506,7 @@ export function EngagementDetailSheet({
         {showFeedback && hasFeedbackTargets && (
           <EngagementFeedbackSection
             engagementId={engagement.id}
+            isTitleHidden={!requestedFollowUpId && !hasReviewSummary}
             titles={titles}
             entries={feedbackEntries}
             followUpStates={feedbackFollowUpStates}
@@ -2490,7 +2545,13 @@ export function EngagementDetailSheet({
                 <MetadataListItem label="Closed">
                   <TightStack>
                     <DateText value={engagement.completedAt} withTime />
-                    {engagement.completedBy && <Person person={engagement.completedBy} inline />}
+                    {engagement.completedBy && (
+                      <Person
+                        person={engagement.completedBy}
+                        markers={engagement.completedBy.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+                        inline
+                      />
+                    )}
                   </TightStack>
                 </MetadataListItem>
               )}

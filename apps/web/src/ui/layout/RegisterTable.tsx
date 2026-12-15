@@ -11,6 +11,7 @@ import {
   useState,
   type CSSProperties,
   type HTMLAttributes,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
 } from "react";
@@ -49,17 +50,23 @@ const CELL_PADDING: Record<RegisterTableKind, string> = {
   log: "var(--spacing-2)",
 };
 
+/** How long a stacked register's box must stay the same size before it tries its columns again. */
+const RESIZE_SETTLE_MS = 120;
+
 /**
- * The one header cell of a stacked list keeps naming its column for screen readers but takes no
- * height: its text renders at zero size and the cell drops its block padding and borders.
+ * The one header cell of a stacked list keeps naming its column for screen readers but takes no height: the cell drops
+ * its block padding and borders, and its name moves into an Astryx `VisuallyHidden` (the clip pattern screen readers,
+ * VoiceOver in Safari included, read), not into zero-size text, which some screen readers skip.
  */
 const ZERO_HEIGHT_HEADER_CELL_STYLE: CSSProperties = {
-  fontSize: 0,
-  lineHeight: 0,
   paddingBlock: 0,
   borderBlockWidth: 0,
-  overflow: "hidden",
 };
+
+/** The visible "Select all" beside a one-column list's header checkbox toggles that checkbox. */
+function clickSelectAll(event: ReactMouseEvent<HTMLElement>) {
+  event.currentTarget.closest("tr")?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click();
+}
 
 export type RegisterTableKind = "records" | "log";
 
@@ -93,9 +100,10 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   tableRef?: Ref<HTMLTableElement>;
   /**
    * The register is one column of two-line rows (`RowSummary`, which adds a third note line only for a search match) at every width, optionally followed by
-   * one figure column (a `ProgressFigure`). Its header row names nothing the rows do not show
+   * one figure column (a `ProgressFigure`); or, with `narrowColumns`, its stacked rows are one column, optionally followed
+   * by their row menu column. As a one-column list its header row names nothing the rows do not show
    * (list-row spec): without select-all it takes no height; with select-all it keeps the checkbox and
-   * hides the columns' labels.
+   * hides the columns' labels. A screen reader still reads the column names.
    */
   isOneColumnList?: boolean;
   /** Optional Pagination rendered directly under the table. */
@@ -468,6 +476,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const forcedNarrow = viewportNarrow || narrowPane;
   // While the register is stacked: the box width at which the wide table did not fit.
   const [stackedAt, setStackedAt] = useState<number | null>(null);
+  const stackedAtRef = useRef(stackedAt);
+  stackedAtRef.current = stackedAt;
   const retryWidthRef = useRef(0);
   // Stacked table text recorded right after stacking; if content changes (e.g. shrinks after an
   // async query settles or filters narrow), the register tries the wide layout again at the same width.
@@ -477,6 +487,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const columnKeys = columns.map((column) => column.key).join("\n");
   const columnKeysRef = useRef(columnKeys);
   const relayoutRef = useRef<() => void>(() => {});
+  // Set when a web font finished loading: the text was measured in the fallback font, so the register checks again.
+  const fontsChangedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(false);
   const seenSavedIdRef = useRef<string | number | null>(null);
@@ -509,14 +521,19 @@ export function RegisterTable<T extends Record<string, unknown>>({
         // A try renders the wide columns in place of the stacked ones, so the control that holds focus
         // unmounts with its row. A content change made from inside the register, such as a new owner
         // picked in a row, is tried once focus is elsewhere; until then the rows stay as they are.
-        const contentChanged = stackedText !== stackedContentRef.current;
+        const contentChanged = fontsChangedRef.current || stackedText !== stackedContentRef.current;
         const holdsFocus = container.contains(document.activeElement);
         if (width >= NARROW_BREAKPOINT_PX && (width > stackedAt || (contentChanged && !holdsFocus))) {
+          fontsChangedRef.current = false;
           retryWidthRef.current = Math.max(width, stackedAt);
           stackedContentRef.current = null;
           setStackedAt(null);
         }
         return;
+      }
+      if (fontsChangedRef.current) {
+        fontsChangedRef.current = false;
+        checkedRef.current = "";
       }
       const shown = [width, container.offsetHeight, table?.tHead?.rows[0]?.cells.length, table?.textContent].join("\n");
       if (shown === checkedRef.current) return;
@@ -541,16 +558,43 @@ export function RegisterTable<T extends Record<string, unknown>>({
     relayoutRef.current();
   });
 
-  // Follows every resize of the box the register sits in, such as a rail toggle. A callback ref, so
-  // the observer moves to the new container when adding or removing `pagination` remounts it.
+  // Follows every resize of the box the register sits in, such as a rail toggle, and focus leaving it: a
+  // stacked register whose content changed from inside it tries the wide table as soon as focus is
+  // elsewhere, not at its next render. A callback ref, so the observer and listener move to the new
+  // container when adding or removing `pagination` remounts it.
   const observeContainer = useCallback((container: HTMLDivElement | null) => {
     containerRef.current = container;
     if (!container || !canStack || typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(() => relayoutRef.current());
+    // A stacked register tries its columns again once its box has stopped growing, not at every step of a window
+    // being dragged wider, where each try would render the wide table and stack it again before the next step.
+    let settle: number | undefined;
+    const observer = new ResizeObserver(() => {
+      if (stackedAtRef.current === null) {
+        relayoutRef.current();
+        return;
+      }
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => relayoutRef.current(), RESIZE_SETTLE_MS);
+    });
     if (container.parentElement) observer.observe(container.parentElement);
     observer.observe(container);
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && container.contains(event.relatedTarget)) return;
+      queueMicrotask(() => relayoutRef.current());
+    };
+    container.addEventListener("focusout", onFocusOut);
+    // A web font that loads after the first measure changes every cell's width without resizing the box.
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    const onFontsLoaded = () => {
+      fontsChangedRef.current = true;
+      relayoutRef.current();
+    };
+    fonts?.addEventListener("loadingdone", onFontsLoaded);
     return () => {
       observer.disconnect();
+      window.clearTimeout(settle);
+      container.removeEventListener("focusout", onFocusOut);
+      fonts?.removeEventListener("loadingdone", onFontsLoaded);
       if (containerRef.current === container) containerRef.current = null;
     };
   }, [canStack]);
@@ -565,7 +609,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
     );
   }, [narrow, narrowColumns, columns, keepsWholeWords]);
   const stacked = narrow && Boolean(narrowColumns);
-  // A list column may be followed by one figure column (a readiness bar) whose meaning the rows show in words.
+  // A list column may be followed by one figure column (a readiness bar) whose meaning the rows show in words, or by
+  // its row menu column.
   const oneColumn = activeColumns.length === 1 ? (narrow || isOneColumnList) : isOneColumnList && activeColumns.length === 2;
   const hidesHeaderRow = oneColumn && !plugins;
   const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins);
@@ -725,16 +770,27 @@ export function RegisterTable<T extends Record<string, unknown>>({
         rowModel: "flat",
         transformHeaderCell: (props) => ({
           ...props,
+          content: <VisuallyHidden>{props.content}</VisuallyHidden>,
           htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, ...ZERO_HEIGHT_HEADER_CELL_STYLE } },
         }),
       };
     }
     if (hidesHeaderLabel) {
+      // A one-column list's header row holds only the select-all checkbox. Its column name stays for
+      // screen readers, and the row says what the checkbox does, so it does not read as an empty band.
       nextPlugins.ocHideHeaderLabel = {
         rowModel: "flat",
         transformHeaderCell: (props, column) => (column.key === SELECTION_COLUMN_KEY
           ? props
-          : { ...props, content: <VisuallyHidden>{props.content}</VisuallyHidden> }),
+          : {
+            ...props,
+            content: (
+              <>
+                <VisuallyHidden>{props.content}</VisuallyHidden>
+                <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>Select all</span>
+              </>
+            ),
+          }),
       };
     }
     // R5: The whole register row is the target; clicking non-interactive space activates the row's
@@ -770,6 +826,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         data-oc-kind={kind}
         data-oc-row-hover={hasHover ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
+        data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
       >
         <WideRegisterProvider value={keepsWholeWords}>
           <Table<T>

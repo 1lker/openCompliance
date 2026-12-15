@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,6 +15,7 @@ import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { usePagedScopeRecords } from "../program-scope/useScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -23,6 +23,7 @@ import { formatDate, formatDateTime } from "../ui/format";
 import {
   Actions,
   ContentStack,
+  EmptyState,
   InlineFacts,
   InlineRow,
   ListRow,
@@ -614,7 +615,7 @@ export default function ControlEvidenceRequests({
       ) : undefined}
     >
       {!linked && needsReload && (
-        <Banner status="warning" role="alert" title="The control revision changed."
+        <Banner status="warning" role="alert" title="The control revision changed"
           description="Reload the current revision before requesting evidence."
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
             isDisabled={Boolean(action)} onClick={() => void run(async (signal) => { await onReloadControl(signal); }, (failure) => {
@@ -678,19 +679,22 @@ export default function ControlEvidenceRequests({
             </Rows>
           ) : records.page && (
             <EmptyState
-              isCompact
               headingLevel={subsectionLevel}
-              title="No evidence requests for this control."
-              description={control.retirement
+              variant="first-use"
+              placement="region"
+              hint={control.retirement
                 ? "No evidence requests were recorded before retirement."
                 : "Request evidence from an operator or participant with a due date."}
-            />
+            >
+              No evidence requests for this control.
+            </EmptyState>
           )}
           {!records.page && records.status === "loading" && <RegionSkeleton label="Loading evidence requests" rows={2} />}
           {records.status === "error" && (!records.page || requiresRefresh) && (
             <PageFailure kind="load" title="Could not load evidence requests." onRetry={records.retry} />
           )}
           <RecordPages label="Evidence request pages" page={records.pageNumber} hasMore={!requiresRefresh && records.hasMore}
+            pageSize={REGISTER_PAGE_SIZE} itemCount={records.page?.items.length ?? 0}
             isDisabled={Boolean(action) || busy || !records.settled} onChange={records.goTo}
             failure={records.page && !requiresRefresh && records.status === "error"
               ? { title: "Could not load more evidence requests.", onRetry: records.retry }

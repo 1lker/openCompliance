@@ -5,6 +5,7 @@
 //! (`--database-url-file`, plus `--evidence-dir`) against disposable PostgreSQL databases on the
 //! test server without requiring Docker.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -54,7 +55,7 @@ impl ScratchPair {
 
         let admin_pool = open_compliance_core::test_support::connect_test_pool(&admin_url).await;
         for name in [&src_name, &dst_name, &prod_dst_name] {
-            sqlx::query(&format!(r#"CREATE DATABASE "{name}""#))
+            sqlx::query(sqlx::AssertSqlSafe(format!(r#"CREATE DATABASE "{name}""#)))
                 .execute(&admin_pool)
                 .await
                 .unwrap();
@@ -92,9 +93,11 @@ impl ScratchPair {
                 .bind(name)
                 .execute(&admin_pool)
                 .await;
-                let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{name}""#))
-                    .execute(&admin_pool)
-                    .await;
+                let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
+                    r#"DROP DATABASE IF EXISTS "{name}""#
+                )))
+                .execute(&admin_pool)
+                .await;
             }
             admin_pool.close().await;
         }
@@ -107,7 +110,7 @@ fn recovery_script() -> PathBuf {
 
 fn sha256_file(path: &Path) -> String {
     let bytes = fs::read(path).unwrap();
-    format!("{:x}", Sha256::digest(bytes))
+    hex_lower(Sha256::digest(bytes))
 }
 
 fn write_private_file(path: &Path, content: &str) {

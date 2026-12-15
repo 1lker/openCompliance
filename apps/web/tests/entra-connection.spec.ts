@@ -271,6 +271,10 @@ const holdersTable = (page: Page) => page.getByRole("table", { name: "Other role
 const rowOf = (table: Locator, name: string) => table.getByRole("row").filter({ hasText: name });
 /** Every Astryx banner on the page, whatever its status; the target class is stable across versions. */
 const banners = (page: Page) => page.getByRole("main").locator(".astryx-banner-message");
+/** The one refusal a 403 leaves in place of the screen. */
+const roleRefusal = (page: Page) => page.getByRole("main").getByRole("alert").filter({
+  has: page.getByRole("heading", { level: 2, name: "View unavailable" }),
+});
 const pageBanners = (page: Page) => page.getByRole("main").locator(".astryx-banner");
 const permissionList = (page: Page) => page.getByRole("list", { name: "Microsoft Entra ID permissions" });
 const permissionRow = (page: Page, permission: string) =>
@@ -321,6 +325,14 @@ test("shows each selected account by name with its roles, capability and enforce
   const { reads } = await openConnection(page, configured);
   const table = accountsTable(page);
   await expect(table.getByRole("row")).toHaveCount(6);
+  // On a phone each account's facts are label and value pairs on one line, not labels over values.
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    const priya = rowOf(table, "Priya Shah");
+    const label = await priya.getByText("MFA registered", { exact: true }).boundingBox();
+    const value = await priya.getByText("Registered", { exact: true }).boundingBox();
+    expect(Math.abs((label?.y ?? 0) - (value?.y ?? 99))).toBeLessThanOrEqual(4);
+    expect(value?.x ?? 0).toBeGreaterThan((label?.x ?? 0) + (label?.width ?? 0));
+  }
 
   // Capable and enforced: passed, with the Conditional Access policy that enforces it.
   const passed = rowOf(table, "Priya Shah");
@@ -1029,7 +1041,7 @@ test("the header menu links to Setup check and confirms Disconnect", async ({ pa
     });
   });
   await openConnectionMenu(page);
-  await expect(menuItem(page, "Open Workspace settings")).toHaveAttribute("href", "/settings/workspace");
+  await expect(menuItem(page, "Open Workspace settings")).toHaveAttribute("href", "/settings/workspace?section=server-health");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Microsoft Entra ID?" });
   await expect(confirm).toBeVisible();
@@ -1452,7 +1464,7 @@ test("withdraws the connection screen when a refresh gets 500 on the connection 
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(page.getByRole("main")).toContainText("The Microsoft Entra ID connection is not available");
+  await expect(page.getByRole("main")).toContainText("View unavailable");
 
   // Case 2: 500 on connection + 401 on test catalog sends the session back to sign-in.
   failConnection = false;
@@ -1478,7 +1490,8 @@ test("withdraws the connection screen when the test catalog returns 403 or 401",
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
+  await expect(roleRefusal(page)).toBeVisible();
+  await expect(banners(page)).toHaveCount(0);
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockSession(page, operator);
@@ -1585,8 +1598,8 @@ test("withdraws the screen and purges cached data when the test catalog returns 
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
-  await expect(page.getByRole("main")).toContainText("The Microsoft Entra ID connection is not available");
+  await expect(banners(page)).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("View unavailable");
 });
 
 test("purges prior-scope Microsoft 365 rows immediately when the workspace session changes in-app", async ({ page }) => {

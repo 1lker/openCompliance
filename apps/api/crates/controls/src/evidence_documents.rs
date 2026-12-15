@@ -105,16 +105,16 @@ pub async fn list(
         .filter(|search| !search.trim().is_empty())
         .map(|search| text(search, TITLE_LIMIT))
         .transpose()?;
-    let total = sqlx::query_scalar::<_, i64>(&format!(
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM evidence_documents d WHERE d.workspace_id = $1 AND {DOCUMENT_FILTER}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&search)
     .bind(query.classification)
     .fetch_one(&mut *tx)
     .await
     .map_err(database_unavailable)?;
-    let mut documents = sqlx::query_as::<_, Document>(&format!(
+    let mut documents = sqlx::query_as::<_, Document>(sqlx::AssertSqlSafe(format!(
         "SELECT {DOCUMENT_FIELDS}, current.version_count, {VERSION_FIELDS}
          FROM evidence_documents d
          CROSS JOIN LATERAL (
@@ -128,7 +128,7 @@ pub async fn list(
          ) v ON TRUE
          WHERE d.workspace_id = $1 AND {DOCUMENT_FILTER} AND ($4::bigint IS NULL OR d.id < $4)
          ORDER BY d.id DESC LIMIT $5"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&search)
     .bind(query.classification)
@@ -181,11 +181,11 @@ pub async fn detail(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let document = workspace_document(&mut tx, &member, id, false).await?;
-    let mut versions = sqlx::query_as::<_, DocumentVersion>(&format!(
+    let mut versions = sqlx::query_as::<_, DocumentVersion>(sqlx::AssertSqlSafe(format!(
         "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
          WHERE (v.workspace_id, v.document_id) = ($1, $2) AND ($3::bigint IS NULL OR v.version < $3)
          ORDER BY v.version DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -234,10 +234,10 @@ pub async fn download(
     let (mut tx, member) = documents_operator(&state, &headers, Some(&id)).await?;
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
-    let stored = sqlx::query_as::<_, DocumentVersion>(&format!(
+    let stored = sqlx::query_as::<_, DocumentVersion>(sqlx::AssertSqlSafe(format!(
         "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
          WHERE (v.workspace_id, v.document_id, v.version) = ($1, $2, $3)"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(version)

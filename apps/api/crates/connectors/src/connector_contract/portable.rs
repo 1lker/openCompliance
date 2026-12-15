@@ -1,5 +1,6 @@
 //! Portable export and offline replay of any check recorded through the contract.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     cell::Cell,
     io::{self, Read},
@@ -232,7 +233,7 @@ impl Bundle {
         });
         if self.format != FORMAT
             || !crate::valid_id(&self.workspace_id)
-            || !addresses(&self.check_id, rule, &format!("{address:x}"))
+            || !addresses(&self.check_id, rule, &hex_lower(address))
             || record.target.id.is_empty()
             || record.target.name.is_empty()
             || record.run.requested_scope.is_empty()
@@ -508,7 +509,11 @@ mod tests {
         Bundle {
             format: FORMAT.to_owned(),
             workspace_id: "northwind".to_owned(),
-            check_id: format!("{}-{address:x}", result.collection().rule.check_prefix),
+            check_id: format!(
+                "{}-{}",
+                result.collection().rule.check_prefix,
+                hex_lower(address)
+            ),
             record: document,
         }
     }

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -16,6 +15,7 @@ import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
 import { useCreateGitHubApp } from "./github-connection/CreateGitHubApp";
 import GitHubNotSetUp from "./github-connection/GitHubNotSetUp";
+import { useExampleIdentity } from "./example-roles/useExampleRoster";
 import GitHubRepositories, { GitHubRepositoryDecisionOverlay } from "./github-connection/GitHubRepositories";
 import { connectorRequest } from "./github-connection/request";
 import {
@@ -41,7 +41,7 @@ import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, Facts, Page, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
+import { Actions, ContentStack, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region } from "./ui/layout";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
 import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
@@ -361,7 +361,7 @@ function ConfiguredView({
         )}
         {connection.repository && bootstrapRead && (
           <MetadataListItem label="Repository">
-            <Code>{connection.repository}</Code>
+            <MachineText>{connection.repository}</MachineText>
           </MetadataListItem>
         )}
       </Facts>
@@ -459,6 +459,8 @@ function NotConfiguredView({
 }) {
   const headingId = useId();
   const createApp = useCreateGitHubApp(scope, onAccessFailure);
+  // The example workspace cannot connect a real account (the page says so), so it offers no App to create.
+  const { isExampleWorkspace, settled } = useExampleIdentity({ workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" });
   const notice = refreshNotice && createApp.notice ? (
     <ContentStack>
       {refreshNotice}
@@ -470,7 +472,7 @@ function NotConfiguredView({
       type="connection"
       {...GITHUB_HEADER}
       headingId={headingId}
-      actions={createApp.action}
+      actions={settled && !isExampleWorkspace ? createApp.action : undefined}
       notice={notice}
       overlays={createApp.overlays}
     >

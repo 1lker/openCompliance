@@ -4,15 +4,18 @@
 //! pre-employment screening that names their work email, their groups and whether an exclusion
 //! takes them out of the counts.
 //!
-//! The register only reads. People come from workspace members, the HR roster sync and manual
+//! People come from workspace members, the HR roster sync and manual
 //! entries (`control_register::policies::audience`); policy counts come from the open distribution
 //! rounds of in-force policies; training counts from `training_person_status`; screening from the
 //! newest screening import (`people_joins`), which keeps a status and a date and never a report.
 
 use axum::{
     Json,
-    extract::{Query, State, rejection::QueryRejection},
-    http::HeaderMap,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -20,7 +23,7 @@ use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
-    ApiError, AppError, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     control_register::policies::audience::ensure_workspace_members_present_in_tx,
     errors,
@@ -86,6 +89,15 @@ pub struct PersonGroup {
     pub name: String,
 }
 
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryManager {
+    pub id: String,
+    pub display_name: String,
+    #[schema(required = true)]
+    pub email: Option<String>,
+}
+
 /// One person of the register.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -97,6 +109,9 @@ pub struct RegisterPerson {
     pub email: Option<String>,
     #[schema(required = true)]
     pub department: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub manager: Option<DirectoryManager>,
     pub source: PersonSource,
     /// Their workspace role, when they are a member.
     #[schema(required = true)]
@@ -164,6 +179,9 @@ struct PersonRow {
     display_name: String,
     email: Option<String>,
     department: Option<String>,
+    manager_id: Option<i64>,
+    manager_name: Option<String>,
+    manager_email: Option<String>,
     source: PersonSource,
     member_role: Option<Role>,
     active: bool,
@@ -205,6 +223,7 @@ const PEOPLE_CTE: &str = "WITH latest_screening AS (
      ),
      people AS (
          SELECT person.id, person.display_name, person.email, person.department,
+                manager.id AS manager_id, manager.display_name AS manager_name, manager.email AS manager_email,
                 CASE WHEN person.member_id IS NOT NULL THEN 'member'
                      WHEN person.external_ref ~ '^(rippling|bamboohr|deel):' THEN 'hr_roster'
                      ELSE 'manual' END AS source,
@@ -236,6 +255,9 @@ const PEOPLE_CTE: &str = "WITH latest_screening AS (
                      THEN screening.status ELSE 'not_recorded' END AS screening,
                 screening.completed_on AS screening_completed_on
          FROM policy_directory_people person
+         LEFT JOIN policy_directory_people manager
+           ON (manager.workspace_id, manager.id) = (person.workspace_id, person.manager_id)
+          AND manager.active AND person.active
          LEFT JOIN workspace_members account
            ON (account.workspace_id, account.member_id) = (person.workspace_id, person.member_id)
          CROSS JOIN LATERAL (
@@ -315,7 +337,7 @@ pub async fn list(
 
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
 
-    let rows = sqlx::query_as::<_, PersonRow>(&format!(
+    let rows = sqlx::query_as::<_, PersonRow>(sqlx::AssertSqlSafe(format!(
         "{PEOPLE_CTE}
          SELECT people.*, count(*) OVER () AS total
          FROM people
@@ -332,7 +354,7 @@ pub async fn list(
                   AND membership.removed_at IS NULL))
          ORDER BY lower(people.display_name), people.id
          LIMIT $6 OFFSET $7"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(match status {
         PeopleStatusFilter::Active => "active",
@@ -348,7 +370,7 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let summary = sqlx::query_as::<_, PeopleSummary>(&format!(
+    let summary = sqlx::query_as::<_, PeopleSummary>(sqlx::AssertSqlSafe(format!(
         "{PEOPLE_CTE}
          SELECT count(*) AS active,
                 count(*) FILTER (WHERE policies_overdue > 0 AND excluded_reason IS NULL)
@@ -357,7 +379,7 @@ pub async fn list(
                 count(*) FILTER (WHERE excluded_reason IS NOT NULL) AS excluded
          FROM people
          WHERE people.active"
-    ))
+    )))
     .bind(&member.workspace_id)
     .fetch_one(&mut *tx)
     .await
@@ -372,6 +394,14 @@ pub async fn list(
             display_name: row.display_name,
             email: row.email,
             department: row.department,
+            manager: row
+                .manager_id
+                .zip(row.manager_name)
+                .map(|(id, display_name)| DirectoryManager {
+                    id: id.to_string(),
+                    display_name,
+                    email: row.manager_email,
+                }),
             source: row.source,
             member_role: row.member_role,
             active: row.active,
@@ -401,4 +431,188 @@ pub async fn list(
         page_size: PAGE_SIZE,
         summary,
     }))
+}
+
+#[derive(Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgChartPerson {
+    pub id: String,
+    pub display_name: String,
+    #[schema(required = true)]
+    pub email: Option<String>,
+    #[schema(required = true)]
+    pub department: Option<String>,
+    #[schema(required = true)]
+    pub manager_id: Option<String>,
+    #[schema(required = true)]
+    pub manager_name: Option<String>,
+    #[schema(required = true)]
+    pub manager_email: Option<String>,
+    /// Page containing this person's peek in the unfiltered active register.
+    pub page: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgChart {
+    pub access: Member,
+    pub people: Vec<OrgChartPerson>,
+    pub has_more: bool,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct OrgChartQuery {
+    /// Search a person, department or manager.
+    pub q: Option<String>,
+    /// 1-based page of up to 50 direct reports.
+    pub page: Option<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/program/people/org-chart",
+    operation_id = "peopleOrgChart",
+    params(OrgChartQuery),
+    responses(
+        (status = 200, description = "Active directory people and their active managers", body = OrgChart),
+        (status = 400, description = "Invalid search or page", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 500, description = "People could not be read", body = ApiError)
+    )
+)]
+pub async fn org_chart(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<OrgChartQuery>, QueryRejection>,
+) -> Result<Json<OrgChart>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let page = validation::positive_id(query.page.as_deref().unwrap_or("1"))?;
+    if page > 100_000 {
+        return Err(errors::invalid());
+    }
+    let term = match query.q.as_deref().map(str::trim) {
+        None | Some("") => String::new(),
+        Some(text) => validation::single_line_text(text, TITLE_MAX).ok_or_else(errors::invalid)?,
+    };
+    ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
+    // Rank before searching so links always open the unfiltered active register.
+    let mut people = sqlx::query_as::<_, OrgChartPerson>(
+        "WITH directory AS (
+             SELECT id, display_name, email, department, manager_id,
+                    1 + (row_number() OVER (ORDER BY lower(display_name), id) - 1) / $2::bigint AS page
+             FROM policy_directory_people WHERE workspace_id = $1 AND active
+         )
+         SELECT p.id::text AS id, p.display_name, p.email, p.department, p.page,
+                m.id::text AS manager_id, m.display_name AS manager_name, m.email AS manager_email
+         FROM directory p LEFT JOIN directory m ON m.id = p.manager_id
+         WHERE $3 = '' OR strpos(lower(p.display_name), lower($3)) > 0
+            OR strpos(lower(p.email), lower($3)) > 0
+            OR strpos(lower(p.department), lower($3)) > 0
+            OR strpos(lower(m.display_name), lower($3)) > 0
+            OR strpos(lower(m.email), lower($3)) > 0
+         ORDER BY lower(m.display_name), m.id, lower(p.department), lower(p.display_name), p.id
+         LIMIT $2 + 1 OFFSET $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(PAGE_SIZE)
+    .bind(term)
+    .bind((page - 1) * PAGE_SIZE)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let has_more = people.len() > PAGE_SIZE as usize;
+    people.truncate(PAGE_SIZE as usize);
+    Ok(Json(OrgChart {
+        access: member,
+        people,
+        has_more,
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetDirectoryManager {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// Explicit null removes the current assignment. Omission is invalid.
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    #[schema(required = true)]
+    pub manager_id: Option<String>,
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/program/people/{id}/manager",
+    operation_id = "setDirectoryManager",
+    params(("id" = String, Path, description = "Directory person")),
+    request_body = SetDirectoryManager,
+    responses(
+        (status = 204, description = "Manager updated"),
+        (status = 400, description = "Invalid input or reporting cycle", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Active person or manager unavailable", body = ApiError),
+        (status = 500, description = "Manager could not be saved", body = ApiError)
+    )
+)]
+pub async fn set_manager(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<SetDirectoryManager>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    if input.workspace_id != member.workspace_id {
+        return Err(errors::not_found());
+    }
+    if input.member_id != member.member_id {
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    let id = validation::positive_id(&id)?;
+    let manager = input
+        .manager_id
+        .as_deref()
+        .map(validation::positive_id)
+        .transpose()?;
+    // Serialize edits before taking either person's row lock. A concurrent
+    // reversal must see the committed chain when the trigger checks it.
+    sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let changed = sqlx::query(
+        "UPDATE policy_directory_people SET manager_id = $3, updated_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2 AND active
+           AND ($3::bigint IS NULL OR EXISTS (
+               SELECT 1 FROM policy_directory_people m
+               WHERE m.workspace_id = $1 AND m.id = $3 AND m.active FOR SHARE
+           ))",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(manager)
+    .execute(&mut *tx)
+    .await
+    .map_err(|error| {
+        if error
+            .as_database_error()
+            .is_some_and(|e| e.is_check_violation())
+        {
+            errors::invalid()
+        } else {
+            errors::database_unavailable(error)
+        }
+    })?;
+    if changed.rows_affected() == 0 {
+        return Err(errors::not_found());
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(StatusCode::NO_CONTENT)
 }

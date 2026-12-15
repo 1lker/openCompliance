@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -138,7 +139,7 @@ async fn activate_soc2(app: &Router, workspace: &str, actor: (&str, &str)) {
 
 async fn upload_document(app: &Router, workspace: &str, actor: (&str, &str), name: &str) -> String {
     let bytes = format!("%PDF-1.7 synthetic {name}").into_bytes();
-    let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
+    let digest = format!("sha256:{}", hex_lower(Sha256::digest(&bytes)));
     let response = app
         .clone()
         .oneshot(
@@ -206,6 +207,7 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
         [
             "auditor_invited",
             "frameworks_active",
+            "responsibilities_assigned",
             "risks_assessed",
             "scope_recorded",
             "vendors_tiered",
@@ -232,6 +234,7 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
             "auditor_invited",
             "connectors_working",
             "frameworks_active",
+            "responsibilities_assigned",
             "risks_assessed",
             "scope_recorded",
             "vendors_tiered",

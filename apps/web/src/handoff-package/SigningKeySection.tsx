@@ -1,17 +1,18 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
-import { ContentStack, PageFailure, Region, Rows, TightStack } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
+import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
+import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { useWorkspaceRead } from "../settings/workspaceReads";
@@ -64,7 +65,8 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
     focusHeadingAfterClose.current = false;
     document.getElementById(HEADING_ID)?.focus();
   }, [confirming]);
-  const coordinated = useWorkspaceRead("signingKeys", {
+  // A failed read is the Workspace page's one banner; the region says only that its list is not available.
+  useWorkspaceRead("signingKeys", {
     failed: Boolean(failure) && !unavailable,
     hasResult: Boolean(keys),
     loadedAt: loadedAt || undefined,
@@ -96,30 +98,7 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
       {loading && (
         <RegionSkeleton label="Loading signing keys" rows={2} />
       )}
-      {failure && !keys && (
-        coordinated ? (
-          <Text color="secondary">Not available</Text>
-        ) : (
-          <PageFailure
-            kind="load"
-            headingLevel={3}
-            title="Signing keys could not be loaded"
-            isRetrying={isFetching}
-            onRetry={retry}
-          />
-        )
-      )}
-      {failure && keys && !coordinated && (
-        <PageFailure
-          kind="refresh"
-          headingLevel={3}
-          title="Signing keys could not be loaded"
-          description={loadedAt ? undefined : "Showing the last loaded page."}
-          loadedAt={loadedAt || undefined}
-          isRetrying={isFetching}
-          onRetry={retry}
-        />
-      )}
+      {failure && !keys && <Text color="secondary">Not available</Text>}
       {keys?.configured && keys.keys.length === 0 && page === 1 && (
         <EmptyState
           isCompact
@@ -143,9 +122,10 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
             />
           )}
           {(page > 1 || hasMore) && (
-            <Pagination
-              variant="none"
+            <Pager
               page={page}
+              pageSize={REGISTER_PAGE_SIZE}
+              itemCount={keys.keys.length}
               hasMore={hasMore}
               onChange={goTo}
               isDisabled={!settled}
@@ -175,12 +155,12 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
   if (notSetUp) {
     return (
       <Region title={CAPABILITY} headingId={HEADING_ID}>
-        <NotSetUp
+        <ServerCapabilityNotSetUp
+          capability="handoff-signing"
           labelledBy={HEADING_ID}
           consequence="Handoff packages cannot be exported until signing is set up."
           access={access}
-          inSetupCheck={false}
-          onSetupCheckAdvice="Ask your server administrator to enable audit handoff signing on this server."
+          showSteps
         />
         {body}
       </Region>

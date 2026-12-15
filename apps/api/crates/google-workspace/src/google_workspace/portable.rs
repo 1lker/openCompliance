@@ -1,4 +1,5 @@
 //! Versioned, offline replay of one normalized Google Directory receipt.
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::BTreeSet,
     io::{self, Read},
@@ -62,7 +63,7 @@ fn invalid() -> io::Error {
 }
 
 pub fn digest(bytes: &[u8]) -> String {
-    format!("sha256:{:x}", Sha256::digest(bytes))
+    format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
 }
 
 impl Bundle {

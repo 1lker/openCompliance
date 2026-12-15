@@ -1,3 +1,4 @@
+use crate::canonical_json::hex_lower;
 use std::{
     collections::HashSet,
     fs::{self, DirBuilder, File, Metadata, OpenOptions},
@@ -431,7 +432,7 @@ fn scan_archive(
     if block.iter().any(|byte| *byte != 0) || reader.read(&mut block[..1])? != 0 {
         return Err(invalid("invalid evidence archive terminator"));
     }
-    if format!("{:x}", reader.hash.finalize()) != digest {
+    if hex_lower(reader.hash.finalize()) != digest {
         return Err(invalid("evidence archive digest does not match"));
     }
     Ok(())

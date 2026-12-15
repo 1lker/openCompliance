@@ -1,3 +1,4 @@
+use open_compliance_core::canonical_json::hex_lower;
 use std::{collections::BTreeSet, os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{
@@ -111,10 +112,11 @@ async fn fixture() -> Fixture {
     .execute(&pool)
     .await
     .unwrap();
-    let today: chrono::NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     Fixture {
         pool,
         app,
@@ -199,7 +201,7 @@ async fn upload_pdf_with_classification(
     file_name: &str,
     bytes: &[u8],
 ) -> Value {
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = format!("sha256:{}", hex_lower(Sha256::digest(bytes)));
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query
         .append_pair("workspaceId", actor.workspace)
@@ -240,7 +242,7 @@ async fn upload_pdf_version(
     file_name: &str,
     bytes: &[u8],
 ) -> Value {
-    let sha256 = format!("sha256:{:x}", Sha256::digest(bytes));
+    let sha256 = format!("sha256:{}", hex_lower(Sha256::digest(bytes)));
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query
         .append_pair("workspaceId", actor.workspace)
@@ -591,6 +593,7 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
             "contentType",
             "sizeBytes",
             "publishedAt",
+            "access",
             "downloadPath",
         ]),
         "{}",
@@ -1621,8 +1624,8 @@ async fn concurrent_request_id_collision_returns_409_or_200_never_500() {
     let fx = fixture().await;
     let bytes_one = b"%PDF-1.7 first document bytes";
     let bytes_two = b"%PDF-1.7 second document bytes";
-    let digest_one = format!("{:x}", Sha256::digest(bytes_one));
-    let digest_two = format!("{:x}", Sha256::digest(bytes_two));
+    let digest_one = hex_lower(Sha256::digest(bytes_one));
+    let digest_two = hex_lower(Sha256::digest(bytes_two));
 
     let actor = UploadActor {
         app: &fx.app,
@@ -2890,3 +2893,7 @@ async fn update_published_document_refuses_conflicts_invalid_versions_and_actor_
     assert_eq!(status_unknown_ws, StatusCode::NOT_FOUND);
     assert_eq!(body_wrong_ws, body_unknown_ws);
 }
+
+mod access_requests;
+
+mod extras;

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -24,7 +23,7 @@ import { SHORT_REASON_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { Facts, TightStack } from "../ui/layout";
+import { EmptyState, Facts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import type {
   DecisionFailure,
@@ -284,9 +283,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       isDirty={dirty || scopeDirty}
       disabledReason={(creatingScope ? scopeMissing : missing) || undefined}
       error={(creatingScope ? scopeError : bannerFailure) || undefined}
-      secondaryActions={creatingScope ? (
-        <Button label="Back" variant="ghost" isDisabled={savingScope} onClick={closeAddScope} />
-      ) : undefined}
+      onBack={creatingScope ? closeAddScope : undefined}
     >
       <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true">
         {scopeAnnouncement}
@@ -331,11 +328,10 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
               )}
               {noScopeEntries && (
                 <EmptyState
-                  isCompact
-                  headingLevel={3}
-                  title="No scope entries yet"
-                  description="Add one here to select this repository."
-                  actions={(
+                  variant="first-use"
+                  placement="region"
+                  hint="Add one here to select this repository."
+                  action={(
                     <Button
                       ref={addScopeButtonRef}
                       label="Add scope entry"
@@ -344,7 +340,9 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
                       onClick={openAddScope}
                     />
                   )}
-                />
+                >
+                  No scope entries yet
+                </EmptyState>
               )}
               {entries.status === "unavailable" && !createdEntry && (
                 <Text as="p" color="secondary">Program scope entries could not be read.</Text>

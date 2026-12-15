@@ -138,8 +138,9 @@ function ConfirmSuggestionDialog({
       )}
       {controls.state.kind === "authorization" && (
         <PageFailure
-          kind="load"
-          title="Workspace controls are unavailable for your current session."
+          kind="denied"
+          title="Workspace controls unavailable"
+          description="Your access to this workspace changed while this page was open."
           action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}

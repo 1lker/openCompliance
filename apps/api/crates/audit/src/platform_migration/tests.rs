@@ -403,13 +403,32 @@ fn uk_gdpr_and_every_shipped_pack_match_by_their_own_identifiers_without_substri
     );
 
     // Every shipped pack in the catalogue must match by its own identifiers.
-    let shipped_cases: [(&str, &str, &str, Option<&str>); 22] = [
+    let shipped_cases: [(&str, &str, &str, Option<&str>); 28] = [
         (
             "aicpa-soc2-security",
             "2017",
             "SOC 2 Security (Common Criteria)",
             Some("soc2"),
         ),
+        (
+            "aicpa-soc2-availability",
+            "2017",
+            "SOC 2 Availability",
+            None,
+        ),
+        (
+            "aicpa-soc2-confidentiality",
+            "2017",
+            "SOC 2 Confidentiality",
+            None,
+        ),
+        (
+            "aicpa-soc2-processing-integrity",
+            "2017",
+            "SOC 2 Processing Integrity",
+            None,
+        ),
+        ("aicpa-soc2-privacy", "2017", "SOC 2 Privacy", None),
         ("iso-iec-27001", "2022", "ISO/IEC 27001", Some("iso27001")),
         ("eu-gdpr", "2016-679", "GDPR", None),
         ("tr-kvkk", "6698-2024", "KVKK (Law No. 6698)", None),
@@ -466,6 +485,8 @@ fn uk_gdpr_and_every_shipped_pack_match_by_their_own_identifiers_without_substri
             "FTC Safeguards Rule",
             None,
         ),
+        ("ca-pipeda", "2025-03-04", "PIPEDA", None),
+        ("pci-dss", "4.0.1", "PCI DSS", None),
     ];
     assert_eq!(
         shipped_cases.len(),

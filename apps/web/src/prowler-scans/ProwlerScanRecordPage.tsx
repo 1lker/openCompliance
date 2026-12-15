@@ -1,7 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -32,6 +30,8 @@ import {
 } from "./prowlerRecordTransport";
 import { ProwlerSourceRegion } from "./ProwlerSourceRegion";
 import { useProwlerScanRecord } from "./useProwlerScanRecord";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { RecordNotFound } from "../ui/states";
 
 export type ProwlerScanRecordPageProps = {
   access: WorkspaceAccess;
@@ -265,13 +265,7 @@ export function ProwlerScanRecordPage({
   if (record.state.kind === "unauthorized") {
     return (
       <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title="Sign-in required"
-          description="Your session could not be verified for this Prowler scan."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable back={{ href: registerHref, label: "Back to Prowler scans" }} />
       </Page>
     );
   }
@@ -292,12 +286,7 @@ export function ProwlerScanRecordPage({
   if (record.state.kind === "not_found") {
     return (
       <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
-        <EmptyState
-          headingLevel={2}
-          title="Prowler scan not found"
-          description="This scan does not exist in the current workspace or is no longer available."
-          actions={<Link href={registerHref} hasUnderline>Back to Prowler scans</Link>}
-        />
+        <RecordNotFound title="Prowler scan not found" back={{ href: registerHref, label: "Back to Prowler scans" }} />
       </Page>
     );
   }

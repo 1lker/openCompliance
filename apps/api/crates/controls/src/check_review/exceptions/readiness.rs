@@ -170,7 +170,7 @@ pub async fn list(
     };
     let undecidable = undecidable_ids(&state, &mut tx, &member.workspace_id, None).await?;
     let state_sql = settled_state_sql("$6");
-    let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
+    let snapshot = sqlx::query_as::<_, Snapshot>(sqlx::AssertSqlSafe(format!(
         "WITH classified AS MATERIALIZED (
              SELECT p.workspace_id,p.check_id,p.id,p.evidence_revision_digest,p.owner_member_id,p.expires_at,
                     d.decision,d.decided_as,d.single_operator,{state_sql} AS state
@@ -221,7 +221,7 @@ pub async fn list(
                      (page.workspace_id,page.check_id,page.evidence_revision_digest)
                  AND receipt.tombstoned_at IS NULL), '[]'::jsonb) AS exceptions",
         owner = person_json("page.workspace_id", "page.owner_member_id"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(cursor.map(|(expires, _, _)| expires))
     .bind(cursor.map(|(_, id, _)| id))

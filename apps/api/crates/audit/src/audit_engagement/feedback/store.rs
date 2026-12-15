@@ -124,7 +124,7 @@ pub(super) async fn page(
            AND ($3::bigint IS NULL OR id < $3) AND ($4::bigint IS NULL OR follow_up_id = $4)
          ORDER BY audit_engagement_feedback.id DESC LIMIT $5"
     );
-    let mut entries = sqlx::query_as::<_, AuditFeedbackEvent>(&query)
+    let mut entries = sqlx::query_as::<_, AuditFeedbackEvent>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(engagement)
         .bind(before)
@@ -152,7 +152,7 @@ pub(super) async fn load_event(
         "SELECT {EVENT_FIELDS} FROM audit_engagement_feedback
          WHERE workspace_id = $1 AND engagement_id = $2 AND id = $3"
     );
-    sqlx::query_as(&query)
+    sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(engagement)
         .bind(id)

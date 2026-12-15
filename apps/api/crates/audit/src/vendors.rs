@@ -8,10 +8,12 @@ use axum::{
     http::HeaderMap,
 };
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppError, AppState,
+    access::Member,
     config::DueSoonWindow,
     control_register::{ControlQuery, PAGE_SIZE},
     errors::{self, invalid},
@@ -19,8 +21,8 @@ use crate::{
     validation::positive_id,
 };
 use queries::{
-    Reader, at_revision, current, readable_vendor, reviewed_by, revision_page, selected_for,
-    vendor_fields, vendor_joins, vendor_member, writer,
+    Reader, at_revision, current, readable_vendor, reviewed_by, revision_page, vendor_fields,
+    vendor_joins, vendor_member, writer,
 };
 use requests::{
     ListFilters, due_soon_days, optional_catalog_vendor_id, request_digest, valid_date,
@@ -30,8 +32,10 @@ use store::{Change, Revise, begin_revision, insert_revision, revise};
 use types::{DRAFT_COLUMNS, Draft};
 
 pub mod attention;
+pub mod bulk;
 pub mod catalog;
 mod mutations;
+pub mod public_signals;
 mod queries;
 pub mod questionnaire_draft;
 pub mod questions;
@@ -44,6 +48,7 @@ pub mod tiering;
 mod types;
 
 pub use mutations::*;
+pub use queries::selected_for;
 pub use requests::{
     AnswerTierQuestions, ApproveVendor, ChangeVendorOwner, CreateVendor, EditVendor, ListQuery,
     OffboardVendor, ReopenVendor, StartVendorUse,
@@ -163,11 +168,11 @@ pub async fn list(
         selected_for("$4")
     );
     let subprocessors = query.view == VendorView::Subprocessors;
-    let total = sqlx::query_scalar::<_, i64>(&format!(
+    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM vendor_current v
          JOIN vendors created ON (created.workspace_id,created.id)=(v.workspace_id,v.vendor_id)
          WHERE {filter}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(search)
     .bind(subprocessors)
@@ -180,14 +185,14 @@ pub async fn list(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let mut vendors = sqlx::query_as::<_, Vendor>(&format!(
+    let mut vendors = sqlx::query_as::<_, Vendor>(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM vendor_current v {joins}
          WHERE {filter} AND ($10::bigint IS NULL OR v.vendor_id<$10)
          ORDER BY {order} LIMIT $11 OFFSET $13",
-        vendor_fields("$12"),
+        vendor_fields("$12", &member),
         joins = vendor_joins(),
         order = sort.order_sql(),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(search)
     .bind(subprocessors)
@@ -204,8 +209,9 @@ pub async fn list(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let owners = sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(&format!(
-        "SELECT {owner} FROM (
+    let owners =
+        sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(sqlx::AssertSqlSafe(format!(
+            "SELECT {owner} FROM (
             SELECT DISTINCT v.workspace_id,v.owner_member_id
             FROM vendor_current v
             WHERE v.workspace_id=$1
@@ -213,18 +219,18 @@ pub async fn list(
               AND ($3::text IS NULL OR {selected})
         ) held
         ORDER BY held.owner_member_id",
-        owner = person_json("held.workspace_id", "held.owner_member_id"),
-        selected = selected_for("$3"),
-    ))
-    .bind(&member.workspace_id)
-    .bind(subprocessors)
-    .bind(reviewer)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .into_iter()
-    .map(|sqlx::types::Json(person)| person)
-    .collect();
+            owner = person_json("held.workspace_id", "held.owner_member_id"),
+            selected = selected_for("$3"),
+        )))
+        .bind(&member.workspace_id)
+        .bind(subprocessors)
+        .bind(reviewer)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .into_iter()
+        .map(|sqlx::types::Json(person)| person)
+        .collect();
     let has_more = vendors.len() > PAGE_SIZE;
     if has_more {
         vendors.truncate(PAGE_SIZE);
@@ -328,4 +334,27 @@ pub async fn revisions(
         revisions,
         next_before,
     }))
+}
+
+/// Records a reviewer's read of a page of vendor `vendor_id`'s comments, once for every open
+/// engagement they review that selects it, as their read of the vendor itself is recorded. The
+/// caller has already found the vendor readable; a read by any other member records nothing.
+pub async fn record_reviewer_comments_read(
+    connection: &mut PgConnection,
+    member: &Member,
+    vendor_id: i64,
+) -> Result<(), AppError> {
+    let reader = if member.is_reviewer() {
+        Reader::Reviewer
+    } else {
+        Reader::Operator
+    };
+    reviewer_reads::record(
+        connection,
+        member,
+        reader,
+        vendor_id,
+        ReviewerRead::Comments,
+    )
+    .await
 }

@@ -16,7 +16,7 @@ export function PackLicenceTrigger({ pack, onOpen }: { pack: PackSummary; onOpen
   return (
     <InlineActionText as="p" type="supporting">
       {attribution && <>Adapted from {attribution.source}, {attribution.edition} ({attribution.licence}).{" "}</>}
-      <Link onClick={onOpen} color="inherit" type="inherit">Licence note</Link>
+      <Link onClick={onOpen} color="inherit" type="inherit" hasUnderline>Licence note</Link>
     </InlineActionText>
   );
 }

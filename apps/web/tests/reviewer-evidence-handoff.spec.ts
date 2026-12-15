@@ -693,12 +693,14 @@ test(
       await threadRegion.getByRole("combobox", { name: /^Attach evidence document/ }).click();
       await opPage.getByRole("option", { name: /SOC 2 Change Ticket Log/ }).click();
       await threadRegion.getByRole("button", { name: "Send response", exact: true }).click();
-      await expect(threadRegion).toContainText("Approved under emergency ticket CHG-42; sign-off log attached.");
+      // Wait on the replies list, not the region: the region's text also holds the composer's typed value.
+      const replies = threadRegion.getByRole("list", { name: "Follow-up replies" });
+      await expect(replies).toContainText("Approved under emergency ticket CHG-42; sign-off log attached.");
 
       // Post a second operator reply so chronological ordering is proved across >= 2 replies.
       await threadRegion.getByLabel("Operator response").fill("Second clarification: deployment log verified by SRE.");
       await threadRegion.getByRole("button", { name: "Send response", exact: true }).click();
-      await expect(threadRegion).toContainText("Second clarification: deployment log verified by SRE.");
+      await expect(replies).toContainText("Second clarification: deployment log verified by SRE.");
 
       // Operator immediately sees Waiting on reviewer, oldest-first order across both replies, reference link, and attachment link.
       await expect(threadRegion).toContainText("Waiting on reviewer");

@@ -34,6 +34,7 @@ import {
   type IntuneConnection as Connection,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type Load =
   | { kind: "loading" }
@@ -214,12 +215,7 @@ export default function IntuneConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={INTUNE_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Microsoft Intune connection is not available"
-          description="Only an operator of this workspace can see the Microsoft Intune connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }
@@ -246,7 +242,7 @@ export default function IntuneConnection({ access }: {
           provider="intune"
           labelledBy={headingId}
           access={access}
-          consequence="Disk encryption, anti-malware compliance policy, and Microsoft Defender protection checks cannot run until the server administrator connects a Microsoft Intune tenant."
+          consequence="Disk encryption, anti-malware compliance policy, and Microsoft Defender protection checks cannot run until an administrator connects a Microsoft Intune tenant."
           permissions={(
             <IntuneAccessRegion
               permissions={connection.permissions}

@@ -19,9 +19,10 @@ const marcus = person(actor.memberId, "Marcus Lee");
 const soc2 = (identifier: string): Requirement =>
   ({ framework: "aicpa-soc2-security", edition: "2017", packName: "SOC 2", identifier, title: "" });
 
-const incidentText = "Incident Response Policy\n\nOwner: [Policy Owner]\nEffective: [Effective Date]\n\nReport every incident to [Security Contact].";
+const incidentText = "Incident Response Policy\n\nOwner: [Policy Owner]\nEffective: [Effective Date]\n\nReport every incident to [Security Contact].\n\nDeny wildcard *:* policies.\n\nFirst steps:\n1. Contain the incident\n2. Tell the security lead\n\n3. Lessons learned\n\nReview each incident within a week.";
 const template = (id: string, title: string, purpose: string, starterControls: string[], placeholders: string[], content: string): Template => ({
-  id, title, purpose, content, placeholders, starterControls, shippedPrimaryStarterControl: starterControls[0] ?? null,
+  id, title, version: 1, purpose, content, placeholders, starterControls, shippedPrimaryStarterControl: starterControls[0] ?? null,
+  guidance: [`Adapt the ${title} to how your team works.`, "Name real roles, not job titles you do not have."],
   inShippedRequiredPolicies: true, ownerRole: "Security lead", scope: "The whole organization.", sectionOutline: ["Purpose"], sources: [],
   frameworkMappings: [{ framework: "aicpa-soc2-security", edition: "2017", need: "expected_by_auditors", inShippedPack: true,
     basis: "Shipped requiredPolicies entry", requirements: ["CC7.3", "CC7.4"] }],
@@ -150,7 +151,12 @@ async function fixture(page: Page, options: Options = {}) {
     const replay = creates.some(({ requestId }) => requestId === body.requestId);
     creates.push(body);
     if (!replay) {
-      newPolicy = created("60", String(body.title));
+      const start = body.template as { id: string; version: number } | undefined;
+      const origin = start && catalog.find(({ id }) => id === start.id);
+      newPolicy = {
+        ...created("60", String(body.title)),
+        ...(start ? { template: { ...start, title: origin?.title ?? null, latestVersion: origin?.version ?? null } } : {}),
+      };
       latest = { revision: 1, title: String(body.title), content: String(body.content), state: "draft" };
       policies.unshift(newPolicy);
     }
@@ -288,6 +294,9 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
   await expect(dialog.getByRole("list", { name: "Controls the draft is linked to" })).toContainText("Incident response plan");
   await expect(dialog.getByRole("list", { name: "Controls the draft is not linked to" })).toContainText("Post-incident review");
   await expect(dialog.getByRole("list", { name: "Controls the draft is not linked to" })).not.toContainText("Incident response plan");
+  const guidance = dialog.getByRole("list", { name: "Guidance for this template" });
+  for (const note of incident.guidance) await expect(guidance).toContainText(note);
+  await expect(dialog.getByText("For you while you adapt the template. Not added to the policy.")).toBeVisible();
   expect(creates).toEqual([]);
   let requiredReads = 0;
   page.on("request", (request) => {
@@ -298,7 +307,20 @@ test("unlinked rows offer templates, linked rows do not, and creating a template
   // The save reads the required policies again once, a cancelled read included.
   expect(requiredReads).toBe(1);
   expect(creates).toHaveLength(1);
-  expect(creates[0]).toMatchObject({ workspaceId: actor.workspaceId, memberId: actor.memberId, title: incident.title, content: incident.content });
+  expect(creates[0]).toMatchObject({
+    workspaceId: actor.workspaceId, memberId: actor.memberId, title: incident.title, content: incident.content,
+    template: { id: incident.id, version: 1 },
+  });
+  for (const note of incident.guidance) expect(String(creates[0]!.content)).not.toContain(note);
+  // The facts strip keeps at most five facts; where the policy came from sits with its revision text.
+  const facts = page.getByRole("region", { name: "Policy facts" });
+  expect(await facts.locator("dt").count()).toBeLessThanOrEqual(5);
+  await expect(facts).not.toContainText("Started from");
+  const revision = page.getByRole("region", { name: "Current revision" });
+  await expect(revision.getByText("Started from Incident Response Policy")).toBeVisible();
+  await expect(revision).toContainText("version 1");
+  await expect(revision).not.toContainText("available");
+  await expect(page.getByRole("heading", { name: /^Template version/ })).toHaveCount(0);
   expect(links).toHaveLength(1);
   expect(links[0]).toMatchObject({ controlIds: ["18"] });
   await expectOneToastOnly(page);
@@ -605,4 +627,93 @@ test("editing template draft text then typing a placeholder letter by letter upd
   const afterClear = await textArea.inputValue();
   expect(afterClear).toContain("All staff at [Organization Name] follow Annual Access reviews.");
   expect(afterClear).toContain("Approved by All security leads.");
+});
+
+test("a policy started from an older template version offers the newer text as a comparison and changes nothing", async ({ page }) => {
+  const older: Policy = {
+    ...created("70", "Information Security Policy"),
+    template: { id: security.id, version: 1, title: security.title, latestVersion: 2 },
+  };
+  const text = "Information Security Policy\n\nNorthwind protects its information.";
+  const compared: string[] = [];
+  const writes: string[] = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: actor, memberIds: [actor.memberId], nextAfter: null } }));
+  await page.route("**/api/program/policies/70", (route) => route.fulfill({ json: {
+    access: actor, policy: older, currentRevision: revisionOf(older, text), lastPublishedRevision: null, inForceRevision: null,
+  } }));
+  await page.route(/\/api\/program\/policies\/70\/revisions\/\d+\/acknowledgements/, (route) =>
+    route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
+  await page.route("**/api/program/policies/70/template-comparison", (route) => {
+    compared.push(route.request().method());
+    return route.fulfill({ json: {
+      access: actor, revision: revisionOf(older, text), template: older.template,
+      changes: [
+        { kind: "unchanged", text: "Information Security Policy\n" },
+        { kind: "removed", text: "Northwind protects its information." },
+        { kind: "added", text: "[Organization Name] protects its information and reviews this policy every year." },
+      ],
+    } });
+  });
+  page.on("request", (request) => {
+    if (request.method() !== "GET" && new URL(request.url()).pathname.startsWith("/api/program/policies")) writes.push(request.url());
+  });
+  await page.goto("/policies/70");
+  await expect(page.getByRole("heading", { name: "Information Security Policy", level: 1 })).toBeVisible();
+  const revision = page.getByRole("region", { name: "Current revision" });
+  await expect(revision).toContainText("version 1");
+  await expect(revision).toContainText("version 2 available");
+  await expect(page.getByRole("heading", { name: "Template version 2 available" })).toBeVisible();
+  // Nothing is read until the owner asks for the comparison.
+  expect(compared).toEqual([]);
+  await page.getByRole("button", { name: "Compare with this policy" }).click();
+  const changes = page.getByRole("list", { name: "Changes from this policy to template version 2" });
+  await expect(changes).toContainText("Removed");
+  await expect(changes).toContainText("reviews this policy every year");
+  expect(compared).toEqual(["GET"]);
+  await page.getByRole("button", { name: "Hide comparison" }).click();
+  await expect(changes).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test("the policy text editor finds each placeholder left, marks them in the preview and keeps the text as typed", { tag: ["@webkit"] }, async ({ page }) => {
+  await fixture(page);
+  await startIncidentDraft(page);
+  // The record shows the draft as it reads, with the placeholders still in it marked.
+  const revision = page.getByRole("region", { name: "Current revision" });
+  await expect(revision.locator("mark")).toHaveText(["[Policy Owner]", "[Effective Date]", "[Security Contact]"]);
+  // Characters that are not deliberate Markdown show as typed.
+  await expect(revision.getByText("Deny wildcard *:* policies.", { exact: true })).toBeVisible();
+  // A numbered section title right after a numbered list is still a title, not one more list item.
+  await expect(revision.getByRole("heading", { name: "3. Lessons learned" })).toBeVisible();
+  await expect(revision.getByRole("listitem")).toHaveText(["Contain the incident", "Tell the security lead"]);
+
+  await page.getByRole("button", { name: "More policy actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit draft" }).click();
+  const form = page.getByRole("dialog", { name: "Edit draft" });
+  const text = form.getByRole("textbox", { name: "Policy text", exact: true });
+  const selected = () => text.evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd));
+  const next = form.getByRole("button", { name: "3 placeholders left", exact: true });
+  await next.click();
+  await expect(text).toBeFocused();
+  await expect.poll(selected).toBe("[Policy Owner]");
+  await next.click();
+  await expect.poll(selected).toBe("[Effective Date]");
+  await page.keyboard.type("6 Dec 2026");
+  const two = form.getByRole("button", { name: "2 placeholders left", exact: true });
+  await expect(two).toBeVisible();
+  await two.click();
+  await expect.poll(selected).toBe("[Security Contact]");
+
+  await form.getByRole("radio", { name: "Preview", exact: true }).click();
+  await expect(text).toHaveCount(0);
+  const preview = form.getByRole("region", { name: "Preview", exact: true });
+  await expect(preview.locator("mark")).toHaveText(["[Policy Owner]", "[Security Contact]"]);
+  await expect(preview).toContainText("Effective: 6 Dec 2026");
+  // Next placeholder from the preview goes back to the text with the first one selected.
+  await form.getByRole("button", { name: "2 placeholders left", exact: true }).click();
+  await expect(text).toBeFocused();
+  await expect.poll(selected).toBe("[Policy Owner]");
+  await expect(text).toHaveValue(incidentText.replace("[Effective Date]", "6 Dec 2026"));
 });

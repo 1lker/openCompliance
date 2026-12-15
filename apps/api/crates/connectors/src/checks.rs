@@ -21,6 +21,11 @@ pub const MAX_PAGE_SIZE: u16 = 100;
 pub const TASK_OPEN: &str = "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
     OR connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NULL))";
 
+/// Members who may own a remediation task: those the fix route admits. A task whose owner no
+/// longer may reads as unowned. Every place that gives a task an owner reads this one value.
+pub const REMEDIATION_OWNERS: open_compliance_core::route_guard::Admits =
+    open_compliance_core::route_guard::ASSIGNED_WORK;
+
 /// SQL: whether the task `task` follows the check `check`: it was opened from that check or from
 /// the auditor's disposition on it, or, for a connector check, from any run of the same rule and
 /// target. `$1` is the workspace.
@@ -403,7 +408,7 @@ pub fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
     }
 }
 
-/// Whether `check_id` is currently readable by `member` under [`check_scope`].
+/// Whether `check_id` is currently readable by `member` under `check_scope`.
 pub async fn in_scope(
     connection: &mut PgConnection,
     member: &Member,
@@ -412,13 +417,13 @@ pub async fn in_scope(
     let Some((workspace, reviewer)) = scope(Some(member)) else {
         return Ok(false);
     };
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
              SELECT 1 FROM checks
              WHERE {check_scope} AND checks.id = $3
          )",
         check_scope = check_scope(),
-    ))
+    )))
     .bind(workspace)
     .bind(reviewer)
     .bind(check_id)
@@ -448,12 +453,12 @@ pub async fn read_retention_due_at(
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(None);
     };
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT checks.retention_due_at
          FROM checks
          WHERE {check_scope} AND checks.id = $3",
         check_scope = check_scope(),
-    ))
+    )))
     .bind(workspace)
     .bind(reviewer)
     .bind(check_id)
@@ -488,7 +493,7 @@ async fn read_scoped(
     reviewer: Option<&str>,
     check_ids: &[&str],
 ) -> Result<Vec<Check>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
         SELECT checks.*,
                CASE WHEN EXISTS (
@@ -544,7 +549,7 @@ async fn read_scoped(
         overlapping_settings = OVERLAPPING_SETTINGS_SQL,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
-    ))
+    )))
     .bind(workspace)
     .bind(reviewer)
     .bind(check_ids)
@@ -622,7 +627,7 @@ pub async fn summaries(
             .map(|provider| provider.as_str().to_owned())
             .collect::<Vec<_>>()
     });
-    let query = sqlx::query_scalar::<_, Json<CheckSummary>>(&sql)
+    let query = sqlx::query_scalar::<_, Json<CheckSummary>>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)
         .bind(reviewer)
         .bind(i64::from(limit) + 1)
@@ -703,7 +708,7 @@ async fn overview_in(
     workspace: &str,
     reviewer: Option<&str>,
 ) -> Result<Overview, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
         WITH authorized AS NOT MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
@@ -740,7 +745,7 @@ async fn overview_in(
         "#,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
-    ))
+    )))
     .bind(workspace)
     .bind(reviewer)
     .fetch_one(connection)

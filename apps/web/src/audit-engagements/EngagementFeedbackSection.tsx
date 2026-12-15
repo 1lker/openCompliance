@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
 import { formatDateTime } from "../ui/format";
-import { Actions, ContentStack, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, ListRow, PageFailure, ProseMeasure, Rows, TightStack } from "../ui/layout";
 import { Person, personName, UNKNOWN_MEMBER_LABEL, UnknownPerson, type PersonRecord, type PersonSecondary } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -23,6 +23,7 @@ function feedbackAuthorLabel(entry: AuditFeedbackEvent): string {
 
 export function EngagementFeedbackSection({
   engagementId,
+  isTitleHidden = false,
   titles,
   entries,
   followUpStates,
@@ -40,6 +41,8 @@ export function EngagementFeedbackSection({
   onRaiseNonconformity,
 }: {
   engagementId: string;
+  /** The ledger is the first region under the Reviewer feedback tab, so its title would only repeat the tab. */
+  isTitleHidden?: boolean;
   titles: SelectionTitles;
   entries: AuditFeedbackEvent[];
   followUpStates?: Readonly<Record<string, FollowUpTurnState>>;
@@ -61,7 +64,7 @@ export function EngagementFeedbackSection({
       title="Reviewer feedback"
       headingId="feedback-ledger-heading"
       level={headingLevel}
-      meta={entries.length > 0 ? (entries.length === 1 ? "1 entry" : `${entries.length} entries`) : undefined}
+      isTitleHidden={isTitleHidden}
     >
       <ContentStack>
         {loading && entries.length === 0 && <RegionSkeleton label="Loading reviewer feedback" rows={3} />}
@@ -125,18 +128,20 @@ export function EngagementFeedbackSection({
                   )}
                   metaTitle={metaTitle}
                   body={hasBody ? (
-                    <TightStack>
-                      {entry.message && <WrittenText>{entry.message}</WrittenText>}
-                      <FeedbackAttachments engagementId={engagementId} entry={entry} />
-                      {isException && linkedNonconformityId && (
-                        <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">
-                          View nonconformity
-                        </Link>
-                      )}
-                      {isException && !linkedNonconformityId && operator && onRaiseNonconformity && (
-                        <Text type="supporting" color="secondary">No corrective action yet</Text>
-                      )}
-                    </TightStack>
+                    <ProseMeasure>
+                      <TightStack>
+                        {entry.message && <WrittenText>{entry.message}</WrittenText>}
+                        <FeedbackAttachments engagementId={engagementId} entry={entry} />
+                        {isException && linkedNonconformityId && (
+                          <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">
+                            View nonconformity
+                          </Link>
+                        )}
+                        {isException && !linkedNonconformityId && operator && onRaiseNonconformity && (
+                          <Text type="supporting" color="secondary">No corrective action yet</Text>
+                        )}
+                      </TightStack>
+                    </ProseMeasure>
                   ) : undefined}
                 />
               );

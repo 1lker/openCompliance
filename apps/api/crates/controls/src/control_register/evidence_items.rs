@@ -281,21 +281,21 @@ pub struct LinkedEvidenceCheck {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceItem {
-    id: String,
+    pub(crate) id: String,
     /// The shipped item it was attached from; absent for items the team added.
     #[schema(required = true)]
-    library_item_id: Option<String>,
+    pub(crate) library_item_id: Option<String>,
     revision: i32,
     #[serde(flatten)]
-    definition: EvidenceItemDefinition,
+    pub(crate) definition: EvidenceItemDefinition,
     status: EvidenceItemStatus,
     /// Why the item does not apply, while it is not applicable.
     #[schema(required = true)]
     not_applicable_reason: Option<String>,
-    state: EvidenceItemState,
+    pub(crate) state: EvidenceItemState,
     /// When periodic evidence falls due again: the newest evidence date plus one interval.
     #[schema(required = true)]
-    due_on: Option<NaiveDate>,
+    pub(crate) due_on: Option<NaiveDate>,
     #[schema(required = true)]
     latest_document: Option<LinkedEvidenceDocument>,
     /// Document versions linked to the item.
@@ -478,9 +478,10 @@ pub fn latest_covering_evidence_on_sql(
     control_revision_expr: &str,
     before: Option<&str>,
 ) -> String {
+    let applicable_pin = super::APPLICABLE_PIN;
     let doc_before = before.map_or_else(String::new, |cutoff| {
         format!(
-            "\n             AND ({cutoff} IS NULL OR (l.linked_at < {cutoff} AND p.pinned_at < {cutoff}))"
+            "\n             AND ({cutoff} IS NULL OR (l.linked_at < {cutoff} AND pin.pinned_at < {cutoff}))"
         )
     });
     let covering_check = covering_check_sql(
@@ -492,10 +493,11 @@ pub fn latest_covering_evidence_on_sql(
     );
     format!(
         "GREATEST(
-            (SELECT max(p.evidence_on)
+            (SELECT max(pin.evidence_on)
              FROM control_evidence_item_documents l
-             JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
-             WHERE (l.workspace_id, l.item_id) = ({item_alias}.workspace_id, {item_alias}.id){doc_before}),
+             JOIN control_document_pins pin ON (pin.workspace_id, pin.id) = (l.workspace_id, l.pin_id)
+             WHERE (l.workspace_id, l.item_id) = ({item_alias}.workspace_id, {item_alias}.id){doc_before}
+               AND {applicable_pin}),
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
              WHERE {covering_check})
@@ -506,6 +508,12 @@ pub fn latest_covering_evidence_on_sql(
 /// SQL: items of the control `$2` in workspace `$1` with their current revision, newest
 /// linked document and newest covering check. Alias `i` is the item.
 fn item_query(filter: &str) -> String {
+    item_select("", &format!("i.control_id = $2 AND {filter}"))
+}
+
+/// The item read every list shares: `columns` adds output columns, `filter` narrows the
+/// workspace's (`$1`) items.
+fn item_select(columns: &str, filter: &str) -> String {
     let current_rev = current_control_revision_join_sql("i", None);
     let covering_check =
         covering_check_sql("i", "latest.definition", "current_rev.revision", "l", None);
@@ -529,7 +537,7 @@ fn item_query(filter: &str) -> String {
                 linked_checks.check_ids AS linked_check_ids,
                 {latest_evidence_on} AS latest_evidence_on,
                 control_interval.value AS control_interval,
-                {TODAY_UTC} AS today
+                {TODAY_UTC} AS today{columns}
          FROM control_evidence_items i
          {current_rev}
          LEFT JOIN LATERAL (
@@ -600,7 +608,7 @@ fn item_query(filter: &str) -> String {
              WHERE {covering_check}
              ORDER BY l.checked_at DESC, l.id DESC LIMIT 1
          ) newest_check ON TRUE
-         WHERE i.workspace_id = $1 AND i.control_id = $2 AND {filter}",
+         WHERE i.workspace_id = $1 AND {filter}",
         revised_by = person_sql!("i.workspace_id", "latest.revised_by_member_id"),
     )
 }
@@ -612,7 +620,7 @@ async fn read_item(
     item_id: i64,
     due_soon_days: Option<u16>,
 ) -> Result<EvidenceItem, AppError> {
-    sqlx::query_as::<_, ItemRow>(&item_query("i.id = $3"))
+    sqlx::query_as::<_, ItemRow>(sqlx::AssertSqlSafe(&(item_query("i.id = $3"))[..]))
         .bind(&member.workspace_id)
         .bind(control_id)
         .bind(item_id)
@@ -623,7 +631,71 @@ async fn read_item(
         .ok_or_else(not_found)
 }
 
-fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<u16> {
+/// An item adopted from a shipped item, with the control that holds it.
+pub(crate) struct AdoptedItem {
+    pub item: EvidenceItem,
+    pub control_id: String,
+    pub control_title: String,
+    /// False when the control's current revision marks it excluded.
+    pub control_applicable: bool,
+}
+
+#[derive(FromRow)]
+struct AdoptedItemRow {
+    #[sqlx(flatten)]
+    item: ItemRow,
+    control_id: String,
+    control_title: String,
+    control_applicable: bool,
+}
+
+/// Every item of the workspace's controls still in use that was adopted from one of the
+/// shipped items `library_ids`, in the order they were added. Retired items and items of
+/// retired controls are left out.
+pub(crate) async fn adopted_from_library(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    library_ids: &[String],
+    due_soon_days: Option<u16>,
+) -> Result<Vec<AdoptedItem>, AppError> {
+    let control = "SELECT {value} FROM program_controls c
+                   LEFT JOIN program_control_revisions r
+                     ON (r.workspace_id, r.control_id, r.revision)
+                      = (c.workspace_id, c.id, current_rev.revision)
+                   WHERE (c.workspace_id, c.id) = (i.workspace_id, i.control_id)";
+    let columns = format!(
+        ", i.control_id::text AS control_id, ({}) AS control_title, ({}) AS control_applicable",
+        control.replace("{value}", "COALESCE(r.definition->>'title', c.title)"),
+        control.replace(
+            "{value}",
+            "COALESCE(r.definition->>'applicability', c.applicability::text) = 'applicable'"
+        ),
+    );
+    let rows = sqlx::query_as::<_, AdoptedItemRow>(sqlx::AssertSqlSafe(item_select(
+        &columns,
+        "i.library_item_id = ANY($2) AND latest.status <> 'retired'
+         AND EXISTS (SELECT 1 FROM program_controls c
+                     WHERE (c.workspace_id, c.id) = (i.workspace_id, i.control_id)
+                       AND c.retired_at IS NULL)
+         ORDER BY i.id",
+    )))
+    .bind(workspace_id)
+    .bind(library_ids)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| AdoptedItem {
+            item: row.item.into_item(due_soon_days),
+            control_id: row.control_id,
+            control_title: row.control_title,
+            control_applicable: row.control_applicable,
+        })
+        .collect())
+}
+
+pub(crate) fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<u16> {
     window.map(|Extension(window)| window.days())
 }
 
@@ -794,10 +866,10 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let after = query.after.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let rows = sqlx::query_as::<_, ItemRow>(&format!(
+    let rows = sqlx::query_as::<_, ItemRow>(sqlx::AssertSqlSafe(format!(
         "{} ORDER BY i.id LIMIT $4",
         item_query("latest.status <> 'retired' AND ($3::bigint IS NULL OR i.id > $3)")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(after)

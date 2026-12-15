@@ -287,6 +287,7 @@ export default function AuditorReview({
                 digest={state.review.evidenceRevisionDigest}
                 revalidateSession={revalidateSession}
                 onCheckUnavailable={onAccessChange}
+                onSaveRefused={onAccessChange}
                 reloadEvidence={() => reloadReview(false)}
               />
             )}

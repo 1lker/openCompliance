@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,6 +12,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  EmptyState,
   ItemLines,
   PageFailure,
   Region,
@@ -26,9 +26,12 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ReadinessText } from "../ui/status/ReadinessText";
+import { kinds } from "./registerApi";
+import { isOneOf } from "../shared/decoders";
+import Registers from "./Registers";
 import ObjectiveDrawer from "./ObjectiveDrawer";
 import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
-import { ISO27001_PACK_KEY, iso27001Href, type Iso27001Route, type Iso27001Section } from "./route";
+import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route, type Iso27001Section } from "./route";
 import type { ClauseMetric, ClauseRegisterLink, IsmsClauseStatus, IsmsObjective } from "./transport";
 
 const ROLE_METRIC_SINGULAR: Record<string, [string, string]> = {
@@ -101,15 +104,17 @@ function objectiveLifecycleState(status: Exclude<IsmsObjective["status"], "met">
 
 export default function ClausesSection({
   access,
+  route,
   clauses,
   canManageObjectives,
   onNavigate,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  route: Iso27001Route;
   clauses: readonly IsmsClauseStatus[];
   canManageObjectives: boolean;
-  onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
+  onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
@@ -211,6 +216,25 @@ export default function ClausesSection({
 
   function renderClauseLinks(clause: IsmsClauseStatus, supporting = false) {
     return clause.links.map((link) => {
+      if (link.view === "iso27001-register") {
+        const register = link.section;
+        if (!canManageObjectives || !isOneOf(kinds, register)) return null;
+        const next = { section: "clauses" as const, register, page: 0, peek: null, q: null, state: null };
+        return (
+          <Text key={register} type={supporting ? "supporting" : undefined}>
+            <Link href={iso27001Href(next)} color="inherit" onClick={event => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              onNavigate(next);
+              requestAnimationFrame(() => {
+                const target = document.getElementById("isms-registers");
+                target?.focus({ preventScroll: true });
+                target?.scrollIntoView({ block: "center" });
+              });
+            }}>{link.label} ({link.count})</Link>
+          </Text>
+        );
+      }
       const href = clauseLinkHref(clause.clause, link);
       const isInternalSection = link.view === "iso27001-isms" && link.section;
       return (
@@ -348,6 +372,10 @@ export default function ClausesSection({
         />
       </ContentStack>
 
+      {canManageObjectives && (
+        <Registers access={access} route={route} onNavigate={onNavigate} onAccessChange={onAccessChange} />
+      )}
+
       <Region
         title="Clause 6.2 information security objectives"
         actions={objectives.length > 0 ? addObjectiveButton : undefined}
@@ -370,12 +398,13 @@ export default function ClausesSection({
             narrowColumns={narrowObjectiveColumns}
             emptyState={(
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No ISMS objectives recorded yet"
-                description="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
-                actions={addObjectiveButton}
-              />
+                variant="first-use"
+                placement="region"
+                hint="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
+                action={addObjectiveButton}
+              >
+                No ISMS objectives recorded yet
+              </EmptyState>
             )}
           />
         )}

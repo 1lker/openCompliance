@@ -1,13 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { checkSubjectText, SelfReportedSubject } from "../evidence/CheckSourceFacts";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, Rows } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, Rows } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -76,9 +75,9 @@ export function CheckLinkDrawer({
       size="wide"
       onClose={onClose}
       cancelLabel="Cancel"
-      secondaryActions={stage === "confirm" ? (
-        <Button label="Back" variant="ghost" isDisabled={isWorking} onClick={onBack} />
-      ) : undefined}
+      stepKey={stage}
+      onBack={stage === "confirm" ? onBack : undefined}
+      isBackDisabled={stage === "confirm" ? isWorking : undefined}
       onSubmit={stage === "confirm" && preview ? onConfirm : undefined}
       submitLabel={stage === "confirm" ? "Link check" : undefined}
       isSubmitting={stage === "confirm" && busy}
@@ -147,9 +146,9 @@ export function CheckLinkDrawer({
             <SelfReportedSubject subject={preview.repository} source={preview.selfReported} />
           ) : (
             <MetadataListItem label="Repository">
-              <Code size="inherit">
+              <MachineText>
                 <bdi><BreakAtSeparators value={preview.repository} /></bdi>
-              </Code>
+              </MachineText>
             </MetadataListItem>
           )}
           <MetadataListItem label="Check result">
@@ -164,7 +163,7 @@ export function CheckLinkDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="The check changed before it could be linked."
+          title="The check changed before it could be linked"
           endContent={onChooseAgain ? (
             <Button label="Choose check again" variant="secondary" onClick={onChooseAgain} />
           ) : undefined}
@@ -174,7 +173,7 @@ export function CheckLinkDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="Reload the current control revision before choosing a check again."
+          title="Reload the current control revision before choosing a check again"
           endContent={onReloadControl ? (
             <Button
               label="Reload control revision"

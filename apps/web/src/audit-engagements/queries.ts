@@ -16,6 +16,18 @@ export const auditEngagementKeys = {
   all: (access: WorkspaceAccess) => ["audit-engagements", ...sessionScopeKey(access)] as const,
   continuity: (access: WorkspaceAccess, engagementId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "continuity"] as const,
+  populations: (access: WorkspaceAccess, engagementId: string) =>
+    [...auditEngagementKeys.all(access), engagementId, "populations"] as const,
+  population: (access: WorkspaceAccess, engagementId: string, populationId: string) =>
+    [...auditEngagementKeys.all(access), engagementId, "populations", populationId] as const,
+  requests: (access: WorkspaceAccess, engagementId: string) =>
+    [...auditEngagementKeys.all(access), engagementId, "requests"] as const,
+  request: (access: WorkspaceAccess, engagementId: string, requestId: string) =>
+    [...auditEngagementKeys.all(access), engagementId, "requests", requestId] as const,
+  /** Starter request lists read the workspace's evidence, not one engagement. */
+  starterLists: (access: WorkspaceAccess) => ["audit-request-lists", ...sessionScopeKey(access)] as const,
+  starterList: (access: WorkspaceAccess, listId: string) =>
+    ["audit-request-lists", ...sessionScopeKey(access), listId] as const,
   iso27001Soa: (access: WorkspaceAccess, engagementId: string, soaVersionId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "iso27001-soa", soaVersionId] as const,
   riskSnapshot: (access: WorkspaceAccess, engagementId: string, snapshotId: string) =>

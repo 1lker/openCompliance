@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use open_compliance_core::canonical_json::hex_lower;
 use open_compliance_google_workspace::{
     POLICY_SCOPE, READ_SCOPE, ROLE_SCOPE, Reading, SCOPES, SourceError,
     policy::Policy,
@@ -140,7 +141,7 @@ fn exported(rule: RuleIdentity, mut document: serde_json::Value) -> Bundle {
     Bundle {
         format: FORMAT.to_owned(),
         workspace_id: "northwind".to_owned(),
-        check_id: format!("{}-{digest:x}", rule.check_prefix),
+        check_id: format!("{}-{}", rule.check_prefix, hex_lower(digest)),
         record: document,
     }
 }

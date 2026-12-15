@@ -15,6 +15,8 @@ import {
   isManagementReviewEventKind,
   isNonconformityEventKind,
   isProcessingEventKind,
+  recordCommentLink,
+  recordCommentNoun,
   recordLinkFor,
   type ActivityRecordLink,
 } from "./recordLinks";
@@ -25,6 +27,7 @@ import {
   documentEventLabels,
   exampleRoleSwitched,
   policyEventLabels,
+  recordCommentEventLabels,
   reportFileDownloaded,
   reviewerEventKinds,
   riskAcceptanceEventLabels,
@@ -50,6 +53,7 @@ const labels = new Map<string, string>([
   ...auditPolicyEventLabels,
   ...documentEventLabels,
   ...vendorReadEventLabels,
+  ...recordCommentEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["api_token_created", "API token created"],
@@ -106,12 +110,28 @@ const labels = new Map<string, string>([
   ["risk_snapshot_created", "Risk assessment snapshot frozen"],
   ["risk_snapshot_exported", "Risk assessment snapshot exported"],
   ["isms_objective_recorded", "ISMS objective recorded"],
+  ["isms_register_recorded", "ISMS register recorded"],
   ["audit_iso27001_soa_selected", "ISO 27001 Statement of Applicability selected for audit"],
   ["audit_iso27001_soa_removed", "ISO 27001 Statement of Applicability removed from audit"],
   ["audit_iso27001_soa_read", "Selected ISO 27001 Statement of Applicability viewed"],
   ["audit_risk_snapshot_selected", "Risk assessment snapshot selected for audit"],
   ["audit_risk_snapshot_removed", "Risk assessment snapshot removed from audit"],
   ["audit_risk_snapshot_read", "Selected risk assessment snapshot viewed"],
+  ["audit_population_generated", "Audit population generated"],
+  ["audit_population_released", "Audit population shared with the audit team"],
+  ["audit_population_read", "Audit population viewed"],
+  ["audit_population_exported", "Audit population exported"],
+  ["audit_population_sample_drawn", "Audit samples drawn"],
+  ["audit_request_created", "Audit request made"],
+  ["audit_requests_imported", "Audit requests imported"],
+  ["audit_request_assigned", "Audit request assigned"],
+  ["audit_request_message_posted", "Audit request message posted"],
+  ["audit_request_answer_prepared", "Audit request answer prepared"],
+  ["audit_request_answer_sent", "Audit request answer sent"],
+  ["audit_request_accepted", "Audit request answer accepted"],
+  ["audit_request_returned", "Audit request answer returned"],
+  ["audit_request_withdrawn", "Audit request withdrawn"],
+  ["audit_request_attachment_read", "Audit request attachment downloaded"],
   ["evidence_exported", "Evidence exported"],
   ["evidence_read", "Evidence viewed"],
   ["external_finding_created", "External finding created"],
@@ -175,6 +195,8 @@ const labels = new Map<string, string>([
   ["snyk_schedule_configured", "Snyk schedule updated"],
   ["sophos_central_collected", "Sophos Central check run"],
   ["sophos_central_schedule_configured", "Sophos Central schedule updated"],
+  ["fleet_collected", "Fleet check run"],
+  ["fleet_schedule_configured", "Fleet schedule updated"],
   ["snowflake_collected", "Snowflake check run"],
   ["snowflake_schedule_configured", "Snowflake schedule updated"],
   ["tenable_vm_collected", "Tenable VM check run"],
@@ -267,6 +289,15 @@ const labels = new Map<string, string>([
   ["trust_center_document_updated", "Trust Center document updated"],
   ["trust_center_document_withdrawn", "Trust Center document withdrawn"],
   ["trust_center_settings_updated", "Trust Center settings updated"],
+  ["trust_center_access_approved", "Trust Center access request approved"],
+  ["trust_center_access_declined", "Trust Center access request declined"],
+  ["trust_center_access_revoked", "Trust Center access revoked"],
+  ["trust_center_access_link_reissued", "Trust Center access link reissued"],
+  ["connector_settings_saved", "Connector settings saved"],
+  ["connector_turned_off", "Connector turned off"],
+  ["connector_turned_on", "Connector turned on"],
+  ["gdpr_profile_updated", "GDPR role updated"],
+  ["program_profile_updated", "Company profile updated"],
   ["dsr_created", "Data subject request created"],
   ["dsr_updated", "Data subject request updated"],
   ["dsr_identity_updated", "Data subject request identity updated"],
@@ -358,6 +389,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_policy_roster_read",
   "audit_vendor_read",
   "audit_vendor_revisions_read",
+  "audit_vendor_comments_read",
   "audit_dsr_read",
   "audit_incident_read",
   "audit_processing_export_read",
@@ -366,6 +398,8 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_nonconformity_read",
   "audit_iso27001_soa_read",
   "audit_risk_snapshot_read",
+  "audit_population_read",
+  "audit_request_attachment_read",
 ]);
 
 /** Event type choices for the Activity filter bar, sorted alphabetically by plain-English label. */
@@ -547,6 +581,15 @@ const trustCenterChangedFieldLabels = {
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
 export function namedTargets(event: ActivityEvent): NamedTarget[] {
   const named: NamedTarget[] = [];
+  // A comment event names the record the comment is on; the comment's text stays with the record.
+  if (event.recordComment !== null) {
+    const noun = recordCommentNoun(event.recordComment.recordKind);
+    named.push({
+      label: noun.charAt(0).toUpperCase() + noun.slice(1),
+      value: event.recordComment.recordTitle ?? `Removed ${noun}`,
+      link: recordCommentLink(event.recordComment),
+    });
+  }
   if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
     named.push({
       label: "Audit engagement",

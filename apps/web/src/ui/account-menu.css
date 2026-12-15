@@ -31,3 +31,27 @@
     min-block-size: var(--spacing-11);
   }
 }
+
+/* The sidebar account row never wraps a fact: role and workspace share a line when they fit, and a role too long for the
+ * row ends in an ellipsis with the workspace on the line under it, so the row is at most three lines high. The trigger's
+ * name says both in full. */
+/* One height for every member (a name and two fact lines), so the rail above it does not move with the role's length. */
+.oc-account-trigger:has(.oc-facts-line) {
+  min-block-size: calc(var(--spacing-12) + var(--spacing-6));
+}
+
+.oc-account-trigger .oc-person,
+.oc-account-trigger .oc-person-text,
+.oc-account-trigger > span,
+.oc-account-trigger > span > span:first-child {
+  min-inline-size: 0;
+}
+
+.oc-account-trigger .oc-facts-line > .oc-fact {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+}

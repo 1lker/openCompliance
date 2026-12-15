@@ -1,0 +1,297 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { apiErrorCode } from "../shared/apiError";
+import { useActionToast } from "../ui/feedback";
+import { Actions, ContentStack } from "../ui/layout";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import {
+  CONNECTOR_RELOAD_WAIT_MS,
+  connectorSettingsKey,
+  connectorSettingsQueryOptions,
+  isMultilineSecret,
+  saveConnectorSettings,
+  switchConnector,
+  type ConnectorSettingChange,
+  type ConnectorSettingField,
+  type ConnectorSettings,
+} from "./connectorSettings";
+import { providerDisplay } from "./providerDisplay";
+import type { ConnectorProvider } from "./transport";
+
+type Draft = Record<string, string>;
+
+/** What a refused save or switch says, by the server's error code. */
+function failureMessage(failure: unknown, fallback: string): string {
+  switch (apiErrorCode(failure)) {
+    case "connector_setting_set_by_environment":
+      return "The server sets one of these settings, so it is changed on the server.";
+    case "encryption_not_configured":
+      return "The server has no encryption secret, so it cannot keep keys. Set one on the server first.";
+    case "connector_unavailable":
+      return "This server does not connect real accounts.";
+    case "invalid_request":
+      return "A value is empty, too long, or not on one line.";
+    default:
+      return fallback;
+  }
+}
+
+function draftOf(fields: readonly ConnectorSettingField[]): Draft {
+  return Object.fromEntries(fields.map((field) => [field.key, field.secret ? "" : field.value ?? ""]));
+}
+
+/** What a field says under it: its hint, and where its value comes from when the app cannot change it or keeps it hidden. */
+function fieldDescription(field: ConnectorSettingField): string {
+  const notes = [field.hint];
+  if (field.source === "environment") notes.push("Set on the server, so it is changed there.");
+  else if (field.secret && field.source === "app") notes.push("Saved. Leave empty to keep it, or enter a new one to replace it.");
+  return notes.filter((note) => note.length > 0).join(" ");
+}
+
+/** The changes a submit sends: each field whose entry differs from what the server holds. A secret left empty keeps its saved value. */
+function changesOf(fields: readonly ConnectorSettingField[], draft: Draft): ConnectorSettingChange[] {
+  const changes: ConnectorSettingChange[] = [];
+  for (const field of fields) {
+    if (field.source === "environment") continue;
+    const entered = (draft[field.key] ?? "").trim();
+    if (field.secret) {
+      if (entered !== "") changes.push({ key: field.key, value: entered });
+      continue;
+    }
+    const saved = field.value ?? "";
+    if (entered === saved) continue;
+    changes.push({ key: field.key, value: entered === "" ? null : entered });
+  }
+  return changes;
+}
+
+/** The required fields still empty after this submit. */
+function missingOf(fields: readonly ConnectorSettingField[], draft: Draft): ConnectorSettingField[] {
+  return fields.filter((field) => !field.optional && field.source === "unset" && (draft[field.key] ?? "").trim() === "");
+}
+
+/**
+ * The Connect action of a connector the server has not connected (DESIGN.md pattern 1.6, form drawer): an administrator
+ * enters the account details and keys, the server seals the secrets with its encryption secret and loads its connectors
+ * again. A secret is never sent back to the browser; the form says only that one is saved. The connector can also be
+ * turned off here, which keeps it off even when the server's environment sets it up.
+ */
+export function ConnectorConnect({
+  provider,
+  access,
+  onClose,
+}: {
+  provider: ConnectorProvider;
+  access: WorkspaceAccess;
+  /**
+   * Given, only the form drawer shows, open from the start, and closing or saving it calls this: the Connect of a
+   * connector without its own page, opened from its row on Connectors.
+   */
+  onClose?: () => void;
+}) {
+  const asDrawer = onClose !== undefined;
+  const label = providerDisplay[provider].label;
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const settings = useQuery(connectorSettingsQueryOptions(access, provider));
+  const [isOpen, setIsOpenState] = useState(asDrawer);
+  const [draft, setDraft] = useState<Draft>({});
+  const [drafted, setDrafted] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
+  const reloadTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
+
+  // Opened from a row, the drawer starts from what the server holds once it has read it.
+  useEffect(() => {
+    if (!asDrawer || drafted || settings.status !== "success") return;
+    setDraft(draftOf(settings.data.fields));
+    setDrafted(true);
+  }, [asDrawer, drafted, settings.status, settings.data]);
+
+  function setIsOpen(next: boolean) {
+    setIsOpenState(next);
+    if (!next) onClose?.();
+  }
+
+  /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
+  function readAgainAfterReload(next: ConnectorSettings) {
+    queryClient.setQueryData(connectorSettingsKey(access, provider), next);
+    window.clearTimeout(reloadTimer.current);
+    reloadTimer.current = window.setTimeout(() => {
+      void queryClient.invalidateQueries();
+    }, CONNECTOR_RELOAD_WAIT_MS);
+  }
+
+  const save = useMutation({
+    mutationFn: (changes: ConnectorSettingChange[]) => saveConnectorSettings(access, provider, changes),
+    onSuccess: (next) => {
+      setIsOpen(false);
+      readAgainAfterReload(next);
+      toast.done(`${label} settings saved. The server is connecting it.`);
+    },
+    onError: (failure) => setError(failureMessage(failure, `${label} settings could not be saved.`)),
+  });
+
+  const turn = useMutation({
+    mutationFn: (on: boolean) => switchConnector(access, provider, on),
+    onSuccess: (next, on) => {
+      readAgainAfterReload(next);
+      toast.done(on ? `${label} turned on.` : `${label} turned off. Its tests stop running.`);
+    },
+    onError: (failure, on) => toast.failed(failureMessage(failure, `${label} could not be turned ${on ? "on" : "off"}.`)),
+  });
+
+  if (settings.status !== "success") {
+    if (!asDrawer) return null;
+    return (
+      <FormDrawer
+        isOpen
+        title={`Connect ${label}`}
+        submitLabel="Save and connect"
+        isSubmitting={false}
+        isSubmitDisabled
+        isDirty={false}
+        error={settings.status === "error" ? `${label} settings could not be read.` : undefined}
+        onSubmit={() => undefined}
+        onClose={() => setIsOpen(false)}
+      >
+        {null}
+      </FormDrawer>
+    );
+  }
+  const current = settings.data;
+
+  function open() {
+    setDraft(draftOf(current.fields));
+    setSubmitted(false);
+    setError("");
+    setIsOpen(true);
+  }
+
+  function submit() {
+    setSubmitted(true);
+    if (save.isPending || missingOf(current.fields, draft).length > 0) return;
+    const changes = changesOf(current.fields, draft);
+    if (changes.length === 0) {
+      setIsOpen(false);
+      return;
+    }
+    if (!current.canSaveSecrets && changes.some((change) => current.fields.find((field) => field.key === change.key)?.secret)) {
+      setError("The server has no encryption secret, so it cannot keep keys. Set one on the server first.");
+      return;
+    }
+    setError("");
+    save.mutate(changes);
+  }
+
+  if (current.turnedOff && asDrawer) {
+    return (
+      <FormDrawer
+        isOpen={isOpen}
+        title={`Connect ${label}`}
+        submitLabel={`Turn on ${label}`}
+        isSubmitting={turn.isPending}
+        isDirty={false}
+        onSubmit={() => turn.mutate(true)}
+        onClose={() => setIsOpen(false)}
+      >
+        <Banner
+          status="info"
+          role="status"
+          title={`${label} is turned off`}
+          description="Its tests do not run, even if the server sets it up. Turn it on to connect it."
+        />
+      </FormDrawer>
+    );
+  }
+
+  if (current.turnedOff) {
+    return (
+      <ContentStack>
+        <Banner
+          status="info"
+          role="status"
+          title={`${label} is turned off`}
+          description="Its tests do not run, even if the server sets it up. Turn it on to connect it."
+        />
+        <Actions>
+          <Button label={`Turn on ${label}`} variant="primary" isLoading={turn.isPending} onClick={() => turn.mutate(true)} />
+        </Actions>
+      </ContentStack>
+    );
+  }
+
+  const isDirty = isOpen && changesOf(current.fields, draft).length > 0;
+  const missing = new Set(submitted ? missingOf(current.fields, draft).map((field) => field.key) : []);
+
+  const problems = (
+    <>
+      {current.refusal && (
+        <Banner
+          status="error"
+          role="status"
+          title={`The server could not start ${label}`}
+          description={current.refusal}
+        />
+      )}
+      {current.unreadable.length > 0 && (
+        <Banner
+          status="error"
+          role="status"
+          title="A saved key cannot be read"
+          description="The server's encryption secret changed since it was saved. Enter the key again."
+        />
+      )}
+    </>
+  );
+
+  const drawer = (
+      <FormDrawer
+        isOpen={isOpen}
+        title={`Connect ${label}`}
+        subtitle="Keys are encrypted on the server and never shown again."
+        submitLabel="Save and connect"
+        isSubmitting={save.isPending}
+        isDirty={isDirty}
+        error={error || undefined}
+        onSubmit={submit}
+        onClose={() => setIsOpen(false)}
+      >
+        {asDrawer && problems}
+        {current.fields.map((field) => {
+          const shared = {
+            label: field.label,
+            description: fieldDescription(field),
+            value: draft[field.key] ?? "",
+            onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
+            isOptional: field.optional || (field.secret && field.source === "app"),
+            isDisabled: save.isPending || field.source === "environment",
+            status: missing.has(field.key) ? { type: "error" as const, message: `Enter the ${field.label.toLowerCase()}.` } : undefined,
+          };
+          return isMultilineSecret(field)
+            ? <TextArea key={field.key} {...shared} />
+            : <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
+        })}
+      </FormDrawer>
+  );
+
+  if (asDrawer) return drawer;
+
+  return (
+    <ContentStack>
+      {problems}
+      <Actions>
+        <Button label={`Connect ${label}`} variant="primary" onClick={open} />
+        <Button label="Turn off" variant="secondary" isLoading={turn.isPending} onClick={() => turn.mutate(false)} />
+      </Actions>
+      {drawer}
+    </ContentStack>
+  );
+}

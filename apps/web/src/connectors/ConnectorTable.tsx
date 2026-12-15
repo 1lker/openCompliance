@@ -11,14 +11,17 @@ import {
   type ConnectorCoverageSummary,
 } from "../connector-coverage/summary";
 import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
 import { InlineFacts, RegisterTable, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
+import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth } from "./connectionState";
-import { providerDisplay } from "./providerDisplay";
+import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
+import { isScreenless, type ScreenlessConnectorProvider } from "./sections";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -94,6 +97,10 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   ),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
+  // Project IDs start with a letter; an organization scope lists the numeric organization ID alone.
+  google_cloud: ({ resources }) => (
+    resources.length === 1 && /^[0-9]+$/.test(resources[0]!) ? "Every project in the organization" : count(resources.length, "project", "projects")
+  ),
   supabase: ({ resources }) => count(resources.length, "organization", "organizations"),
   vercel: ({ resources }) => count(resources.length, "team", "teams"),
   cloudflare: ({ resources }) => count(resources.length, "account", "accounts"),
@@ -119,6 +126,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   // Deel's settings name no organization, so the inventory lists its fixed target.
   deel: () => providerDisplay.deel.resources,
   sophos_central: () => providerDisplay.sophos_central.resources,
+  fleet: ({ resources }) => resources[0] ?? providerDisplay.fleet.resources,
   snowflake: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.snowflake.resources),
   tenable_vm: ({ resources }) => (resources.length > 0 ? count(resources.length, "deployment", "deployments") : providerDisplay.tenable_vm.resources),
   qualys_vmdr: ({ resources }) => (resources.length > 0 ? count(resources.length, "platform", "platforms") : providerDisplay.qualys_vmdr.resources),
@@ -144,10 +152,10 @@ const NO_SECRET_REFERENCE = "No secret reference";
 
 /**
  * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
- * not enabled, a quiet "Not enabled" (a badge only for a state that needs action).
+ * not connected, a quiet "Not connected" (a badge only for a state that needs action).
  */
 function RowStatus({ row }: { row: ConnectorRow }) {
-  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">Not enabled</Text>;
+  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{NOT_ENABLED}</Text>;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
   if (health === "failed") return <Text type="supporting" color="secondary">{NOT_AVAILABLE}</Text>;
@@ -251,7 +259,6 @@ function OwnSecretReference({ provider, read }: { provider: ConnectorProvider; r
   if (read.status === "loading") return <Pending />;
   if (read.status === "failed") return <Text color="secondary">{NOT_AVAILABLE}</Text>;
   const { credential } = read.connection;
-  if (credential.kind === "named") return <Text>{credential.text}</Text>;
   if (credential.kind === "none") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
   const { label, setup } = providerDisplay[provider];
   if (setup.href === null) return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
@@ -337,6 +344,11 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
   ];
 }
 
+/** The connectors an administrator connects from the app, and so can turn off: every one with its own account. */
+function canTurnOff(provider: ConnectorProvider): boolean {
+  return provider !== "email_domain" && provider !== "people_joins";
+}
+
 /**
  * Every connector the release ships, one row each at every width (list-row spec): the logo and name (its own page) with
  * one status at the end of the title line, over what it reads, its test count (its tests peek) and its last complete run
@@ -345,50 +357,81 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
 export default function ConnectorTable({
   rows,
   coverageByProvider,
+  coveragePending,
+  coverageFailed,
   hasFrameworks = false,
   inspectedProvider = null,
   onInspectCoverage,
   onAction,
+  onTurnOff,
+  onConnect,
   emptyState,
 }: {
   rows: ConnectorRow[];
+  coveragePending: boolean;
+  coverageFailed: boolean;
   coverageByProvider?: ReadonlyMap<ConnectorProvider, ConnectorCoverageSummary>;
   hasFrameworks?: boolean;
   inspectedProvider?: ConnectorProvider | null;
   onInspectCoverage?: (provider: ConnectorProvider) => void;
   onAction: (connector: Connector, action: ConnectorAction) => void;
+  /** Turns a connected connector off, from its row's "⋯"; absent where the viewer cannot. */
+  onTurnOff?: (provider: ConnectorProvider) => void;
+  /** Opens the Connect form of a connector without its own page that the server has not connected, from its row's "⋯". */
+  onConnect?: (provider: ScreenlessConnectorProvider) => void;
   emptyState?: ReactNode;
 }) {
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
-  const anyMenu = rows.some((row) => row.kind === "inventory" && actionsFor(row.connector, () => undefined).length > 0);
+  const rowItems = (row: ConnectorRow): MoreMenuProps["items"] => {
+    const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+    // A connector without its own page is connected from its row; one with a page is connected and turned off there.
+    if (onConnect && row.kind === "not_enabled" && isScreenless(row.provider)) {
+      const provider = row.provider;
+      return [{ label: "Connect", onClick: () => onConnect(provider) }];
+    }
+    // A row still reading its state offers nothing yet.
+    if (!onTurnOff || row.kind === "not_enabled" || !canTurnOff(row.provider) || connectorRowHealth(row) === "loading") return own;
+    return [
+      ...own,
+      ...(own.length > 0 ? [{ type: "divider" as const }] : []),
+      { label: "Turn off", onClick: () => onTurnOff(row.provider) },
+    ];
+  };
+  const anyMenu = rows.some((row) => rowItems(row).length > 0);
   const column: TableColumn<ConnectorRow> = {
     key: "connector",
     header: "Connector",
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
       const coverage = coverageByProvider?.get(row.provider);
-      const items = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
+      const items = rowItems(row);
+      const detail = statusDetail(row);
+      const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
+        : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
+      const detailTitle = typeof detail === "string" ? detail : detail ? "Disconnected"
+        : lastRun ? `Last run ${formatDate(lastRun)}` : undefined;
+      const effort = connectionEffort[row.provider];
+      const summary = supportingText(row);
+      const requirements = coverage && hasFrameworks
+        ? count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")
+        : undefined;
+      const unavailable = coverageFailed && !coverage ? `Tests: ${NOT_AVAILABLE}` : undefined;
+      const tests = coverage ? (
+        <TestsFact
+          provider={row.provider}
+          summary={coverage}
+          hasFrameworks={hasFrameworks}
+          selected={inspectedProvider === row.provider}
+          onInspect={onInspectCoverage}
+        />
+      ) : coveragePending ? <Pending /> : unavailable;
       return (
         <RowSummary
           title={<ConnectorTitle row={row} />}
           status={<RowStatus row={row} />}
-          meta={(
-            <InlineFacts
-              items={[
-                supportingText(row),
-                coverage && (
-                  <TestsFact
-                    provider={row.provider}
-                    summary={coverage}
-                    hasFrameworks={hasFrameworks}
-                    selected={inspectedProvider === row.provider}
-                    onInspect={onInspectCoverage}
-                  />
-                ),
-                statusDetail(row) ?? lastRunFact(row),
-              ]}
-            />
-          )}
+          metaTitle={[detailTitle, coverage ? testCountLabel(coverage.testCount) : unavailable, requirements, summary, effort]
+            .filter(Boolean).join(" · ")}
+          meta={<InlineFacts items={[detail ?? lastRunFact(row), tests, requirements, summary, effort]} />}
           menu={items.length > 0 ? (
             <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
           ) : undefined}

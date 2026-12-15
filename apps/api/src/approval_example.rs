@@ -15,10 +15,18 @@ use crate::{
     github_store, members::example_roster as roster, oidc_store,
 };
 
+mod audit_requests;
+mod connectors;
 pub(crate) mod content;
+mod evidence_readiness;
+mod privacy;
 mod program;
 mod program_content;
+mod public_signals;
+mod samples;
 pub(crate) mod switch;
+mod templates;
+mod test_owner;
 #[cfg(test)]
 mod tests;
 
@@ -56,6 +64,12 @@ pub(crate) fn require_local_settings() -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Whether the approval example is to be served to the public, read-only
+/// (`PUBLIC_EXAMPLE=true`, with `APPROVAL_EXAMPLE=true`).
+pub(crate) fn public_requested() -> bool {
+    env::var("PUBLIC_EXAMPLE").is_ok_and(|value| value == "true")
 }
 
 /// Whether the approval example is requested (`APPROVAL_EXAMPLE=true`).

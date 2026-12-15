@@ -1,15 +1,15 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
-import { EMAIL_MAX, SEARCH_DEBOUNCE_MS } from "../shared/limits";
+import { EMAIL_MAX, REGISTER_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, FilterBar, Page, PageFailure } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
@@ -26,6 +26,7 @@ import {
 } from "./transport";
 import { useHandover } from "./useHandover";
 import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type MutationFailure } from "./useMembers";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
@@ -448,13 +449,7 @@ export default function MembersView({
   if (vm.status === "unavailable") {
     return (
       <Page type="register" actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Members unavailable"
-          description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -483,13 +478,7 @@ export default function MembersView({
   const isPaged = vm.page > 1 || vm.hasMore;
   const hasSearch = vm.shownSearch.length > 0;
   const noun = count === 1 ? "member" : "members";
-  const countText = hasSearch
-    ? isPaged
-      ? `Showing ${count} matching ${noun}`
-      : `${count} matching ${noun}`
-    : isPaged
-      ? `Showing ${count} ${noun}`
-      : `${count} ${noun}`;
+  const countText = hasSearch ? `${count} matching ${noun}` : `${count} ${noun}`;
   const isEmptyWorkspace = Boolean(vm.current) && count === 0 && vm.page === 1 && !hasSearch && vm.search.length === 0;
   const notice = vm.status === "error" ? (
     <PageFailure
@@ -512,9 +501,10 @@ export default function MembersView({
     />
   ) : undefined;
   const pagination = isPaged ? (
-    <Pagination
-      variant="none"
+    <Pager
       page={vm.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={count}
       hasMore={vm.hasMore}
       onChange={handlePageChange}
       isDisabled={!vm.settled}

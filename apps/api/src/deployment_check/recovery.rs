@@ -40,6 +40,7 @@ fn purpose_tag(purpose: Purpose) -> &'static str {
         Purpose::NotificationSmtpPassword => "notification_smtp_password",
         Purpose::NotificationDestinationUrl => "notification_destination_url",
         Purpose::NotificationWebhookSecret => "notification_webhook_secret",
+        Purpose::ConnectorSetting => "connector_setting",
     }
 }
 
@@ -59,6 +60,7 @@ fn parse_purpose_tag(tag: &str) -> Option<Purpose> {
         Purpose::NotificationSmtpPassword,
         Purpose::NotificationDestinationUrl,
         Purpose::NotificationWebhookSecret,
+        Purpose::ConnectorSetting,
     ];
     ALL.iter()
         .copied()
@@ -127,6 +129,7 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                        UNION SELECT content_digest FROM evidence_document_versions
                              WHERE tombstoned_at IS NULL
                        UNION SELECT content_digest FROM external_finding_report_files
+                       UNION SELECT content_digest FROM training_material_files
                        UNION SELECT source_sha256 FROM prowler_scan_imports
                              WHERE tombstoned_at IS NULL
                        UNION SELECT redacted_content_digest FROM evidence_redactions
@@ -221,7 +224,13 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                         || E'\\\\x00'::bytea || convert_to(id::text, 'UTF8'),
                     sealed_signing_secret
                FROM notification_destinations
-              WHERE sealed_signing_secret IS NOT NULL",
+              WHERE sealed_signing_secret IS NOT NULL
+             UNION ALL
+             SELECT 'connector_setting',
+                    convert_to(provider, 'UTF8') || E'\\\\x00'::bytea || convert_to(setting, 'UTF8'),
+                    sealed_value
+               FROM connector_settings
+              WHERE sealed_value IS NOT NULL",
         )
         .fetch_all(&mut *tx)
         .await?;

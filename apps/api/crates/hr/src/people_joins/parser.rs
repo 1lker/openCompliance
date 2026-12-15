@@ -9,7 +9,6 @@
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use crate::{hr_roster::PersonScreening, limits, training_roster::TrainingStatus};
@@ -184,8 +183,7 @@ pub struct ParsedImport<T> {
 
 /// Lowercase hexadecimal SHA-256 digest of `bytes`.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    format!("{digest:x}")
+    open_compliance_core::canonical_json::sha256_hex(bytes)
 }
 
 fn normalize_header(raw: &str) -> String {

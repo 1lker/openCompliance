@@ -467,11 +467,11 @@ pub async fn list(
                      starts_with(lower(record.title), lower($5)) DESC NULLS LAST,",
                 ),
             };
-            sqlx::query_as::<_, ActivityRecord>(&format!(
+            sqlx::query_as::<_, ActivityRecord>(sqlx::AssertSqlSafe(format!(
                 "SELECT record.id, record.title, record.detail, record.recorded_at, record.state
                  FROM ({source} {one}) record {matching}
                  ORDER BY {closest} {order} LIMIT $7"
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(reach.owner)
             .bind(reach.with_acceptances)

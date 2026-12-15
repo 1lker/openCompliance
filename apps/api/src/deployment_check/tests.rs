@@ -33,6 +33,7 @@ fn base_report() -> Report {
         intune: OptionalConfiguration::Disabled,
         jamf_pro: OptionalConfiguration::Disabled,
         kandji: OptionalConfiguration::Disabled,
+        fleet: OptionalConfiguration::Disabled,
         encryption_secret: OptionalConfiguration::Disabled,
         azure_devops: OptionalConfiguration::Disabled,
         bitbucket: OptionalConfiguration::Disabled,
@@ -52,6 +53,7 @@ fn base_report() -> Report {
         snowflake: OptionalConfiguration::Disabled,
         tenable_vm: OptionalConfiguration::Disabled,
         qualys_vmdr: OptionalConfiguration::Disabled,
+        version: "dev",
     }
 }
 

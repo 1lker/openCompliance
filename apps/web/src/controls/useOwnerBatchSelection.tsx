@@ -1,0 +1,157 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { TableSelectionToolbar, type TablePlugin } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { BULK_SELECTION_MAX } from "../shared/limits";
+import { useIsNarrow } from "../ui/breakpoints";
+import { useActionToast } from "../ui/feedback";
+import { SelectionToolbarFrame, useBulkSelection } from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OwnerBatchDialog, type OwnerBatchRegister } from "./BulkReassignOwnerDialog";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
+import type { OwnerBatchOutcome } from "./ownerBatchTransport";
+
+type Reason = SkippedOwnerItem["reason"];
+
+export type OwnerBatchSelection<T extends Record<string, unknown>> = {
+  /** The table's `plugins`, or `undefined` when the member cannot change owners in a batch or the screen is narrow. */
+  plugins: { selection: TablePlugin<T> } | undefined;
+  /** The selection toolbar with Reassign owner while rows are selected, for `SelectionToolbarSlot`. */
+  selectionToolbar: ReactNode;
+  /** The notice naming the selected records the batch left as they were, for the page's `notice`. */
+  notice: ReactNode;
+  /** The owner dialog, for the page's `overlays`. */
+  dialog: ReactNode;
+};
+
+/**
+ * Row selection with one bulk action, Reassign owner, for a register whose owner batch answers record IDs
+ * (Vendors, Incidents): the selection toolbar, the owner dialog, the done toast and the notice for skipped rows.
+ */
+export function useOwnerBatchSelection<T extends Record<string, unknown>>({
+  access,
+  rows,
+  getLabel,
+  canReassign,
+  register,
+  toolbarLabel,
+  scopeKey,
+  tableRef,
+  onAccessChange,
+  onReassigned,
+}: {
+  access: WorkspaceAccess;
+  rows: readonly T[];
+  getLabel: (row: T) => string;
+  canReassign: boolean;
+  register: OwnerBatchRegister<OwnerBatchOutcome<Reason>>;
+  /** The selection toolbar's accessible name, for example `Bulk vendor actions`. */
+  toolbarLabel: string;
+  /** What the selection, the dialog and the notice belong to: they end when it changes (workspace, member, list). */
+  scopeKey: string;
+  tableRef: RefObject<HTMLTableElement | null>;
+  onAccessChange: (error?: ApiError) => void;
+  /** After a batch: the IDs that changed, to refresh the list and mark a single changed row. */
+  onReassigned: (updatedIds: readonly string[]) => void;
+}): OwnerBatchSelection<T> {
+  const narrow = useIsNarrow();
+  const toast = useActionToast();
+  const enabled = canReassign && !narrow;
+  const selection = useBulkSelection({
+    rows,
+    idKey: "id",
+    getLabel,
+    limit: BULK_SELECTION_MAX,
+    scopeKey: JSON.stringify([access.workspaceId, access.memberId, access.role, canReassign]),
+  });
+  const [targets, setTargets] = useState<{ id: string; title: string }[] | null>(null);
+  const targetIds = useMemo(() => targets?.map((target) => target.id) ?? null, [targets]);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
+  const [shownScope, setShownScope] = useState(scopeKey);
+  if (shownScope !== scopeKey) {
+    setShownScope(scopeKey);
+    setTargets(null);
+    setSkippedNotice(null);
+  }
+  useEffect(() => {
+    if (skippedNotice) bannerRef.current?.scrollIntoView({ block: "nearest" });
+  }, [skippedNotice]);
+  const plugins = useMemo(
+    () => (enabled ? { selection: selection.plugin } : undefined),
+    [enabled, selection.plugin],
+  );
+
+  function open() {
+    const chosen = selection.items.map(({ id, label }) => ({ id, title: label }));
+    if (chosen.length > 0) setTargets(chosen);
+  }
+
+  function finish(outcome: OwnerBatchOutcome<Reason>) {
+    const titleById = new Map<string, string>();
+    for (const row of rows) titleById.set(String(row.id), getLabel(row));
+    for (const target of targets ?? []) titleById.set(target.id, target.title);
+    const { one, many } = register.noun;
+    selection.clear();
+    setTargets(null);
+    setSkippedNotice(outcome.skipped.length > 0
+      ? {
+        updatedCount: outcome.updated.length,
+        skipped: outcome.skipped.map((item) => ({
+          id: item.id,
+          title: titleById.get(item.id) ?? `A ${one}`,
+          reason: item.reason,
+        })),
+      }
+      : null);
+    const count = outcome.updated.length;
+    if (count > 0) toast.done(count === 1 ? `1 ${one} reassigned.` : `${count} ${many} reassigned.`);
+    onReassigned(outcome.updated.map((item) => item.id));
+    tableRef.current?.focus({ preventScroll: true });
+  }
+
+  const selectionToolbar = enabled && selection.state.hasSelection ? (
+    <SelectionToolbarFrame aria-label={toolbarLabel}>
+      <TableSelectionToolbar
+        selection={selection.state}
+        label={`Selected ${register.noun.many}`}
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => <Text as="span" role="status">{selection.countLabel(count)}</Text>}
+        startContent={<Button label="Reassign owner" variant="secondary" onClick={open} />}
+      />
+    </SelectionToolbarFrame>
+  ) : undefined;
+
+  const notice = skippedNotice ? (
+    <Banner
+      ref={bannerRef}
+      status="info"
+      role="status"
+      title={skippedNoticeTitle(skippedNotice, register.noun)}
+      description={skippedNoticeDescription(skippedNotice.skipped, register.noun)}
+      isDismissable
+      onDismiss={() => setSkippedNotice(null)}
+    />
+  ) : undefined;
+
+  const dialog = (
+    <OverlayPresence value={canReassign ? targetIds : null}>
+      {(ids) => (
+        <OwnerBatchDialog
+          isOpen
+          access={access}
+          selectedIds={ids}
+          register={register}
+          onClose={() => setTargets(null)}
+          onSuccess={finish}
+          onAccessChange={onAccessChange}
+          returnFocusFallbackRef={tableRef}
+        />
+      )}
+    </OverlayPresence>
+  );
+
+  return { plugins, selectionToolbar, notice, dialog };
+}

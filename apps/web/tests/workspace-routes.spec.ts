@@ -10,6 +10,8 @@ import type { components } from "../src/generated/schema";
 import {
   canonicalOrLegacyViewForPath,
   homePath,
+  publicTrustCenterAccessPath,
+  unsubscribePath,
   publicTrustCenterPath,
   viewForPath,
   viewPaths,
@@ -281,6 +283,8 @@ test("opens every workspace view at its own path", async () => {
     }
     expect(routesByPath.has(homePath), `missing home route at ${homePath}`).toBe(true);
     expect(routesByPath.has(publicTrustCenterPath), `missing public Trust Center route at ${publicTrustCenterPath}`).toBe(true);
+    expect(routesByPath.has(publicTrustCenterAccessPath), `missing Trust Center access link route at ${publicTrustCenterAccessPath}`).toBe(true);
+    expect(routesByPath.has(unsubscribePath), `missing email unsubscribe route at ${unsubscribePath}`).toBe(true);
     expect(routesByPath.has("$"), "missing unknown-path catch-all route").toBe(true);
 
     const detailRoutes: [string, WorkspaceView, WorkspaceChildRoute][] = [];
@@ -290,6 +294,8 @@ test("opens every workspace view at its own path", async () => {
         routePath === homePath
         || viewByCanonicalPath.has(routePath)
         || routePath === publicTrustCenterPath
+        || routePath === publicTrustCenterAccessPath
+        || routePath === unsubscribePath
         || routePath === "$"
       ) {
         continue;
@@ -469,7 +475,9 @@ test("opens every workspace view at its own path", async () => {
       );
       expect(redirected.replace, `legacy redirect ${routePath} must use replace: true`).toBe(true);
       const dest = new URL(redirected.href, "http://localhost");
-      expect(dest.search, `legacy redirect ${routePath} search`).toBe("?probe=1");
+      // The old setup-check address opens Server health, where its probes now live.
+      const expectedSearch = routePath === "/setup-check" ? "?probe=1&section=server-health" : "?probe=1";
+      expect(dest.search, `legacy redirect ${routePath} search`).toBe(expectedSearch);
       expect(dest.hash, `legacy redirect ${routePath} hash`).toBe("#sec");
       expect(
         registeredCanonicalSamplePaths.has(dest.pathname),
@@ -484,6 +492,8 @@ test("opens every workspace view at its own path", async () => {
     // 8. Public Trust Center route and catch-all unknown-path route.
     const publicRoute = routesByPath.get(publicTrustCenterPath)!;
     expect(await loadRouteScreenName(publicRoute, publicTrustCenterPath)).toBe("PublicTrustCenterScreen");
+    const accessRoute = routesByPath.get(publicTrustCenterAccessPath)!;
+    expect(await loadRouteScreenName(accessRoute, publicTrustCenterAccessPath)).toBe("PublicTrustCenterAccessScreen");
 
     const unknownRoute = routesByPath.get("$")!;
     expect((await runBeforeLoad(unknownRoute, { pathname: "/missing-page" })).ok, "unknown path stays put").toBe(true);

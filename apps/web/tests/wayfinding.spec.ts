@@ -351,7 +351,7 @@ async function mockControl16(page: Page) {
   );
 }
 
-test("area-down breadcrumbs name the area down to the current record across Controls, Connectors, Settings, and Audits", async ({ page }) => {
+test("area-down breadcrumbs name the areas above the current page, never the page itself, across Controls, Connectors, Settings, and Audits", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await routeContinuity(page, operator);
   await mockControl16(page);
@@ -383,29 +383,29 @@ test("area-down breadcrumbs name the area down to the current record across Cont
     route.fulfill({ json: { access: operator, events: [], nextAfter: null } }),
   );
 
-  // Program / Controls / Periodic access review (exact segment array, no duplicates)
+  // Program / Controls above the control's title (exact segment array, no duplicates)
   await page.goto("/controls/16");
   await expect(page.getByRole("heading", { level: 1, name: reviewControl.title, exact: true })).toBeVisible();
   const controlCrumb = page.getByRole("navigation", { name: "Control navigation", exact: true });
-  expect(await readBreadcrumbSegments(controlCrumb)).toEqual(["Program", "Controls", reviewControl.title]);
+  expect(await readBreadcrumbSegments(controlCrumb)).toEqual(["Program", "Controls"]);
 
-  // Evidence / Connectors / GitHub
+  // Evidence / Connectors above GitHub
   await page.goto("/github");
   await expect(page.getByRole("heading", { level: 1, name: "GitHub", exact: true })).toBeVisible();
   const githubCrumb = page.getByRole("navigation", { name: "Page location", exact: true });
-  expect(await readBreadcrumbSegments(githubCrumb)).toEqual(["Evidence", "Connectors", "GitHub"]);
+  expect(await readBreadcrumbSegments(githubCrumb)).toEqual(["Evidence", "Connectors"]);
 
-  // Settings / Activity log: a page from the foot of the Settings list (sections in the Settings dialog have none)
+  // Settings above Activity log: a page from the foot of the Settings list (sections in the Settings dialog have none)
   await page.goto("/settings/activity");
   await expect(page.getByRole("heading", { level: 1, name: "Activity log", exact: true })).toBeVisible();
   const settingsCrumb = page.getByRole("navigation", { name: "Page location", exact: true });
-  expect(await readBreadcrumbSegments(settingsCrumb)).toEqual(["Settings", "Activity log"]);
+  expect(await readBreadcrumbSegments(settingsCrumb)).toEqual(["Settings"]);
 
-  // Audits / Audit engagements / FY2026 SOC 2 Type II
+  // Audits / Audit engagements above FY2026 SOC 2 Type II
   await page.goto("/audits/engagements?engagement=eng-1");
   await expect(page.getByRole("heading", { level: 1, name: "FY2026 SOC 2 Type II", exact: true })).toBeVisible();
   const auditCrumb = page.getByRole("navigation", { name: "Audit engagement navigation", exact: true });
-  expect(await readBreadcrumbSegments(auditCrumb)).toEqual(["Audits", "Audit engagements", "FY2026 SOC 2 Type II"]);
+  expect(await readBreadcrumbSegments(auditCrumb)).toEqual(["Audits", "Audit engagements"]);
 
   // Single-segment Evidence list suppresses the lone breadcrumb above <h1>Evidence</h1>.
   await page.goto("/evidence");
@@ -736,14 +736,14 @@ test("arrival back link stays on the arrival page only and clears on the next in
   const readOriginState = () =>
     page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin);
 
-  // 1. Settings › Workspace -> Manage connectors (/connectors) -> AWS (/aws): clears on second click.
-  await page.goto("/settings/workspace");
-  await expect(page.getByRole("heading", { level: 1, name: "Workspace", exact: true })).toBeVisible();
+  // 1. Settings › Server health -> Manage connectors (/connectors) -> AWS (/aws): clears on second click.
+  await page.goto("/settings/workspace?section=server-health");
+  await expect(page.getByRole("heading", { level: 1, name: "Server health", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Show full check", exact: true }).click();
   await page.getByRole("link", { name: "Manage connectors", exact: true }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe("/connectors");
   await expect(arrivalNav).toBeVisible();
-  await expect(arrivalNav).toContainText("Settings · Workspace");
+  await expect(arrivalNav).toContainText("Settings · Server health");
 
   await page.getByRole("link", { name: /^AWS\b/ }).first().click();
   const openConn = page.getByRole("link", { name: "Open connection", exact: true });
@@ -755,11 +755,11 @@ test("arrival back link stays on the arrival page only and clears on the next in
   await expect(arrivalNav).toHaveCount(0);
   expect(await readOriginState()).toBeUndefined();
 
-  // 2. AWS -> Open Workspace settings (/settings/workspace) -> Members (/settings/members): clears on sidebar click.
+  // 2. AWS -> Server health -> Members (/settings/members): clears on sidebar click.
   // A connected connection offers Workspace settings in its menu; an unconnected one offers its setup guide.
   await page.getByRole("button", { name: "AWS connection actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Open Workspace settings", exact: true }).click();
-  await expect.poll(() => new URL(page.url()).pathname).toBe("/settings/workspace");
+  await expect(page).toHaveURL(/\/settings\/workspace\?section=server-health$/);
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("AWS");
 
@@ -781,7 +781,7 @@ test("arrival back link stays on the arrival page only and clears on the next in
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("Home · Needs attention");
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("details");
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("Home · Needs attention");

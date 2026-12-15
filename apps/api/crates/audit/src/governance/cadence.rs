@@ -154,7 +154,7 @@ async fn load_cadence(
     due_soon: Option<i32>,
 ) -> Result<GovernanceCadence, AppError> {
     let today = today_utc(connection).await?;
-    let row = sqlx::query_as::<_, CadenceRow>(&format!(
+    let row = sqlx::query_as::<_, CadenceRow>(sqlx::AssertSqlSafe(format!(
         "SELECT c.internal_audit_interval_months, c.internal_audit_next_due_on,
                 c.management_review_interval_months, c.management_review_next_due_on,
                 c.effectiveness_check_days, c.updated_at,
@@ -162,7 +162,7 @@ async fn load_cadence(
          FROM program_governance_cadences c
          WHERE c.workspace_id = $1",
         updated_by = person_json("c.workspace_id", "c.updated_by_member_id"),
-    ))
+    )))
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await

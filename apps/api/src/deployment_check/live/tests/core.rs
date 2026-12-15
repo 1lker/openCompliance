@@ -672,6 +672,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
         kandji: ConnectorSetup::Disabled,
+        fleet: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
@@ -753,6 +754,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
             ProbeId::IntuneConnection,
             ProbeId::JamfProConnection,
             ProbeId::KandjiConnection,
+            ProbeId::FleetConnection,
             ProbeId::AzureDevopsConnection,
             ProbeId::BitbucketConnection,
             ProbeId::GitlabConnection,
@@ -794,6 +796,11 @@ fn the_aws_probe_names_why_the_connector_was_refused() {
     for (setting, code) in [
         ("OPEN_COMPLIANCE_AWS_WORKSPACE", "workspace_invalid"),
         ("OPEN_COMPLIANCE_AWS_ACCOUNT_ID", "account_id_invalid"),
+        ("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "access_key_invalid"),
+        (
+            "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
+            "access_key_invalid",
+        ),
         ("OPEN_COMPLIANCE_AWS_ROLE_ARN", "role_invalid"),
         ("OPEN_COMPLIANCE_AWS_EXTERNAL_ID", "role_invalid"),
         ("OPEN_COMPLIANCE_AWS_REGIONS", "regions_invalid"),

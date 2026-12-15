@@ -7,7 +7,8 @@
 //!   organizational entity and an environment in scope today; the newest Statement of
 //!   Applicability names every control.
 //! - **Controls and owners:** every requirement of each active framework has a mapped control;
-//!   every control's owner may still own it; every applicable control has its next review date.
+//!   every program responsibility has a holder who still belongs to the workspace; every
+//!   control's owner may still own it; every applicable control has its next review date.
 //! - **Policies:** the policies each active framework's readiness counts are in force.
 //! - **Evidence:** the required evidence documents each active framework's readiness counts are
 //!   collected.
@@ -44,7 +45,11 @@ use crate::{
         ConnectorState, GoogleWorkspaceConfig,
         routes::{Configs, connector_states},
     },
-    control_register::{CONTROL_OWNERS, current_control_definitions, reviews::review_due_on},
+    control_register::{
+        CONTROL_OWNERS, current_control_definitions,
+        responsibilities::{self, ResponsibilityKey},
+        reviews::review_due_on,
+    },
     errors,
     framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, readiness},
     test_catalog_routes::{
@@ -55,6 +60,9 @@ use crate::{
 
 /// The kinds of program scope entry: system, organizational entity and environment.
 pub(crate) const SCOPE_KINDS: i64 = 3;
+
+/// The program responsibilities every workspace has.
+pub(crate) const RESPONSIBILITIES: i64 = ResponsibilityKey::ALL.len() as i64;
 
 /// The stages of the checklist, in the order a first audit takes them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
@@ -85,6 +93,9 @@ pub enum StepKey {
     ApplicabilityRecorded,
     /// Per active framework: requirements with a mapped control, out of its requirements.
     RequirementsMapped,
+    /// Program responsibilities with a holder who still belongs to the workspace, out of every
+    /// responsibility.
+    ResponsibilitiesAssigned,
     /// Controls whose owner may still own them, out of every control.
     OwnersAssigned,
     /// Applicable controls with a next review date, out of every applicable control.
@@ -120,6 +131,7 @@ impl StepKey {
             Self::ScopeRecorded => "scope_recorded",
             Self::ApplicabilityRecorded => "applicability_recorded",
             Self::RequirementsMapped => "requirements_mapped",
+            Self::ResponsibilitiesAssigned => "responsibilities_assigned",
             Self::OwnersAssigned => "owners_assigned",
             Self::ReviewsScheduled => "reviews_scheduled",
             Self::PoliciesInForce => "policies_in_force",
@@ -248,6 +260,8 @@ pub(crate) struct Counted {
     pub(crate) controls: i64,
     pub(crate) in_statement: i64,
     pub(crate) owned: i64,
+    /// Program responsibilities with a holder, out of [`RESPONSIBILITIES`].
+    pub(crate) responsibilities_held: i64,
     pub(crate) applicable: i64,
     pub(crate) scheduled: i64,
     pub(crate) assigned: i64,
@@ -389,6 +403,11 @@ fn stages(counted: &Counted) -> Vec<Stage> {
                     StepKey::RequirementsMapped,
                     framework_counts(|entry| (entry.pack.mapped, entry.pack.requirements)),
                 ),
+                every(
+                    StepKey::ResponsibilitiesAssigned,
+                    counted.responsibilities_held,
+                    RESPONSIBILITIES,
+                ),
                 every(StepKey::OwnersAssigned, counted.owned, counted.controls),
                 every(
                     StepKey::ReviewsScheduled,
@@ -486,7 +505,7 @@ async fn pair(
     sql: &str,
     workspace: &str,
 ) -> Result<(i64, i64), AppError> {
-    sqlx::query_as::<_, (i64, i64)>(sql)
+    sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(sql))
         .bind(workspace)
         .fetch_one(connection)
         .await
@@ -502,7 +521,7 @@ pub(crate) async fn count_records(
     let workspace = member.workspace_id.as_str();
     // The custom packs are counted in the statement that lists the active ones, so the active
     // packs never outnumber the packs the workspace can activate.
-    let active = sqlx::query_as::<_, ActivePackRow>(&format!(
+    let active = sqlx::query_as::<_, ActivePackRow>(sqlx::AssertSqlSafe(format!(
         "SELECT p.origin, p.framework, p.edition, p.name,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
@@ -525,7 +544,7 @@ pub(crate) async fn count_records(
          ) latest ON latest.active
          WHERE p.workspace_id = $1
          ORDER BY p.id"
-    ))
+    )))
     .bind(workspace)
     .fetch_all(&mut *connection)
     .await
@@ -574,7 +593,7 @@ pub(crate) async fn count_records(
         in_statement,
         scheduled,
         applicable,
-    } = sqlx::query_as::<_, ControlCounts>(&format!(
+    } = sqlx::query_as::<_, ControlCounts>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FILTER (WHERE EXISTS (
                     SELECT 1 FROM workspace_members owner
                     WHERE owner.workspace_id = $1
@@ -598,7 +617,7 @@ pub(crate) async fn count_records(
         owners = CONTROL_OWNERS.member_sql("owner"),
         due_on = review_due_on("$1", "control.id", "control.definition"),
         controls = current_control_definitions(),
-    ))
+    )))
     .bind(workspace)
     .fetch_one(&mut *connection)
     .await
@@ -683,6 +702,9 @@ pub(crate) async fn count_records(
         workspace,
     )
     .await?;
+    let responsibilities_held = responsibilities::holders(&mut *connection, workspace)
+        .await?
+        .len() as i64;
     Ok(Counted {
         available_packs: catalogue::all().len() as i64 + custom,
         active_packs,
@@ -691,6 +713,7 @@ pub(crate) async fn count_records(
         controls,
         in_statement,
         owned,
+        responsibilities_held,
         applicable,
         scheduled,
         assigned,
@@ -829,6 +852,7 @@ mod tests {
             controls: 62,
             in_statement: 62,
             owned: 62,
+            responsibilities_held: RESPONSIBILITIES,
             applicable: 60,
             scheduled: 60,
             assigned: 4,

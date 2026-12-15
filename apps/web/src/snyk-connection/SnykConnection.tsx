@@ -42,6 +42,7 @@ import {
   type SnykTestSummary,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const SNYK_MARK = { kind: "connector", id: "snyk" } as const;
 
@@ -312,13 +313,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={SNYK_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          announcement="status"
-          title="The Snyk connection is unavailable"
-          description="Only an operator of this workspace can see the Snyk connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

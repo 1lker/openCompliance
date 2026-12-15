@@ -3032,7 +3032,7 @@ async fn access_events_kind_check_never_drops_earlier_kinds_across_migrations() 
         let mut applied_through = 0usize;
 
         for (idx, migration) in all.iter().enumerate() {
-            let touches_table = migration.sql.to_ascii_lowercase().contains("access_events");
+            let touches_table = migration.sql.as_str().to_ascii_lowercase().contains("access_events");
             let is_last = idx + 1 == all.len();
             if !touches_table && !is_last {
                 continue;

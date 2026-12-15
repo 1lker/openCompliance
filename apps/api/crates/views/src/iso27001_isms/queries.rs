@@ -45,6 +45,10 @@ pub(super) struct TreatmentItemSummaryRow {
 
 #[derive(FromRow)]
 pub(super) struct ClauseRegisterCounts {
+    pub(super) context_count: i64,
+    pub(super) parties_count: i64,
+    pub(super) roles_count: i64,
+    pub(super) metrics_count: i64,
     pub(super) scope_entries_active: i64,
     pub(super) active_scope_periods: i64,
     pub(super) policies_total: i64,
@@ -90,8 +94,16 @@ pub(super) async fn read_clause_register_counts(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<ClauseRegisterCounts, AppError> {
-    sqlx::query_as(&format!(
-        "SELECT
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH registers AS (
+            SELECT kind, count(*) AS total FROM isms_register_revisions
+            WHERE workspace_id = $1 AND revision = 1 GROUP BY kind
+         )
+         SELECT
+            COALESCE((SELECT total FROM registers WHERE kind = 'context'), 0) AS context_count,
+            COALESCE((SELECT total FROM registers WHERE kind = 'parties'), 0) AS parties_count,
+            COALESCE((SELECT total FROM registers WHERE kind = 'roles'), 0) AS roles_count,
+            COALESCE((SELECT total FROM registers WHERE kind = 'metrics'), 0) AS metrics_count,
             (SELECT count(*)::bigint FROM program_scope_entries e
              WHERE e.workspace_id = $1 AND program_scope_entry_active(e.workspace_id, e.id))
                 AS scope_entries_active,
@@ -166,7 +178,7 @@ pub(super) async fn read_clause_register_counts(
              WHERE nc.workspace_id = $1 AND latest.status <> 'closed'
                AND latest.due_on < {TODAY_UTC})
                 AS nonconformities_overdue"
-    ))
+    )))
     .bind(workspace_id)
     .fetch_one(connection)
     .await
@@ -180,7 +192,7 @@ pub(super) async fn read_unlinked_annex_a(
     pack_activated: bool,
 ) -> Result<Vec<UnlinkedAnnexARow>, AppError> {
     if let Some(soa_id) = authoritative_soa_id {
-        return sqlx::query_as(&format!(
+        return sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT se.annex_a_code AS identifier, se.annex_a_title AS title
              FROM iso27001_soa_entries se
              WHERE se.workspace_id = $1
@@ -222,7 +234,7 @@ pub(super) async fn read_unlinked_annex_a(
                          <> 'excluded'
                )
              ORDER BY se.position ASC"
-        ))
+        )))
         .bind(workspace_id)
         .bind(soa_id)
         .bind(ISO27001_FRAMEWORK)
@@ -236,7 +248,7 @@ pub(super) async fn read_unlinked_annex_a(
         return Ok(Vec::new());
     }
 
-    let rows: Vec<UnlinkedAnnexARow> = sqlx::query_as(&format!(
+    let rows: Vec<UnlinkedAnnexARow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT r.identifier, r.title
          FROM framework_packs p
          JOIN framework_pack_requirements r
@@ -256,7 +268,7 @@ pub(super) async fn read_unlinked_annex_a(
                  AND c.retired_at IS NULL
            )
          ORDER BY r.position ASC"
-    ))
+    )))
     .bind(workspace_id)
     .bind(ISO27001_FRAMEWORK)
     .bind(ISO27001_EDITION)

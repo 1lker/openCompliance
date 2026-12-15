@@ -4,7 +4,7 @@
   "name": "UK Cyber Essentials with Plus",
   "edition": "v3.3",
   "sourceEdition": "NCSC Requirements for IT Infrastructure v3.3 (April 2026) and Cyber Essentials Plus Test Specification v3.2 (April 2025)",
-  "sourceNote": "Identifiers are assigned by this project, because the two NCSC documents named in the source edition number their control themes and Plus test cases but not their individual requirements: each scoping rule and requirement has a code of its own, grouped under its theme, and each test case keeps the NCSC's number. Headings and requirement titles are taken from Cyber Essentials: Requirements for IT Infrastructure v3.3 (April 2026, https://www.ncsc.gov.uk/sites/default/files/2026-11/Cyber-Essentials-Requirements-for-IT-Infrastructure-v3-3.pdf) and Cyber Essentials Plus Test Specification v3.2 (April 2025, https://www.ncsc.gov.uk/files/cyber-essentials-plus-test-specification-v3-2.pdf). The question set that IASME publishes under a different licence is not used. Consult the NCSC documents for the authentic wording.",
+  "sourceNote": "Identifiers are assigned by this project, because the two NCSC documents named in the source edition number their control themes and Plus test cases but not their individual requirements: each scoping rule and requirement has a code of its own, grouped under its theme, and each test case keeps the NCSC's number. Headings and requirement titles are taken from Cyber Essentials: Requirements for IT Infrastructure v3.3 (April 2026, https://www.ncsc.gov.uk/sites/default/files/2026-11/Cyber-Essentials-Requirements-for-IT-Infrastructure-v3-3.pdf) and Cyber Essentials Plus Test Specification v3.2 (April 2025, https://www.ncsc.gov.uk/files/cyber-essentials-plus-test-specification-v3-2.pdf). The question set that IASME publishes under a different licence is not used. Consult the NCSC documents for the authentic wording. Each item’s description carries the requirement or test case wording from the same NCSC documents. Provisions longer than the 2,000-character description limit are shortened at a sentence or clause boundary and marked with “[…]”.",
   "licenceNote": "Contains public sector information licensed under the Open Government Licence v3.0 (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), published by the National Cyber Security Centre (UK Crown copyright, https://www.ncsc.gov.uk/cyberessentials/overview). Logos and trade marks are not covered by that licence and are not included. The Cyber Essentials name only identifies the scheme: this pack is not endorsed by the National Cyber Security Centre or IASME.",
   "requirements": [
     {
@@ -14,17 +14,20 @@
     {
       "identifier": "CE-SCOPE.1",
       "title": "Cyber Essentials scope overview",
-      "parent": "CE-SCOPE"
+      "parent": "CE-SCOPE",
+      "description": "Your assessment and certification should cover the whole of the IT infrastructure used to carry out your organisation’s business, or if necessary, a well-defined and separately managed sub-set. Either way, you must clearly define the scope boundary, namely: the business unit managing it, the network boundary and physical location. You must agree the scope with the Certification Body before assessment begins. A sub-set can be used to define what is in scope or what is out of scope for your Cyber Essentials certification. Please note: Organisations that choose a scope which includes their whole IT infrastructure achieve the best protection and maximise their customers' confidence. Where parts of an organisation’s infrastructure have been excluded from scope, you will need to justify the reason for a partial scope to your assessor. The requirements apply to all devices and software in scope and which meet any of these conditions: • can accept incoming network connections from internet-connected devices • can establish outbound connections to devices via the internet • control the flow of data between any of the above devices and the internet A scope that doesn’t include end-user devices isn’t acceptable. If your organisation’s data or services are hosted on cloud services, these services must be in scope. Cloud services cannot be excluded from scope."
     },
     {
       "identifier": "CE-SCOPE.2",
       "title": "(iv) Cloud services",
-      "parent": "CE-SCOPE"
+      "parent": "CE-SCOPE",
+      "description": "If your organisation’s data or services are hosted on cloud services, these services must be in scope. For cloud services, the applicant organisation is always responsible for ensuring all controls are implemented, but some of the controls can be implemented by the cloud service provider. Who implements which control depends on the type of cloud service. In cases where the cloud provider implements one of the controls on your behalf, you must make sure that the cloud provider has committed to implementing this via contractual clauses or documents referenced by contract, such as security statements or privacy statements. Cloud providers will often explain how they implement security in documents published in their trust centres, referencing a ‘shared responsibility model.’"
     },
     {
       "identifier": "CE-SCOPE.3",
       "title": "Bring your own device (BYOD), Home and remote working, Accounts used by third parties and managed infrastructure, Devices used by third parties",
-      "parent": "CE-SCOPE"
+      "parent": "CE-SCOPE",
+      "description": "Bring your own device (BYOD): In addition to mobile or remote devices owned by the organisation, user-owned devices which access organisational data or services (as defined above) are in scope. However, all mobile or remote devices used only for the purpose of: • native voice applications • native text applications • multi-factor authentication (MFA) applications are out of scope. Home and remote working: Our default approach is that all corporate or BYOD home/remote working devices used for your organisation’s business are in scope for Cyber Essentials. If your organisation gives the home/remote worker a router, that router is then also in scope. All other routers are out of scope which means you need to apply Cyber Essentials firewall controls (such as a software firewall) on user devices. If the home/remote worker is using a corporate VPN, their internet boundary is on the company firewall or virtual/cloud firewall. Accounts used by third parties: All accounts that your organisation owns are in scope, even when those accounts are used by a third party, such as a supplier, contractor or Managed Service Provider (MSP) to manage or support your infrastructure. If you’re using externally managed services (such as remote administration), you must be able to confirm that the Cyber Essentials technical controls are being met and be able to demonstrate this in your assessment answers. Devices used by third parties: All end user devices your organisation owns that are loaned to a third party must be included in the assessment scope."
     },
     {
       "identifier": "CE-1",
@@ -33,37 +36,44 @@
     {
       "identifier": "CE-1.1",
       "title": "Protect every device in scope with a correctly configured firewall (or network device with firewall functionality)",
-      "parent": "CE-1"
+      "parent": "CE-1",
+      "description": "You must protect every device in scope with a correctly configured firewall (or network device with firewall functionality). Information: Most desktop and laptop operating systems now come with a software firewall pre-installed, we advise that these are turned on in preference to a third-party firewall application."
     },
     {
       "identifier": "CE-1.2",
       "title": "Change default administrative passwords to a strong and unique password – or disable remote administrative access entirely",
-      "parent": "CE-1"
+      "parent": "CE-1",
+      "description": "For all firewalls (or network devices with firewall functionality), your organisation must: change default administrative passwords to a strong and unique password (see password-based authentication) – or disable remote administrative access entirely"
     },
     {
       "identifier": "CE-1.3",
       "title": "Prevent access to the administrative interface (used to manage firewall configuration) from the internet, unless there is a clear and documented business need",
-      "parent": "CE-1"
+      "parent": "CE-1",
+      "description": "prevent access to the administrative interface (used to manage firewall configuration) from the internet, unless there is a clear and documented business need, and the interface is protected by one of the following controls: ◦ multi-factor authentication (see MFA details below) ◦ an IP allow list that limits access to a small range of trusted addresses combined with a properly managed password authentication approach"
     },
     {
       "identifier": "CE-1.4",
       "title": "Block unauthenticated inbound connections by default",
-      "parent": "CE-1"
+      "parent": "CE-1",
+      "description": "For all firewalls (or network devices with firewall functionality), your organisation must block unauthenticated inbound connections by default."
     },
     {
       "identifier": "CE-1.5",
       "title": "Ensure inbound firewall rules are approved and documented by an authorised person, and include the business need in the documentation",
-      "parent": "CE-1"
+      "parent": "CE-1",
+      "description": "For all firewalls (or network devices with firewall functionality), your organisation must ensure inbound firewall rules are approved and documented by an authorised person, and include the business need in the documentation."
     },
     {
       "identifier": "CE-1.6",
       "title": "Remove or disable unnecessary firewall rules, when they are no longer needed",
-      "parent": "CE-1"
+      "parent": "CE-1",
+      "description": "For all firewalls (or network devices with firewall functionality), your organisation must remove or disable unnecessary firewall rules, when they are no longer needed."
     },
     {
       "identifier": "CE-1.7",
       "title": "Use a software firewall on devices which are used on untrusted networks, such as public wifi hotspots",
-      "parent": "CE-1"
+      "parent": "CE-1",
+      "description": "Make sure you use a software firewall on devices which are used on untrusted networks, such as public wifi hotspots. Alternatively, if your organisation doesn't control the network to which a device connects, you must configure a software firewall on the device. This works in the same way as a boundary firewall but only protects the single device on which it’s configured. This approach allows for more tailored rules and means that the rules apply to the device wherever it's used. But you should note that this creates a greater administrative overhead when managing firewall rules."
     },
     {
       "identifier": "CE-2",
@@ -72,37 +82,44 @@
     {
       "identifier": "CE-2.1",
       "title": "Remove and disable unnecessary user accounts (such as guest accounts and administrative accounts that won’t be used)",
-      "parent": "CE-2"
+      "parent": "CE-2",
+      "description": "Your organisation must proactively manage your computers and network devices. You must regularly: remove and disable unnecessary user accounts (such as guest accounts and administrative accounts that won’t be used)."
     },
     {
       "identifier": "CE-2.2",
       "title": "Change any default or guessable account passwords",
-      "parent": "CE-2"
+      "parent": "CE-2",
+      "description": "Your organisation must proactively manage your computers and network devices. You must regularly: change any default or guessable account passwords (see password-based authentication)."
     },
     {
       "identifier": "CE-2.3",
       "title": "Remove or disable unnecessary software (including applications, system utilities and network services)",
-      "parent": "CE-2"
+      "parent": "CE-2",
+      "description": "Your organisation must proactively manage your computers and network devices. You must regularly: remove or disable unnecessary software (including applications, system utilities and network services)."
     },
     {
       "identifier": "CE-2.4",
       "title": "Disable any auto-run feature which allows file execution without user authorisation (such as when they are downloaded)",
-      "parent": "CE-2"
+      "parent": "CE-2",
+      "description": "Your organisation must proactively manage your computers and network devices. You must regularly: disable any auto-run feature which allows file execution without user authorisation (such as when they are downloaded)."
     },
     {
       "identifier": "CE-2.5",
       "title": "Ensure users are authenticated before allowing them access to organisational data or services",
-      "parent": "CE-2"
+      "parent": "CE-2",
+      "description": "Your organisation must proactively manage your computers and network devices. You must regularly: ensure users are authenticated before allowing them access to organisational data or services."
     },
     {
       "identifier": "CE-2.6",
       "title": "Device unlocking credentials",
-      "parent": "CE-2"
+      "parent": "CE-2",
+      "description": "If a device requires a user’s physical presence to access a device’s services (such as logging on to a laptop or unlocking a mobile phone), a credential such as a biometric, password or PIN must be in place before a user can gain access to the services. Technical controls must be used to manage the quality of credentials. If credentials are just to unlock a device, use a minimum password or PIN length of at least 6 characters. When the device unlocking credentials are also used for authentication, you must apply the full password requirements to the credentials described in User Access Controls."
     },
     {
       "identifier": "CE-2.7",
       "title": "Protect your chosen authentication method (which can be biometric authentication, password or PIN) against brute-force attacks",
-      "parent": "CE-2"
+      "parent": "CE-2",
+      "description": "You must protect your chosen authentication method (which can be biometric authentication, password or PIN) against brute-force attacks. When it's possible to configure, you should apply one of the following: • ‘throttling' the rate of attempts, so that the length of time the user must wait between attempts increases with each unsuccessful attempt. You should allow no more than 10 guesses in 5 minutes • locking devices after no more than 10 unsuccessful attempts When the vendor doesn't allow you to configure the above, use the vendor’s default setting."
     },
     {
       "identifier": "CE-3",
@@ -111,22 +128,26 @@
     {
       "identifier": "CE-3.1",
       "title": "Be licensed and supported",
-      "parent": "CE-3"
+      "parent": "CE-3",
+      "description": "You must make sure that all software in scope is kept up to date. All software on in-scope devices must: be licensed and supported."
     },
     {
       "identifier": "CE-3.2",
       "title": "Be removed from devices when it becomes unsupported, or removed from scope by using a defined sub-set that prevents all traffic to or from the internet",
-      "parent": "CE-3"
+      "parent": "CE-3",
+      "description": "You must make sure that all software in scope is kept up to date. All software on in-scope devices must: be removed from devices when it becomes unsupported, or removed from scope by using a defined sub-set that prevents all traffic to or from the internet."
     },
     {
       "identifier": "CE-3.3",
       "title": "Have automatic updates enabled where possible",
-      "parent": "CE-3"
+      "parent": "CE-3",
+      "description": "You must make sure that all software in scope is kept up to date. All software on in-scope devices must: have automatic updates enabled where possible."
     },
     {
       "identifier": "CE-3.4",
       "title": "Be updated, including vulnerability fixes, within 14 days of release",
-      "parent": "CE-3"
+      "parent": "CE-3",
+      "description": "You must make sure that all software in scope is kept up to date. All software on in-scope devices must: be updated, including vulnerability fixes, within 14 days* of release, where: ◦ the update fixes vulnerabilities described by the vendor as ‘critical’ or ‘high risk’ ◦ the update addresses vulnerabilities with a CVSS v3 base score of 7 or above ◦ there are no details of the level of vulnerabilities that the update fixes provided by the vendor. Please note: For optimum security we strongly recommend (but it’s not mandatory) that all released updates are applied within 14 days of release. *It's important that updates are applied as soon as possible. 14 days is considered a reasonable period to be able to implement this requirement. Any longer would constitute a serious security risk while a shorter period may not be practical. Information: If the vendor uses different terms to describe the severity of vulnerabilities, see the precise definition in the Common Vulnerability Scoring System (CVSS). For the purposes of the Cyber Essentials scheme, ‘critical’ or ‘high risk’ vulnerabilities are those with a CVSS v3 base score of 7 or above, or are identified by the vendor as 'critical or high risk'. Caution: Some vendors release security updates for multiple issues with differing severity levels as a single update. If such an update covers any ‘critical’ or ‘high risk’ issues then it must be installed within 14 days."
     },
     {
       "identifier": "CE-4",
@@ -135,52 +156,62 @@
     {
       "identifier": "CE-4.1",
       "title": "Have in place a process to create and approve user accounts",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Your organisation must be in control of your user accounts and the access privileges that allow access to your organisational data and services. It’s important to note that this also includes third party accounts – for example, accounts used by your support services. You also need to understand how user accounts authenticate and manage the authentication accordingly. This means your organisation must: have in place a process to create and approve user accounts."
     },
     {
       "identifier": "CE-4.2",
       "title": "Authenticate users with unique credentials before granting access to applications or devices",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Your organisation must be in control of your user accounts and the access privileges that allow access to your organisational data and services. It’s important to note that this also includes third party accounts – for example, accounts used by your support services. You also need to understand how user accounts authenticate and manage the authentication accordingly. This means your organisation must: authenticate users with unique credentials before granting access to applications or devices."
     },
     {
       "identifier": "CE-4.3",
       "title": "Remove or disable user accounts when they’re no longer required",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Your organisation must be in control of your user accounts and the access privileges that allow access to your organisational data and services. It’s important to note that this also includes third party accounts – for example, accounts used by your support services. You also need to understand how user accounts authenticate and manage the authentication accordingly. This means your organisation must: remove or disable user accounts when they’re no longer required (for example, when a user leaves the organisation or after a defined period of account inactivity)."
     },
     {
       "identifier": "CE-4.4",
       "title": "Implement MFA, where available – authentication to cloud services must always use MFA",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Your organisation must be in control of your user accounts and the access privileges that allow access to your organisational data and services. It’s important to note that this also includes third party accounts – for example, accounts used by your support services. You also need to understand how user accounts authenticate and manage the authentication accordingly. This means your organisation must: implement MFA, where available – authentication to cloud services must always use MFA. As well as providing an extra layer of security for passwords that aren’t protected by the other technical controls, you should always use multi-factor authentication to give administrative accounts extra security, and accounts that are accessible from the internet. The password element of the multi-factor authentication approach must have a password length of at least 8 characters, with no maximum length restrictions. There are four types of additional factor to consider: • a managed/enterprise device • an app on a trusted device • a physically separate token • a known or trusted account Additional factors should be chosen so that they are usable and accessible. You might need to carry out user testing to decide what is best for your users. For more information see NCSC’s guidance on MFA. Information: SMS is not the most secure type of MFA but still offers a huge advantage over not using any MFA at all. Any multi-factor authentication is better than not having it at all. However, if there are alternatives available that will work for your situation, we recommend you use these instead of SMS."
     },
     {
       "identifier": "CE-4.5",
       "title": "Use separate accounts to perform administrative activities only",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Your organisation must be in control of your user accounts and the access privileges that allow access to your organisational data and services. It’s important to note that this also includes third party accounts – for example, accounts used by your support services. You also need to understand how user accounts authenticate and manage the authentication accordingly. This means your organisation must: use separate accounts to perform administrative activities only (no emailing, web browsing or other standard user activities that may expose administrative privileges to avoidable risks)."
     },
     {
       "identifier": "CE-4.6",
       "title": "Remove or disable special access privileges when no longer required (when a member of staff changes role, for example)",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Your organisation must be in control of your user accounts and the access privileges that allow access to your organisational data and services. It’s important to note that this also includes third party accounts – for example, accounts used by your support services. You also need to understand how user accounts authenticate and manage the authentication accordingly. This means your organisation must: remove or disable special access privileges when no longer required (when a member of staff changes role, for example)."
     },
     {
       "identifier": "CE-4.7",
       "title": "Passwords are protected against brute-force password guessing",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Where authentication is carried out using a password, you should put in place the following protective measures: Passwords are protected against brute-force password guessing by implementing at least one of: ◦ multi-factor authentication (see above) ◦ ‘throttling' the rate of attempts, so that the length of time the user must wait between attempts increases with each unsuccessful attempt. You should allow no more than 10 guesses in 5 minutes ◦ locking devices after no more than 10 unsuccessful attempts"
     },
     {
       "identifier": "CE-4.8",
       "title": "Use technical controls to manage the quality of passwords",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Use technical controls to manage the quality of passwords. This will include one of the following: ◦ Using multi-factor authentication (see above) ◦ A minimum password length of at least 12 characters, with no maximum length restrictions ◦ A minimum password length of at least 8 characters, with no maximum length restrictions and use automatic blocking of common passwords using a deny list"
     },
     {
       "identifier": "CE-4.9",
       "title": "Support users to choose unique passwords for their work accounts",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "Support users to choose unique passwords for their work accounts by: ◦ educating people about avoiding common passwords, such as a pet's name, common keyboard patterns or passwords they have used elsewhere. This could include teaching people to use the password generator feature built into some password managers ◦ encouraging people to choose longer passwords by promoting the use of multiple words (a minimum of three) to create a password (such as the NCSC’s guidance on using three random words) ◦ providing usable secure storage for passwords (for example a password manager or secure locked cabinet) with clear information about how and when it can be used ◦ not enforcing regular password expiry ◦ not enforcing password complexity requirements"
     },
     {
       "identifier": "CE-4.10",
       "title": "Make sure there is an established process in place to change passwords promptly if you know or suspect a password or account has been compromised",
-      "parent": "CE-4"
+      "parent": "CE-4",
+      "description": "You should also make sure there is an established process in place to change passwords promptly if you know or suspect a password or account has been compromised."
     },
     {
       "identifier": "CE-5",
@@ -189,17 +220,20 @@
     {
       "identifier": "CE-5.1",
       "title": "Make sure that a malware protection mechanism is active on all devices in scope",
-      "parent": "CE-5"
+      "parent": "CE-5",
+      "description": "You must make sure that a malware protection mechanism is active on all devices in scope. For each device, you must use at least one of the options listed below. In most modern products these options are built into the software supplied. Alternatively, you can purchase products from a third-party provider. In all cases the software must be active, kept up to date in accordance with the vendor’s instructions, and configured to work as detailed below:"
     },
     {
       "identifier": "CE-5.2",
       "title": "Anti-malware software (option for in scope devices running Windows or MacOS including servers, desktop computers, laptops)",
-      "parent": "CE-5"
+      "parent": "CE-5",
+      "description": "If you use anti-malware software to protect your device it must be configured to: • be updated in line with vendor recommendations • prevent malware from running • prevent the execution of malicious code • prevent connections to malicious websites over the internet"
     },
     {
       "identifier": "CE-5.3",
       "title": "Application allow listing (option for all in scope devices)",
-      "parent": "CE-5"
+      "parent": "CE-5",
+      "description": "Only approved applications, restricted by code signing, are allowed to execute on devices. You must: • actively approve such applications before deploying them to devices • maintain a current list of approved applications, users must not be able to install any application that is unsigned or has an invalid signature"
     },
     {
       "identifier": "CEP",
@@ -208,32 +242,38 @@
     {
       "identifier": "CEP-PRE",
       "title": "Before you begin, General prerequisites for testing, and Sample testing",
-      "parent": "CEP"
+      "parent": "CEP",
+      "description": "Before you start testing, you must ensure you have: • obtained the appropriate written permission from the Applicant • verified that the scope of the Cyber Essentials Plus assessment matches the scope described by the valid Cyber Essentials self-assessment certificate • verified by technical means that the scope of the Cyber Essentials Plus assessment matches the networks and systems being assessed • verified by technical means that when the Cyber Essentials self-assessment scope is not ‘Whole Organisation’, any sub-sets have been segregated effectively • identified the samples to be tested, and when this testing will occur (see sample testing section) • the correct template for the report you will compile for the Applicant — the format of this report is set by the Delivery Partner Any issues arising from the above must be resolved before Cyber Essentials Plus testing can commence."
     },
     {
       "identifier": "CEP-TC1",
       "title": "Test case 1: Remote vulnerability assessment",
-      "parent": "CEP"
+      "parent": "CEP",
+      "description": "To test whether an Internet-based opportunist attacker can hack into the Applicant's system with typical low-skill methods. You will need: • a vulnerability scanning tool that has been approved by the Delivery Partner — see Appendix A: Vulnerability scanning • to have identified the IP addresses to be scanned"
     },
     {
       "identifier": "CEP-TC2",
       "title": "Test case 2: Check patching, by authenticated vulnerability scan of devices",
-      "parent": "CEP"
+      "parent": "CEP",
+      "description": "Perform this test on sampled EUD, servers and IaaS instances. To identify missing vulnerability fixes within the defined CE+ test scope that could be exploited within the bounds of the CE threat model. Vulnerability fixes include patches, updates, registry fixes, configuration changes, scripts or any other mechanism prescribed by the vendor to fix a known vulnerability. For each device to be tested, scan with the approved vulnerability scanning tool."
     },
     {
       "identifier": "CEP-TC3",
       "title": "Test case 3: Check malware protection",
-      "parent": "CEP"
+      "parent": "CEP",
+      "description": "Perform this test on sampled EUD, servers that provide a user-interactive desktop and IaaS instances. To check that all the devices in scope benefit from at least a basic level of malware protection."
     },
     {
       "identifier": "CEP-TC4",
       "title": "Test case 4: Check multi-factor authentication configuration",
-      "parent": "CEP"
+      "parent": "CEP",
+      "description": "Perform this test on all cloud services. To test cloud services declared in scope have been configured for multi-factor authentication (MFA). Users of sampled devices to attempt to log into the organisations cloud services using their organisation issued accounts. All cloud services to be tested for User and Administrator Access. Where multiple cloud services share an authentication service this test only needs to be performed once for each authentication service."
     },
     {
       "identifier": "CEP-TC5",
       "title": "Test case 5: Check account separation",
-      "parent": "CEP"
+      "parent": "CEP",
+      "description": "To test user accounts don't have administrator privileges assigned. When logged in with a standard user account, they attempt to run a defined administrative process. All sampled devices need to be tested."
     }
   ]
 }

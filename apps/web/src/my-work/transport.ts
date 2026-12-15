@@ -1,6 +1,7 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
 import { changeRecordHref } from "../change-records/route";
+import { recordCommentsHref } from "../comments/links";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
 import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
@@ -194,6 +195,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   snowflake: "connectors",
   tenable_vm: "connectors",
   qualys_vmdr: "connectors",
+  fleet: "connectors",
   people_joins: "people-joins",
 };
 
@@ -251,9 +253,18 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     || (canMoveDueDate !== undefined && typeof canMoveDueDate !== "boolean")) {
     throw new MyWorkScopeError();
   }
+  // Older queues and standalone checks have no account. Never infer one from the subject.
+  const account = value.checkAccount;
+  const checkAccount = (kind === "failed_check" || kind === "insufficient_evidence")
+    && checkId && !selfReported
+    && isRecord(account) && isText(account.provider) && Object.hasOwn(connectionViews, account.provider)
+    && isText(account.targetId) && typeof account.targetName === "string" && !account.targetName.includes("\0")
+    ? { provider: account.provider as ConnectorProvider, targetId: account.targetId, targetName: account.targetName }
+    : undefined;
   const decodedOwner = decodeOwner(owner);
   return {
     kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
+    ...(checkAccount ? { checkAccount } : {}),
     ...(selfReported ? { selfReported } : {}),
     ...(decodedOwner !== undefined ? { owner: decodedOwner } : {}),
     ...(typeof ownerActive === "boolean" ? { ownerActive } : {}),
@@ -518,6 +529,8 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
       const pack = parsePackKey(item.parentId);
       return pack ? workspaceHref("frameworks", { pack: packKey(pack) }) : workspaceHref("frameworks");
     }
+    case "responsibilities_assigned":
+      return workspaceHref("responsibilities");
     case "reviews_scheduled":
     case "evidence_collected":
       return workspaceHref("controls");
@@ -539,19 +552,22 @@ function setupStepHref(item: Pick<WorkItem, "id" | "parentId">): string {
 
 /** The comments of the record a mention names in its `parentId`. */
 function mentionHref(parentId: string | null): string {
-  const [kind, first, second] = (parentId ?? "").split(":");
-  if (!first) return views["my-work"].href;
+  const id = parentId ?? "";
+  const kind = id.slice(0, Math.max(0, id.indexOf(":")));
+  const rest = id.slice(kind.length + 1);
+  if (!rest) return views["my-work"].href;
   switch (kind) {
     case "control":
-      return controlRecordHref(first, { tab: "comments" });
     case "policy":
-      return policyRecordHref(first, { tab: "comments" });
     case "risk":
-      return riskRecordHref(first, "comments");
     case "vendor":
-      return vendorHref(first, null, "comments");
-    case "evidence_request":
-      return second ? evidenceRequestHref(first, second) : views["my-work"].href;
+    // A test is named by its rule ID: everything after the kind.
+    case "test":
+      return recordCommentsHref(kind, rest, null);
+    case "evidence_request": {
+      const [controlId, requestId] = rest.split(":");
+      return controlId && requestId ? recordCommentsHref(kind, requestId, controlId) : views["my-work"].href;
+    }
     default:
       return views["my-work"].href;
   }

@@ -5,6 +5,7 @@
 - [Self-hosting](self-hosting.md): local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address, resource limits and workspace settings
 - [Install on Google Cloud, AWS or Oracle Cloud](../deploy/cloud/README.md): one-step installs with HTTPS and nightly backups
 - [Backup, restore and upgrade](workspace-recovery.md)
+- [Recovery drill](recovery-drill.md): the last lost-server exercise, its timings and findings
 - [Optional Compose overlays](../deploy/compose/README.md): external PostgreSQL and connector secrets
 - [Operations](operations.md): health probes, metrics, logs and alerting
 - [Scheduled security scans](security-scans.md)
@@ -35,6 +36,7 @@
 - [Contributing guide](../CONTRIBUTING.md)
 - [Development](development.md): build and test commands, Windows, CI
 - [Glossary](glossary.md): the compliance terms used in the code and the interface
+- [Accessibility](../ACCESSIBILITY.md): our target, what we check and how to report a barrier
 - [Design language](../DESIGN.md) and the [Astryx workflow audit](astryx-workflow-and-theme-audit.md)
 - [Connector and check plan](connector-and-check-plan.md)
 - [Maintainers](maintainers.md): repository settings and release steps

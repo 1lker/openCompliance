@@ -179,7 +179,7 @@ export function controlsCountText(
   if (total > shown || page > 1 || hasMore) {
     const start = (page - 1) * pageSize + 1;
     const end = start + shown - 1;
-    return total >= end ? `${start}–${end} of ${total}` : `Showing ${shown} ${noun}`;
+    return total >= end ? `${start}–${end} of ${total}` : `${shown} ${noun}`;
   }
   return `${total} ${noun}`;
 }

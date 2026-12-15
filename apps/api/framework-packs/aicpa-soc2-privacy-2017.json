@@ -1,0 +1,172 @@
+{
+  "formatVersion": 2,
+  "framework": "aicpa-soc2-privacy",
+  "name": "SOC 2 Privacy",
+  "edition": "2017",
+  "sourceEdition": "2017 Trust Services Criteria (with revised points of focus, 2022)",
+  "sourceNote": "Identifiers follow the Privacy criteria P1.1 to P8.1 of the AICPA 2017 Trust Services Criteria (with revised points of focus, 2022). Section headings follow the official category headings; each criterion title and description is a short plain-language summary written for this project to help people find their way; it is not the text of the criteria and does not replace it. Consult the official source for the requirement wording.",
+  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA. This pack reproduces none of their text: the titles and descriptions of the criteria are this project's own words.",
+  "requirements": [
+    {
+      "identifier": "P1.0",
+      "title": "Privacy criteria related to notice and communication of objectives related to privacy",
+      "description": "Telling people how their personal information is handled."
+    },
+    {
+      "identifier": "P1.1",
+      "title": "Privacy notice",
+      "parent": "P1.0",
+      "description": "Give data subjects a clear, current notice of the organisation's privacy practices, and update it when the practices change."
+    },
+    {
+      "identifier": "P2.0",
+      "title": "Privacy criteria related to choice and consent",
+      "description": "The choices people have about their personal information, and their consent."
+    },
+    {
+      "identifier": "P2.1",
+      "title": "Choices and consent",
+      "parent": "P2.0",
+      "description": "Tell people what choices they have about how their personal information is collected, used, kept, shared and disposed of, and get their consent where it is needed."
+    },
+    {
+      "identifier": "P3.0",
+      "title": "Privacy criteria related to collection",
+      "description": "Collecting only the personal information that is needed, in the right way."
+    },
+    {
+      "identifier": "P3.1",
+      "title": "Collecting only what is needed",
+      "parent": "P3.0",
+      "description": "Collect personal information only for the purposes stated and only as much as those purposes need, by fair and lawful means."
+    },
+    {
+      "identifier": "P3.2",
+      "title": "Explicit consent before collection",
+      "parent": "P3.0",
+      "description": "Where explicit consent is needed, explain why and what happens if it is refused, and get it before collecting the information."
+    },
+    {
+      "identifier": "P4.0",
+      "title": "Privacy criteria related to use, retention, and disposal",
+      "description": "Using, keeping and disposing of personal information in line with the stated purposes."
+    },
+    {
+      "identifier": "P4.1",
+      "title": "Use limited to stated purposes",
+      "parent": "P4.0",
+      "description": "Use personal information only for the purposes stated in the notice and agreed to by the data subject."
+    },
+    {
+      "identifier": "P4.2",
+      "title": "Retention",
+      "parent": "P4.0",
+      "description": "Keep personal information only as long as the stated purposes and legal duties need, under a set retention schedule."
+    },
+    {
+      "identifier": "P4.3",
+      "title": "Secure disposal",
+      "parent": "P4.0",
+      "description": "Dispose of personal information securely when it is no longer needed, including copies held elsewhere."
+    },
+    {
+      "identifier": "P5.0",
+      "title": "Privacy criteria related to access",
+      "description": "Letting people see and correct their personal information."
+    },
+    {
+      "identifier": "P5.1",
+      "title": "Access to own information",
+      "parent": "P5.0",
+      "description": "Let identified and authenticated data subjects see the personal information held about them and get a copy, and explain any refusal."
+    },
+    {
+      "identifier": "P5.2",
+      "title": "Correction of personal information",
+      "parent": "P5.0",
+      "description": "Correct or add to personal information when a data subject asks, explain any refusal, and pass corrections on to third parties that received the information."
+    },
+    {
+      "identifier": "P6.0",
+      "title": "Privacy criteria related to disclosure and notification",
+      "description": "Sharing personal information with third parties, recording what is shared, and notifying breaches."
+    },
+    {
+      "identifier": "P6.1",
+      "title": "Disclosure with consent",
+      "parent": "P6.0",
+      "description": "Share personal information with third parties only for the stated purposes and with the data subject's consent where it is needed."
+    },
+    {
+      "identifier": "P6.2",
+      "title": "Record of authorised disclosures",
+      "parent": "P6.0",
+      "description": "Keep a complete and timely record of the personal information disclosed to third parties, to whom and why."
+    },
+    {
+      "identifier": "P6.3",
+      "title": "Record of unauthorised disclosures",
+      "parent": "P6.0",
+      "description": "Keep a complete and timely record of personal information disclosed without authorisation, including breaches, whether detected or reported."
+    },
+    {
+      "identifier": "P6.4",
+      "title": "Privacy commitments from third parties",
+      "parent": "P6.0",
+      "description": "Get privacy commitments from vendors and other third parties that handle personal information, and check from time to time that they keep them."
+    },
+    {
+      "identifier": "P6.5",
+      "title": "Third parties report unauthorised disclosures",
+      "parent": "P6.0",
+      "description": "Require vendors and other third parties to tell the organisation about actual or suspected unauthorised disclosures of personal information."
+    },
+    {
+      "identifier": "P6.6",
+      "title": "Breach notification",
+      "parent": "P6.0",
+      "description": "Notify affected data subjects, regulators and others of breaches and incidents involving personal information, as commitments and laws require."
+    },
+    {
+      "identifier": "P6.7",
+      "title": "Accounting of information held and disclosed",
+      "parent": "P6.0",
+      "description": "On request, tell data subjects what personal information is held about them and to whom it has been disclosed."
+    },
+    {
+      "identifier": "P7.0",
+      "title": "Privacy criteria related to quality",
+      "description": "Keeping personal information accurate and complete."
+    },
+    {
+      "identifier": "P7.1",
+      "title": "Accurate and complete personal information",
+      "parent": "P7.0",
+      "description": "Keep personal information accurate, complete, current and relevant for the purposes it is used for."
+    },
+    {
+      "identifier": "P8.0",
+      "title": "Privacy criteria related to monitoring and enforcement",
+      "description": "Handling privacy questions and complaints, and checking that privacy commitments are kept."
+    },
+    {
+      "identifier": "P8.1",
+      "title": "Privacy inquiries, complaints and monitoring",
+      "parent": "P8.0",
+      "description": "Receive, handle and resolve privacy inquiries, complaints and disputes, tell people the outcome, and monitor that privacy commitments are kept, fixing what falls short."
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "data-protection-policy",
+      "title": "Data protection policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "P4.1",
+        "P4.2",
+        "P4.3"
+      ],
+      "starterControl": "data-protection-policy"
+    }
+  ]
+}

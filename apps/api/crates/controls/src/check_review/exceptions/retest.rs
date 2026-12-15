@@ -233,14 +233,16 @@ async fn exception(
     id: &str,
     number: i64,
 ) -> Result<CheckException, AppError> {
-    sqlx::query_as(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(number)
-        .fetch_optional(connection)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(not_found)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{EXCEPTION_SELECT} AND p.id=$3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(number)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(not_found)
 }
 
 async fn replay(

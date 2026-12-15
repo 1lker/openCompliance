@@ -48,11 +48,11 @@ async function slowScreens(page: Page, screens: readonly string[]) {
 }
 
 /** Waits until the screen has drawn its own header action and nothing is loading, then returns the title it settled on. */
-async function settledTitle(page: Page, primary: string) {
+async function settledTitle(page: Page, primary: string, primaryIn: "header" | "page" = "header") {
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toHaveCount(1);
   const header = page.locator("header").filter({ has: heading });
-  await expect(header.getByRole("button", { name: primary, exact: true })).toBeVisible();
+  await expect((primaryIn === "page" ? page.getByRole("main") : header).getByRole("button", { name: primary, exact: true })).toBeVisible();
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
   return ((await heading.textContent()) ?? "").trim();
 }
@@ -91,7 +91,8 @@ const sections = [
   },
   {
     from: viewPaths.connectors, fromPrimary: "Validate GitHub",
-    tabs: "Connectors sections", tab: "Prowler scans", screens: ["ProwlerScansScreen"], primary: "Import scan",
+    // With no AWS account set, Prowler scans' own action is its setup step in the page.
+    tabs: "Connectors sections", tab: "Prowler scans", screens: ["ProwlerScansScreen"], primary: "Set AWS account", primaryIn: "page" as const,
     mock: (page: Page) => routeInventory(page, operator, () => [connector("github")]),
   },
 ];
@@ -106,7 +107,7 @@ for (const section of sections) {
     const before = await settledTitle(page, section.fromPrimary);
     await page.evaluate(() => (window as unknown as { headingRecorder: HeadingRecorder }).headingRecorder.restart());
     await page.getByRole("navigation", { name: section.tabs, exact: true }).getByRole("link", { name: section.tab, exact: true }).click();
-    const after = await settledTitle(page, section.primary);
+    const after = await settledTitle(page, section.primary, "primaryIn" in section ? section.primaryIn : "header");
     expect(after).toBe(before);
     await expectOneTitleAndMark(page, after);
   });

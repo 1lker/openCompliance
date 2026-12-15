@@ -1,7 +1,4 @@
-import { Divider } from "@astryxdesign/core/Divider";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -46,26 +43,28 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
   ContentStack,
+  EmptyState,
   InlineFacts,
-  ItemLines,
   ListRow,
   Page,
   PageFailure,
-  RegisterTable,
+  ProseMeasure,
+  RowGroup,
+  RowGroups,
   Rows,
   SplitView,
-  TightStack,
 } from "../ui/layout";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
-import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { DispositionText } from "../ui/status/DispositionText";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { DISPOSITION_FORMS, DispositionText } from "../ui/status/DispositionText";
+import { formOf } from "../ui/status/StatusMark";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { views } from "../workspace-nav";
 import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { evidencePageSearch, openCheckSearch } from "./route";
+import { RecordNotFound } from "../ui/states";
 
 type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
 
@@ -230,18 +229,30 @@ function checkSelectionStatus(selection: PinnedCheckSelection) {
   return null;
 }
 
-function rowFollowUpSummary(followUps: readonly SharedCheckFollowUp[]): string[] {
+/**
+ * The row's one follow-up fact: the answered follow-ups the reviewer has to read first, else those awaiting the
+ * operator. The check's detail lists every open follow-up with its turn.
+ */
+function rowFollowUpFact(followUps: readonly SharedCheckFollowUp[]): string | null {
   const open = followUps.filter((fu) => fu.turnState !== "resolved");
   const answered = open.filter((fu) => fu.turnState === "waiting_on_reviewer").length;
   const waitingOp = open.length - answered;
-  const parts: string[] = [];
-  if (answered > 0) {
-    parts.push(answered === 1 ? "1 answered follow-up" : `${answered} answered follow-ups`);
+  if (answered > 0) return answered === 1 ? "1 answered follow-up" : `${answered} answered follow-ups`;
+  if (waitingOp === 0) return null;
+  return waitingOp === 1 ? "1 follow-up awaiting operator" : `${waitingOp} follow-ups awaiting operator`;
+}
+
+type EngagementChecks = { engagement: AuditEngagement; items: SharedCheckItem[] };
+
+/** The shared checks of each engagement, in the order the engagements were read. */
+function groupByEngagement(items: readonly SharedCheckItem[]): EngagementChecks[] {
+  const groups: EngagementChecks[] = [];
+  for (const item of items) {
+    const group = groups.find((candidate) => candidate.engagement.id === item.engagement.id);
+    if (group) group.items.push(item);
+    else groups.push({ engagement: item.engagement, items: [item] });
   }
-  if (waitingOp > 0) {
-    parts.push(waitingOp === 1 ? "1 follow-up awaiting operator" : `${waitingOp} follow-ups awaiting operator`);
-  }
-  return parts;
+  return groups;
 }
 
 function checkLoadErrorText(error: unknown): string {
@@ -316,7 +327,7 @@ export default function ReviewerSharedEvidence({
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
   const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));
-  useRecordTitle(requestedCheckId ? activeItem?.selection.title : undefined);
+  useRecordTitle(missingRequestedCheck ? "Check not found" : requestedCheckId ? activeItem?.selection.title : undefined);
 
   const checkQuery = useQuery<AuditCheckEvidence>({
     queryKey: [
@@ -398,96 +409,51 @@ export default function ReviewerSharedEvidence({
     if (requestedCheckId) {
       return (
         <Page type="register" notice={partialFailureNotice}>
-          <EmptyState
-            title="Check unavailable"
-            description="This check could not be found in your open audit engagements."
-            headingLevel={2}
-            actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
-          />
+          <RecordNotFound title="Check not found" back={{ href: views.evidence.href, label: "Back to checks" }} />
         </Page>
       );
     }
     return (
       <Page type="register" notice={partialFailureNotice}>
         <EmptyState
-          title="No checks yet"
-          description="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
           headingLevel={2}
-        />
+          variant="first-use"
+          hint="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
+        >
+          No checks yet
+        </EmptyState>
       </Page>
     );
   }
 
-  const renderCheckLink = (item: SharedCheckItem, selected: boolean) => {
-    const href = hrefForViewSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }));
+  /** Title, the result at the end of its line, and one muted line: the review's state, a follow-up, the repository. */
+  const renderCheckRow = (item: SharedCheckItem) => {
+    const reviewState = item.disposition
+      ? formOf(DISPOSITION_FORMS, item.disposition.disposition).label
+      : isReviewerInspectableSelection(item.selection) ? "Needs review" : null;
+    const followUp = rowFollowUpFact(item.followUps);
+    const hasMeta = Boolean(item.disposition || reviewState || followUp || item.selection.repository);
     return (
-      <Link
-        href={href}
-        weight="semibold"
-        aria-current={selected ? "true" : undefined}
-        onClick={(event) => {
-          if (!isPlainLinkClick(event)) return;
-          event.preventDefault();
-          handleSelectItem(item);
-        }}
-      >
-        {pinnedSelectionLabel(item.selection)}
-      </Link>
+      <ListRow
+        key={item.key}
+        title={pinnedSelectionLabel(item.selection)}
+        status={checkSelectionStatus(item.selection)}
+        meta={hasMeta ? (
+          <InlineFacts
+            items={[
+              item.disposition ? <DispositionText disposition={item.disposition.disposition} /> : reviewState,
+              followUp,
+              item.selection.repository,
+            ]}
+          />
+        ) : undefined}
+        metaTitle={[reviewState, followUp, item.selection.repository].filter(Boolean).join(", ")}
+        href={hrefForViewSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }))}
+        isCurrent={activeItem?.key === item.key}
+        onActivate={() => handleSelectItem(item)}
+      />
     );
   };
-
-  /** Three muted lines: the repository, the engagement, and the review's state; the result leads the first when stacked. */
-  const renderCheckSupporting = (item: SharedCheckItem, withResult: boolean) => {
-    const reviewState = item.disposition ? (
-      <DispositionText disposition={item.disposition.disposition} />
-    ) : isReviewerInspectableSelection(item.selection) ? "Needs review" : null;
-    return (
-      <TightStack>
-        <InlineFacts
-          items={[
-            withResult && checkSelectionStatus(item.selection),
-            item.selection.repository,
-          ]}
-        />
-        <InlineFacts items={[item.engagement.title]} />
-        <InlineFacts items={[reviewState, ...rowFollowUpSummary(item.followUps)]} />
-      </TightStack>
-    );
-  };
-
-  const columns: TableColumn<SharedCheckItem>[] = [
-    {
-      key: "check",
-      header: "Check",
-      width: proportional(1, { minWidth: 160 }),
-      renderCell: (item) => (
-        <ItemLines
-          lead={renderCheckLink(item, activeItem?.key === item.key)}
-          supporting={renderCheckSupporting(item, false)}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
-      renderCell: (item) => checkSelectionStatus(item.selection),
-    },
-  ];
-
-  const narrowColumns: TableColumn<SharedCheckItem>[] = [
-    {
-      key: "check",
-      header: "Check",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (item) => (
-        <ItemLines
-          lead={renderCheckLink(item, activeItem?.key === item.key)}
-          supporting={renderCheckSupporting(item, true)}
-        />
-      ),
-    },
-  ];
 
   const openFollowUps = activeItem?.followUps.filter((fu) => fu.turnState !== "resolved") ?? [];
 
@@ -501,24 +467,18 @@ export default function ReviewerSharedEvidence({
         </Text>
       }
     >
-      <RegisterTable
-        kind="log"
-        aria-labelledby="shared-checks-heading"
-        data={items}
-        idKey="key"
-        columns={columns}
-        narrowColumns={narrowColumns}
-      />
+      <RowGroups>
+        {groupByEngagement(items).map((group) => (
+          <RowGroup key={group.engagement.id} label={group.engagement.title}>
+            <Rows aria-label={group.engagement.title}>{group.items.map(renderCheckRow)}</Rows>
+          </RowGroup>
+        ))}
+      </RowGroups>
     </Region>
   );
 
   const detailPane = missingRequestedCheck ? (
-    <EmptyState
-      title="Check unavailable"
-      description="This check is not shared in your open audit engagements."
-      headingLevel={2}
-      actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
-    />
+    <RecordNotFound title="Check not found" back={{ href: views.evidence.href, label: "Back to checks" }} />
   ) : activeItem ? (
     canInspectActive && checkQuery.isPending ? (
       <CheckDetailPending />
@@ -542,8 +502,6 @@ export default function ReviewerSharedEvidence({
           onClearInvalid={() => onNavigateSearch(evidencePageSearch(null), { settled: true })}
           isInvalidItem={false}
         />
-
-        <Divider />
 
         <Region
           title="Audit engagement"
@@ -570,26 +528,23 @@ export default function ReviewerSharedEvidence({
         </Region>
 
         {openFollowUps.length > 0 && (
-          <>
-            <Divider />
-            <Region title="Follow-ups" level={3}>
-              <Rows kind="log" aria-label="Open follow-ups on this check">
-                {openFollowUps.map((fu) => (
-                  <ListRow
-                    key={fu.id}
-                    title={<FollowUpTurnStateText state={fu.turnState} />}
-                    href={engagementHref({
-                      engagementId: activeItem.engagement.id,
-                      section: "feedback",
-                      followUpId: fu.id,
-                    })}
-                    activateHint="Open thread"
-                    body={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
-                  />
-                ))}
-              </Rows>
-            </Region>
-          </>
+          <Region title="Follow-ups" level={3}>
+            <Rows kind="log" aria-label="Open follow-ups on this check">
+              {openFollowUps.map((fu) => (
+                <ListRow
+                  key={fu.id}
+                  title={<FollowUpTurnStateText state={fu.turnState} />}
+                  href={engagementHref({
+                    engagementId: activeItem.engagement.id,
+                    section: "feedback",
+                    followUpId: fu.id,
+                  })}
+                  activateHint="Open thread"
+                  body={fu.prompt ? <ProseMeasure><WrittenText>{fu.prompt}</WrittenText></ProseMeasure> : undefined}
+                />
+              ))}
+            </Rows>
+          </Region>
         )}
       </ContentStack>
     )

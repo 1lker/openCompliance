@@ -7,6 +7,7 @@ import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
 import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
+import { riskRatingLabel, withMatrix, type MatrixCell } from "./RiskMatrix";
 import type { Risk } from "./transport";
 
 function ownerFact(risk: Risk): string {
@@ -15,19 +16,21 @@ function ownerFact(risk: Risk): string {
   return status ? `${name} (${status})` : name;
 }
 
-/** The facts that sit under a risk's title: owner, likelihood and impact, treatment. */
+/** The facts that sit under a risk's title: owner, rating and inputs, treatment. */
 function riskMetaFacts(risk: Risk) {
+  const rating = riskRatingLabel(risk);
+  const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   const activity = risk.treatment ? null : treatmentActivitySummary(risk);
   return [
     ownerFact(risk),
-    riskRatingCompact(risk) ?? "Not assessed",
+    rating ? `${rating} risk (${inputs})` : (inputs ?? "Not assessed"),
     activity ? `${treatment}, strategy not set` : (treatment ?? "Treatment not set"),
   ];
 }
 
 /**
- * The Risk register as Controls' one-column list (list-row spec): each row is the risk's title with its one
+ * The Risk register as Controls' one-column list (list-row spec): each row is the risk's title with its lifecycle
  * status in the title line's end slot, over one muted line of owner, likelihood and impact, and treatment. The
  * whole row opens the peek beside the list; below 640 px the title links straight to the full risk record.
  */
@@ -44,6 +47,7 @@ export default function RiskRegisterTable({
   searchQuery,
   list,
   page,
+  matrix,
   facets,
 }: {
   risks: readonly Risk[];
@@ -63,6 +67,7 @@ export default function RiskRegisterTable({
   page?: number;
   /** What narrows the register list, kept in the peek links. */
   facets?: RiskFacets;
+  matrix?: MatrixCell | null;
 }) {
   const narrow = useIsNarrow();
   const titleLink = (risk: Risk) => (narrow ? (
@@ -71,7 +76,7 @@ export default function RiskRegisterTable({
     </Link>
   ) : (
     <Link
-      href={riskPeekHref(risk.id, searchQuery, list, page, facets)}
+      href={withMatrix(riskPeekHref(risk.id, searchQuery, list, page, facets), matrix ?? null)}
       aria-current={currentId === risk.id ? "true" : undefined}
       onClick={onOpenPeek ? (event) => {
         if (!isPlainLinkClick(event)) return;

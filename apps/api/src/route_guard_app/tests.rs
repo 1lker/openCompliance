@@ -1153,7 +1153,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 49] = [
+const KNOWN_FILES: [&str; 50] = [
     "src/route_guard_app.rs",
     "crates/audit/src/vendors.rs",
     "crates/aws/src/aws_connector.rs",
@@ -1183,6 +1183,7 @@ const KNOWN_FILES: [&str; 49] = [
     "crates/jira/src/jira.rs",
     "crates/jumpcloud/src/jumpcloud_connector.rs",
     "crates/kandji/src/kandji.rs",
+    "crates/fleet/src/fleet.rs",
     "crates/knowbe4/src/knowbe4.rs",
     "crates/linear/src/linear.rs",
     "crates/microsoft-defender-endpoint/src/microsoft_defender_endpoint.rs",
@@ -1374,7 +1375,7 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 22] = [
+const PUBLIC_ROUTES: [(&str, &str); 28] = [
     // An AI assistant reads where to sign in before it holds a token.
     ("GET", "/oauth/protected-resource"),
     // An AI assistant reads how to sign in before it holds a token.
@@ -1421,6 +1422,24 @@ const PUBLIC_ROUTES: [(&str, &str); 22] = [
     ("GET", "/public/trust-center/{slug}"),
     // Serves a published Trust Center document attachment to anonymous visitors while published.
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
+    // A visitor asks for documents published on request; the request opens nothing until an
+    // operator approves it, and the per-workspace hourly and waiting limits bound it.
+    ("POST", "/public/trust-center/{slug}/access-requests"),
+    // The unguessable token of an approved access link, stored only as a digest, is the credential.
+    ("GET", "/public/trust-center/{slug}/access/{token}"),
+    // The holder of an approved access link accepts the confidentiality terms.
+    ("POST", "/public/trust-center/{slug}/access/{token}/accept"),
+    // The holder of an approved access link downloads a granted version after accepting the terms.
+    (
+        "GET",
+        "/public/trust-center/{slug}/access/{token}/documents/{id}/download",
+    ),
+    // An email's unsubscribe link says what it turns off; its signed token names the member and
+    // the kind of email, and opening it changes nothing.
+    ("GET", "/notifications/unsubscribe"),
+    // An email's unsubscribe link (or the mail app's one-click unsubscribe) turns that kind of
+    // email off for the member its signed token names; nothing else.
+    ("POST", "/notifications/unsubscribe"),
 ];
 
 type MethodAndPath = (String, String);
@@ -2554,8 +2573,8 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
         .expect("ImportSource must remain the framework-pack oneOf union");
     assert_eq!(
         variants.len(),
-        2,
-        "ImportSource must have JSON and CSV arms"
+        3,
+        "ImportSource must have JSON, CSV and publisher-file arms"
     );
     let json_arm = variants
         .iter()
@@ -2577,6 +2596,15 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
             "licenceNote",
             "format"
         ])
+    );
+
+    let publisher_arm = variants
+        .iter()
+        .find(|variant| variant["properties"]["format"]["enum"] == json!(["publisher"]))
+        .expect("ImportSource must include the publisher variant");
+    assert_eq!(
+        publisher_arm["required"],
+        json!(["publisher", "content", "format"])
     );
 
     let import_pack = schemas

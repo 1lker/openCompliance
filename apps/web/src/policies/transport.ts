@@ -61,6 +61,10 @@ export type PolicyListFilters = {
   review?: readonly PolicyReviewFilter[];
 };
 export type PolicyComparison = Schemas["PolicyComparison"];
+/** The starter template a policy was started from, and the version this release ships of it. */
+export type PolicyTemplateOrigin = Schemas["PolicyTemplateOrigin"];
+/** The shipped template and version a new draft is started from. */
+export type TemplateStart = Schemas["TemplateStart"];
 export type PolicyApprovalRecord = Schemas["PolicyApprovalRecord"];
 export type PolicyTimelineQueryEcho = Schemas["PolicyTimelineQueryEcho"];
 export type PolicyTimelineVersion = Schemas["PolicyTimelineVersion"];
@@ -72,7 +76,7 @@ export type PolicyRosterSourceKind = Schemas["PolicyRosterSourceKind"];
 export type PolicyRecipientState = Schemas["PolicyRecipientState"];
 export type DownloadedExport = { blob: Blob; filename: string };
 export type KnownPublication = { revision: number; publishedAt: string; exact?: PolicyRevision };
-export type PolicyWrite = { kind: "create"; draft: PolicyDraft }
+export type PolicyWrite = { kind: "create"; draft: PolicyDraft; template?: TemplateStart }
   | { kind: "edit_draft"; base: PolicyRevision; draft: PolicyDraft; change?: PolicyChange }
   | { kind: "revise"; base: PolicyRevision; draft: PolicyDraft; change?: PolicyChange }
   | { kind: "submit"; base: PolicyRevision }
@@ -128,8 +132,28 @@ function knownState(value: unknown): value is PolicyState {
   return typeof value === "string" && Object.hasOwn(stateLabels, value);
 }
 
+function positiveVersion(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
+/** The template a policy came from: absent for a policy written from scratch, and refused when malformed. */
+function decodeTemplateOrigin(value: unknown): PolicyTemplateOrigin | undefined {
+  if (value === undefined || value === null) return undefined;
+  const { id, version, title, latestVersion } = record(value);
+  if (typeof id !== "string" || id === "" || !positiveVersion(version)) throw new ControlScopeError();
+  if ((title !== null && !validTitle(title)) || (latestVersion !== null && !positiveVersion(latestVersion))) throw new ControlScopeError();
+  if ((title === null) !== (latestVersion === null)) throw new ControlScopeError();
+  return { id, version, title, latestVersion };
+}
+
+/** True when this release ships a newer text of the template the policy was started from. */
+export function hasNewerTemplate(origin: PolicyTemplateOrigin | null | undefined): origin is PolicyTemplateOrigin & { latestVersion: number } {
+  return !!origin && origin.latestVersion !== null && origin.latestVersion > origin.version;
+}
+
 export function decodePolicySummary(value: unknown): Policy {
   const raw = record(value);
+  const template = decodeTemplateOrigin(raw.template);
   const { id, title, currentRevision, currentState, latestPublishedRevision, lastPublishedAt, createdAt, createdByMemberId,
     ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt } = raw;
   const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId" });
@@ -143,7 +167,8 @@ export function decodePolicySummary(value: unknown): Policy {
   if ((latestPublishedRevision === null) !== (lastPublishedAt === null)) throw new ControlScopeError();
   if ((inForceRevision === null) !== (effectiveFrom === null)) throw new ControlScopeError();
   return { ...people, id, title, currentRevision, currentState, latestPublishedRevision, lastPublishedAt, createdAt, createdByMemberId,
-    ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt };
+    ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt,
+    ...(template ? { template } : {}) };
 }
 
 const decodeSummary = decodePolicySummary;
@@ -414,7 +439,7 @@ export async function writePolicy(access: WorkspaceAccess, write: PolicyWrite, r
   let body: Create | Record<string, unknown> | Review | Publish | Submit;
   let endpoint = path;
   switch (write.kind) {
-    case "create": body = { ...actor, ...write.draft }; break;
+    case "create": body = { ...actor, ...write.draft, ...(write.template ? { template: write.template } : {}) }; break;
     case "edit_draft":
       body = {
         ...actor,
@@ -490,6 +515,23 @@ export async function comparePolicyRevisions(access: WorkspaceAccess, id: string
     if ((kind !== "unchanged" && kind !== "added" && kind !== "removed") || typeof text !== "string") throw new ControlScopeError();
     return { kind, text };
   }) as PolicyComparison["changes"];
+}
+
+/** The policy's current text beside the template text this release ships. Nothing is applied to the policy. */
+export async function comparePolicyWithTemplate(access: WorkspaceAccess, id: string, signal: AbortSignal) {
+  const { payload, status } = await requestControlResponse(`${policiesPath}/${encodeURIComponent(id)}/template-comparison`, access, { signal });
+  const changes = payload.changes;
+  if (status !== 200 || !Array.isArray(changes)) throw new ControlScopeError();
+  const template = decodeTemplateOrigin(payload.template);
+  if (!template) throw new ControlScopeError();
+  return {
+    template,
+    changes: changes.map((value: unknown) => {
+      const { kind, text } = record(value);
+      if ((kind !== "unchanged" && kind !== "added" && kind !== "removed") || typeof text !== "string") throw new ControlScopeError();
+      return { kind, text };
+    }) as PolicyComparison["changes"],
+  };
 }
 
 export function policyExportPath(revision: PolicyRevision) {

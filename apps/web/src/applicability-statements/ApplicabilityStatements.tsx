@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -9,7 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
-import { TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -17,11 +16,20 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import {
-  ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs, type ViewTab,
+  ContentStack,
+  FilterBar,
+  InlineFacts,
+  Page,
+  PageFailure,
+  RegisterTable,
+  RowSummary,
+  type ViewTab,
+  ViewTabs,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import type { MarkRef } from "../ui/marks/manifest";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -40,6 +48,7 @@ import StatementDetail from "./StatementDetail";
 import StatementForm from "./StatementForm";
 import StatementPeek from "./StatementPeek";
 import { createStatement, type Statement, type StatementEntry, type StatementInput } from "./transport";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const WORKSPACE_APPLICABILITY_DESCRIPTION =
   "Workspace-wide applicability statements shared across your active frameworks.";
@@ -317,12 +326,7 @@ export default function ApplicabilityStatements({
         description={resolvedDescription}
         breadcrumbs={host?.breadcrumbs}
       >
-        <EmptyState
-          title="Applicability statements unavailable"
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          headingLevel={2}
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>,
     );
   }
@@ -464,10 +468,11 @@ export default function ApplicabilityStatements({
   );
 
   const pagination = isPaged ? (
-    <Pagination
-      variant="none"
+    <Pager
       label="Applicability statement pages"
       page={register.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={items.length}
       hasMore={register.hasMore}
       isDisabled={!register.settled}
       onChange={register.goTo}
@@ -499,9 +504,10 @@ export default function ApplicabilityStatements({
       mark={host?.mark}
       description={resolvedDescription}
       breadcrumbs={host?.breadcrumbs}
-      primaryAction={register.data ? (
-        <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
-      ) : undefined}
+      // A failed first read keeps the action in its place, disabled beside the error, so the header does not jump.
+      primaryAction={(
+        <Button label="New statement" variant="primary" isDisabled={!register.data || register.loading} onClick={openForm} />
+      )}
       notice={register.failure ? (
         <PageFailure
           kind={register.data ? "refresh" : "load"}

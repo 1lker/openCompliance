@@ -2,6 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { PeopleJoinsStatus } from "../src/people-joins/transport";
+import { revealFilterCombobox } from "./support/filterBar";
+import { memberPage } from "./support/personPicker";
 import { expectSelectedTabPanel } from "./support/tabs";
 
 type Catalog = components["schemas"]["TestCatalog"];
@@ -178,9 +180,42 @@ async function mockCatalog(
   }
 }
 
+test("a requirement code in the peek's Supports line moves to the next line whole instead of splitting at a hyphen", { tag: ["@narrow", "@webkit"] }, async ({ page }) => {
+  const dora = { framework: "eu-dora", frameworkName: "DORA and Level 2 technical standards", edition: "2022-2554-l2-2024-2025" };
+  const codes = [
+    "DORA-ART-5", "DORA-ART-6", "DORA-ART-6(1)-(3)", "RTS-1774-ART-11", "DORA-ART-7", "DORA-ART-8(1)-(2)", "DORA-ART-9",
+    "RTS-1774-ART-12", "DORA-ART-10", "DORA-ART-11(3)-(5)", "DORA-ART-12", "RTS-1774-ART-13", "DORA-ART-13", "DORA-ART-14",
+    "DORA-ART-16(1)", "DORA-ART-17", "RTS-1774-ART-35", "DORA-ART-28", "DORA-ART-6(4)", "DORA-ART-18", "DORA-ART-30(2)",
+  ];
+  const entry: Entry = { ...awsRootMfa, requirements: codes.map((identifier) => ({ ...dora, identifier, title: identifier })) };
+  await mockCatalog(page, operator, [entry]);
+  await page.route("**/api/framework-packs", (route) => route.fulfill({
+    json: {
+      access: operator,
+      packs: [{
+        origin: "shipped", ...dora, name: dora.frameworkName, requirementCount: 195, mappedRequirementCount: 0, active: true,
+        activation: null, recorded: null, licenceNote: "", sourceNote: "",
+      }],
+    },
+  }));
+  await page.goto("/tests?peek=test%3Aaws.root-mfa");
+  const supports = page.getByRole("dialog", { name: "Root user MFA" }).getByText("DORA and Level 2 technical standards");
+  await expect(supports).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe("loaded");
+
+  const lines = await supports.evaluate((element) => [...element.parentElement!.querySelectorAll("bdi")].map((code) => ({
+    code: code.textContent,
+    tops: [...new Set([...code.getClientRects()].map((rect) => Math.round(rect.top)))],
+  })));
+  expect(lines.map(({ code }) => code)).toEqual(codes);
+  // The line wraps, and no code is split across two lines.
+  expect(new Set(lines.flatMap(({ tops }) => tops)).size).toBeGreaterThan(1);
+  expect(lines.filter(({ tops }) => tops.length > 1)).toEqual([]);
+});
+
 test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", async ({ page }) => {
   await mockCatalog(page, operator);
-  await page.goto("/?view=tests");
+  await page.goto("/?view=tests&show=all");
   await expect(page.getByRole("heading", { name: "Tests", level: 1 })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "2 of 2 tests" })).toBeVisible();
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
@@ -200,7 +235,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   await expect(peek).not.toHaveAttribute("aria-modal", "true");
   await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveAttribute("aria-current", "true");
   const fullRecord = peek.getByRole("link", { name: "Open full record" });
-  await expect(fullRecord).toHaveAttribute("href", "/tests?rule=github.change-approval");
+  await expect(fullRecord).toHaveAttribute("href", "/tests?rule=github.change-approval&show=all");
   await fullRecord.click();
 
   await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
@@ -220,13 +255,13 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
     .toHaveAttribute("href", "/controls/15?revision=1");
   await expect(controls.getByRole("row")).toHaveCount(3);
   await page.getByRole("navigation", { name: "Test navigation" }).getByRole("link", { name: "Tests", exact: true }).click();
-  await expect(page).toHaveURL(/\/tests$/);
+  await expect(page).toHaveURL(/\/tests\?show=all$/);
 
   // Below 640 px, Supports and Last complete run remain visible and a row link opens the record page directly.
   await page.setViewportSize({ width: 360, height: 800 });
   await expect(testsTable.getByRole("columnheader")).toHaveCount(1);
   const narrowChangeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
-  await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval");
+  await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval&show=all");
   await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   await narrowChangeApprovalLink.click();
@@ -237,7 +272,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
 
 test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
   await mockCatalog(page, operator);
-  await page.goto("/?view=tests");
+  await page.goto("/?view=tests&show=all");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
   const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
   await expect(googleRow).toBeVisible();
@@ -334,9 +369,15 @@ test("an adopted starter control is not offered again, and one revised away from
   await expect(offered.getByRole("link", { name: twoStepControl.title })).toHaveCount(0);
 });
 
+/** Chooses which tests the list shows: those that can run, or all of them. */
+async function chooseTestsShown(page: Page, option: "Tests that can run" | "All tests") {
+  await (await revealFilterCombobox(page, "Tests shown")).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 test("a disabled or never-run test never reads as passed", async ({ page }) => {
   await mockCatalog(page, operator, [{ ...github, state: "never_run", scopes: [] }, google]);
-  await page.goto("/?view=tests");
+  await page.goto("/?view=tests&show=all");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
   await expect(testsTable.getByText("Not run", { exact: true })).toBeVisible();
   await expect(testsTable.getByText("Disabled", { exact: true })).toBeVisible();
@@ -385,7 +426,11 @@ test("a reviewer reads only the tests behind their selections and no controls", 
       lastCompleteRunAt: "2026-12-02T10:00:00Z",
     }],
   };
-  await mockCatalog(page, reviewer, [disconnectedSharedGoogle, awsRootMfa, github]);
+  const cloudTrail: Entry = { ...awsRootMfa, ruleId: "aws.cloudtrail-enabled", title: "CloudTrail is on", version: "aws.cloudtrail-enabled@1" };
+  const disconnectedSharedPassed: Entry = {
+    ...cloudTrail, connectorHealth: "not_configured", state: "disabled", scopes: [recorded(cloudTrail, "passed")],
+  };
+  await mockCatalog(page, reviewer, [disconnectedSharedGoogle, disconnectedSharedPassed, awsRootMfa, github]);
   await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [], nextAfter: null } }));
 
@@ -395,6 +440,9 @@ test("a reviewer reads only the tests behind their selections and no controls", 
   await expect(googleRow.getByText("Failed", { exact: true })).toBeVisible();
   await expect(googleRow.getByText("Shared evidence", { exact: true })).toHaveCount(0);
   await expect(googleRow.getByText("Disabled", { exact: true })).toHaveCount(0);
+  const passedRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "CloudTrail is on" }) });
+  await expect(passedRow.getByText("Passed", { exact: true })).toBeVisible();
+  await expect(passedRow.getByText("Disabled", { exact: true })).toHaveCount(0);
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Failed", exact: true }).click();
@@ -417,6 +465,75 @@ test("a reviewer reads only the tests behind their selections and no controls", 
   await expect(page.getByText("A.8.32", { exact: true })).toBeVisible();
 });
 
+test("a test's open comment threads show on its row and its Comments tab", async ({ page }) => {
+  await mockCatalog(page, operator, [github]);
+  await page.route(/\/api\/comments\/open-threads\?/, (route) => {
+    expect(new URL(route.request().url()).searchParams.get("recordKind")).toBe("test");
+    return route.fulfill({
+      json: { access: operator, recordKind: "test", records: [{ recordId: github.ruleId, openThreads: 2 }] },
+    });
+  });
+  const opening = (id: string, body: string): components["schemas"]["Comment"] => ({
+    id, replyToId: null, author: { id: "marcus-lee", displayName: "Marcus Lee" }, body,
+    createdAt: "2026-12-10T09:30:00Z", mentions: [], mentionOpen: false,
+  });
+  await page.route(/\/api\/comments\?/, (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("recordKind")).toBe("test");
+    expect(url.searchParams.get("recordId")).toBe(github.ruleId);
+    return route.fulfill({
+      json: {
+        access: operator,
+        record: { kind: "test", id: github.ruleId, title: github.title, controlId: null },
+        total: 2,
+        openThreads: 2,
+        threads: [
+          { comment: opening("9", "The last run missed two merges."), replies: [], resolution: null },
+          { comment: opening("8", "Is the exception for the hotfix branch recorded?"), replies: [], resolution: null },
+        ],
+        nextBefore: null,
+        mentionable: [],
+        canComment: true,
+      } satisfies components["schemas"]["RecordComments"],
+    });
+  });
+
+  await page.goto("/tests");
+  const row = page.getByRole("table", { name: "Tests", exact: true }).getByRole("row")
+    .filter({ has: page.getByRole("link", { name: "Change approval" }) });
+  await expect(row).toContainText("2 open threads");
+
+  await page.goto("/?view=tests&rule=github.change-approval&tab=comments");
+  const tab = page.getByRole("tab", { name: /^Comments\b/ });
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab).toContainText("2");
+  const region = page.getByRole("region", { name: "Comments" });
+  await expect(region.getByRole("listitem").filter({ hasText: "missed two merges" })).toBeVisible();
+  await expect(region.getByRole("listitem").filter({ hasText: "hotfix branch" })).toBeVisible();
+  await expect(region.getByRole("combobox", { name: "Comment on this test" })).toBeVisible();
+});
+
+test("a reviewer reads a test's shared results without its comments, which cover the whole test", async ({ page }) => {
+  await mockCatalog(page, reviewer, [github]);
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [], nextAfter: null } }));
+  const commentReads: string[] = [];
+  await page.route(/\/api\/comments(?:\/open-threads)?\?/, (route) => {
+    commentReads.push(route.request().url());
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/tests");
+  await expect(page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: "Change approval" })).toBeVisible();
+
+  await page.goto("/?view=tests&rule=github.change-approval&tab=comments");
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+  await expectSelectedTabPanel(page, "Test sections", /^Runs\b/);
+  await expect(page.getByRole("tab", { name: /^Comments\b/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Comments" })).toHaveCount(0);
+  expect(commentReads).toEqual([]);
+});
+
 test("a tester cannot open the tests view", async ({ page }) => {
   let reads = 0;
   await page.route("**/api/session", (route) => route.fulfill({ json: tester }));
@@ -432,11 +549,11 @@ test("a tester cannot open the tests view", async ({ page }) => {
 
 test("filters tests by search, provider, status and framework, keeps them in the URL across reload, and clears them", async ({ page }) => {
   await mockCatalog(page, operator, [github, google, awsRootMfa]);
-  await page.goto("/tests");
+  await page.goto("/tests?show=all");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
   await expect(testsTable.getByRole("row")).toHaveCount(4);
 
-  await page.getByRole("combobox", { name: "Provider" }).click();
+  await (await revealFilterCombobox(page, "Provider")).click();
   await page.getByRole("option", { name: "GitHub", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/provider=github/);
@@ -448,16 +565,19 @@ test("filters tests by search, provider, status and framework, keeps them in the
   await expect(testsTable.getByRole("row")).toHaveCount(2);
   await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Status" }).click();
+  await (await revealFilterCombobox(page, "Status")).click();
   await page.getByRole("option", { name: "Disabled", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/status=disabled/);
   await expect(page.getByText("No tests match", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL(/\/tests$/);
+  await expect(testsTable.getByRole("row")).toHaveCount(3);
+  await chooseTestsShown(page, "All tests");
+  await page.keyboard.press("Escape");
   await expect(testsTable.getByRole("row")).toHaveCount(4);
 
-  await page.getByRole("combobox", { name: "Framework", exact: true }).click();
+  await (await revealFilterCombobox(page, "Framework")).click();
   await page.getByRole("option", { name: "GDPR", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/framework=eu-gdpr/);
@@ -507,13 +627,15 @@ test("a failure recorded before its source was disconnected stays under Failed, 
   await expect(counts.getByRole("link", { name: "Insufficient evidence 1", exact: true })).toBeVisible();
   await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
   await expect(counts.getByRole("link", { name: "Not run 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Disabled 2", exact: true })).toBeVisible();
+
+  // The default list hides the disconnected test with nothing to show and keeps the one with a recorded failure.
+  await expect(testsTable.getByRole("row")).toHaveCount(5);
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toHaveCount(0);
 
   const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
   await expect(githubRow.getByText("Failed", { exact: true })).toBeVisible();
   await expect(githubRow.getByText("Disabled", { exact: true })).toHaveCount(0);
-  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
-  await expect(googleRow.getByText("Disabled", { exact: true })).toBeVisible();
-  await expect(googleRow.getByText("Passed", { exact: true })).toHaveCount(0);
 
   await counts.getByRole("link", { name: "Failed 1", exact: true }).click();
   await expect(page).toHaveURL(/\/tests\?status=failed$/);
@@ -528,7 +650,9 @@ test("a failure recorded before its source was disconnected stays under Failed, 
   await page.goto("/tests?status=disabled");
   await expect(testsTable.getByRole("row")).toHaveCount(3);
   await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
-  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText("Passed", { exact: true })).toHaveCount(0);
 });
 
 test("the result counts follow the other filters, open the list filtered to their result and come back with the URL", async ({ page }) => {
@@ -550,6 +674,57 @@ test("the result counts follow the other filters, open the list filtered to thei
   await expect(testsTable.getByRole("row")).toHaveCount(2);
   await expect(testsTable.getByRole("link", { name: "CloudTrail is on" })).toBeVisible();
   await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+});
+
+/** GitHub's change approval before GitHub is connected: it cannot run and has recorded nothing. */
+const disconnectedGithub: Entry = { ...github, connectorHealth: "not_configured", state: "disabled", scopes: [] };
+
+test("with no source connected the list leads to Connectors, and every test is one click away and stays in the URL", async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedGithub, google]);
+  await page.goto("/tests");
+  const main = page.getByRole("main");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const counts = page.getByRole("list", { name: "Test results" });
+  await expect(main.locator('a[href="/connectors"]')).toBeVisible();
+  await expect(testsTable).toHaveCount(0);
+  await expect(counts.getByRole("listitem")).toHaveCount(1);
+
+  await counts.getByRole("link", { name: "Disabled 2", exact: true }).click();
+  await expect(page).toHaveURL(/\/tests\?status=disabled$/);
+  await expect(testsTable.getByRole("row")).toHaveCount(3);
+  await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
+  // Tests that can run, chosen while Status is Disabled, drops Disabled: nothing can run, so the list leads to Connectors.
+  await chooseTestsShown(page, "Tests that can run");
+  await expect(page).toHaveURL(/\/tests$/);
+  await expect(testsTable).toHaveCount(0);
+  await expect(main.locator('a[href="/connectors"]')).toBeVisible();
+
+  await page.goto("/tests");
+  await expect(main.locator('a[href="/connectors"]')).toBeVisible();
+  await expect(testsTable).toHaveCount(0);
+  await chooseTestsShown(page, "All tests");
+  await expect(page).toHaveURL(/\/tests\?show=all$/);
+  await expect(testsTable.getByRole("row")).toHaveCount(3);
+
+  await page.reload();
+  await expect(testsTable.getByRole("row")).toHaveCount(3);
+  await chooseTestsShown(page, "Tests that can run");
+  await expect(page).toHaveURL(/\/tests$/);
+  await expect(testsTable).toHaveCount(0);
+  await expect(main.locator('a[href="/connectors"]')).toBeVisible();
+
+  // A member who cannot open Connectors is not sent there.
+  const controlOwner = {
+    ...operator,
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  await page.unrouteAll({ behavior: "wait" });
+  await mockCatalog(page, controlOwner, [disconnectedGithub, google]);
+  await page.goto("/tests");
+  await expect(counts.getByRole("link", { name: "Disabled 2", exact: true })).toBeVisible();
+  await expect(testsTable).toHaveCount(0);
+  await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
 });
 
 test("on a phone the Status and Provider filters narrow the tests and come back with the URL", { tag: "@narrow" }, async ({ page }) => {
@@ -657,7 +832,7 @@ test("pages the catalog with Pagination, keeps the page in the URL across reload
 
 test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", async ({ page }) => {
   await mockCatalog(page, operator, [github, google]);
-  await page.goto("/tests");
+  await page.goto("/tests?show=all");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
   const changeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
 
@@ -667,7 +842,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await expect(page.getByRole("dialog", { name: "Change approval" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/tests$/);
+  await expect(page).toHaveURL(/\/tests\?show=all$/);
   await expect(changeApprovalLink).toBeFocused();
 
   await changeApprovalLink.click();
@@ -679,7 +854,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
   await expect(githubPeek.getByRole("link", { name: "Pull request #184" }))
     .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
   await expect(githubPeek.getByRole("link", { name: "Mappings · 5" }))
-    .toHaveAttribute("href", "/tests?rule=github.change-approval&tab=mappings");
+    .toHaveAttribute("href", "/tests?rule=github.change-approval&tab=mappings&show=all");
 
   // Opening Define custom rule via keyboard while the non-modal peek covers the header hides the peek so two drawers
   // are never visible at once; cancelling brings it back.
@@ -712,7 +887,7 @@ test("opens a test in a non-modal peek beside the list, steps between tests, res
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\/tests$/);
+  await expect(page).toHaveURL(/\/tests\?show=all$/);
 
   await changeApprovalLink.click();
   await page.getByRole("dialog", { name: "Change approval" }).getByRole("link", { name: "Mappings · 5" }).click();
@@ -829,19 +1004,18 @@ test("browser Back closes a switched test peek directly to the filtered page and
   await expect(row1Link).toBeVisible();
 });
 
-test("shows Test unavailable without stale summary facts when opening a peek returns 404", async ({ page }) => {
+test("shows Test not found without stale summary facts when opening a peek returns 404", async ({ page }) => {
   await mockCatalog(page, operator, [github, google]);
   await page.route("**/api/test-catalog/github.change-approval*", (route) =>
     route.fulfill({ status: 404, json: { error: "not_found" } }));
 
-  await page.goto("/tests");
+  await page.goto("/tests?show=all");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
   await testsTable.getByRole("link", { name: "Change approval" }).click();
 
   const peek = page.getByRole("dialog", { name: "Change approval" });
   await expect(peek).toBeVisible();
-  await expect(peek.getByRole("heading", { name: "Test unavailable" })).toBeVisible();
-  await expect(peek.getByText(/not in the catalog/i)).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Test not found" })).toBeVisible();
   await expect(peek.getByRole("term")).toHaveCount(0);
   await expect(peek.getByText("Enabled", { exact: true })).toHaveCount(0);
   await expect(peek.getByText("northwind/payments-api")).toHaveCount(0);
@@ -854,10 +1028,24 @@ test("shows Test unavailable without stale summary facts when opening a peek ret
   const googlePeek = page.getByRole("dialog", { name: "Super admin 2-Step Verification" });
   await expect(googlePeek).toBeVisible();
   await expect(googlePeek.getByRole("heading", { name: "Latest runs" })).toBeVisible();
-  await expect(googlePeek.getByRole("heading", { name: "Test unavailable" })).toHaveCount(0);
+  await expect(googlePeek.getByRole("heading", { name: "Test not found" })).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a peek link to a test the catalog does not list opens the peek with its not-found line", async ({ page }) => {
+  await mockCatalog(page, operator, [github, google]);
+
+  await page.goto("/tests?show=all&peek=test%3Anot-a-test");
+  const peek = page.getByRole("dialog", { name: "Test", exact: true });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Test not found" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tests", exact: true })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/peek=/);
 });
 
 test("omits stepping controls when a deep-linked test is not on the visible catalog page", async ({ page }) => {
@@ -897,7 +1085,7 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
     setBy: null,
     setAt: null,
   };
-  await mockCatalog(page, operator, [twoSentenceGithub, google], "not_adopted", {
+  await mockCatalog(page, operator, [twoSentenceGithub, awsRootMfa], "not_adopted", {
     [twoSentenceGithub.ruleId]: [setting],
   });
 
@@ -940,7 +1128,7 @@ test("keeps the active tab in the URL across reload, shows a one-sentence descri
   await breadcrumb.click();
   await expect(page).toHaveURL(/\/tests\?provider=github$/);
   await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
-  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toHaveCount(0);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
 });
 
 test(
@@ -964,13 +1152,24 @@ test(
     await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
 
     const tablist = page.getByRole("tablist", { name: "Test sections", exact: true });
-    await expect(tablist.getByRole("tab")).toHaveCount(5);
+    await expect(tablist.getByRole("tab")).toHaveCount(6);
     await expectSelectedTabPanel(page, "Test sections", /^Runs\b/);
 
     await tablist.getByRole("tab", { name: /^Versions\b/ }).click();
     await expect(page).toHaveURL(/tab=versions/);
     await expectSelectedTabPanel(page, "Test sections", /^Versions\b/);
     await expect(page.getByRole("tabpanel").getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
+
+    // On a phone the strip scrolls rather than folding sections into a More menu, and the chosen section is in view,
+    // also when the page opens on it (0.95: a subpixel of the last tab may sit past the strip's edge).
+    await expect(tablist.locator("..").getByRole("button", { name: /^More\b/ })).toHaveCount(0);
+    const last = tablist.getByRole("tab").last();
+    await last.click();
+    await expect(last).toHaveAttribute("aria-selected", "true");
+    await expect(last).toBeInViewport({ ratio: 0.95 });
+    await page.reload();
+    await expect(tablist.getByRole("tab").last()).toHaveAttribute("aria-selected", "true");
+    await expect(tablist.getByRole("tab").last()).toBeInViewport({ ratio: 0.95 });
   },
 );
 
@@ -1048,8 +1247,8 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
 
   const runsSection = page.getByRole("region", { name: "Runs" });
   const runPages = runsSection.getByRole("navigation", { name: "Run pages" });
-  const next = runPages.getByRole("button", { name: "Go to next page" });
-  const previous = runPages.getByRole("button", { name: "Go to previous page" });
+  const next = runPages.getByRole("button", { name: "Next page" });
+  const previous = runPages.getByRole("button", { name: "Previous page" });
 
   await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
   await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toHaveCount(0);
@@ -1166,7 +1365,7 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
     return route.fulfill({ json: statusFor(operator) });
   });
 
-  await page.goto("/tests");
+  await page.goto("/tests?show=all");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
   const peopleJoinsRow = testsTable.getByRole("row").filter({
     has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
@@ -1231,7 +1430,7 @@ test("a people-joins test shows API setupNote and setup guide links for admins, 
       return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
     });
 
-    await page.goto("/tests");
+    await page.goto("/tests?show=all");
     await page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: peopleJoinsDisabled.title }).click();
     const rolePeek = page.getByRole("dialog", { name: peopleJoinsDisabled.title });
     await expect(rolePeek, label).toBeVisible();
@@ -1395,7 +1594,7 @@ test("a screenless connector other than people joins shows its own disconnected 
     { entry: qualysDisabled, label: "Qualys VMDR" },
   ];
 
-  await page.goto("/tests");
+  await page.goto("/tests?show=all");
   const testsTable = page.getByRole("table", { name: "Tests", exact: true });
   for (const { entry, label } of screenlessCases) {
     const row = testsTable.getByRole("row").filter({
@@ -1412,7 +1611,7 @@ test("a screenless connector other than people joins shows its own disconnected 
 
   const main = page.getByRole("main");
   for (const [index, { entry, label }] of screenlessCases.entries()) {
-    if (index > 0) await page.goto("/tests");
+    if (index > 0) await page.goto("/tests?show=all");
     await testsTable.getByRole("link", { name: entry.title }).click();
     const peek = page.getByRole("dialog", { name: entry.title });
     await expect(peek).toBeVisible();
@@ -1425,4 +1624,80 @@ test("a screenless connector other than people joins shows its own disconnected 
     await expect(main).not.toContainText("Needs HR roster and imports");
   }
   expect(peopleJoinsReads).toBe(0);
+});
+
+const priyaPerson = { id: "priya-shah", displayName: "Priya Shah", active: true };
+const samPerson = { id: "sam-reyes", displayName: "Sam Reyes", active: true };
+const ownedByControl: NonNullable<Entry["owner"]> = {
+  person: priyaPerson, source: "control", control: { controlId: "12", title: "Independent change approval" },
+  chosenBy: null, chosenAt: null,
+};
+
+test("a test's owner shows on its row and narrows the list, and an operator changes it on the test's page", async ({ page }) => {
+  const owned: Entry = { ...github, owner: ownedByControl };
+  const chosenAws: Entry = {
+    ...awsRootMfa,
+    owner: { person: samPerson, source: "chosen", control: null, chosenBy: priyaPerson, chosenAt: "2026-12-10T09:00:00Z" },
+  };
+  await mockCatalog(page, operator, [owned, google, chosenAws]);
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: memberPage(operator, [[priyaPerson.id, priyaPerson.displayName], [samPerson.id, samPerson.displayName]]),
+  }));
+  const writes: unknown[] = [];
+  await page.route("**/api/test-catalog/github.change-approval/owner", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    const body = route.request().postDataJSON() as { ownerMemberId: string | null };
+    writes.push(body);
+    const owner = body.ownerMemberId === null
+      ? ownedByControl
+      : { ...ownedByControl, person: samPerson, source: "chosen", chosenBy: priyaPerson, chosenAt: "2026-12-15T10:00:00Z" };
+    return route.fulfill({ json: { access: operator, ruleId: github.ruleId, owner } });
+  });
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByRole("row").filter({ hasText: "Change approval" })).toContainText("Priya Shah");
+  await expect(testsTable.getByRole("row").filter({ hasText: "Root user MFA" })).toContainText("Sam Reyes");
+
+  await (await revealFilterCombobox(page, "Owner")).click();
+  await page.getByRole("option", { name: "Sam Reyes", exact: true }).click();
+  await expect(page).toHaveURL(/owner=sam-reyes/);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveCount(0);
+  await page.reload();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveCount(0);
+
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("link", { name: "Independent change approval" }).first()).toBeVisible();
+  await expect(page.getByText("Owner of Independent change approval")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use the control's owner" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Owner: Priya Shah" }).click();
+  await page.getByRole("option", { name: /^Sam Reyes/ }).click();
+  await expect.poll(() => writes).toEqual([{ ownerMemberId: "sam-reyes" }]);
+  await expect(page.getByRole("combobox", { name: "Owner: Sam Reyes" })).toBeVisible();
+  await expect(page.getByText("Chosen by Priya Shah")).toBeVisible();
+
+  await page.getByRole("button", { name: "Use the control's owner" }).click();
+  await expect.poll(() => writes).toEqual([{ ownerMemberId: "sam-reyes" }, { ownerMemberId: null }]);
+  await expect(page.getByRole("combobox", { name: "Owner: Priya Shah" })).toBeVisible();
+  await expect(page.getByText("Owner of Independent change approval")).toBeVisible();
+});
+
+test("a test nobody owns says so on its page, and a reviewer reads no owner", async ({ page }) => {
+  await mockCatalog(page, operator, [github]);
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: memberPage(operator, [[priyaPerson.id, priyaPerson.displayName]]),
+  }));
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("combobox", { name: "Owner: No owner" })).toBeVisible();
+  await expect(page.getByText("No control names this test")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Owner", exact: true })).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await mockCatalog(page, reviewer, [github]);
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+  await expect(page.getByText("No control names this test")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: /^Owner/ })).toHaveCount(0);
 });

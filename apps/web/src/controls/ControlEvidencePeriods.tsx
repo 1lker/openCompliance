@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -10,7 +9,16 @@ import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { Actions, InlineFacts, PageFailure, Region, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import {
+  Actions,
+  EmptyState,
+  InlineFacts,
+  PageFailure,
+  Region,
+  RegisterTable,
+  RowHoverActions,
+  TightStack,
+} from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -105,10 +113,17 @@ function openRequestForUser(period: EvidencePeriod, memberId: string): string | 
   return request.assignee.id === memberId ? request.id : null;
 }
 
+/**
+ * Whether a member who may add evidence is offered Upload evidence on a period. A period with a request follows the
+ * request's own state: while it waits (not submitted, not covered by passing evidence), anyone but its assignee, who
+ * submits instead, may upload, also when only a failed check is linked to the period. A period without a request
+ * takes uploads while it is open or has a gap.
+ */
 function canUploadForPeriod(period: EvidencePeriod, canUpload: boolean, memberId: string): boolean {
-  return (period.state === "open" || period.state === "gap")
-    && openRequestForUser(period, memberId) === null
-    && canUpload;
+  if (!canUpload || period.state === "not_required" || openRequestForUser(period, memberId) !== null) return false;
+  const request = period.request;
+  if (request) return !request.submitted && !request.covered;
+  return period.state === "open" || period.state === "gap";
 }
 
 type PeriodRow = EvidencePeriod & { id: string; currentRevision: number };
@@ -259,11 +274,13 @@ export default function ControlEvidencePeriods({
       )}
       {state.kind === "ready" && state.periods.length === 0 && (
         <EmptyState
-          isCompact
           headingLevel={subsectionLevel}
-          title="No evidence schedule"
-          description={`Edit the control and choose ${evidenceTypeLabel("periodic_manual")} as its evidence type to ask for evidence each period.`}
-        />
+          variant="first-use"
+          placement="region"
+          hint={`Edit the control and choose ${evidenceTypeLabel("periodic_manual")} as its evidence type to ask for evidence each period.`}
+        >
+          No evidence schedule
+        </EmptyState>
       )}
       {state.kind === "ready" && state.periods.length > 0 && (
         <RegisterTable

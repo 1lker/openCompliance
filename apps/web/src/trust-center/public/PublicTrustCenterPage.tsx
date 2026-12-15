@@ -1,13 +1,18 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useActionToast } from "../../ui/feedback";
+import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { ContentStack, PageFailure, ProseMeasure } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
+import { PublicContactSection } from "./PublicContactSection";
 import { PublicDocumentsSection } from "./PublicDocumentsSection";
+import { PublicFrameworksSection } from "./PublicFrameworksSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
 import { PublicTrustCenterFacts } from "./PublicTrustCenterFacts";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
+import { RequestAccessDialog } from "./RequestAccessDialog";
 import type { PublicTrustCenterState } from "./types";
 
 /** Anonymous public Trust Center page presenting published documents and optional subprocessor list. */
@@ -18,6 +23,9 @@ export function PublicTrustCenterPage({
   state: PublicTrustCenterState;
   appearanceMenu: ReactNode;
 }) {
+  const [requesting, setRequesting] = useState<readonly string[] | null>(null);
+  const toast = useActionToast();
+
   if (state.kind === "loading") {
     return (
       <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
@@ -91,7 +99,26 @@ export function PublicTrustCenterPage({
     >
       {data.updatedAt && <PublicTrustCenterFacts data={data} />}
 
-      <PublicDocumentsSection documents={data.documents} />
+      {data.frameworks.length > 0 && <PublicFrameworksSection frameworks={data.frameworks} />}
+
+      <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />
+
+      <OverlayPresence value={requesting}>
+        {(selection) => (
+          <RequestAccessDialog
+            slug={data.slug}
+            organizationTitle={data.title}
+            documents={data.documents.filter((doc) => doc.access === "on_request")}
+            initialSelection={selection}
+            ndaRequired={data.ndaRequired}
+            onClose={() => setRequesting(null)}
+            onSent={() => {
+              setRequesting(null);
+              toast.done("Request sent");
+            }}
+          />
+        )}
+      </OverlayPresence>
 
       {data.subprocessorsEnabled && data.subprocessors.length > 0 && (
         <PublicSubprocessorsSection
@@ -99,6 +126,8 @@ export function PublicTrustCenterPage({
           subprocessors={data.subprocessors}
         />
       )}
+
+      <PublicContactSection data={data} />
     </PublicTrustCenterShell>
   );
 }

@@ -77,7 +77,7 @@ const notSetUpConnectors: ReadonlyArray<{
       access: operator, configured: false,
       tests: [{ ruleId: "google-cloud.bucket-not-public", title: "No Cloud Storage bucket is open to the public" }],
       scopeKind: null, scope: [], serviceAccount: null, credentialSource: null, schedule: null,
-      health: "not_configured", lastRun: null, projects: [],
+      health: "not_configured", lastRun: null, projects: [], disconnected: false,
     },
   },
   {
@@ -466,19 +466,19 @@ const notSetUpConnectors: ReadonlyArray<{
   },
 ];
 
-test("Setup check never links back to itself from a not-set-up capability", async ({ page }) => {
+test("Audits never links back to Workspace from a not-set-up capability", async ({ page }) => {
   await mockSetupCheckWithUnsignedHandoff(page);
 
-  await page.goto(viewPaths["setup-check"]);
-  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
+  await page.goto("/settings/workspace?section=audits");
+  await expect(page.getByRole("heading", { name: "Audits", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const group = signing.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(group, { isOperator: true, onSetupCheck: true });
-  await expect(group.locator('a[href="/settings/workspace"]')).toHaveCount(0);
+  await expect(group.locator('a[href="/settings/workspace?section=server-health"]')).toHaveCount(0);
   await expect(group.getByRole("link", { name: /Workspace settings|Setup check/i })).toHaveCount(0);
-  await expect(group).toContainText(/enable audit handoff signing/i);
+  await expect(group.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/offline-verification\.md#[a-z0-9-]+$/);
   await expect(group).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
   await expect(group).not.toContainText(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+){2,}\b/);
 });
@@ -584,3 +584,373 @@ for (const connectorName of ["Azure DevOps", "Bitbucket Cloud", "AWS"] as const)
     await expect(group.getByText(connector.name, { exact: true })).toHaveCount(0);
   });
 }
+
+/** The steps an operator follows to turn a connector on, which the page shows outside its not-set-up group. */
+function turnOnSteps(page: Page) {
+  return page.getByRole("region", { name: "How to turn it on" });
+}
+
+/** Unfolds the server steps, which sit folded under the Connect action, and returns them. */
+async function openTurnOnSteps(page: Page) {
+  await page.getByRole("button", { name: "Set it up on the server instead" }).click();
+  return turnOnSteps(page);
+}
+
+/** What the server says about itself to the connector steps: its own origin, and whether the one-step install set it up. */
+async function mockServerSetup(page: Page, setup: { origin: string; hostInstall: boolean }) {
+  await page.route("**/api/connectors/server-setup", (route) => route.fulfill({ json: { access: operator, ...setup } }));
+}
+
+test("an operator sees how to turn an unconnected connector on, with the server's own redirect address and the Compose files to add", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = await openTurnOnSteps(page);
+  const list = steps.getByRole("list", { name: "Steps to turn on Slack" });
+  // Connectors no longer need shared sign-in, so a server without it gets no step for it: five in all.
+  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(list).not.toContainText("single sign-on");
+  // The address the server builds, not the one this browser happens to use.
+  await expect(steps).toContainText("https://compliance.example.com/api/connectors/slack/callback");
+  // One overlay line for each kind of Slack credentials, and the encryption secret's.
+  await expect(steps).toContainText("-f deploy/compose/slack.yaml");
+  await expect(steps).toContainText("-f deploy/compose/slack-token.yaml");
+  await expect(steps).toContainText("-f compose.encryption-secret.yaml");
+  await expect(steps).not.toContainText("docker compose");
+  await expect(steps).not.toContainText("OC_CONNECTORS");
+});
+
+test("the redirect address and the Compose files wrap inside the steps on a narrow screen, with nothing to scroll sideways", { tag: "@narrow" }, async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = await openTurnOnSteps(page);
+  const width = page.viewportSize()!.width;
+  for (const value of ["https://compliance.example.com/api/connectors/slack/callback", "-f deploy/compose/slack.yaml"]) {
+    const code = steps.getByText(value).first();
+    await expect(code).toBeVisible();
+    const fit = await code.evaluate((element, stepsBox) => {
+      // The value's own box and every box around it up to the steps: none scrolls or reaches past the steps.
+      const boxes: string[] = [];
+      for (let box: Element | null = element; box && box !== stepsBox; box = box.parentElement) {
+        const drawn = box.getBoundingClientRect();
+        const outer = stepsBox!.getBoundingClientRect();
+        if (box.scrollWidth > box.clientWidth + 1) boxes.push(`${box.tagName.toLowerCase()} scrolls ${box.scrollWidth - box.clientWidth} px sideways`);
+        if (drawn.right > outer.right + 1) boxes.push(`${box.tagName.toLowerCase()} reaches ${Math.round(drawn.right - outer.right)} px past the steps`);
+      }
+      return boxes;
+    }, await steps.elementHandle());
+    expect(fit, `"${value}" at ${width} px`).toEqual([]);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), "the page does not scroll sideways").toBeLessThanOrEqual(width);
+});
+
+test("on a server that answers on HTTP, Slack's steps offer only the token and no redirect address", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "http://compliance.internal", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = await openTurnOnSteps(page);
+  await expect(steps.getByRole("list", { name: "Steps to turn on Slack" }).getByRole("listitem")).toHaveCount(4);
+  await expect(steps).toContainText("-f deploy/compose/slack-token.yaml");
+  await expect(steps).not.toContainText("deploy/compose/slack.yaml");
+  await expect(steps).not.toContainText("/callback");
+});
+
+test("a server the one-step install set up gets its settings file, the OC_CONNECTORS line and the update command", async ({ page }) => {
+  await mockOperatorBase(page);
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: true });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = await openTurnOnSteps(page);
+  await expect(steps.getByRole("list", { name: "Steps to turn on Slack" }).getByRole("listitem")).toHaveCount(7);
+  await expect(steps).toContainText("/var/lib/opencompliance/secrets/");
+  await expect(steps).toContainText("/var/lib/opencompliance/settings.env");
+  await expect(steps).toContainText("OC_CONNECTORS=slack ");
+  await expect(steps).toContainText("OC_CONNECTORS=slack-token");
+  await expect(steps).toContainText("sudo opencompliance update");
+  await expect(steps).not.toContainText("-f deploy/compose");
+  await expect(steps).not.toContainText("compose.encryption-secret.yaml");
+});
+
+test("a connector without sign-in approval has no redirect address, and AWS needs no secret file", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  await page.goto(aws.path);
+
+  const steps = await openTurnOnSteps(page);
+  const list = steps.getByRole("list", { name: "Steps to turn on AWS" });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await expect(steps).toContainText("-f deploy/compose/aws.yaml");
+  await expect(steps).toContainText("-f deploy/compose/aws-config.yaml");
+  // AWS can take its credentials from settings alone, so the steps do not ask for a secret file.
+  await expect(steps).not.toContainText("keep each secret in a file");
+  await expect(steps).not.toContainText("/callback");
+});
+
+test("the steps never ask for single sign-on, even when the server cannot say how it signs people in", async ({ page }) => {
+  await mockOperatorBase(page);
+  await page.route("**/api/authentication", (route) => route.fulfill({ status: 500, json: { error: "internal" } }));
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  await page.goto(aws.path);
+
+  const list = (await openTurnOnSteps(page)).getByRole("list", { name: "Steps to turn on AWS" });
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await expect(list).not.toContainText("single sign-on");
+});
+
+test("the example workspace shows its example connection and offers no server steps", async ({ page }) => {
+  const exampleOperator = { workspaceId: "example", memberId: "example-operator", role: "operator" } satisfies WorkspaceAccess;
+  await mockOperatorBase(page);
+  await page.route("**/api/session", (route) => route.fulfill({ json: exampleOperator }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({
+    json: { workspaceId: "example", members: [{ memberId: "example-operator", displayName: "Priya Shah", role: "operator" }] },
+  }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({
+    json: { access: exampleOperator, entries: [], unknown: [] },
+  }));
+  await page.route("**/api/connectors/inventory", (route) => route.fulfill({
+    json: { access: exampleOperator, connectors: [] },
+  }));
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: { ...aws.payload, access: exampleOperator } }));
+  // The steps never show, not even while the roster that names the example workspace is loading.
+  let stepsShown = false;
+  await page.exposeFunction("ocStepsShown", () => { stepsShown = true; });
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[aria-label^="Steps to turn on"]')) (window as unknown as { ocStepsShown: () => void }).ocStepsShown();
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const roster = page.waitForResponse("**/api/example/roster");
+  await page.goto(aws.path);
+  await roster;
+
+  // The example's server answers every connector as connected to a synthetic account, so the screen shows that
+  // connection and its tests instead of the not-set-up notice.
+  const connection = page.getByRole("region", { name: "Connection", exact: true });
+  await expect(connection).toBeVisible();
+  await expect(connection).toContainText("Example workspace: this connection reads a synthetic account");
+  await expect(page.getByRole("group", { name: "AWS", exact: true })).toHaveCount(0);
+  await expect(turnOnSteps(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Connect/ })).toHaveCount(0);
+  expect(stepsShown).toBe(false);
+});
+
+/** What the server answers for Slack's connection form: a team ID the environment sets, a token saved in the app. */
+function slackSettings(overrides: Record<string, unknown> = {}) {
+  return {
+    access: operator,
+    provider: "slack",
+    fields: [
+      { key: "OPEN_COMPLIANCE_SLACK_TEAM_ID", label: "Team ID", hint: "Starts with T", secret: false, optional: false, source: "unset" },
+      { key: "OPEN_COMPLIANCE_SLACK_CLIENT_ID", label: "App client ID", hint: "", secret: false, optional: true, source: "environment", value: "123.456" },
+      { key: "OPEN_COMPLIANCE_SLACK_TOKEN_FILE", label: "User OAuth token", hint: "Starts with xoxp-", secret: true, optional: true, source: "unset" },
+    ],
+    turnedOff: false,
+    canSaveSecrets: true,
+    singleSignOn: true,
+    unreadable: [],
+    ...overrides,
+  };
+}
+
+test("an administrator connects an unconnected connector from its page, and the key is sent once and never shown", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  const saves: unknown[] = [];
+  await page.route("**/api/connectors/slack/settings", async (route) => {
+    if (route.request().method() === "PUT") {
+      saves.push(route.request().postDataJSON());
+      await route.fulfill({ json: slackSettings() });
+      return;
+    }
+    await route.fulfill({ json: slackSettings() });
+  });
+  await page.goto(slack.path);
+
+  await page.getByRole("button", { name: "Connect Slack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Connect Slack" });
+  // A setting the server's environment holds is shown and cannot be changed here.
+  await expect(drawer.getByLabel("App client ID")).toBeDisabled();
+  await drawer.getByRole("button", { name: "Save and connect" }).click();
+  await expect(drawer.getByText("Enter the team id.").first()).toBeVisible();
+  expect(saves).toEqual([]);
+
+  await drawer.getByLabel("Team ID").fill("T0123ABCD");
+  await drawer.getByLabel("User OAuth token").fill("xoxp-example-token");
+  await drawer.getByRole("button", { name: "Save and connect" }).click();
+  await expect(drawer).toBeHidden();
+  expect(saves).toEqual([{
+    changes: [
+      { key: "OPEN_COMPLIANCE_SLACK_TEAM_ID", value: "T0123ABCD" },
+      { key: "OPEN_COMPLIANCE_SLACK_TOKEN_FILE", value: "xoxp-example-token" },
+    ],
+  }]);
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText("Slack settings saved. The server is connecting it.")).toBeVisible();
+});
+
+test("a saved key stays saved when its field is left empty, and a refusal says why the server did not start the connector", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  const saved = slackSettings({
+    refusal: "OPEN_COMPLIANCE_SLACK_TEAM_ID is missing or has the wrong shape",
+    fields: [
+      { key: "OPEN_COMPLIANCE_SLACK_TEAM_ID", label: "Team ID", hint: "", secret: false, optional: false, source: "app", value: "X1" },
+      { key: "OPEN_COMPLIANCE_SLACK_TOKEN_FILE", label: "User OAuth token", hint: "", secret: true, optional: true, source: "app" },
+    ],
+  });
+  const saves: unknown[] = [];
+  await page.route("**/api/connectors/slack/settings", async (route) => {
+    if (route.request().method() === "PUT") saves.push(route.request().postDataJSON());
+    await route.fulfill({ json: saved });
+  });
+  await page.goto(slack.path);
+
+  await expect(page.getByText("The server could not start Slack")).toBeVisible();
+  await expect(page.getByText("OPEN_COMPLIANCE_SLACK_TEAM_ID is missing or has the wrong shape")).toBeVisible();
+  await page.getByRole("button", { name: "Connect Slack" }).click();
+  const drawer = page.getByRole("dialog", { name: "Connect Slack" });
+  await expect(drawer.getByLabel("User OAuth token")).toHaveValue("");
+  await drawer.getByLabel("Team ID").fill("T0123ABCD");
+  await drawer.getByRole("button", { name: "Save and connect" }).click();
+  await expect(drawer).toBeHidden();
+  expect(saves).toEqual([{ changes: [{ key: "OPEN_COMPLIANCE_SLACK_TEAM_ID", value: "T0123ABCD" }] }]);
+});
+
+test("an administrator turns a connector off and on again", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.route("**/api/connectors/slack/settings", (route) => route.fulfill({ json: slackSettings() }));
+  const switches: unknown[] = [];
+  await page.route("**/api/connectors/slack/switch", async (route) => {
+    const body = route.request().postDataJSON() as { on: boolean };
+    switches.push(body);
+    await route.fulfill({ json: slackSettings({ turnedOff: !body.on }) });
+  });
+  await page.goto(slack.path);
+
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByText("Slack is turned off")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Slack" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Turn on Slack" }).click();
+  await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  expect(switches).toEqual([{ on: false }, { on: true }]);
+});
+
+test("server setup retries a failed lookup before offering installation commands", async ({ page }) => {
+  await mockOperatorBase(page);
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: true });
+  await page.route("**/api/connectors/server-setup", (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  await expect(steps.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(steps.getByRole("list")).toHaveCount(0);
+  await steps.getByRole("button", { name: "Retry" }).click();
+  await expect(steps).toContainText("sudo opencompliance update");
+});
+
+test("setup moves focus and lets an operator retry a failed verification", { tag: "@matrix" }, async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  const reply = {
+    access: operator, accountId: "123456789012", regions: ["us-east-1"], missing: [], notChecked: [],
+    permissions: [{ action: "iam:GetAccountSummary", granted: true }],
+  };
+  await page.route("**/api/connectors/aws/verify", (route) => route.fulfill({ json: { ...reply, health: "verified" } }));
+  await page.route("**/api/connectors/aws/verify", (route) => route.fulfill({ json: reply }), { times: 1 });
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  const next = steps.getByRole("button", { name: "Continue" });
+  const current = steps.locator('[aria-current="step"]');
+  await next.press("Enter");
+  await expect(current).toBeFocused();
+  await steps.getByRole("button", { name: "Back" }).click();
+  await expect(current).toContainText("Step 1 of 4");
+  for (let i = 0; i < 3; i++) await next.click();
+  const probe = steps.getByRole("button", { name: "Test connection" });
+  await probe.click();
+  await expect(steps.getByRole("alert")).toBeVisible();
+  await expect(steps.getByRole("button", { name: "Reload AWS connection" })).toHaveCount(0);
+  await probe.click();
+  await expect(steps).toContainText("Connection verified");
+  await steps.getByRole("button", { name: "Reload AWS connection" }).click();
+  await page.waitForLoadState();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 1 of 4");
+});
+
+test("server settings alone do not verify an account", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  let configured = false;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: { ...slack.payload, configured } }));
+  await page.goto(slack.path);
+  const steps = await openTurnOnSteps(page);
+  for (let i = 0; i < 4; i++) await steps.getByRole("button", { name: "Continue" }).click();
+  configured = true;
+  await steps.getByRole("button", { name: "Test connection" }).click();
+  await expect(steps).toContainText("Server settings found");
+  await expect(steps.getByText("Connected", { exact: true })).toHaveCount(0);
+  await expect(steps.getByRole("button", { name: "Reload Slack connection" })).toBeVisible();
+});
+
+test("setup resumes from the current workspace settings, and starts over when turned off", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  let turnedOff = false;
+  let source = "unset";
+  await page.route("**/api/connectors/aws/settings", (route) => route.fulfill({
+    json: {
+      access: operator, provider: "aws", turnedOff, canSaveSecrets: true, singleSignOn: false, unreadable: [],
+      fields: [
+        { key: "OPEN_COMPLIANCE_AWS_ACCOUNT_ID", label: "Account ID", hint: "", optional: false, secret: false, source },
+        { key: "OPEN_COMPLIANCE_AWS_REGIONS", label: "Regions", hint: "", optional: true, secret: false, source: "app" },
+      ],
+    },
+  }));
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  const current = steps.locator('[aria-current="step"]');
+  await expect(current).toContainText("Step 2 of 4");
+  await steps.getByRole("button", { name: "Continue" }).click();
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 2 of 4");
+  source = "environment";
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(steps.getByRole("button", { name: "Test connection" })).toBeVisible();
+  turnedOff = true;
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 1 of 4");
+});

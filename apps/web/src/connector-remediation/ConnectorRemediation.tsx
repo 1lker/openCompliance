@@ -33,7 +33,7 @@ function Closure({ task }: { task: RemediationTask }) {
   if (task.closedBy === "run" && task.proofCheckId) {
     return (
       <TightStack>
-        <Link href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</Link>
+        <Link href={evidenceHref(task.proofCheckId)} color="inherit" hasUnderline>Later complete run passed</Link>
         {task.proofCheckedAt && <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>}
       </TightStack>
     );
@@ -339,6 +339,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
             access={access}
             ariaLabelledBy="connector-remediation-history-heading"
             kind="log"
+            openedAutomatically={task?.openedAutomatically ?? false}
           />
         </ContentStack>
       )}

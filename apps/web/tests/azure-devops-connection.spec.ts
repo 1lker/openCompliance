@@ -944,7 +944,7 @@ test("narrows capabilities when the connection payload is narrower than the sess
   await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail(narrowedNoAdmin) }));
 
   await page.goto("/azure-devops");
-  await expect(page.getByRole("heading", { level: 2, name: /Workspace administration required/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /View unavailable/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /Run (now|again)|Disconnect|Record retrospective approval/i })).toHaveCount(0);
 });
 
@@ -1109,4 +1109,49 @@ test("the connection form opens as wide as the repository decision form", async 
   const connect = page.getByRole("dialog", { name: "Verify or change connection" });
   await expect(connect).toBeVisible();
   await expect.poll(() => width(connect)).toBe(siblingWidth);
+});
+
+test("a long production branch wraps after its separators in its column instead of stacking the repositories", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockSession(page, administrator);
+  const branch = "release/2026q4/payments_settlement_reconciliation_hotfix_for_the_quarter_close";
+  const view = makeView(administrator, {
+    repositories: [
+      makeRepo({
+        repositoryId: REPO_PAYMENTS,
+        name: "payments-api",
+        decision: "selected",
+        productionBranch: `refs/heads/${branch}`,
+        decidedAt: "2026-12-06T12:00:00Z",
+      }),
+    ],
+  });
+  await page.route(API_PATH, (route) => route.fulfill({ json: view }));
+  await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail() }));
+  await page.goto("/azure-devops");
+
+  const repositories = page.getByRole("region", { name: "Repositories" }).getByRole("table");
+  await expect(repositories.getByText(branch)).toBeVisible();
+  // The register keeps its columns: the branch cell is beside the repository, not under it.
+  await expect(repositories.getByRole("columnheader", { name: "Production branch" })).toBeVisible();
+  const row = repositories.locator("tbody tr").first();
+  expect(await row.locator(":scope > td").evaluateAll((cells) => cells.filter((cell) => cell.getClientRects().length > 0).length))
+    .toBeGreaterThanOrEqual(4);
+  // Each part of the branch between separators stays on one line.
+  const splitParts = await repositories.getByText(branch).evaluate((element) => {
+    const text = element.textContent ?? "";
+    const split: string[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      for (const match of node.data.matchAll(/[^/.@_-]+/g)) {
+        const range = document.createRange();
+        range.setStart(node, match.index ?? 0);
+        range.setEnd(node, (match.index ?? 0) + match[0].length);
+        const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)));
+        if (lines.size > 1) split.push(match[0]);
+      }
+    }
+    return text ? split : ["(no text)"];
+  });
+  expect(splitParts).toEqual([]);
 });

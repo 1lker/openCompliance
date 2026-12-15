@@ -4,11 +4,14 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
 use super::{
+    choices::{self, Choice, ChoiceSource},
     config::Config,
     destinations::{self, DestinationTestHooks, NotificationSeal},
+    fanout, inbox,
     message::Message,
     store::{self, Claimed, EMAIL, NewDelivery, SLACK, TEAMS, WEBHOOK},
     transport::{self, AttemptOutcome, DestinationSend, Failure},
+    unsubscribe,
 };
 use crate::{
     AppState,
@@ -50,11 +53,15 @@ pub async fn run_once_with_seal(
         return Ok(());
     }
     let _ = distribution::run_once(&state.pool, None).await?;
+    while fanout::run_once(&state.pool, config).await? > 0 {}
     prepare_digests(state, config).await?;
     prepare_collection_alerts(&state.pool, config).await?;
     while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
     Ok(())
 }
+
+/// Updates listed by name in one digest; the rest are counted.
+const DIGEST_UPDATES_LISTED: usize = 20;
 
 /// Channels on which a message reports something that happened before the channel was set up.
 /// Such a message is recorded as not sent there instead of arriving as a backlog.
@@ -87,102 +94,163 @@ pub(crate) enum QueueOutcome {
     Suppressed,
     /// Every configured channel was already queued under the same deduplication key.
     Deduped,
+    /// The member chose to get this in their digest; it waits for the next one.
+    Digested,
+    /// Nothing is sent, and the event waits in the member's in-app inbox.
+    InApp,
 }
 
-async fn enqueue_email_for_member(
-    connection: &mut sqlx::PgConnection,
-    workspace: &str,
-    member: &str,
-    key: &str,
-    message: &Message,
-    before_setup: bool,
-) -> Result<(Option<i64>, Option<Failure>), sqlx::Error> {
-    let suppressed = if before_setup {
-        Some(Failure::BeforeSetup)
-    } else {
-        match store::contact(connection, workspace, member).await? {
-            None => Some(Failure::MemberInactive),
-            Some(None) => Some(Failure::NoContactAddress),
-            Some(Some(_)) => None,
+/// The server channels a message to one member may go to.
+#[derive(Clone, Copy)]
+struct Channels {
+    email: bool,
+    webhook: bool,
+}
+
+impl Channels {
+    fn of(config: &Config) -> Self {
+        Self {
+            email: config.smtp.is_some(),
+            webhook: config.webhook.is_some(),
         }
-    };
-    let inserted = store::enqueue(
-        connection,
-        NewDelivery {
-            workspace,
-            channel: EMAIL,
-            recipient: Some(member),
-            destination_id: None,
-            destination_name_snapshot: None,
-            retried_from_delivery_id: None,
-            dedupe_key: format!("{key}:{EMAIL}:{member}"),
-            message,
-            suppressed,
-        },
-    )
-    .await?;
-    Ok((inserted, suppressed))
+    }
 }
 
-/// The server-configured channels a per-member message goes to for one recipient, with the reason
-/// it cannot be sent when that is already known.
-pub(crate) async fn queue_for(
+/// Queues `message` to one member on `channels`, as the member chose: as it happens, kept for
+/// their digest, or recorded as suppressed because they turned it off; and puts it in their
+/// in-app inbox when they keep that kind of event there. A message without a category (a test)
+/// is always sent; the work digest is the digest itself.
+#[allow(clippy::too_many_arguments)]
+async fn queue_on(
     connection: &mut sqlx::PgConnection,
     config: &Config,
+    channels: Channels,
     workspace: &str,
     member: &str,
     key: &str,
     message: &Message,
     before_setup: BeforeSetup,
 ) -> Result<QueueOutcome, sqlx::Error> {
+    let category = message.category();
+    let applied = match category {
+        Some(category) => choices::applied(connection, workspace, member, category).await?,
+        None => None,
+    };
+    let choice = applied.map(|applied| (applied.choice, applied.source));
+    let in_app = match (category, applied) {
+        (Some(category), Some(applied)) if choices::is_choosable(category) && applied.in_app => {
+            inbox::record(connection, workspace, member, key, message).await?
+        }
+        _ => false,
+    };
+    let outcome = queue_by_email(
+        connection,
+        config,
+        channels,
+        workspace,
+        member,
+        key,
+        message,
+        before_setup,
+        category,
+        applied,
+        choice,
+    )
+    .await?;
+    Ok(match outcome {
+        QueueOutcome::Suppressed if in_app => QueueOutcome::InApp,
+        QueueOutcome::Deduped if in_app => QueueOutcome::InApp,
+        outcome => outcome,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn queue_by_email(
+    connection: &mut sqlx::PgConnection,
+    config: &Config,
+    channels: Channels,
+    workspace: &str,
+    member: &str,
+    key: &str,
+    message: &Message,
+    before_setup: BeforeSetup,
+    category: Option<NotificationCategory>,
+    applied: Option<choices::Applied>,
+    choice: Option<(Choice, ChoiceSource)>,
+) -> Result<QueueOutcome, sqlx::Error> {
+    let mut opted_out = false;
+    if let (Some(category), Some(applied)) = (category, applied)
+        && category != NotificationCategory::WorkDigest
+    {
+        match applied.choice {
+            Choice::Immediate => {}
+            Choice::Digest if applied.sends() => {
+                if !config.has_channel() {
+                    return Ok(QueueOutcome::Suppressed);
+                }
+                let added = store::add_digest_item(
+                    connection,
+                    workspace,
+                    member,
+                    category.as_str(),
+                    key,
+                    &message.digest_line(),
+                    &message.link_path(),
+                )
+                .await?;
+                return Ok(if added {
+                    QueueOutcome::Digested
+                } else {
+                    QueueOutcome::Deduped
+                });
+            }
+            Choice::Digest | Choice::Off => opted_out = true,
+        }
+    }
+
     let mut enqueued_deliverable = 0usize;
     let mut enqueued_suppressed = 0usize;
     let mut conflicted = 0usize;
-    if config.smtp.is_some() {
-        let (inserted, suppressed) = enqueue_email_for_member(
-            connection,
-            workspace,
-            member,
-            key,
-            message,
-            before_setup.email,
-        )
-        .await?;
-        if inserted.is_some() {
-            if suppressed.is_some() {
-                enqueued_suppressed += 1;
-            } else {
-                enqueued_deliverable += 1;
+    for (channel, enabled, before) in [
+        (EMAIL, channels.email, before_setup.email),
+        (WEBHOOK, channels.webhook, before_setup.webhook),
+    ] {
+        if !enabled {
+            continue;
+        }
+        let suppressed = if before {
+            Some(Failure::BeforeSetup)
+        } else if opted_out {
+            Some(Failure::OptedOut)
+        } else if channel == EMAIL {
+            match store::contact(connection, workspace, member).await? {
+                None => Some(Failure::MemberInactive),
+                Some(None) => Some(Failure::NoContactAddress),
+                Some(Some(_)) => None,
             }
         } else {
-            conflicted += 1;
-        }
-    }
-    if config.webhook.is_some() {
-        let suppressed = before_setup.webhook.then_some(Failure::BeforeSetup);
+            None
+        };
         let inserted = store::enqueue(
             connection,
             NewDelivery {
                 workspace,
-                channel: WEBHOOK,
+                channel,
                 recipient: Some(member),
                 destination_id: None,
                 destination_name_snapshot: None,
                 retried_from_delivery_id: None,
-                dedupe_key: format!("{key}:{WEBHOOK}:{member}"),
+                dedupe_key: format!("{key}:{channel}:{member}"),
                 message,
                 suppressed,
+                choice,
             },
         )
         .await?;
-        if inserted.is_some() {
-            if suppressed.is_some() {
-                enqueued_suppressed += 1;
-            } else {
-                enqueued_deliverable += 1;
-            }
-        } else {
-            conflicted += 1;
+        match (inserted, suppressed) {
+            (None, _) => conflicted += 1,
+            (Some(_), Some(_)) => enqueued_suppressed += 1,
+            (Some(_), None) => enqueued_deliverable += 1,
         }
     }
     if enqueued_deliverable > 0 {
@@ -192,6 +260,58 @@ pub(crate) async fn queue_for(
     } else {
         Ok(QueueOutcome::Suppressed)
     }
+}
+
+/// The server-configured channels a per-member message goes to for one recipient, as the member
+/// chose, with the reason it cannot be sent when that is already known.
+pub(crate) async fn queue_for(
+    connection: &mut sqlx::PgConnection,
+    config: &Config,
+    workspace: &str,
+    member: &str,
+    key: &str,
+    message: &Message,
+    before_setup: BeforeSetup,
+) -> Result<QueueOutcome, sqlx::Error> {
+    queue_on(
+        connection,
+        config,
+        Channels::of(config),
+        workspace,
+        member,
+        key,
+        message,
+        before_setup,
+    )
+    .await
+}
+
+/// Like [`queue_for`] on email alone: for workspace alerts, whose webhook goes out once for the
+/// workspace rather than once per member.
+async fn queue_email_for(
+    connection: &mut sqlx::PgConnection,
+    config: &Config,
+    workspace: &str,
+    member: &str,
+    key: &str,
+    message: &Message,
+    before_setup: BeforeSetup,
+) -> Result<QueueOutcome, sqlx::Error> {
+    let channels = Channels {
+        email: config.smtp.is_some(),
+        webhook: false,
+    };
+    queue_on(
+        connection,
+        config,
+        channels,
+        workspace,
+        member,
+        key,
+        message,
+        before_setup,
+    )
+    .await
 }
 
 /// Prepares today's digest for each active member once the workspace's digest hour has passed:
@@ -241,7 +361,14 @@ async fn prepare_page(
         let github_installation =
             github_inventory::current_installation(state, &member.workspace_id);
         let work = my_work::due_work(&mut tx, &member, due_soon_days, github_installation).await?;
-        if let Some(message) = Message::digest(work) {
+        let (updates, more_updates) = store::take_digest_items(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            DIGEST_UPDATES_LISTED,
+        )
+        .await?;
+        if let Some(message) = Message::digest(work, updates, more_updates) {
             let key = format!("work_digest:{day}");
             let _ = queue_for(
                 &mut tx,
@@ -259,7 +386,7 @@ async fn prepare_page(
     Ok(())
 }
 
-fn channel_str_for_kind(kind: &str) -> Option<&'static str> {
+pub(crate) fn channel_str_for_kind(kind: &str) -> Option<&'static str> {
     match kind {
         SLACK => Some(SLACK),
         TEAMS => Some(TEAMS),
@@ -302,13 +429,14 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
             // Email goes to each active administrator individually.
             if config.smtp.is_some() {
                 for operator in store::administrators(&mut tx, &alert.workspace_id).await? {
-                    let _ = enqueue_email_for_member(
+                    let _ = queue_email_for(
                         &mut tx,
+                        config,
                         &alert.workspace_id,
                         &operator,
                         &key,
                         &message,
-                        before_setup.email,
+                        before_setup,
                     )
                     .await?;
                 }
@@ -329,6 +457,7 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
                         dedupe_key: format!("{key}:{WEBHOOK}"),
                         message: &message,
                         suppressed,
+                        choice: None,
                     },
                 )
                 .await?;
@@ -360,6 +489,7 @@ pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result
                         dedupe_key: format!("{key}:dest:{}", dest.id),
                         message: &message,
                         suppressed,
+                        choice: None,
                     },
                 )
                 .await?;
@@ -410,6 +540,7 @@ pub(crate) async fn queue_destination_test(
             dedupe_key: format!("test:{key}:dest:{destination_id}"),
             message: &Message::Test,
             suppressed: None,
+            choice: None,
         },
     )
     .await?
@@ -525,8 +656,45 @@ async fn attempt(
             let Some(address) = contact else {
                 return AttemptOutcome::err(Failure::NoContactAddress, None);
             };
-            let (subject, body) = message.email(&config.public_origin);
-            transport::send_email(smtp, &address, subject, body).await
+            let (subject, mut body) = message.email(&config.public_origin);
+            let links = match (claimed.recipient_member_id.as_deref(), message.category()) {
+                (Some(member), Some(category)) => {
+                    let Ok(mut connection) = pool.acquire().await else {
+                        return AttemptOutcome::err(Failure::Unreachable, None);
+                    };
+                    match unsubscribe::links(
+                        &mut connection,
+                        seal,
+                        &config.public_origin,
+                        &claimed.workspace_id,
+                        member,
+                        category,
+                    )
+                    .await
+                    {
+                        Ok(links) => links,
+                        Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+                    }
+                }
+                _ => None,
+            };
+            if claimed.recipient_member_id.is_some() && message.category().is_some() {
+                body.push_str(&format!(
+                    "\nChoose which emails you get: {}/settings/notifications\n",
+                    config.public_origin
+                ));
+            }
+            if let Some(links) = &links {
+                body.push_str(&format!("Turn off these emails: {}\n", links.page));
+            }
+            transport::send_email(
+                smtp,
+                &address,
+                subject,
+                body,
+                links.as_ref().map(|links| links.one_click.as_str()),
+            )
+            .await
         }
         WEBHOOK => {
             let Some(webhook) = config.webhook.as_ref() else {

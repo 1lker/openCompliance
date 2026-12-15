@@ -179,7 +179,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   await expect(linked).toContainText("Linked at risk revision 1");
   expect(controlReads).toHaveLength(0);
   expect(revisionCursors).toHaveLength(0);
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(linked).toContainText("Retired approval procedure");
   await expect(linked).not.toContainText(historical.title);
   const form = await addControl(page, section);
@@ -245,7 +245,7 @@ test("requires a current risk reload after 409 and keeps links from the earlier 
   let form = await addControl(page, section);
   await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
-  await expect(section.getByRole("alert").filter({ hasText: "The risk revision changed." })).toBeVisible();
+  await expect(section.getByRole("alert").filter({ hasText: "The risk revision changed" })).toBeVisible();
   expect(reloads).toBe(0);
   await expect(section.getByRole("button", { name: "Add treatment control", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload risk revision" }).click();
@@ -284,7 +284,7 @@ test("clears scoped content on an invalid receipt or denied role", async ({ page
   const form = await addControl(page, section);
   await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
   await expect(page.getByText("Wrong treatment control", { exact: true })).toHaveCount(0);
   const operatorReads = treatmentReads;
@@ -465,7 +465,7 @@ test("paged links count the risk's active links, claim none on no page while som
   const linked = section.getByRole("list", { name: "Linked treatment controls", exact: true });
   const earlier = section.getByRole("list", { name: "Unlinked treatment controls" });
   const pager = section.getByRole("navigation", { name: "Treatment control pages" });
-  const next = section.getByRole("button", { name: "Go to next page" });
+  const next = section.getByRole("button", { name: "Next page" });
   await expect(linked).toContainText("Review firewall rules");
   await expect(earlier).toContainText("Rotate signing keys");
   await expect(count).toHaveText(/\D3$/);

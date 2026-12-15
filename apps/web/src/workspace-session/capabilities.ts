@@ -16,6 +16,7 @@ const REACH_ORDER = ["assigned_work", "own_controls", "workspace"] as const sati
  */
 export const viewRequirements: Partial<Record<WorkspaceView, { route: string; requires: string }>> = {
   "my-work": { route: "GET /api/my-work", requires: "any_internal_member | reviewer | tester | participant" },
+  inbox: { route: "GET /api/me/inbox", requires: "any_internal_member | reviewer | tester | participant" },
   "assigned-policies": { route: "GET /api/policy-acknowledgements", requires: "any_internal_member | reviewer | tester | participant" },
   overview: { route: "GET /api/overview", requires: "contribution:own_controls | reviewer | tester" },
   evidence: { route: "GET /api/check-summaries", requires: "contribution:assigned_work | approval:workspace | reviewer | tester" },
@@ -73,8 +74,11 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   findings: { route: "GET /api/external-findings", requires: "program_management:workspace | tester" },
   "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
   "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
+  questionnaires: { route: "GET /api/security-questionnaires", requires: "program_management:workspace" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
+  responsibilities: { route: "GET /api/program/responsibilities", requires: "program_management:workspace" },
+  "program-profile": { route: "GET /api/program/profile", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "any_internal_member" },
   people: { route: "GET /api/program/people", requires: "program_management:workspace" },
   incidents: { route: "GET /api/incidents", requires: "program_management:workspace | reviewer" },
@@ -88,7 +92,9 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   "ai-assistants": { route: "GET /api/ai-assistant", requires: "any_internal_member | reviewer | tester | participant" },
   activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },
-  notifications: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
+  notifications: {
+    route: "GET /api/me/notifications/preferences", requires: "any_internal_member | reviewer | tester | participant",
+  },
   migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
   "processing-activities": { route: "GET /api/processing-activities", requires: "program_management:workspace" },
@@ -144,6 +150,8 @@ export const sectionRequirements = {
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
   renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   aiAssistantAccess: { route: "PUT /api/ai-assistant", requires: "workspace_administration:workspace" },
+  notificationChannels: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
+  notificationDefaults: { route: "GET /api/notifications/defaults", requires: "workspace_administration:workspace" },
   githubRemediations: { route: "GET /api/remediations/github", requires: "program_management:workspace" },
   githubSchedule: {
     route: "GET /api/connectors/github/schedule", requires: "workspace_administration:workspace | program_management:workspace",
@@ -185,6 +193,9 @@ export const sectionRequirements = {
   linkRetest: { route: "POST /api/checks/{id}/exceptions/{exception_id}/retest", requires: "program_management:workspace" },
   changeTestSettings: {
     route: "PUT /api/test-catalog/{ruleId}/settings/{parameter}", requires: "test_settings:workspace",
+  },
+  changeTestOwner: {
+    route: "PUT /api/test-catalog/{ruleId}/owner", requires: "program_management:workspace",
   },
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
@@ -247,6 +258,14 @@ export const sectionRequirements = {
   },
   reassignRiskOwners: {
     route: "POST /api/program/risks/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignVendorOwners: {
+    route: "POST /api/vendors/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignIncidentOwners: {
+    route: "POST /api/incidents/reassign-owner",
     requires: "program_management:workspace",
   },
   reassignVulnerabilityOwners: {

@@ -5,6 +5,7 @@
 //! manifest accounts for every section of its format. Origin is checked only against a
 //! fingerprint the auditor received out of band.
 
+use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
@@ -19,7 +20,7 @@ use sha2::{Digest, Sha256};
 use super::{
     format::{
         ALGORITHM, CONTROLS_FOLDER, DOCUMENTS_FOLDER, FORMAT, FORMAT_VERSION, HANDOFF_FILE,
-        MANIFEST_FILE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER, SIGNATURE_FILE,
+        MANIFEST_FILE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER, POPULATIONS_FOLDER, SIGNATURE_FILE,
     },
     manifest::{
         Manifest, SectionStatus, complete_sections, fingerprint, normalized_fingerprint,
@@ -370,7 +371,7 @@ fn check_files<'a>(
         };
         let mut hash = Sha256::new();
         let read = zip::read_entry(file, entry, |chunk| hash.update(chunk));
-        let digest = format!("{:x}", hash.finalize());
+        let digest = hex_lower(hash.finalize());
         match read {
             Err(_) => report.problem(format!("{path}: could not be read from the archive")),
             Ok(_) if entry.size != item.size || digest != item.sha256 => {
@@ -1062,8 +1063,9 @@ fn verify_redacted_reverse_links(
 }
 
 /// Cross-checks that every evidence artifact referenced in `handoff.json` (`documentVersions`,
-/// `policies`, `policyRosters`, `controls`) is listed in `manifest.json`, verified in the archive,
-/// and (for document versions and pinned control records) matches its recorded SHA-256 digest.
+/// `policies`, `policyRosters`, `controls`, `populations`) is listed in `manifest.json`, verified
+/// in the archive, and (for document versions, pinned control records and populations) matches
+/// its recorded SHA-256 digest.
 fn check_artifact_links(
     file: &mut (impl Read + Seek),
     manifest: &Manifest,
@@ -1227,6 +1229,71 @@ fn check_artifact_links(
                 } else if !manifest_files.contains_key(path) || !verified_files.contains(path) {
                     report.problem(format!(
                         "policyRosters[{idx}]: {field} \"{path}\" is missing or did not verify in the package"
+                    ));
+                }
+            }
+        }
+    }
+
+    if handoff
+        .get("requests")
+        .and_then(Value::as_array)
+        .is_some_and(|requests| !requests.is_empty())
+        && !manifest.sections.iter().any(|section| {
+            section.name == "requestList" && section.status == SectionStatus::Included
+        })
+    {
+        report.problem(format!(
+            "{HANDOFF_FILE}: requests are present but {MANIFEST_FILE} does not include requestList"
+        ));
+    }
+
+    if let Some(populations) = handoff.get("populations").and_then(Value::as_array) {
+        let included = manifest.sections.iter().any(|section| {
+            section.name == "populationsAndSampling" && section.status == SectionStatus::Included
+        });
+        if !populations.is_empty() && !included {
+            report.problem(format!(
+                "{HANDOFF_FILE}: populations are present but {MANIFEST_FILE} does not include populationsAndSampling"
+            ));
+        }
+        let populations_prefix = format!("{POPULATIONS_FOLDER}/");
+        for (idx, population) in populations.iter().enumerate() {
+            for field in ["jsonFile", "csvFile"] {
+                let Some(path) = population
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .filter(|path| !path.is_empty())
+                else {
+                    report.problem(format!(
+                        "populations[{idx}]: missing {field} path for released population"
+                    ));
+                    continue;
+                };
+                if !valid_path(path) || !path.starts_with(&populations_prefix) {
+                    report.problem(format!(
+                        "populations[{idx}]: {field} path \"{path}\" must be under {populations_prefix}"
+                    ));
+                    continue;
+                }
+                let Some(manifest_sha) = manifest_files.get(path) else {
+                    report.problem(format!(
+                        "populations[{idx}]: {field} \"{path}\" is not listed in {MANIFEST_FILE}"
+                    ));
+                    continue;
+                };
+                if !verified_files.contains(path) {
+                    report.problem(format!(
+                        "populations[{idx}]: {field} \"{path}\" did not pass archive integrity verification"
+                    ));
+                    continue;
+                }
+                if field == "jsonFile"
+                    && population.get("digest").and_then(Value::as_str)
+                        != Some(format!("sha256:{manifest_sha}").as_str())
+                {
+                    report.problem(format!(
+                        "populations[{idx}]: digest in {HANDOFF_FILE} does not match the SHA-256 of \"{path}\""
                     ));
                 }
             }

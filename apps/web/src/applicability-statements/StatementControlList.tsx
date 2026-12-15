@@ -29,11 +29,11 @@ function EntryBody({ entry }: { entry: StatementEntry }) {
     <>
       {entry.rationale && <WrittenText>{entry.rationale}</WrittenText>}
       {entry.controlApplicabilityRationale && (
-        <WrittenText type="supporting" color="secondary">
+        <WrittenText color="secondary">
           {entry.rationale ? `Control rationale: ${entry.controlApplicabilityRationale}` : entry.controlApplicabilityRationale}
         </WrittenText>
       )}
-      <WrittenText type="supporting" color="secondary">Scope: {entry.controlScope}</WrittenText>
+      <WrittenText color="secondary">Scope: {entry.controlScope}</WrittenText>
     </>
   );
 }
@@ -97,7 +97,7 @@ export default function StatementControlList({
       <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
         {pageStart !== undefined && (pageStart > 0 || entries.length < total)
           ? `Showing ${entries.length > 0 ? pageStart + 1 : 0}–${pageStart + entries.length} of ${total} ${total === 1 ? "control" : "controls"}`
-          : `Showing ${entries.length} of ${total} ${total === 1 ? "control" : "controls"}`}
+          : `${entries.length} of ${total} ${total === 1 ? "control" : "controls"}`}
       </Text>
       {rows}
     </TightStack>

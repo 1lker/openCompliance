@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -14,12 +14,13 @@ import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyD
 import { ContentStack, DetailRegion, Facts, InlineFacts, Page, PageHeaderMenu, useTabPanelIds } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
-import { WrittenText } from "../ui/WrittenText";
+import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
+import TemplateComparison from "./TemplateComparison";
 import PolicyControls from "./PolicyControls";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyDraftForm from "./PolicyDraftForm";
@@ -31,9 +32,12 @@ import {
 import PolicyHistory from "./PolicyHistory";
 import { PolicySignOff } from "./PolicyRevisionView";
 import PolicyRosterDrawer from "./PolicyRosterDrawer";
+import { policyLinkKeys, useLinkQuery } from "./queries";
+import { shippedPlaceholders } from "./templatePlaceholders";
+import { listPolicyTemplates } from "./templatesTransport";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
-import { policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
+import { hasNewerTemplate, policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
 import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
 
 export type { PolicyRecordTab };
@@ -180,6 +184,9 @@ export default function PolicyRecord({
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
   const saveOwner = usePolicyOwnerSave(access);
+  const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), undefined,
+    reachesSection(access, "policyTemplates"));
+  const placeholders = useMemo(() => shippedPlaceholders(templates.data), [templates.data]);
 
   function headerMenuButton(): HTMLButtonElement | null {
     return document.querySelector<HTMLButtonElement>('button[aria-label="More policy actions"]');
@@ -415,7 +422,7 @@ export default function PolicyRecord({
 
   const overlays = (
     <>
-      <PolicyFormDrawers access={access} detail={detail} vm={vm} />
+      <PolicyFormDrawers access={access} detail={detail} vm={vm} placeholders={placeholders} />
       <OverlayPresence value={canManage && !retired && intervalDialogOpen}>
         <ChangeReviewIntervalDialog
           access={access}
@@ -537,9 +544,22 @@ export default function PolicyRecord({
       {tab === "revision" && (
         <ContentStack as="section" aria-label="Current revision">
           <DetailRegion title={`Revision ${currentRevision.revision}`}>
-            <WrittenText as="p" dir="auto">{currentRevision.content}</WrittenText>
+            {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
+            {policy.template && (
+              <InlineFacts
+                items={[
+                  `Started from ${policy.template.title ?? "a template this release no longer ships"}`,
+                  `version ${policy.template.version}`,
+                  hasNewerTemplate(policy.template) ? `version ${policy.template.latestVersion} available` : undefined,
+                ]}
+              />
+            )}
+            <MarkdownText text={currentRevision.content} placeholders={placeholders} />
           </DetailRegion>
           <PolicySignOff revision={currentRevision} policy={policy} />
+          {hasNewerTemplate(policy.template) && (
+            <TemplateComparison access={access} policyId={policy.id} template={policy.template} onScopeError={vm.rejectScope} />
+          )}
           {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
             <PolicyComparison
               access={access}
@@ -599,7 +619,12 @@ export default function PolicyRecord({
   );
 }
 
-function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; detail: PolicyDetail; vm: ViewModel }) {
+function PolicyFormDrawers({ access, detail, vm, placeholders }: {
+  access: WorkspaceAccess;
+  detail: PolicyDetail;
+  vm: ViewModel;
+  placeholders: readonly string[];
+}) {
   const { policy, currentRevision } = detail;
   const { action, error, errorCode, writing } = vm;
   const active =
@@ -616,6 +641,7 @@ function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; de
               initial={currentRevision}
               mode="edit"
               requiresChangeClass={hasPublished && currentRevision.revision > 1}
+              placeholders={placeholders}
               busy={writing}
               error={error}
               onCancel={vm.cancel}
@@ -629,6 +655,7 @@ function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; de
               initial={currentRevision}
               mode="revise"
               requiresChangeClass={hasPublished}
+              placeholders={placeholders}
               busy={writing}
               error={error}
               onCancel={vm.cancel}

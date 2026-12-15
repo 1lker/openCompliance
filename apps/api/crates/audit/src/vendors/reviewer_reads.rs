@@ -18,6 +18,8 @@ pub(super) enum ReviewerRead {
     Vendor,
     /// A page of the vendor's revision history.
     Revisions,
+    /// A page of the vendor's comment threads.
+    Comments,
 }
 
 impl ReviewerRead {
@@ -25,6 +27,7 @@ impl ReviewerRead {
         match self {
             Self::Vendor => "audit_vendor_read",
             Self::Revisions => "audit_vendor_revisions_read",
+            Self::Comments => "audit_vendor_comments_read",
         }
     }
 }
@@ -42,14 +45,14 @@ pub(super) async fn record(
     if reader != Reader::Reviewer {
         return Ok(());
     }
-    let recorded = sqlx::query(&format!(
+    let recorded = sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
          SELECT selected.workspace_id, $3::text, $4::text, selected.engagement_id, selected.vendor_id::text
          FROM audit_engagement_vendors selected
          WHERE (selected.workspace_id, selected.vendor_id) = ($1, $2) AND {reviewed}
          ORDER BY selected.engagement_id",
         reviewed = reviewed_by("selected", "$3"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(&member.member_id)

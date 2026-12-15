@@ -1,6 +1,5 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,8 +11,10 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { ContentStack, InlineFacts, InlineRow, PageFailure, RegisterTable, TightStack } from "../ui/layout";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -32,6 +33,7 @@ const eventLabels = new Map([
   ["control_scope_unlinked", "Scope assignment removed"],
   ["policy_control_linked", "Policy linked"],
   ["policy_control_unlinked", "Policy unlinked"],
+  ["policy_control_link_restored", "Policy link restored"],
 ]);
 
 type LoadedActivity = {
@@ -248,10 +250,11 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
           {(hasPagination || allActivityLink) && (
             <InlineRow justify={hasPagination ? "between" : "start"}>
               {hasPagination && (
-                <Pagination
-                  variant="none"
+                <Pager
                   label="Control activity pages"
                   page={paging.page}
+                  pageSize={REGISTER_PAGE_SIZE}
+                  itemCount={state.loaded.events.length}
                   hasMore={state.pageError ? paging.page < paging.stack.length : state.loaded.nextBefore !== null}
                   isDisabled={state.turning}
                   onChange={goTo}

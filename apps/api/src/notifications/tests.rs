@@ -36,6 +36,7 @@ use crate::{
 mod destinations;
 mod github_installation;
 mod invitation_email;
+mod preferences;
 
 const NOTIFICATIONS: &str = "/api/notifications";
 const TEST_SEND: &str = "/api/notifications/test";
@@ -263,7 +264,7 @@ async fn member(pool: &PgPool, workspace: &str, member: &str, role: Role, email:
 }
 
 async fn today(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(pool)
         .await
         .unwrap()
@@ -694,7 +695,12 @@ fn fixture_groups() -> WorkGroups {
 
 #[test]
 fn no_message_contains_evidence_text_a_digest_or_a_credential() {
-    let digest = Message::digest(DueWork::from_groups(fixture_groups(), Some(7))).unwrap();
+    let digest = Message::digest(
+        DueWork::from_groups(fixture_groups(), Some(7)),
+        Vec::new(),
+        0,
+    )
+    .unwrap();
     let messages = [
         digest,
         Message::CollectionIncomplete {
@@ -1056,10 +1062,10 @@ async fn collection_alerts_raised_before_a_channel_was_set_up_are_skipped_and_la
             ),
             (7, "statement_timestamp()"),
         ] {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
                  VALUES ($1, 'github', 'consecutive_incomplete_runs', $2, 2, 'source_timeout', {raised_at})"
-            ))
+            )))
             .bind(&workspace)
             .bind(run)
             .execute(&pool)

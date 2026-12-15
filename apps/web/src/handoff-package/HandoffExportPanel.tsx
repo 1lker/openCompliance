@@ -1,20 +1,20 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { restrictedExportClassLabel } from "../audit-engagements/helpers";
+import { OPINION_NOTICE } from "../audit-engagements/opinionNotice";
 import type { MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
 import { Identifier } from "../ui/Identifier";
-import { Actions, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
-import { NotSetUp } from "../ui/NotSetUp";
+import { Actions, EmptyState, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -47,6 +47,9 @@ const PREVIEW_SECTION_LABELS: readonly { key: keyof HandoffPreviewSections; labe
   { key: "applicabilityStatement", label: "Applicability statement" },
   { key: "githubWindowSample", label: "GitHub collection window" },
   { key: "githubRepositories", label: "GitHub repositories" },
+  { key: "populations", label: "Populations" },
+  { key: "populationSamples", label: "Sampled rows" },
+  { key: "requests", label: "Audit requests" },
   { key: "internalAudits", label: "Internal audits" },
   { key: "managementReviews", label: "Management reviews" },
   { key: "nonconformities", label: "Corrective actions" },
@@ -209,16 +212,15 @@ export function HandoffExportPanel({
         />
       )}
       {notSetUp && (
-        <NotSetUp
-          capability="Audit handoff signing"
+        <ServerCapabilityNotSetUp
+          capability="handoff-signing"
           consequence="No package can be exported until signing is set up."
           access={access}
           headingLevel={3}
-          inSetupCheck={false}
-          onSetupCheckAdvice="The administrator of the server that runs Open Compliance gives the server a readable encryption secret file and restarts it."
         />
       )}
       <PeekBlock title="What the package holds">
+        <Text color="secondary">{OPINION_NOTICE}</Text>
         {previewStatus === "loading" && !preview && (
           <RegionSkeleton label="Loading package contents" rows={3} />
         )}
@@ -227,7 +229,7 @@ export function HandoffExportPanel({
             status="error"
             role="alert"
             collapsible={false}
-            title="This handoff exceeds the maximum export size."
+            title="This handoff exceeds the maximum export size"
           />
         )}
         {previewStatus === "error" && !preview && (
@@ -342,10 +344,12 @@ export function HandoffExportPanel({
           )}
           {history && history.exports.length === 0 && (
             <EmptyState
-              isCompact
-              title="No package exported yet"
-              description="Exports appear here with their digest and size."
-            />
+              variant="first-use"
+              placement="region"
+              hint="Exports appear here with their digest and size."
+            >
+              No package exported yet
+            </EmptyState>
           )}
           {history && history.exports.length > 0 && (
             <Rows aria-label="Past exports">

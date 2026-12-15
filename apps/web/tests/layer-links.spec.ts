@@ -74,6 +74,8 @@ const publishedDoc: TrustCenterDocument = {
   publishedBy: priya,
   withdrawnAt: null,
   withdrawnBy: null,
+  access: "public",
+  downloadCount: 0,
 };
 
 async function setWindowMarker(page: Page, value: string) {
@@ -222,11 +224,22 @@ test("drawer and peek links navigate inside the app while API download links kee
       subprocessorsEnabled: false,
       updatedAt: null,
       updatedBy: null,
+      frameworksEnabled: false,
+      ndaText: null,
+      ndaVersion: null,
+      accessDays: 30,
+      contactEmail: null,
+      privacyUrl: null,
+      links: [],
+      autoApproveDomains: [],
     },
     documents: [publishedDoc],
     publishedCount: 1,
     withdrawnCount: 0,
     subprocessors: [],
+    frameworks: [],
+    pendingRequestCount: 0,
+    emailAvailable: false,
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>
@@ -662,7 +675,7 @@ test("menu links navigate inside the app at desktop and narrow viewports", { tag
   await expect(setupCheckItem).toBeVisible();
   await setupCheckItem.click();
 
-  await expect(page).toHaveURL(/\/settings\/workspace$/);
+  await expect(page).toHaveURL(/\/settings\/workspace\?section=server-health$/);
   expect(await readWindowMarker(page)).toBe("menu-link");
 });
 
@@ -702,8 +715,8 @@ test("toast View link navigates inside the app and dismisses the toast promptly"
     }));
 
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("button", { name: "View GDPR", exact: true }).click();
+  await page.getByRole("dialog", { name: "GDPR", exact: true }).getByRole("button", { name: "Activate GDPR", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
   await confirm.getByRole("button", { name: "Activate GDPR", exact: true }).click();
 

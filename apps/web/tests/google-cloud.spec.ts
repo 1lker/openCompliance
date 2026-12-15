@@ -34,6 +34,7 @@ const result = (ruleId: string, outcome: "passed" | "failed" | "insufficient_evi
 export const connected: Connection = {
   access: operator,
   configured: true,
+  disconnected: false,
   tests,
   scopeKind: "projects",
   scope: ["northwind-prod-421", "northwind-data-118"],
@@ -68,6 +69,7 @@ export const connected: Connection = {
 export const notConfigured: Connection = {
   access: operator,
   configured: false,
+  disconnected: false,
   tests,
   scopeKind: null,
   scope: [],
@@ -197,19 +199,55 @@ test.describe("Google Cloud connection", () => {
     await open(page, connected);
     const identity = "oc-reader@example-project.iam.gserviceaccount.com";
     let posts = 0;
-    await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) => {
+    let releaseFailure = () => {};
+    const failureHeld = new Promise<void>((resolve) => { releaseFailure = resolve; });
+    await page.route(/\/api\/connectors\/google-cloud\/verify$/, async (route) => {
       posts += 1;
-      return posts === 1
-        ? route.fulfill({ json: { ...verification, identity } })
-        : route.fulfill({ status: 502, json: { error: "upstream_error" } });
+      if (posts === 1) return route.fulfill({ json: { ...verification, identity } });
+      await failureHeld;
+      return route.fulfill({ status: 502, json: { error: "upstream_error" } });
     });
     const access = page.getByRole("region", { name: "Access", exact: true });
     await access.getByRole("button", { name: "Verify connection" }).click();
     await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(1);
     await access.getByRole("button", { name: "Verify connection" }).click();
-    await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).not.toHaveCount(0);
+    // While the second verify is still in flight, the first one's identity is already gone.
+    await expect.poll(() => posts).toBe(2);
+    await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(0);
+    releaseFailure();
+    await expect(notifications(page).getByRole("button", { name: "Retry" })).toBeVisible();
     await expect(access.locator("dd").filter({ hasText: identity })).toHaveCount(0);
     expect(posts).toBe(2);
+  });
+
+  test("a verify whose identity is the configured service account does not show it twice", async ({ page }) => {
+    await open(page, connected);
+    await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) =>
+      route.fulfill({ json: { ...verification, identity: connected.serviceAccount!.toUpperCase() } }));
+    const access = page.getByRole("region", { name: "Access", exact: true });
+    await access.getByRole("button", { name: "Verify connection" }).click();
+    await expect(notifications(page).getByText("Connection verified")).toBeVisible();
+    await expect(fact(page, "Service account")).toContainText(connected.serviceAccount!);
+    await expect(access.locator("dt", { hasText: /^Identity used$/ })).toHaveCount(0);
+  });
+
+  test("a disconnected connection says so, shows no next run and offers no run, schedule or verify", async ({ page }) => {
+    await open(page, { ...connected, disconnected: true, schedule: { enabled: true, intervalHours: 24, nextRunAt: null } });
+    const notice = page.getByRole("main").getByText("Google Cloud is disconnected");
+    await expect(notice).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Open Connectors" })).toHaveAttribute("href", "/connectors");
+    await expect(fact(page, "Next run")).toHaveText("Stopped");
+    await expect(pageHeader(page).getByRole("button", { name: "Run again", exact: true })).toBeDisabled();
+    await expect(page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" })).toBeDisabled();
+  });
+
+  test("a verify refused because the connector was disconnected meanwhile says to reconnect", async ({ page }) => {
+    await open(page, connected);
+    await page.route(/\/api\/connectors\/google-cloud\/verify$/, (route) =>
+      route.fulfill({ status: 409, json: { error: "connector_disconnected" } }));
+    await page.getByRole("region", { name: "Access", exact: true }).getByRole("button", { name: "Verify connection" }).click();
+    await expect(notifications(page).getByText("This connector is disconnected. Reconnect it on Connectors to collect.")).toBeVisible();
+    await expect(notifications(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
   });
 
   test("a refused credential is named and never confirmed as verified", async ({ page }) => {
@@ -221,9 +259,9 @@ test.describe("Google Cloud connection", () => {
     await expect(page.getByRole("list", { name: "Projects with missing access" })).toHaveCount(0);
     await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
     const setupCheck = page.getByRole("main").getByRole("status").getByRole("link", { name: "Open Workspace settings" });
-    await expect(setupCheck).toHaveAttribute("href", "/settings/workspace");
+    await expect(setupCheck).toHaveAttribute("href", "/settings/workspace?section=server-health");
     await setupCheck.click();
-    await expect(page).toHaveURL(/\/settings\/workspace(?:\?|$)/);
+    await expect(page).toHaveURL(/\/settings\/workspace\?section=server-health$/);
   });
 
   test("enables and disables the schedule from the header actions and menu using the shared dialog", async ({ page }) => {
@@ -255,7 +293,7 @@ test.describe("Google Cloud connection", () => {
     await expectOneToastOnly(page);
 
     await header.getByRole("button", { name: "Google Cloud actions" }).click();
-    await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+    await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace?section=server-health");
     await expect(page.getByRole("menuitem", { name: "Edit schedule" })).toBeVisible();
     await page.getByRole("menuitem", { name: "Disable schedule" }).click();
     await expect(fact(page, "Schedule")).toHaveText("Off");

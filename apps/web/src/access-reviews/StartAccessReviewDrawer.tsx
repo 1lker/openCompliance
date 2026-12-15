@@ -7,8 +7,8 @@ import type { WorkspaceAccess } from "../api";
 import { firstProblem } from "../controls/formProblems";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { isValidText, trimProgramText } from "../shared/decoders";
-import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { codePointLength, isValidText, trimProgramText } from "../shared/decoders";
+import { EMAIL_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -23,6 +23,24 @@ type Field = "system" | "accounts" | "sourceNote" | "reviewer" | "dueOn";
  * DESIGN.md pattern 2 (create form) and pattern 9 (member picker): starts a dated access review. The
  * accounts are frozen when it starts, either this workspace's members or a list pasted from the system.
  */
+
+/** The first pasted row with a part longer than the server keeps, named by its row and the limit; else undefined. */
+function longPastedRow({ accounts, lines }: ReturnType<typeof parsePastedAccounts>): string | undefined {
+  const parts = [
+    { key: "account", label: "account", max: TEXT_MAX },
+    { key: "displayName", label: "name", max: EMAIL_MAX },
+    { key: "role", label: "role", max: TITLE_MAX },
+  ] as const;
+  for (const [index, row] of accounts.entries()) {
+    for (const { key, label, max } of parts) {
+      const value = row[key];
+      if (value != null && codePointLength(value) > max) {
+        return `Row ${lines[index]}: the ${label} is longer than ${max.toLocaleString("en-US")} characters.`;
+      }
+    }
+  }
+  return undefined;
+}
 export default function StartAccessReviewDrawer({
   access,
   onClose,
@@ -64,8 +82,10 @@ export default function StartAccessReviewDrawer({
     const next: Partial<Record<Field, string>> = {};
     if (!isValidText(system, TITLE_MAX) || system.includes("\n")) next.system = "Name the system in one line.";
     if (source === "pasted_list") {
+      const tooLong = longPastedRow(parsed);
       if (parsed.repeated) next.accounts = `${parsed.repeated} is listed more than once.`;
       else if (parsed.accounts.length === 0) next.accounts = "Paste at least one account.";
+      else if (tooLong) next.accounts = tooLong;
       if (!isValidText(note, TEXT_MAX) || note.includes("\n")) next.sourceNote = "Say where the list came from.";
     }
     if (!returned.has(reviewer)) next.reviewer = "Choose a reviewer.";

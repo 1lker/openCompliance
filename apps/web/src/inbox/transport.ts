@@ -1,0 +1,80 @@
+import type { WorkspaceAccess } from "../api";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isRecord } from "../shared/decoders";
+
+/** One event in the member's inbox. */
+export type InboxItem = {
+  id: number;
+  category: string;
+  event: string;
+  title: string;
+  linkPath: string;
+  createdAt: string;
+  readAt: string | null;
+};
+
+export type InboxPage = { items: InboxItem[]; unread: number; nextBefore: number | null };
+
+export const inboxKeys = {
+  all: (access: WorkspaceAccess) => ["inbox", ...sessionScopeKey(access)] as const,
+  page: (access: WorkspaceAccess, before: number | null) => ["inbox", ...sessionScopeKey(access), "page", before] as const,
+  unread: (access: WorkspaceAccess) => ["inbox", ...sessionScopeKey(access), "unread"] as const,
+};
+
+/** An answer for another member than the one whose session asked. */
+export class InboxScopeError extends Error {}
+
+async function request(path: string, access: WorkspaceAccess, options: RequestInit): Promise<Record<string, unknown>> {
+  const response = await fetch(path, { ...options, cache: "no-store" });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  if (!isRecord(payload) || !isRecord(payload.access)
+    || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)) {
+    throw new InboxScopeError();
+  }
+  return payload;
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function isItem(value: unknown): value is InboxItem {
+  return isRecord(value) && typeof value.id === "number" && typeof value.category === "string"
+    && typeof value.event === "string" && typeof value.title === "string"
+    && typeof value.linkPath === "string" && value.linkPath.startsWith("/") && !value.linkPath.startsWith("//")
+    && typeof value.createdAt === "string" && (value.readAt === null || typeof value.readAt === "string");
+}
+
+export async function readInbox(access: WorkspaceAccess, before: number | null, signal: AbortSignal): Promise<InboxPage> {
+  const path = before === null ? "/api/me/inbox" : `/api/me/inbox?before=${before}`;
+  const payload = await request(path, access, { signal });
+  const { items, unread, nextBefore } = payload;
+  if (!Array.isArray(items) || !items.every(isItem) || !isCount(unread)
+    || !(nextBefore === null || nextBefore === undefined || typeof nextBefore === "number")) {
+    throw new Error("Invalid inbox");
+  }
+  return { items, unread, nextBefore: nextBefore ?? null };
+}
+
+export async function readUnread(access: WorkspaceAccess, signal: AbortSignal): Promise<number> {
+  const payload = await request("/api/me/inbox/unread", access, { signal });
+  if (!isCount(payload.unread)) throw new Error("Invalid unread count");
+  return payload.unread;
+}
+
+export async function markRead(
+  access: WorkspaceAccess,
+  input: { ids: number[] } | { all: true },
+  signal: AbortSignal,
+): Promise<number> {
+  const payload = await request("/api/me/inbox/read", access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+  if (!isCount(payload.unread)) throw new Error("Invalid unread count");
+  return payload.unread;
+}

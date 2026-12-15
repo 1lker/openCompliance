@@ -6,6 +6,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { continueToEvidence } from "./support/engagementPicker";
 import { notifications } from "./support/toast";
+import { tieringFixture, vendorFixture } from "./support/vendorFixtures";
 import { viewPaths } from "../src/routes/paths";
 
 test("operator creates an engagement in a drawer with an access window and a lead chosen by name", async ({ page }) => {
@@ -45,6 +46,39 @@ test("operator creates an engagement in a drawer with an access window and a lea
     reviewerMemberId: "priya-shah",
   });
   await expect(page.getByRole("heading", { name: "FY2027 SOC 2 Type I" })).toBeVisible();
+});
+
+test("operator shares chosen vendors with the audit team when creating an engagement", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator, tiering: tieringFixture, total: 2, nextBefore: null, owners: [],
+      vendors: [vendorFixture("12", "Courier Mail"), vendorFixture("14", "Ledger Cloud")],
+    },
+  }));
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Engagement title").fill("FY2027 vendor review");
+  await chooseAuditType(page);
+  await drawer.getByLabel("Audit period start").fill("2026-11-01");
+  await drawer.getByLabel("Audit period end").fill("2026-11-30");
+  await drawer.getByLabel("Access starts").fill("2027-01-04");
+  await drawer.getByLabel("Access ends").fill("2027-03-31");
+
+  await drawer.getByRole("button", { name: "Choose vendors" }).click();
+  await drawer.getByRole("button", { name: /^Vendors/ }).click();
+  await page.getByRole("option", { name: "Ledger Cloud" }).click();
+  await page.keyboard.press("Escape");
+  await expect(drawer.getByRole("region", { name: "Vendors" })).toContainText("1 selected");
+
+  await continueToEvidence(drawer);
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+  await drawer.getByRole("button", { name: "Create engagement" }).click();
+  await expect(drawer).toHaveCount(0);
+  const created = world.writes.find(({ path }) => path === "/api/audit-engagements")!.body;
+  expect(created).toMatchObject({ vendorIds: ["14"] });
 });
 
 test("operator releases, invites with a one-time code shown once, removes a reviewer, extends with a reason and completes", async ({ page }) => {
@@ -382,6 +416,44 @@ test("a reviewer already on the team is a disabled option that neither a press n
   await expect(field).toHaveValue("Pr");
   await expect(onTeam).toBeVisible();
   await expect(invite.getByRole("button", { name: /^Reviewer\b/ })).toHaveCount(0);
+});
+
+test("with every reviewer already on the team, Existing reviewer is a disabled choice and the drawer opens on New person", async ({ page }) => {
+  await mockOperatorWorld(page, northwindWorld());
+  await page.route("**/api/members*", (route) => route.fulfill({
+    json: {
+      access: operator, signInMethod: "accessCode", nextAfter: null,
+      members: [memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example")],
+    },
+  }));
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
+  await page.locator("#engagement-detail").getByRole("button", { name: "Invite reviewer" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite reviewer" });
+  const existing = invite.getByRole("radio", { name: /Existing reviewer/ });
+  await expect(existing).toBeDisabled();
+  await expect(invite).toContainText("Every reviewer in this workspace is already on the audit team.");
+  await expect(invite.getByRole("radio", { name: "New person" })).toBeChecked();
+  await expect(invite.getByLabel("Name")).toBeVisible();
+  // An arrow key cannot land on the disabled choice and leave a dead drawer behind.
+  await invite.getByRole("radio", { name: "New person" }).press("ArrowUp");
+  await expect(invite.getByRole("radio", { name: "New person" })).toBeChecked();
+  await expect(invite.getByRole("combobox", { name: /^Reviewer/ })).toHaveCount(0);
+});
+
+test("the create form groups the audit team's access and refuses an access end in the past before submit", async ({ page }) => {
+  await mockOperatorWorld(page, northwindWorld());
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  const access = drawer.getByRole("region", { name: "Audit team access" });
+  await expect(access.getByLabel("Access starts")).toBeVisible();
+  await expect(access.getByRole("combobox", { name: /Lead reviewer/ })).toBeVisible();
+  await expect(access.getByRole("group", { name: /Restrict export/ })).toHaveAccessibleDescription(/For the chosen record types/);
+
+  await drawer.getByLabel("Access starts").fill("2020-01-01");
+  await drawer.getByLabel("Access ends").fill("2020-01-31");
+  await expect(drawer.getByRole("group", { name: "Content" }).getByText("Access cannot end before today (UTC).")).toBeVisible();
+  await expect(drawer).toContainText("the audit team's access dates");
 });
 
 test("with single sign-on a new reviewer is invited by name alone, and the invitation link can be emailed", async ({ page }) => {

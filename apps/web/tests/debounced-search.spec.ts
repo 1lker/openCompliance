@@ -252,3 +252,114 @@ test("debounces register search to one request once typing settles and keeps Inc
   await expect(page).toHaveURL(/mode=exercises/);
   expect(sessionRequests).toBe(sessionsAfterLoad);
 });
+
+async function routeIncidents(page: Page, options: { pages?: boolean } = {}) {
+  const state = { sessionRequests: 0, queries: [] as URLSearchParams[] };
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    state.sessionRequests += 1;
+    return route.fulfill({ json: operator });
+  });
+  await page.route(/\/api\/incidents\/101(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: { access: operator, asOf: "2026-12-04T12:00:00Z", settings, incident: auditDetail } satisfies IncidentDetailResponse,
+    }));
+  await page.route(/\/api\/incidents(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    state.queries.push(params);
+    const q = (params.get("search") ?? "").toLowerCase();
+    const rows = [auditIncident, tokenIncident].filter((item) =>
+      !q || item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q));
+    if (options.pages && !q) {
+      // Two pages of one incident each, by cursor.
+      return params.get("before")
+        ? route.fulfill({ json: { ...incidentsPage([tokenIncident]), total: 2 } })
+        : route.fulfill({ json: { ...incidentsPage([auditIncident]), total: 2, nextBefore: "cursor-101" } });
+    }
+    return route.fulfill({ json: incidentsPage(rows) });
+  });
+  return state;
+}
+
+test("a search still being typed goes with a filter chosen before it commits, in one settled read", async ({ page }) => {
+  const state = await routeIncidents(page);
+  const table = await gotoIncidentsWithPausedClock(page);
+  await expect(table.getByRole("link", { name: tokenIncident.title })).toBeVisible();
+  const sessionsAfterLoad = state.sessionRequests;
+  const queriesAfterLoad = state.queries.length;
+
+  const searchBox = page.getByRole("searchbox", { name: "Search incidents" });
+  await searchBox.focus();
+  await searchBox.pressSequentially("audit");
+  await page.clock.runFor(SEARCH_DEBOUNCE_MS - 50);
+  await page.getByRole("combobox", { name: "Kind" }).click();
+  await page.getByRole("option", { name: "Security incident", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(SEARCH_DEBOUNCE_MS + 100);
+
+  await expect(page).toHaveURL(/q=audit/);
+  await expect(searchBox).toHaveValue("audit");
+  const reads = state.queries.slice(queriesAfterLoad);
+  // Every read after the filter carries the typed text, and no read ever sent the filter without it.
+  expect(reads.length).toBeGreaterThan(0);
+  expect(reads.every((params) => params.get("search") === "audit")).toBe(true);
+  expect(reads.some((params) => params.get("kind") === "security")).toBe(true);
+  expect(state.sessionRequests).toBe(sessionsAfterLoad);
+});
+
+test("Next drops a search still being typed, and Clear filters and paging stay settled without session reads", async ({ page }) => {
+  const state = await routeIncidents(page, { pages: true });
+  const table = await gotoIncidentsWithPausedClock(page);
+  await expect(table.getByRole("link", { name: auditIncident.title })).toBeVisible();
+  const sessionsAfterLoad = state.sessionRequests;
+  const queriesAfterLoad = state.queries.length;
+
+  const searchBox = page.getByRole("searchbox", { name: "Search incidents" });
+  await searchBox.focus();
+  await searchBox.pressSequentially("zzz");
+  await page.clock.runFor(SEARCH_DEBOUNCE_MS - 50);
+  await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: "Next page" }).click();
+  await page.clock.runFor(50);
+  await expect(table.getByRole("link", { name: tokenIncident.title })).toBeVisible();
+  await expect(searchBox).toHaveValue("");
+  await page.clock.runFor(SEARCH_DEBOUNCE_MS + 100);
+  expect(state.queries.slice(queriesAfterLoad).some((params) => params.get("search") === "zzz")).toBe(false);
+  await expect(page).not.toHaveURL(/[?&]q=zzz/);
+
+  // A committed search on page 2, then Clear filters: back to page 1 with no search, settled.
+  await searchBox.pressSequentially("token");
+  await page.keyboard.press("Enter");
+  await page.clock.runFor(50);
+  await expect(page).toHaveURL(/q=token/);
+  await page.getByRole("button", { name: /clear/i }).first().click();
+  await page.clock.runFor(50);
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await expect(searchBox).toHaveValue("");
+  await expect(table.getByRole("link", { name: auditIncident.title })).toBeVisible();
+  expect(state.sessionRequests).toBe(sessionsAfterLoad);
+});
+
+test("Back and Forward bring the search box to the search the address holds", async ({ page }) => {
+  await routeIncidents(page);
+  const table = await gotoIncidentsWithPausedClock(page);
+  await expect(table.getByRole("link", { name: tokenIncident.title })).toBeVisible();
+
+  // Opening a record adds a history entry; a search made with it open replaces that entry.
+  await table.getByRole("link", { name: auditIncident.title }).click();
+  await expect(page.getByRole("dialog", { name: auditIncident.title })).toBeVisible();
+  const searchBox = page.getByRole("searchbox", { name: "Search incidents" });
+  await searchBox.fill("audit");
+  await searchBox.press("Enter");
+  await page.clock.runFor(50);
+  await expect(page).toHaveURL(/q=audit/);
+
+  await page.goBack();
+  await page.clock.runFor(50);
+  await expect(page).not.toHaveURL(/[?&]q=/);
+  await expect(searchBox).toHaveValue("");
+
+  await page.goForward();
+  await page.clock.runFor(50);
+  await expect(page).toHaveURL(/q=audit/);
+  await expect(searchBox).toHaveValue("audit");
+});

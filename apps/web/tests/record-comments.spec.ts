@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import { draftParts, draftToComment } from "../src/comments/transport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
@@ -7,6 +8,7 @@ import { memberPage } from "./support/personPicker";
 
 type Comment = components["schemas"]["Comment"];
 type CommentThread = components["schemas"]["CommentThread"];
+type RecordComments = components["schemas"]["RecordComments"];
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const priya = person("priya-shah", "Priya Shah");
@@ -39,7 +41,11 @@ const control: Control = {
 };
 
 function comment(id: string, author: typeof priya, body: string, overrides: Partial<Comment> = {}): Comment {
-  return { id, author, body, createdAt: "2026-12-10T09:30:00Z", mentions: [], mentionOpen: false, ...overrides };
+  return { id, replyToId: null, author, body, createdAt: "2026-12-10T09:30:00Z", mentions: [], mentionOpen: false, ...overrides };
+}
+
+function thread(opening: Comment, replies: Comment[] = []): CommentThread {
+  return { comment: opening, replies, resolution: null };
 }
 
 async function mockControl(page: Page) {
@@ -54,43 +60,62 @@ async function mockControl(page: Page) {
     route.fulfill({ json: { access: operator, events: [], nextBefore: null } }));
 }
 
-/** Serves the comments of control 12 from `comments` (oldest first) and records what is posted. */
-async function mockComments(page: Page, comments: Comment[]) {
-  const posted: unknown[] = [];
+/** Serves the threads of control 12 from `threads` (oldest first) and records what is posted. */
+async function mockComments(page: Page, threads: CommentThread[]) {
+  const posted: Record<string, unknown>[] = [];
   const done: string[] = [];
+  const changes: string[] = [];
+  const findComment = (id: string) => threads.flatMap((entry) => [entry.comment, ...entry.replies]).find((entry) => entry.id === id);
   await page.route("**/api/comments?*", (route) => {
     const url = new URL(route.request().url());
     expect(url.searchParams.get("recordKind")).toBe("control");
     expect(url.searchParams.get("recordId")).toBe("12");
-    const thread: CommentThread = {
+    const answer: RecordComments = {
       access: operator,
       record: { kind: "control", id: "12", title: control.title, controlId: null },
-      total: comments.length,
-      comments: [...comments].reverse(),
+      total: threads.reduce((sum, entry) => sum + 1 + entry.replies.length, 0),
+      openThreads: threads.filter((entry) => entry.resolution === null).length,
+      threads: [...threads].reverse(),
       nextBefore: null,
       mentionable: [marcus, lena],
+      canComment: true,
     };
-    return route.fulfill({ json: thread });
+    return route.fulfill({ json: answer });
   });
   await page.route("**/api/comments", (route) => {
-    const body = route.request().postDataJSON() as { body: string; mentionMemberIds: string[] };
+    const body = route.request().postDataJSON() as { body: string; mentionMemberIds: string[]; replyToId?: string };
     posted.push(body);
     const saved = comment(String(100 + posted.length), priya, body.body, {
+      replyToId: body.replyToId ?? null,
       createdAt: "2026-12-14T10:00:00Z",
       mentions: body.mentionMemberIds.map((id) => (id === "marcus-lee" ? marcus : lena)),
     });
-    comments.push(saved);
+    const parent = threads.find((entry) => entry.comment.id === body.replyToId);
+    if (parent) parent.replies.push(saved);
+    else threads.push(thread(saved));
     return route.fulfill({ status: 201, json: saved });
   });
   await page.route("**/api/comments/*/done", (route) => {
     const id = /\/api\/comments\/([^/]+)\/done/.exec(route.request().url())?.[1] ?? "";
     done.push(id);
-    const index = comments.findIndex((entry) => entry.id === id);
-    const marked: Comment = { ...comments[index]!, mentionOpen: false };
-    comments[index] = marked;
+    const marked: Comment = { ...findComment(id)!, mentionOpen: false };
+    for (const entry of threads) {
+      if (entry.comment.id === id) entry.comment = marked;
+      entry.replies = entry.replies.map((reply) => (reply.id === id ? marked : reply));
+    }
     return route.fulfill({ json: marked });
   });
-  return { posted, done };
+  await page.route(/\/api\/comments\/[^/]+\/(resolve|reopen)$/, (route) => {
+    const [, id = "", change = ""] = /\/api\/comments\/([^/]+)\/(resolve|reopen)$/.exec(route.request().url()) ?? [];
+    changes.push(`${change}:${id}`);
+    const index = threads.findIndex((entry) => entry.comment.id === id);
+    threads[index] = {
+      ...threads[index]!,
+      resolution: change === "resolve" ? { by: priya, at: "2026-12-14T11:00:00Z" } : null,
+    };
+    return route.fulfill({ json: threads[index] });
+  });
+  return { posted, done, changes };
 }
 
 test("a comment that mentions a member is saved with the mention and shows in the conversation", async ({ page }) => {
@@ -125,7 +150,7 @@ test("a comment that mentions a member is saved with the mention and shows in th
 test("a mention of the signed-in member is marked done from the conversation", async ({ page }) => {
   await mockControl(page);
   const { done } = await mockComments(page, [
-    comment("7", marcus, "@Priya Shah does this cover hotfixes?", { mentions: [priya], mentionOpen: true }),
+    thread(comment("7", marcus, "@Priya Shah does this cover hotfixes?", { mentions: [priya], mentionOpen: true })),
   ]);
   await page.goto("/controls/12?tab=comments");
 
@@ -135,4 +160,197 @@ test("a mention of the signed-in member is marked done from the conversation", a
   await entry.getByRole("button", { name: "Mark done" }).click();
   await expect.poll(() => done).toEqual(["7"]);
   await expect(entry.getByText("Mentions you")).toHaveCount(0);
+});
+
+test("a reply goes into its thread, and a resolved thread stays readable, names who resolved it and can be reopened", async ({ page }) => {
+  await mockControl(page);
+  const { posted, changes } = await mockComments(page, [
+    thread(comment("7", marcus, "Does this cover hotfixes?")),
+    thread(comment("8", lena, "The release log is attached.")),
+  ]);
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const hotfixes = region.getByRole("listitem").filter({ hasText: "hotfixes" });
+  await hotfixes.getByRole("button", { name: "Reply" }).click();
+  const reply = region.getByRole("combobox", { name: "Reply to Marcus Lee" });
+  await expect(reply).toBeFocused();
+  await reply.pressSequentially("Yes, they follow the same approval.");
+  await reply.press("Enter");
+
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({ recordKind: "control", recordId: "12", replyToId: "7" });
+  const replies = hotfixes.getByRole("list", { name: "Replies to Marcus Lee" });
+  await expect(replies.getByRole("listitem").filter({ hasText: "same approval" })).toBeVisible();
+  await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
+
+  await hotfixes.getByRole("button", { name: "Resolve" }).click();
+  await expect.poll(() => changes).toEqual(["resolve:7"]);
+  await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
+  await expect(hotfixes.getByText("Does this cover hotfixes?")).toBeVisible();
+  // A resolved thread folds its replies behind one trigger, and they stay one click away.
+  await expect(hotfixes.getByText("same approval")).toBeHidden();
+  await hotfixes.getByRole("button", { name: "1 reply" }).click();
+  await expect(hotfixes.getByText("same approval")).toBeVisible();
+  await expect(hotfixes.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+  await expect(hotfixes.getByRole("button", { name: "Resolve" })).toHaveCount(0);
+  const other = region.getByRole("listitem").filter({ hasText: "release log" });
+  await expect(other.getByRole("button", { name: "Resolve" })).toBeVisible();
+
+  await hotfixes.getByRole("button", { name: "Reopen" }).click();
+  await expect.poll(() => changes).toEqual(["resolve:7", "reopen:7"]);
+  await expect(hotfixes.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+});
+
+test(
+  "a reply to a thread resolved meanwhile says so where it stays readable, and Reopen brings the reply box back with its text, a mention as a name",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mockControl(page);
+    const threads = [thread(comment("7", marcus, "Does this cover hotfixes?"))];
+    await mockComments(page, threads);
+    await page.route("**/api/comments", (route) => {
+      threads[0] = { ...threads[0]!, resolution: { by: marcus, at: "2026-12-14T10:30:00Z" } };
+      return route.fulfill({ status: 409, json: { error: "comment_thread_resolved" } });
+    });
+    await page.goto("/controls/12?tab=comments");
+
+    const region = page.getByRole("region", { name: "Comments" });
+    const hotfixes = region.getByRole("listitem").filter({ hasText: "hotfixes" });
+    await hotfixes.getByRole("button", { name: "Reply" }).click();
+    const reply = region.getByRole("combobox", { name: "Reply to Marcus Lee" });
+    await reply.pressSequentially("Ask @Len");
+    await page.getByRole("option", { name: "Lena Park" }).click();
+    await reply.pressSequentially(" to confirm");
+    await reply.press("Enter");
+
+    await expect(region.getByRole("listitem", { name: "Resolved thread started by Marcus Lee" })).toBeVisible();
+    await expect(region.getByRole("combobox", { name: "Reply to Marcus Lee" })).toHaveCount(0);
+    await expect(page.getByLabel("Notifications").getByText("This thread was resolved. Reopen it to reply.")).toBeVisible();
+
+    await hotfixes.getByRole("button", { name: "Reopen" }).click();
+    await expect(reply).toBeVisible();
+    await expect(reply).toHaveText(/^Ask @Lena Park\s+to confirm$/);
+    await expect(reply).not.toContainText("<@");
+  },
+);
+
+const sendFailure = { status: 500, json: { error: "internal" } };
+
+test("a reply that fails to send keeps its text in the reply box and says so in a toast", async ({ page }) => {
+  await mockControl(page);
+  await mockComments(page, [thread(comment("7", marcus, "Does this cover hotfixes?"))]);
+  await page.route("**/api/comments", (route) => route.fulfill(sendFailure));
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const hotfixes = region.getByRole("listitem").filter({ hasText: "hotfixes" });
+  await hotfixes.getByRole("button", { name: "Reply" }).click();
+  const reply = region.getByRole("combobox", { name: "Reply to Marcus Lee" });
+  await reply.pressSequentially("They follow the same approval.");
+  await reply.press("Enter");
+
+  await expect(page.getByLabel("Notifications").getByText("Could not add your comment", { exact: false })).toBeVisible();
+  await expect(reply).toHaveText("They follow the same approval.");
+  await expect(reply).toBeFocused();
+  await expect(hotfixes.getByRole("list", { name: "Replies to Marcus Lee" })).toHaveCount(0);
+});
+
+test(
+  "a failed comment that mentions a member comes back with the mention as a name, and sending it again is the same request",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mockControl(page);
+    const { posted } = await mockComments(page, []);
+    const attempts: { requestId: string; body: string; mentionMemberIds: string[] }[] = [];
+    let failing = true;
+    await page.route("**/api/comments", (route) => {
+      attempts.push(route.request().postDataJSON());
+      return failing ? route.fulfill(sendFailure) : route.fallback();
+    });
+    await page.goto("/controls/12?tab=comments");
+
+    const region = page.getByRole("region", { name: "Comments" });
+    const input = region.getByRole("combobox", { name: "Comment on this control" });
+    await input.click();
+    await input.pressSequentially("Can you attach the release log @Mar");
+    await page.getByRole("option", { name: "Marcus Lee" }).click();
+    await input.pressSequentially(" please");
+    await input.press("Enter");
+
+    await expect(page.getByLabel("Notifications").getByText("Could not add your comment", { exact: false })).toBeVisible();
+    await expect(input).toHaveText(/^Can you attach the release log @Marcus Lee\s+please$/);
+    await expect(input).not.toContainText("<@");
+    await expect(input).toBeFocused();
+    await expect(region.getByRole("listitem")).toHaveCount(0);
+
+    failing = false;
+    await input.press("Enter");
+    await expect.poll(() => posted.length).toBe(1);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect(attempts[1]?.mentionMemberIds).toEqual(["marcus-lee"]);
+    await expect(input).toHaveText("");
+    await expect(page.getByLabel("Notifications").getByText("Could not add your comment", { exact: false })).toHaveCount(0);
+    await expect(region.getByRole("listitem").filter({ hasText: "release log" }).getByText("@Marcus Lee")).toBeVisible();
+  },
+);
+
+test("a comment that is too long is not sent and stays in the box to be shortened", async ({ page }) => {
+  await mockControl(page);
+  const { posted } = await mockComments(page, []);
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const input = region.getByRole("combobox", { name: "Comment on this control" });
+  const tooLong = "a".repeat(4001);
+  await input.fill(tooLong);
+  await input.press("Enter");
+
+  await expect(region.getByText("A comment can be at most 4,000 characters.")).toBeVisible();
+  await expect(input).toHaveText(tooLong);
+  expect(posted).toHaveLength(0);
+});
+
+test("a mention of someone who is no longer among the readers is neither sent nor put back as a member ID", () => {
+  const draft = "Ask <@gone-member> and <@lena-park> to confirm";
+  const sent = draftToComment(draft, [lena]);
+  // The composer is told a mention was dropped, so it keeps the draft and says so instead of sending it.
+  expect(sent).toEqual({ body: "Ask  and @Lena Park to confirm", mentionMemberIds: ["lena-park"], droppedMentions: 1 });
+  expect(draftToComment("<@gone-member>", [lena])).toEqual({ body: "", mentionMemberIds: [], droppedMentions: 1 });
+  const restored = draftParts(draft, [lena]).map((part) => ("mention" in part ? `@${part.mention.displayName}` : part.text)).join("");
+  expect(restored).toBe(sent.body);
+});
+
+test("earlier comments that fail to load offer Retry where the button was, and Retry loads them", async ({ page }) => {
+  await mockControl(page);
+  let earlierFails = true;
+  await page.route("**/api/comments?*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before !== null && earlierFails) return route.fulfill({ status: 500, json: { error: "internal" } });
+    const answer: RecordComments = {
+      access: operator,
+      record: { kind: "control", id: "12", title: control.title, controlId: null },
+      total: 2,
+      openThreads: 2,
+      threads: [before === null ? thread(comment("9", marcus, "Does this cover hotfixes?")) : thread(comment("8", lena, "The release log is attached."))],
+      nextBefore: before === null ? "9" : null,
+      mentionable: [marcus, lena],
+      canComment: true,
+    };
+    return route.fulfill({ json: answer });
+  });
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  await expect(region.getByText("Does this cover hotfixes?")).toBeVisible();
+  await region.getByRole("button", { name: "Show earlier comments" }).click();
+  await expect(region.getByText("Could not load earlier comments")).toBeVisible();
+  await expect(region.getByRole("button", { name: "Show earlier comments" })).toHaveCount(0);
+
+  earlierFails = false;
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(region.getByText("The release log is attached.")).toBeVisible();
+  await expect(region.getByText("Could not load earlier comments")).toHaveCount(0);
+  await expect(region.getByRole("button", { name: "Show earlier comments" })).toHaveCount(0);
 });

@@ -3,7 +3,8 @@ import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Fragment, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, Fragment, isValidElement, type MouseEvent, type ReactNode, type Ref } from "react";
+import { BreakAtSeparators } from "../BreakAtSeparators";
 import { useIsAutoHeightViewport, useIsNarrow } from "../breakpoints";
 import { truncateMiddle } from "../truncate";
 import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
@@ -26,7 +27,11 @@ export function SettingCode({ value }: { value: string }) {
   );
 }
 
-/** Monospace text at its line's type step with no chip (DESIGN 4.2: account IDs, permission actions, repo names). */
+/**
+ * Monospace text at its line's type step with no chip (DESIGN 4.2: account IDs, permission actions, repo names). A
+ * text value may wrap after its separators (`/`, `.`, `@`, `_`, `-`) and never inside a part, so one long project path
+ * or branch name wraps in its column instead of turning a whole register into stacked rows.
+ */
 export function MachineText({
   type,
   color,
@@ -40,10 +45,60 @@ export function MachineText({
   title?: string;
   children?: ReactNode;
 }) {
+  const content = typeof children === "string" ? <BreakAtSeparators value={children} /> : children;
   return (
     <Text type={type} color={color} as={as} className="oc-machine-text">
-      {title ? <span title={title}>{children}</span> : children}
+      {title ? <span title={title}>{content}</span> : content}
     </Text>
+  );
+}
+
+/** A hyphen with the character after it: the one place a line would otherwise break inside `DORA-ART-6`. */
+const HYPHEN_WITH_NEXT_CHARACTER = /(-\S)/u;
+
+/**
+ * Wraps each hyphen and the character after it in a no-wrap span, so a code that fits its line never splits at a
+ * hyphen. The text, and so what is copied, searched and read aloud, stays the code as written; a code longer than the
+ * line still breaks wherever the line breaks.
+ */
+function keepHyphensWithNextCharacter(code: string): ReactNode {
+  const parts = code.split(HYPHEN_WITH_NEXT_CHARACTER);
+  if (parts.length === 1) return code;
+  return parts.map((part, index) => (
+    index % 2 === 1
+      ? <span key={index} className="oc-code-hyphen">{part}</span>
+      : <Fragment key={index}>{part}</Fragment>
+  ));
+}
+
+/**
+ * A requirement code people read aloud (`CC6.1`, `DORA-ART-6`, `A.5.1`): the face, size, ink and wrapping of the line
+ * it sits in. A code that fits its line moves to the next one whole instead of splitting at a hyphen; a custom pack's
+ * code longer than the line breaks at the line's end instead of running past it. Machine values (IDs, digests, rule
+ * IDs) stay `MachineText`.
+ */
+export function RequirementCode({ title, children }: { title?: string; children?: ReactNode }) {
+  return <bdi title={title}>{typeof children === "string" ? keepHyphensWithNextCharacter(children) : children}</bdi>;
+}
+
+/**
+ * Links read as a sentence list, "A, B, C". An Astryx `Link` is an inline-flex box, which a browser may break away
+ * from the comma after it (a comma first on a line, or alone on one when the link is as wide as the line). Here each
+ * link is drawn inline, the comma is the plain text after its last word, and a line wraps between items or inside a
+ * long title. What is copied and read stays "A, B, C". Plain text and `RequirementCode` lists need no helper: a comma
+ * after text cannot start a line.
+ */
+export function CommaList({ children }: { children?: ReactNode }) {
+  const items = Children.toArray(children);
+  return (
+    <>
+      {items.map((item, index) => (
+        <Fragment key={isValidElement(item) && item.key !== null ? item.key : index}>
+          {index > 0 && " "}
+          <span className="oc-comma-item">{item}{index < items.length - 1 && ","}</span>
+        </Fragment>
+      ))}
+    </>
   );
 }
 

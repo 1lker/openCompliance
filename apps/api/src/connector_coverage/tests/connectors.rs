@@ -53,6 +53,7 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
             "intune",
             "jamf_pro",
             "kandji",
+            "fleet",
             "azure_devops",
             "bitbucket",
             "gitlab",
@@ -1663,11 +1664,11 @@ async fn platform_connectors_are_gated_by_deployment_config_across_views() {
         "digitalocean_check_schedules",
         "mongodb_atlas_check_schedules",
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO {table}
                 (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
              VALUES ($1, 24, true, statement_timestamp() + interval '1 day', 'operator')"
-        ))
+        )))
         .bind(&workspace)
         .execute(&pool)
         .await

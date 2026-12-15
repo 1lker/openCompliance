@@ -256,6 +256,15 @@ export function listScopeInPeriod(
   return listProgramRecords(path, "entries", decodeRegisterEntry, access, before, signal, requestControlResponse, separator);
 }
 
+/**
+ * Every entry, active or retired, for naming entries a past record linked. History reads use this
+ * so an entry retired after it was linked keeps its name.
+ */
+export function listEveryScopeEntry(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
+  const { path, separator } = scopeQueryPath({ status: "all" });
+  return listProgramRecords(path, "entries", decodeRegisterEntry, access, before, signal, requestControlResponse, separator);
+}
+
 /** The register view of entries, active or retired, with status and in-scope dates. */
 export function listScopeRegister(
   access: WorkspaceAccess, before: string | null, signal: AbortSignal, filter: ScopeFilter, options?: ScopeListOptions,

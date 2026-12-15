@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useCallback, useId, useMemo, useState } from "react";
@@ -13,16 +12,7 @@ import { reasonText } from "../test-catalog/display";
 import type { SettingChange } from "../test-catalog/settings";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import {
-  ContentStack,
-  Facts,
-  MachineText,
-  Page,
-  PageFailure,
-  PageHeaderMenu,
-  Region,
-  Rows,
-} from "../ui/layout";
+import { ContentStack, EmptyState, Facts, MachineText, Page, PageFailure, PageHeaderMenu, Region, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -60,6 +50,7 @@ import {
 } from "./transport";
 import { useGitlabConnection, type GitlabSettingEntry } from "./useGitlabConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 const GITLAB_MARK = { kind: "connector", id: "gitlab" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs collect GitLab merge requests and project approval settings at this UTC interval until turned off.";
@@ -279,7 +270,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setConnectMode(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setConnectMode(null));
           return;
         }
         setConnectError(describeConnectError(error));
@@ -296,7 +288,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setConfirmingDisconnect(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setConfirmingDisconnect(false));
           return;
         }
         if (error instanceof ApiError && error.status === 404) {
@@ -346,7 +339,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setEditingSchedule(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setEditingSchedule(false));
           return;
         }
         const message = describeScheduleError(error);
@@ -377,7 +371,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setEditingWarning(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setEditingWarning(false));
           return;
         }
         setWarningError(describeScheduleError(error));
@@ -409,7 +404,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setDecidingProject(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setDecidingProject(null));
           return;
         }
         setDecisionError(describeProjectDecisionError(error));
@@ -435,7 +431,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setRetroOpen(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setRetroOpen(false));
           return;
         }
         const approverFailure = extractRetroApproverError(error);
@@ -458,7 +455,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setEditingSetting(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setEditingSetting(null));
           return;
         }
         const message = describeSettingSaveError(error);
@@ -501,7 +499,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           provider="gitlab"
           labelledBy={headingId}
           access={effectiveAccess}
-          consequence="GitLab merge-request and approval tests cannot run until the server administrator sets up a read-only GitLab access token file for this workspace."
+          consequence="GitLab merge-request and approval tests cannot run until an administrator sets up a read-only GitLab access token file for this workspace."
         />
       </Page>
     );
@@ -743,13 +741,14 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
             description="Connect a GitLab instance to discover groups and projects and run compliance tests."
           >
             <EmptyState
-              headingLevel={3}
-              isCompact
-              title="No GitLab instance connected"
-              description={canAdminister
+              variant="first-use"
+              placement="region"
+              hint={canAdminister
                 ? "Choose Connect GitLab above to verify the server read_api token file and discover accessible groups and projects."
                 : "Ask a workspace administrator to connect a GitLab instance."}
-            />
+            >
+              No GitLab instance connected
+            </EmptyState>
           </Region>
 
           <Region

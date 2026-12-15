@@ -1,11 +1,13 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -18,7 +20,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import {
-  Actions,
+  EmptyState,
   Facts,
   InlineFact,
   InlineFacts,
@@ -27,6 +29,7 @@ import {
   ProseMeasure,
   Region,
   RegisterTable,
+  RowHoverActions,
   TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -334,27 +337,29 @@ export default function RisksSection({
     },
     {
       key: "actions",
-      header: "Actions",
-      width: proportional(1.3, { minWidth: 0 }),
-      renderCell: (snap) => (
-        <Actions>
-          <Button
-            label="Inspect"
-            variant="ghost"
-            onClick={(event) => {
-              event.currentTarget.focus();
-              snapshotFocusFallbackRef.current = event.currentTarget;
-              onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null });
-            }}
-          />
-          <Button
-            label="Export JSON"
-            variant="ghost"
-            isLoading={exportingId === snap.id}
-            onClick={() => void handleExportSnapshot(snap.id)}
-          />
-        </Actions>
-      ),
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
+      align: "end",
+      renderCell: (snap) => {
+        const isExporting = exportingId === snap.id;
+        return (
+          <RowHoverActions isBusy={isExporting}>
+            <MoreMenu
+              label={`Actions for ${snap.title}`}
+              alignment="end"
+              icon={isExporting ? <Spinner size="sm" aria-label="Exporting" /> : undefined}
+              items={[
+                { label: "Inspect", onClick: () => onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null }) },
+                {
+                  label: isExporting ? "Exporting…" : "Export JSON",
+                  isDisabled: exportingId !== null,
+                  onClick: () => void handleExportSnapshot(snap.id),
+                },
+              ]}
+            />
+          </RowHoverActions>
+        );
+      },
     },
   ];
 
@@ -502,11 +507,12 @@ export default function RisksSection({
           />
         ) : !method ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No risk assessment method documented yet"
-            description="Document your likelihood scale, impact scale, rating matrix, and acceptance criteria so every risk assessment follows consistent criteria."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Document your likelihood scale, impact scale, rating matrix, and acceptance criteria so every risk assessment follows consistent criteria."
+          >
+            No risk assessment method documented yet
+          </EmptyState>
         ) : (
           <>
             <Facts placement="page" aria-label="Risk assessment method metadata">
@@ -560,11 +566,12 @@ export default function RisksSection({
             narrowColumns={narrowSnapshotColumns}
             emptyState={(
               <EmptyState
-                isCompact
-                headingLevel={3}
-                title="No frozen risk assessment snapshots yet"
-                description="Freeze a snapshot to preserve a dated, verifiable risk assessment unaffected by future live edits."
-              />
+                variant="first-use"
+                placement="region"
+                hint="Freeze a snapshot to preserve a dated, verifiable risk assessment unaffected by future live edits."
+              >
+                No frozen risk assessment snapshots yet
+              </EmptyState>
             )}
           />
         )}

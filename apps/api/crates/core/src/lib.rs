@@ -19,8 +19,11 @@ pub mod net_guard;
 pub mod notification_events;
 pub mod oidc_provider;
 pub mod oidc_store;
+pub mod outbound_mail;
 pub mod page_cursor;
 pub mod people;
+pub mod read_only_cache;
+pub mod release;
 pub mod request_id;
 pub mod route_guard;
 #[cfg(any(test, feature = "test-support"))]

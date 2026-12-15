@@ -1,10 +1,8 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import {
   proportional,
@@ -18,6 +16,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useOpenThreadCounts } from "../comments/queries";
+import { openThreadsFact } from "../comments/transport";
 import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
 import {
   awaitsSubmission,
@@ -54,6 +54,7 @@ import {
   RowSummary,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
+  NarrowFilters,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { NO_OWNER_LABEL, PersonFact } from "../ui/Person";
@@ -93,6 +94,7 @@ import {
   type RequestKey,
   type RunCursor,
 } from "./transport";
+import { Pager } from "../ui/states";
 
 const SKIP_REASONS = {
   not_open: "It no longer waits for evidence.",
@@ -109,20 +111,23 @@ function requestCount(count: number) {
 }
 
 /** The row's muted line: control, owner, and the requirement codes short (the peek lists them in full). */
-function requestMetaItems(request: RegisterRequest) {
+function requestMetaItems(request: RegisterRequest, openThreads: number | undefined) {
   return [
     request.controlTitle,
     <PersonFact key="owner" person={request.assigneeActive ? request.assignee : null} open={request.state !== "collected"} />,
     shortRequirements(request.requirements),
+    openThreadsFact(openThreads),
   ];
 }
 
 /** The same facts in full, shown on hover over the truncated line. */
-function requestMetaTitle(request: RegisterRequest) {
+function requestMetaTitle(request: RegisterRequest, openThreads: number | undefined) {
+  const threads = openThreadsFact(openThreads);
   return [
     request.controlTitle,
     request.assigneeActive ? personName(request.assignee) : NO_OWNER_LABEL,
     ...groupRequirements(request.requirements),
+    ...(threads ? [threads] : []),
   ].join(", ");
 }
 
@@ -279,18 +284,9 @@ function Filters({
         onChange={onSearchChange}
       />
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={(
-            <Text as="span" type="label">
-              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {facetControls}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={activeFacetCount}>
+{facetControls}
+</NarrowFilters>
       ) : facetControls}
     </FilterBar>
   );
@@ -316,6 +312,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES);
+  const openThreads = useOpenThreadCounts(access, "evidence_request").data;
 
   const register = useQuery({
     queryKey: evidenceRegisterKeys.page(access, query),
@@ -642,8 +639,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               </Link>
             )}
             status={<EvidenceRequestStateText state={request.state} />}
-            meta={<InlineFacts items={requestMetaItems(request)} />}
-            metaTitle={requestMetaTitle(request)}
+            meta={<InlineFacts items={requestMetaItems(request, openThreads?.get(request.id))} />}
+            metaTitle={requestMetaTitle(request, openThreads?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
               ? <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={items} />
@@ -713,9 +710,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const onFirstPage = route.page === 1;
   const totalPages = Math.max(1, Math.ceil((page?.matching ?? 0) / REGISTER_PAGE_SIZE));
   const pagination = (totalPages > 1 || !onFirstPage) ? (
-    <Pagination label="Evidence request pages" page={route.page} totalPages={Math.max(totalPages, route.page)}
+    <Pager label="Evidence request pages" page={route.page} pageSize={REGISTER_PAGE_SIZE}
+      totalItems={page?.matching ?? 0} itemCount={rows.length} totalPages={Math.max(totalPages, route.page)}
       isDisabled={register.isFetching}
-      onChange={() => undefined}
       getPageHref={(target) => hrefForViewSearch(registerSearch(filters, Math.max(1, target)))} />
   ) : undefined;
 

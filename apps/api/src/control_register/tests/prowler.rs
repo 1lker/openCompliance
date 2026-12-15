@@ -1,5 +1,6 @@
 use axum::Extension;
 use chrono::TimeDelta;
+use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -146,7 +147,7 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
     );
     assert_eq!(
         saved["sourceDigest"],
-        format!("sha256:{:x}", Sha256::digest(original.as_bytes()))
+        format!("sha256:{}", hex_lower(Sha256::digest(original.as_bytes())))
     );
     assert_eq!(saved["submittedByMemberId"], "operator");
     assert_eq!(

@@ -107,7 +107,7 @@ pub async fn list(
         None => String::new(),
     };
     let display_name_sql = profile_display_name_sql!("profile");
-    let mut members = sqlx::query_as::<_, AssignmentMember>(&format!(
+    let mut members = sqlx::query_as::<_, AssignmentMember>(sqlx::AssertSqlSafe(format!(
         "SELECT member.member_id, COALESCE({display_name_sql}, '') AS display_name, member.role,
                 profile.contact_email
          FROM workspace_members member
@@ -117,7 +117,7 @@ pub async fn list(
            AND ($3::text IS NULL OR member.member_id > $3)
            AND (starts_with(member.member_id, $4) OR starts_with(lower(COALESCE({display_name_sql}, '')), lower($4)))
          ORDER BY member.member_id LIMIT $5"
-    ))
+    )))
     .bind(&access.workspace_id)
     .bind(requested_role)
     .bind(query.after)

@@ -6,18 +6,16 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import { viewForPath } from "../routes/paths";
-import { views } from "../workspace-nav";
+import { serverHealthHref } from "../settings/links";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
 
 /** Who can set a capability up, and where an operator sees what is missing. */
-const OPERATOR_ADVICE = "Your server administrator sets this up. Workspace settings lists what is missing.";
+const OPERATOR_ADVICE = "Your server administrator sets this up. Server health lists what is missing.";
 const OPERATOR_ON_SETUP_CHECK_ADVICE = "Your server administrator sets this up.";
 const MEMBER_ADVICE = "Ask an operator of this workspace to have the server administrator set it up.";
 const DEMO_ADVICE = "Your server administrator sets this up in a private workspace.";
-/** What an operator does about a connector the server is not set up for: its setup guide, not Setup check. */
-const OPERATOR_GUIDE_ADVICE = "Your server administrator connects it by following the setup guide.";
 
 /** The line under a settings group whose values the viewer cannot edit because the server sets them. */
 export const SET_BY_SERVER_NOTE = "Set by your server administrator.";
@@ -43,7 +41,7 @@ export type NotSetUpProps = {
    * Set `false` for capabilities Setup check does NOT probe (Slack, Scheduled collection,
    * Audit handoff signing, Email/webhook notifications, Follow-up drafting): suppresses the
    * `Open Workspace settings` link and uses plain server-administrator advice instead of
-   * `"Workspace settings lists what is missing."`.
+   * `"Server health lists what is missing."`.
    */
   inSetupCheck?: boolean;
   /**
@@ -56,13 +54,19 @@ export type NotSetUpProps = {
    * listed on Setup check, naming where the server administrator sets it up.
    */
   operatorAdvice?: string;
-  /**
-   * The capability's own section of the setup guide (a connector). An operator is sent there, the one
-   * place that says what to set up, in place of Setup check, which lists a connector the server is not
-   * set up for without saying how.
-   */
-  setupGuideHref?: string;
 } & (
+  | { setupGuideHref?: undefined; guideAdvice?: undefined }
+  | {
+    /**
+     * The capability's own section of the setup guide (a connector). An operator is sent there, the one
+     * place that says what to set up, in place of Setup check, which lists a connector the server is not
+     * set up for without saying how.
+     */
+    setupGuideHref: string;
+    /** What an operator is told beside the setup guide, in place of the Setup check sentence. */
+    guideAdvice: string;
+  }
+) & (
   | {
     /** The capability as a person names it: `Document storage`, `Follow-up drafting`. */
     capability: string;
@@ -96,6 +100,7 @@ export function NotSetUp({
   onSetupCheckAdvice,
   operatorAdvice,
   setupGuideHref,
+  guideAdvice,
 }: NotSetUpProps) {
   const nameId = useId();
   const externalHeadingId = useResolvedPageHeadingId(labelledBy);
@@ -109,7 +114,7 @@ export function NotSetUp({
     : !canOpenSetupCheck
       ? MEMBER_ADVICE
       : offerGuide
-        ? OPERATOR_GUIDE_ADVICE
+        ? guideAdvice
         : operatorAdvice !== undefined
           ? operatorAdvice
           : !inSetupCheck || onSetupCheck
@@ -129,7 +134,7 @@ export function NotSetUp({
       <Text color="secondary">{consequence}</Text>
       <Text color="secondary">{advice}</Text>
       {offerGuide && <HStack><Link href={setupGuideHref} isExternalLink hasUnderline>Open setup guide</Link></HStack>}
-      {offerSetupCheck && <HStack><Link href={views["setup-check"].href} hasUnderline>Open Workspace settings</Link></HStack>}
+      {offerSetupCheck && <HStack><Link href={serverHealthHref} hasUnderline>Open Workspace settings</Link></HStack>}
     </VStack>
   );
 }

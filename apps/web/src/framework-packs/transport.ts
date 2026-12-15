@@ -13,6 +13,7 @@ export type ImportPreview = components["schemas"]["ImportPreview"];
 export type PackProblem = components["schemas"]["PackProblem"];
 export type ImportPack = components["schemas"]["ImportPack"];
 export type RequirementControlTest = components["schemas"]["RequirementControlTest"];
+export type RequirementCrosswalks = components["schemas"]["RequirementCrosswalks"];
 export type ReadinessFigure = components["schemas"]["ReadinessFigure"];
 export type FrameworkReadiness = components["schemas"]["FrameworkReadiness"];
 export type MappedControl = components["schemas"]["MappedControl"];
@@ -23,7 +24,8 @@ type ReadinessView = components["schemas"]["ReadinessView"];
 export type ReadinessReading = Pick<ReadinessView, "readiness" | "period" | "periods" | "evidencePeriods">;
 type ImportSource =
   | { format: "json"; content: string }
-  | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string };
+  | { format: "csv"; content: string; framework: string; name: string; edition: string; sourceNote: string; licenceNote: string }
+  | { format: "publisher"; publisher: components["schemas"]["Publisher"]; content: string };
 
 export type PackKey = Pick<PackSummary, "origin" | "framework" | "edition">;
 
@@ -97,6 +99,36 @@ export async function readControlTests(access: WorkspaceAccess, pack: PackKey, i
   const tests = payload.tests;
   if (status !== 200 || !Array.isArray(tests) || !tests.every(isControlTest)) throw new Error("Invalid control tests");
   return tests;
+}
+
+function isLinkedRequirement(value: unknown, sources: number) {
+  return isRecord(value) && typeof value.framework === "string" && typeof value.edition === "string"
+    && typeof value.name === "string" && typeof value.identifier === "string" && typeof value.title === "string"
+    && typeof value.active === "boolean"
+    && Array.isArray(value.controls) && value.controls.every((control) => isRecord(control)
+      && typeof control.controlId === "string" && typeof control.title === "string")
+    && Array.isArray(value.sources) && value.sources.length > 0
+    && value.sources.every((index) => Number.isSafeInteger(index) && (index as number) >= 0 && (index as number) < sources);
+}
+
+function isCrosswalkSource(value: unknown) {
+  return isRecord(value) && ["publisher", "title", "sourceUrl", "licence", "note"].every((key) => typeof value[key] === "string")
+    && String(value.sourceUrl).startsWith("https://");
+}
+
+/**
+ * The requirements of other shipped frameworks that the publishers' crosswalks link to a requirement, with the
+ * controls mapped to them. Information only: none of them counts for the requirement.
+ */
+export async function readCrosswalks(access: WorkspaceAccess, pack: PackKey, identifier: string, signal: AbortSignal) {
+  const { payload, status } = await requestControlResponse(
+    packPath(pack, `requirements/${encodeURIComponent(identifier)}/crosswalks`), access, { signal });
+  const { linked, sources } = payload;
+  if (status !== 200 || !Array.isArray(sources) || !sources.every(isCrosswalkSource)
+    || !Array.isArray(linked) || !linked.every((item) => isLinkedRequirement(item, sources.length))) {
+    throw new Error("Invalid crosswalks");
+  }
+  return payload as unknown as Pick<RequirementCrosswalks, "linked" | "sources">;
 }
 
 function isCount(value: unknown): value is number {

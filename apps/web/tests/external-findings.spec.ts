@@ -7,6 +7,8 @@ import { routeChecks } from "./support/checkRoutes";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { chosenPerson, memberPage } from "./support/personPicker";
 import { expectBlockedWithReason } from "./support/submitReason";
+import { overlayExitSeen, watchOverlayExit } from "./support/overlayExit";
+import { expectSelectedTabPanel } from "./support/tabs";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -1015,9 +1017,12 @@ test("clicking a finding opens a peek beside the list with a link to the full re
   await expect(peek.getByText("Reports", { exact: true })).toBeVisible();
   await expect(peek.getByText("2 revisions", { exact: true })).toBeVisible();
 
-  // Closing the peek drops peek= while keeping filters intact.
+  // Closing the peek plays the shared exit: the presence wrapper keeps the closing finding's peek mounted until its
+  // slide-out ends, then drops peek= while keeping filters intact.
+  await watchOverlayExit(peek);
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
+  expect(await overlayExitSeen(page), "the finding peek played its exit").toBe(true);
   await expect(page).not.toHaveURL(/peek=/);
   await expect(page).toHaveURL(/q=TLS/);
   await expect(page).toHaveURL(/status=still_open/);
@@ -1030,9 +1035,9 @@ test("clicking a finding opens a peek beside the list with a link to the full re
   await expect(page).toHaveURL(/finding=finding-101/);
   await expect(page.getByRole("navigation", { name: "Finding navigation" })).toBeVisible();
   await expect(page.getByRole("heading", { name: sampleFinding1.title, level: 1, exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Reports\b/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Remediation", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Details", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Reports\b/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Remediation", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Details", exact: true })).toBeVisible();
 });
 
 test("New finding opens in a FormDrawer, keeps the toolbar button label, orders Cancel before Create finding, and guards unsaved edits", async ({ page }) => {
@@ -1068,7 +1073,7 @@ test("New finding opens in a FormDrawer, keeps the toolbar button label, orders 
 
   await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(drawer).toBeHidden();
-  await expect(page.getByRole("button", { name: "New finding", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New finding", exact: true })).toBeFocused();
 
   // Dirty drawer asks before discarding unsaved input.
   await expectChangedAsksFirst(
@@ -1138,7 +1143,8 @@ test("report history omits report IDs and fingerprints while Details holds recei
   await retestDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
 
   // Technical receipts (revision fingerprint and report ID) live in the Details tab.
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expectSelectedTabPanel(page, "Finding sections", "Details");
   await expect(page).toHaveURL(/tab=details/);
   const receipts = page.getByRole("region", { name: "Report receipts", exact: true });
   await expect(receipts.getByRole("button", { name: "Copy revision fingerprint", exact: true })).toBeVisible();
@@ -1205,7 +1211,10 @@ test("external finding remediation tab supports recording, replacing, sending ba
       return route.fulfill({ json: { findings: [sampleFinding1], nextAfter: null } });
     }
     return route.fulfill({
-      json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null },
+      json: {
+        ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null,
+        reportFileLimits: { maxBytes: 1024, contentTypes: ["application/pdf"] },
+      },
     });
   });
 
@@ -1310,9 +1319,20 @@ test("external finding remediation tab supports recording, replacing, sending ba
   const section = page.getByRole("region", { name: "Remediation", exact: true });
   await expect(section).toBeVisible();
 
-  // 1. Assignee records initial fix document.
+  // 1. Assignee records initial fix document. An empty or oversized file is refused in the drawer, before any upload.
   await page.getByRole("button", { name: "Record fix", exact: true }).click();
   const fixDrawer = page.getByRole("dialog", { name: "Record fix" });
+  const fileInput = fixDrawer.locator("input[type=file]");
+  for (const [buffer, problem] of [
+    [Buffer.alloc(0), /empty/],
+    [Buffer.alloc(2048, 1), /limit/],
+  ] as const) {
+    await fileInput.setInputFiles({ name: "tls-fix.pdf", mimeType: "application/pdf", buffer });
+    await fixDrawer.getByLabel("Document title").fill("TLS ingress config diff");
+    await fixDrawer.getByRole("button", { name: "Record fix", exact: true }).click();
+    await expect(fixDrawer.locator('[data-type="error"]').filter({ hasText: problem })).toBeVisible();
+    expect(uploadVersion).toBe(0);
+  }
   await fixDrawer.locator("input[type=file]").setInputFiles({
     name: "tls-fix.pdf",
     mimeType: "application/pdf",
@@ -1359,11 +1379,18 @@ test("external finding remediation tab supports recording, replacing, sending ba
     { workspaceId: operatorAccess.workspaceId, memberId: operatorAccess.memberId, reason: sendBackReason },
   ]);
   await expect(section.getByText("Open", { exact: true })).toBeVisible();
+  // The region dates the send-back while the task waits for a new fix.
+  await expect(section.getByText(/^Fix sent back \d/)).toBeVisible();
   // Owned open task keeps Change owner in MoreMenu rather than a visible button (DESIGN-GATE check 3).
   await expect(section.getByRole("button", { name: "Change owner" })).toHaveCount(0);
   await section.getByRole("button", { name: "More actions for remediation", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Change owner", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.getByRole("menuitem", { name: "Change owner", exact: true }).click();
+  // The drawer starts with the task's owner and only saves another one.
+  const changeOwner = page.getByRole("dialog", { name: "Change owner" });
+  await expect(chosenPerson(changeOwner, "Owner")).toHaveAccessibleName(/Oskar Two/);
+  await expectBlockedWithReason(changeOwner, changeOwner.getByRole("button", { name: "Change owner", exact: true }));
+  await changeOwner.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(changeOwner).toHaveCount(0);
   const history = section.getByRole("region", { name: "Task history", exact: true });
   await expect(history.getByText("Fix sent back", { exact: true })).toBeVisible();
   await expect(history.getByText(sendBackReason, { exact: true })).toBeVisible();
@@ -1475,7 +1502,7 @@ test("offers Recheck access on denied findings view and reloads session and find
   await page.goto("/external-findings");
   const main = page.getByRole("main");
   const deniedAlert = main.getByRole("alert").filter({
-    has: page.getByRole("heading", { name: "External findings unavailable", level: 2, exact: true }),
+    has: page.getByRole("heading", { name: "View unavailable", level: 2, exact: true }),
   });
   await expect(deniedAlert).toBeVisible();
   await expect(page.getByRole("button", { name: "New finding", exact: true })).toHaveCount(0);

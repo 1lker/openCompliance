@@ -174,7 +174,7 @@ export function EvidenceRemediationWorkflow({
           {!showFeedback && isRemediationIncomplete && (
             <Banner
               status="warning"
-              title="Older remediation tasks not loaded yet."
+              title="Older remediation tasks not loaded yet"
               endContent={
                 <Button
                   label="Search older pages"
@@ -190,7 +190,7 @@ export function EvidenceRemediationWorkflow({
           {!showFeedback && isFailureRunLookupIncomplete && (
             <Banner
               status="warning"
-              title="Failed run not found in recent runs."
+              title="Failed run not found in recent runs"
               endContent={
                 <Button
                   label="Load older runs"

@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -8,11 +7,12 @@ import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, Facts, InlineFacts, Region, RequirementCode, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { treatmentActivitySummary } from "./riskStatus";
 import type { Risk } from "./transport";
+import { useIso27001Active } from "./useIso27001Active";
 
 /**
  * The Details tab of a risk record page, in the order a reviewer reads it: the treatment plan's rationale, the scope
@@ -23,6 +23,8 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
   const canManage = reachesSection(access, "manageRisks") && !risk.closure;
   const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
   const annexACodes = risk.annexACodes ?? [];
+  // Annex A only matters where ISO 27001 is active; codes already recorded still show.
+  const isoActive = useIso27001Active(access);
   const treatmentActivity = treatmentActivitySummary(risk);
 
   return (
@@ -53,13 +55,14 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
             <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
           ) : (
             <EmptyState
-              isCompact
-              headingLevel={3}
-              title={treatmentActivity ? "Treatment strategy not set" : "No treatment plan yet"}
-              description={treatmentActivity
+              variant="first-use"
+              placement="region"
+              hint={treatmentActivity
                 ? "Treatment controls or plan items are recorded on this risk. Reassess this risk to record a treatment strategy and rationale."
                 : "Reassess this risk to record a treatment strategy and rationale."}
-            />
+            >
+              {treatmentActivity ? "Treatment strategy not set" : "No treatment plan yet"}
+            </EmptyState>
           )}
         </Region>
       )}
@@ -73,15 +76,16 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
             </Rows>
           ) : (
             <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No scope entries linked"
-              description="Reassess this risk to link systems, entities or environments in scope."
-            />
+              variant="first-use"
+              placement="region"
+              hint="Reassess this risk to link systems, entities or environments in scope."
+            >
+              No scope entries linked
+            </EmptyState>
           )}
         </Region>
       )}
-      {(annexACodes.length > 0 || canManage) && (
+      {(annexACodes.length > 0 || (canManage && isoActive)) && (
         <Region
           title="ISO 27001 Annex A references"
           mark={{ kind: "framework", id: "iso-iec-27001" }}
@@ -95,15 +99,16 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
           {annexACodes.length > 0 ? (
             <InlineFacts
               tone="body"
-              items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+              items={annexACodes.map((code) => <RequirementCode key={code}>{code}</RequirementCode>)}
             />
           ) : (
             <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No Annex A references linked"
-              description="Reassess this risk to associate ISO/IEC 27001:2022 Annex A control identifiers."
-            />
+              variant="first-use"
+              placement="region"
+              hint="Reassess this risk to associate ISO/IEC 27001:2022 Annex A control identifiers."
+            >
+              No Annex A references linked
+            </EmptyState>
           )}
         </Region>
       )}

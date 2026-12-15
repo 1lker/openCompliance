@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -8,13 +8,23 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, FilterBar, InlineFacts, Page, PageFailure, RecordPages, RegisterTable, RowSummary } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  FilterBar,
+  InlineFacts,
+  Page,
+  PageFailure,
+  RecordPages,
+  RegisterTable,
+  RowSummary,
+} from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
-import { NotSetUp } from "../ui/NotSetUp";
+import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { DocumentPeek } from "./DocumentPeek";
 import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
@@ -22,6 +32,7 @@ import { EvidenceSections } from "./EvidenceSections";
 import { classificationLabels, type Classification, type DocumentVersion, type EvidenceDocument } from "./transport";
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
 import { documentsListSearch, useEvidenceDocuments } from "./useEvidenceDocuments";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 function DocumentTitleLink({
   document,
@@ -123,7 +134,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   const documentUnavailable = vm.detail.kind === "missing";
   const listDenied = list.kind === "denied";
   const uploadUnavailable = documentUnavailable || listDenied;
-  useReportDocumentStorage(storageSetUp);
+  useReportDocumentStorage(storageSetUp, list.kind === "ready" && !!list.value.limits?.contentTypes.includes("text/plain"));
   useReportDocumentUnavailable(uploadUnavailable);
   // The form may open while the list is still loading. Once the list says storage is not set up,
   // access to Documents is denied, or a direct link named no available document, no form is open
@@ -146,7 +157,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   let body;
   if (documentUnavailable) {
     body = (
-      <EmptyState
+      <AstryxEmptyState
         title="Document unavailable"
         description="This document could not be found in the current workspace."
         headingLevel={2}
@@ -161,14 +172,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     body = <PageSkeleton kind="register" label="Loading documents" rows={3} />;
   } else if (list.kind === "denied") {
     body = (
-      <PageFailure
-        kind="denied"
-        headingLevel={2}
-        title="Documents unavailable"
-        description={meets(access, "workspace_administration:workspace")
-          ? "Your role in this workspace does not include Documents."
-          : "Your role in this workspace does not include Documents. Ask an administrator of this workspace for access."}
-      />
+      <PageUnavailable reason="role" />
     );
   } else if (list.kind === "error") {
     body = (
@@ -183,10 +187,12 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   } else if (list.value.total === 0 && !filtered) {
     body = storageSetUp === false ? null : (
       <EmptyState
-        title="No documents yet"
-        description="Upload a policy, report or other evidence file."
         headingLevel={2}
-      />
+        variant="first-use"
+        hint="Upload a policy, report or other evidence file."
+      >
+        No documents yet
+      </EmptyState>
     );
   } else {
     const { value } = list;
@@ -194,12 +200,13 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       <ContentStack>
         {value.documents.length === 0 ? (
           <EmptyState
-            title="No documents match"
-            description="Change or clear the search and filters to see more documents."
             headingLevel={2}
-            isCompact
-            actions={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
-          />
+            variant="no-results"
+            placement="region"
+            action={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
+          >
+            No documents match
+          </EmptyState>
         ) : (
           <DocumentList
             documents={value.documents}
@@ -209,6 +216,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             page={vm.pageNumber}
             pagination={(
               <RecordPages label="Document pages" page={vm.pageNumber} hasMore={vm.hasNextPage}
+                pageSize={REGISTER_PAGE_SIZE} itemCount={value.documents.length}
                 isDisabled={vm.pagingBusy} onChange={vm.goToPage}
                 failure={vm.pageFailed
                   ? { title: "Could not load this page of documents.", onRetry: vm.retryPage, isRetrying: vm.pagingBusy }
@@ -238,6 +246,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         type="search"
         value={vm.searchDraft}
         onChange={vm.setSearchInput}
+        onKeyDown={vm.onSearchKeyDown}
       />
       <Selector
         label="Classification"
@@ -323,11 +332,12 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       overlays={overlays}
     >
       {!documentUnavailable && storageSetUp === false && (
-        <NotSetUp
-          capability="Document storage"
+        <ServerCapabilityNotSetUp
+          capability="document-storage"
           consequence="Files cannot be uploaded or downloaded until private storage is set up."
           access={access}
           headingLevel={2}
+          showSteps
         />
       )}
       {body}

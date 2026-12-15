@@ -11,7 +11,7 @@ name: Dynamic scan
 # Scheduled scans run only on the public upstream repository, where standard runners are free.
 on:
   schedule:
-    - cron: "47 2 * * 4"
+    - cron: "49 2 * * 4"
   workflow_dispatch:
 
 permissions: {}

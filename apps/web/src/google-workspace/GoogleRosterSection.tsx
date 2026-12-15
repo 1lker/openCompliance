@@ -1,19 +1,16 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
-import { StatusMark } from "../ui/status/StatusMark";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import GoogleAccountName from "./GoogleAccountName";
 import {
   DIFFERENCE_LABELS,
   ENTRY_STATE_LABELS,
-  EXCLUDED_EARLIER,
-  ROLE_CHANGED,
   administratorRoles,
   differenceDescription,
 } from "./roster";
@@ -23,7 +20,7 @@ import type { GoogleRosterDifferenceView, GoogleRosterEntry, GoogleWorkspaceStat
 function ReopenedExclusion({ difference, exclusion }: { difference: GoogleRosterDifferenceView; exclusion: GoogleRosterEntry }) {
   return (
     <TightStack>
-      <StatusMark form="attention" label={difference.cause === "roles_changed" ? ROLE_CHANGED : EXCLUDED_EARLIER} />
+      <LifecycleText kind="google_roster_difference" state={difference.cause === "roles_changed" ? "roles_changed" : "excluded_earlier"} />
       <Text as="span" type="supporting" color="secondary">
         Excluded as {exclusion.excludedRoles ? administratorRoles(exclusion.excludedRoles).toLowerCase() : "an account"}
         {" "}on <DateText value={exclusion.decidedAt} />: {exclusion.reason}
@@ -249,11 +246,12 @@ export default function GoogleRosterSection({
     >
       {empty ? (
         <EmptyState
-          title="No administrators confirmed yet"
-          description="The first collection lists every administrator Google reports as a difference to accept or exclude."
-          headingLevel={3}
-          isCompact
-        />
+          variant="first-use"
+          placement="region"
+          hint="The first collection lists every administrator Google reports as a difference to accept or exclude."
+        >
+          No administrators confirmed yet
+        </EmptyState>
       ) : (
         <>
           {roster.differences.length > 0 && (

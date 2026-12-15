@@ -262,8 +262,9 @@ pub(crate) struct Claim {
 
 /// Takes the schedule of the workspace that is due and has a domain, if no run holds it.
 pub(crate) async fn claim_due(connection: &mut PgConnection) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_as::<_, (String, i64)>(&format!(
-        "UPDATE email_domain_schedules SET {TAKE}
+    Ok(
+        sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(format!(
+            "UPDATE email_domain_schedules SET {TAKE}
          WHERE workspace_id = (
              SELECT workspace_id FROM email_domain_schedules AS due
              WHERE due.next_due_at <= statement_timestamp()
@@ -272,11 +273,12 @@ pub(crate) async fn claim_due(connection: &mut PgConnection) -> Result<Option<Cl
              ORDER BY due.next_due_at LIMIT 1 FOR UPDATE SKIP LOCKED
          )
          RETURNING workspace_id, claim_fence"
-    ))
-    .bind(f64::from(LEASE_SECONDS))
-    .fetch_optional(connection)
-    .await?
-    .map(|(workspace, fence)| Claim { workspace, fence }))
+        )))
+        .bind(f64::from(LEASE_SECONDS))
+        .fetch_optional(connection)
+        .await?
+        .map(|(workspace, fence)| Claim { workspace, fence }),
+    )
 }
 
 /// Takes the run lease for a run the operator asked for, with or without a saved schedule.
@@ -285,7 +287,7 @@ pub(crate) async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO email_domain_schedules (workspace_id, lease_expires_at)
          SELECT $2::text, statement_timestamp() + make_interval(secs => $1)
          WHERE EXISTS (SELECT 1 FROM email_domains WHERE workspace_id = $2)
@@ -293,7 +295,7 @@ pub(crate) async fn claim_now(
          WHERE email_domain_schedules.lease_expires_at IS NULL
             OR email_domain_schedules.lease_expires_at <= statement_timestamp()
          RETURNING claim_fence"
-    ))
+    )))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
     .fetch_optional(connection)

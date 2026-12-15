@@ -198,8 +198,8 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       page,
       "alpha",
       "Reviewer",
-      ["My work", "Evidence", "Audits"],
-      ["Overview", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+      ["My work", "Evidence", "Audits", "Settings"],
+      ["Overview", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
     await page.goto("/?view=findings");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
@@ -232,8 +232,8 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       page,
       "alpha",
       "Tester",
-      ["My work", "Audits"],
-      ["Overview", "Evidence", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+      ["My work", "Audits", "Settings"],
+      ["Overview", "Evidence", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
     );
 
     for (const restricted of ["/evidence", "/audit-engagements", "/github", "/google-workspace"]) {
@@ -378,8 +378,8 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         audPage,
         "alpha",
         "Reviewer",
-        ["My work", "Evidence", "Audits"],
-        ["Overview", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+        ["My work", "Evidence", "Audits", "Settings"],
+        ["Overview", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
 
       expect((await audPage.request.get("/api/external-findings")).status()).toBe(404);
@@ -404,8 +404,8 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         testerPage,
         "alpha",
         "Tester",
-        ["My work", "Audits"],
-        ["Overview", "Evidence", "Settings", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
+        ["My work", "Audits", "Settings"],
+        ["Overview", "Evidence", "Connectors", "GitHub connection", "Google Workspace", "Roadmap"],
       );
       const testerNav = await openNavigation(testerPage);
       await testerNav.getByRole("link", { name: "Audits", exact: true }).click();

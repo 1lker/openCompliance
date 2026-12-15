@@ -1,7 +1,6 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { CalendarDate } from "../WorkspaceOverview";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -9,6 +8,8 @@ import { ContentStack, InlineFacts, Rows, TightStack } from "../ui/layout";
 import { accessEndFacts } from "./EngagementList";
 import { dayBefore, engagementHref } from "./helpers";
 import type { AuditEngagement } from "./types";
+import { AUDIT_ENGAGEMENT_PAGE_SIZE } from "../shared/limits";
+import { Pager } from "../ui/states";
 
 export function itemsToReviewText(engagement: AuditEngagement): string {
   const { itemsToReview, reviewItems, openFollowUps, answeredFollowUps } = engagement;
@@ -106,10 +107,11 @@ export function ReviewerStartList({
         </Rows>
       )}
       {(page > 1 || hasMore) && (
-        <Pagination
-          variant="none"
+        <Pager
           label="Your engagement pages"
           page={page}
+          pageSize={AUDIT_ENGAGEMENT_PAGE_SIZE}
+          itemCount={engagements.length}
           hasMore={hasMore}
           onChange={onPageChange}
           isDisabled={loadingPage}

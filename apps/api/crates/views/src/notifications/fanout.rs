@@ -1,0 +1,425 @@
+//! Delivers the events domain writes put in the `notification_events` outbox: to each member the
+//! event concerns, as that member chose (as it happens, in their digest, or not at all), and once
+//! to each workspace destination subscribed to the event's category.
+
+use std::collections::BTreeSet;
+
+use chrono::{DateTime, Utc};
+use serde_json::Value;
+use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
+
+use super::{
+    choices,
+    config::Config,
+    destinations, inbox,
+    message::Message,
+    store::{self, NewDelivery},
+    transport::Failure,
+    worker::{self, BeforeSetup},
+};
+use crate::{
+    access::{DEMO_WORKSPACE, Member, Role},
+    capabilities::{self, Preset},
+    notification_events::{NotificationCategory, NotificationEventKind, RecipientScope},
+};
+
+/// Events handled per call.
+const EVENTS_PER_RUN: i64 = 50;
+/// A batch names this many of its records; the rest are counted.
+const BATCH_ITEMS_LISTED: usize = 10;
+/// Attempts before an event that keeps failing is set aside.
+const MAX_EVENT_ATTEMPTS: i32 = 5;
+/// Wait before retrying an event, times the attempts made.
+const EVENT_RETRY_SECONDS: f64 = 60.0;
+
+#[derive(Clone, FromRow)]
+struct EventRow {
+    workspace_id: String,
+    id: i64,
+    event_kind: String,
+    category: String,
+    batch_key: Option<String>,
+    actor_member_id: Option<String>,
+    target_kind: String,
+    target_id: String,
+    target_title: String,
+    link_path: String,
+    recipient_scope: DbJson<RecipientScope>,
+    payload: DbJson<Value>,
+    occurred_at: DateTime<Utc>,
+}
+
+#[derive(FromRow)]
+struct ActiveMember {
+    member_id: String,
+    role: Role,
+    presets: Vec<Preset>,
+}
+
+/// Hands up to one page of due outbox events to delivery and returns how many it handled. Each
+/// event (or batch of events sharing a batch key) is handled in its own transaction, so one that
+/// fails is retried later without holding back the rest.
+pub async fn run_once(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Error> {
+    let mut handled = 0;
+    while handled < EVENTS_PER_RUN as usize {
+        let mut tx = pool.begin().await?;
+        let Some(first) = claim_next(&mut tx).await? else {
+            tx.commit().await?;
+            break;
+        };
+        let events = match first.batch_key.as_deref() {
+            Some(batch_key) => {
+                let mut batch = claim_batch(&mut tx, &first.workspace_id, batch_key).await?;
+                if !batch.iter().any(|event| event.id == first.id) {
+                    batch.insert(0, first.clone());
+                }
+                batch
+            }
+            None => vec![first.clone()],
+        };
+        let ids: Vec<i64> = events.iter().map(|event| event.id).collect();
+        let mut savepoint = sqlx::Acquire::begin(&mut *tx).await?;
+        match deliver(&mut savepoint, config, &events).await {
+            Ok(()) => {
+                savepoint.commit().await?;
+                mark_processed(&mut tx, &first.workspace_id, &ids).await?;
+            }
+            Err(error) => {
+                savepoint.rollback().await?;
+                tracing::warn!(?error, "Could not hand a notification event to delivery");
+                mark_failed_attempt(&mut tx, &first.workspace_id, &ids).await?;
+            }
+        }
+        tx.commit().await?;
+        handled += ids.len();
+    }
+    if handled > 0 {
+        let mut connection = pool.acquire().await?;
+        store::prune_digest_items(&mut connection).await?;
+        inbox::prune(&mut connection).await?;
+    }
+    Ok(handled)
+}
+
+const EVENT_COLUMNS: &str = "workspace_id, id, event_kind, category, batch_key, actor_member_id,
+    target_kind, target_id, target_title, link_path, recipient_scope, payload, occurred_at";
+
+async fn claim_next(connection: &mut PgConnection) -> Result<Option<EventRow>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {EVENT_COLUMNS}
+         FROM notification_events
+         WHERE processed_at IS NULL AND failed_at IS NULL
+           AND next_attempt_at <= statement_timestamp() AND workspace_id <> $1
+         ORDER BY next_attempt_at, occurred_at, id
+         LIMIT 1
+         FOR UPDATE SKIP LOCKED"
+    )))
+    .bind(DEMO_WORKSPACE)
+    .fetch_optional(connection)
+    .await
+}
+
+async fn claim_batch(
+    connection: &mut PgConnection,
+    workspace: &str,
+    batch_key: &str,
+) -> Result<Vec<EventRow>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {EVENT_COLUMNS}
+         FROM notification_events
+         WHERE workspace_id = $1 AND batch_key = $2
+           AND processed_at IS NULL AND failed_at IS NULL
+         ORDER BY occurred_at, id
+         FOR UPDATE SKIP LOCKED"
+    )))
+    .bind(workspace)
+    .bind(batch_key)
+    .fetch_all(connection)
+    .await
+}
+
+async fn mark_processed(
+    connection: &mut PgConnection,
+    workspace: &str,
+    ids: &[i64],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE notification_events
+         SET processed_at = statement_timestamp(), lease_expires_at = NULL
+         WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(workspace)
+    .bind(ids)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+async fn mark_failed_attempt(
+    connection: &mut PgConnection,
+    workspace: &str,
+    ids: &[i64],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE notification_events
+         SET attempts = attempts + 1,
+             next_attempt_at = statement_timestamp()
+                 + make_interval(secs => $3 * (attempts + 1)),
+             failed_at = CASE WHEN attempts + 1 >= $4 THEN statement_timestamp() END
+         WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(workspace)
+    .bind(ids)
+    .bind(EVENT_RETRY_SECONDS)
+    .bind(MAX_EVENT_ATTEMPTS)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+async fn deliver(
+    connection: &mut PgConnection,
+    config: &Config,
+    events: &[EventRow],
+) -> Result<(), sqlx::Error> {
+    let first = &events[0];
+    let (Some(kind), Some(category)) = (
+        NotificationEventKind::parse(&first.event_kind),
+        NotificationCategory::parse(&first.category),
+    ) else {
+        return Ok(());
+    };
+    let message = message_for(kind, category, events);
+    let key = format!("event:{}", first.id);
+    let workspace = first.workspace_id.as_str();
+
+    // Every recipient is queued even when the server sends no email: the event still goes to
+    // their in-app inbox when they keep it there.
+    for member in recipients(connection, first, category).await? {
+        let _ = worker::queue_for(
+            connection,
+            config,
+            workspace,
+            &member,
+            &key,
+            &message,
+            BeforeSetup::default(),
+        )
+        .await?;
+    }
+
+    for destination in
+        destinations::subscribed_for_category(connection, workspace, category).await?
+    {
+        let Some(channel) = worker::channel_str_for_kind(&destination.kind) else {
+            continue;
+        };
+        let suppressed =
+            (first.occurred_at < destination.created_at).then_some(Failure::BeforeSetup);
+        let _ = store::enqueue(
+            connection,
+            NewDelivery {
+                workspace,
+                channel,
+                recipient: None,
+                destination_id: Some(destination.id),
+                destination_name_snapshot: Some(&destination.name),
+                retried_from_delivery_id: None,
+                dedupe_key: format!("{key}:dest:{}", destination.id),
+                message: &message,
+                suppressed,
+                choice: None,
+            },
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// The active members an event concerns, without whoever caused it. A workspace-wide event goes
+/// to the members whose role it can reach; an event naming its recipients goes to those still
+/// active.
+async fn recipients(
+    connection: &mut PgConnection,
+    event: &EventRow,
+    category: NotificationCategory,
+) -> Result<Vec<String>, sqlx::Error> {
+    let members: Vec<ActiveMember> = sqlx::query_as(
+        "SELECT m.member_id, m.role, m.presets
+         FROM workspace_members m
+         LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         WHERE m.workspace_id = $1 AND p.deactivated_at IS NULL
+         ORDER BY m.member_id",
+    )
+    .bind(&event.workspace_id)
+    .fetch_all(&mut *connection)
+    .await?;
+    let named: Option<BTreeSet<String>> = match &event.recipient_scope.0 {
+        RecipientScope::Members { ids } => Some(ids.iter().cloned().collect()),
+        RecipientScope::EngagementReviewers { engagement_id } => Some(
+            sqlx::query_scalar::<_, String>(
+                "SELECT member_id FROM audit_engagement_reviewers
+                 WHERE workspace_id = $1 AND engagement_id = $2 AND removed_at IS NULL",
+            )
+            .bind(&event.workspace_id)
+            .bind(engagement_id)
+            .fetch_all(&mut *connection)
+            .await?
+            .into_iter()
+            .collect(),
+        ),
+        RecipientScope::Capability { .. } | RecipientScope::Workspace => None,
+    };
+    Ok(members
+        .into_iter()
+        .filter(|member| event.actor_member_id.as_deref() != Some(member.member_id.as_str()))
+        .filter(|member| match &event.recipient_scope.0 {
+            RecipientScope::Members { .. } | RecipientScope::EngagementReviewers { .. } => named
+                .as_ref()
+                .is_some_and(|named| named.contains(&member.member_id)),
+            // External members hold no presets, so a capability never reaches them.
+            RecipientScope::Capability { name } => {
+                let held = Member::new(
+                    &event.workspace_id,
+                    &member.member_id,
+                    member.role,
+                    &member.presets,
+                );
+                capabilities::reach(&held.presets, *name).is_some()
+            }
+            RecipientScope::Workspace => choices::eligible(category, member.role, &member.presets),
+        })
+        .map(|member| member.member_id)
+        .collect())
+}
+
+fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
+    event.payload.0.get(key).and_then(Value::as_str)
+}
+
+/// The message an event (or a batch of them) sends: what happened in plain words, with the
+/// record it happened to.
+fn message_for(
+    kind: NotificationEventKind,
+    category: NotificationCategory,
+    events: &[EventRow],
+) -> Message {
+    use NotificationEventKind as K;
+    let first = &events[0];
+    let title = first.target_title.trim();
+    let count = events.len();
+    let (headline, link_path, items, more) = if kind == K::CheckFailed && count > 1 {
+        let names: Vec<String> = events
+            .iter()
+            .map(|event| event.target_title.trim().to_owned())
+            .collect();
+        let more = names.len().saturating_sub(BATCH_ITEMS_LISTED) as i64;
+        let provider = payload_text(first, "providerName");
+        let headline = match provider {
+            Some(provider) => format!("{count} checks failed in {provider}"),
+            None => format!("{count} checks failed"),
+        };
+        (
+            headline,
+            "/evidence?result=failed".to_owned(),
+            names.into_iter().take(BATCH_ITEMS_LISTED).collect(),
+            more,
+        )
+    } else {
+        let headline = match kind {
+            K::CheckFailed => format!("A check failed: {title}"),
+            K::ConnectorAttention => match payload_text(first, "state") {
+                Some("revoked") => format!("{title} lost access and needs to be reconnected"),
+                _ => format!("{title} needs attention"),
+            },
+            K::CollectionIncomplete => format!("Scheduled collection is incomplete for {title}"),
+            K::AuditorFollowUp => format!("An auditor asked a follow-up question on {title}"),
+            K::AuditorReply => format!("Your follow-up on {title} has a reply"),
+            K::AuditorResolved => format!("A follow-up on {title} was resolved"),
+            K::EngagementAccess => format!("You were given access to the audit {title}"),
+            K::Assignment => format!("You were assigned {title}"),
+            K::ApprovalRequested => format!("Your approval is asked for {title}"),
+            K::PolicyApprovalRequested => format!("Your approval is asked for the policy {title}"),
+            K::ApprovalDecided => format!("A decision was recorded on {title}"),
+            K::PolicyAcknowledgementReminder => format!("Please acknowledge {title}"),
+            K::WorkDigest => format!("Your work digest: {title}"),
+        };
+        (headline, first.link_path.clone(), Vec::new(), 0)
+    };
+    Message::Update {
+        kind,
+        category,
+        headline,
+        items,
+        more,
+        target_kind: first.target_kind.clone(),
+        target_id: first.target_id.clone(),
+        link_path,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn event(id: i64, title: &str, payload: Value) -> EventRow {
+        EventRow {
+            workspace_id: "ws".to_owned(),
+            id,
+            event_kind: "check_failed".to_owned(),
+            category: "failed_checks".to_owned(),
+            batch_key: Some("run:1".to_owned()),
+            actor_member_id: None,
+            target_kind: "check".to_owned(),
+            target_id: id.to_string(),
+            target_title: title.to_owned(),
+            link_path: format!("/evidence?check={id}"),
+            recipient_scope: DbJson(RecipientScope::Workspace),
+            payload: DbJson(payload),
+            occurred_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn a_batch_of_failed_checks_is_one_message_naming_them() {
+        let events: Vec<EventRow> = (1..=12)
+            .map(|id| {
+                event(
+                    id,
+                    &format!("Check {id}"),
+                    json!({ "providerName": "GitHub" }),
+                )
+            })
+            .collect();
+        let message = message_for(
+            NotificationEventKind::CheckFailed,
+            NotificationCategory::FailedChecks,
+            &events,
+        );
+        let Message::Update {
+            headline,
+            items,
+            more,
+            link_path,
+            ..
+        } = &message
+        else {
+            panic!("expected an update");
+        };
+        assert_eq!(headline, "12 checks failed in GitHub");
+        assert_eq!(items.len(), BATCH_ITEMS_LISTED);
+        assert_eq!(*more, 2);
+        assert_eq!(link_path, "/evidence?result=failed");
+        assert_eq!(message.event(), "check_failed");
+
+        let single = message_for(
+            NotificationEventKind::CheckFailed,
+            NotificationCategory::FailedChecks,
+            &events[..1],
+        );
+        assert_eq!(single.digest_line(), "A check failed: Check 1");
+        assert_eq!(single.link_path(), "/evidence?check=1");
+    }
+}

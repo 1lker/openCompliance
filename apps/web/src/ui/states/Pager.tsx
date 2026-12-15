@@ -2,7 +2,9 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
+import { useCallback, useRef, type MouseEvent } from "react";
 import { useIsNarrow } from "../breakpoints";
+import { isPlainLinkClick } from "../plainLinkClick";
 
 type PagerBase = {
   /** The current page, 1-based. */
@@ -11,8 +13,12 @@ type PagerBase = {
   pageSize: number;
   /** The nav landmark's name, for example `Tests pages`. */
   label: string;
-  /** Called when the page changes. A register that links each page leaves it empty and passes `getPageHref`. */
-  onChange: (page: number) => void;
+  /**
+   * Called when the page changes. A register that links each page passes `getPageHref` and leaves this out: the link
+   * navigates. A register that passes both (cursor paging that keeps its own trail) gets a plain click here instead
+   * of the link, so a click navigates once; a click that opens a new tab still follows the link.
+   */
+  onChange?: (page: number) => void;
   /** The address of a page, so each one opens in a new tab and Back returns to it. */
   getPageHref?: (page: number) => string;
   /** More pages follow this one (cursor paging, where the total is not known). */
@@ -59,7 +65,7 @@ function hasOnePage(props: PagerProps): boolean {
 }
 
 /**
- * Pages through a register longer than one page (pagination.md): the range as muted text at the left of the content
+ * Pages through a register longer than one page (DESIGN.md 4.3): the range as muted text at the left of the content
  * line, previous and next as ghost icon buttons at the right, under the last row. Only a register with more than one
  * page draws it, so a short one keeps its count in the toolbar. Previous is disabled, not hidden, on the first page and
  * next on the last, so the buttons never move; each carries a tooltip with its accessible name. It follows the
@@ -75,15 +81,13 @@ export function Pager(props: PagerProps) {
   const hasNext = hasMore === true || (last !== undefined && page < last);
   const range = pagerRange(props);
   const step = (target: number, name: string, icon: "chevronLeft" | "chevronRight", enabled: boolean) => (
-    <IconButton
-      label={name}
-      tooltip={name}
-      icon={<Icon icon={icon} size="sm" />}
-      variant="ghost"
-      size={narrow ? "md" : "sm"}
-      isDisabled={!enabled || isDisabled}
+    <PagerStep
+      name={name}
+      icon={icon}
+      narrow={narrow}
+      isDisabled={!enabled || isDisabled === true}
       href={enabled && !isDisabled && getPageHref ? getPageHref(target) : undefined}
-      onClick={() => onChange(target)}
+      onPage={onChange ? () => onChange(target) : undefined}
     />
   );
   return (
@@ -94,5 +98,56 @@ export function Pager(props: PagerProps) {
         {step(page + 1, "Next page", "chevronRight", hasNext)}
       </HStack>
     </HStack>
+  );
+}
+
+/**
+ * A step swaps between a link and a disabled button while a page loads or at either end, and React replaces the
+ * element. The ref cleanup runs before the old node leaves, so a step that held focus hands it to its replacement when
+ * focus fell to the page; focus moved elsewhere is never pulled back.
+ */
+function useFocusAcrossSwap() {
+  const focused = useRef<HTMLElement | null>(null);
+  return useCallback((node: HTMLButtonElement | null) => {
+    if (node === null) return undefined;
+    const outgoing = focused.current;
+    focused.current = null;
+    const fell = document.activeElement === null || document.activeElement === document.body;
+    if (outgoing !== null && outgoing !== node && !outgoing.isConnected && fell) node.focus();
+    return () => {
+      focused.current = document.activeElement === node ? node : null;
+    };
+  }, []);
+}
+
+type PagerStepProps = {
+  name: string;
+  icon: "chevronLeft" | "chevronRight";
+  narrow: boolean;
+  isDisabled: boolean;
+  href: string | undefined;
+  onPage: (() => void) | undefined;
+};
+
+function PagerStep({ name, icon, narrow, isDisabled, href, onPage }: PagerStepProps) {
+  const ref = useFocusAcrossSwap();
+  return (
+    <IconButton
+      ref={ref}
+      label={name}
+      tooltip={name}
+      icon={<Icon icon={icon} size="sm" />}
+      variant="ghost"
+      size={narrow ? "md" : "sm"}
+      isDisabled={isDisabled}
+      href={href}
+      onClick={onPage ? (event: MouseEvent) => {
+        if (href !== undefined) {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+        }
+        onPage();
+      } : undefined}
+    />
   );
 }

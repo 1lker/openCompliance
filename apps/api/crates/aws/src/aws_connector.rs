@@ -107,12 +107,21 @@ pub(crate) struct Role {
     external_id: String,
 }
 
-/// The deployment's AWS settings. Secret material never passes through here: the source
-/// credentials stay with the AWS SDK's default chain.
+/// An IAM access key the operator gave the server, read from its secret file when the settings
+/// load. Without one the source credentials stay with the AWS SDK's default chain.
+#[derive(Clone)]
+pub(crate) struct AccessKey {
+    pub(crate) id: String,
+    pub(crate) secret: String,
+}
+
+/// The deployment's AWS settings. The only secret material here is an access key's secret, which
+/// no debug output shows.
 #[derive(Clone)]
 pub struct Config {
     workspace: String,
     account_id: String,
+    access_key: Option<AccessKey>,
     role: Option<Role>,
     profile: Option<String>,
     regions: Option<Vec<String>>,
@@ -126,6 +135,10 @@ impl fmt::Debug for Config {
             .debug_struct("Config")
             .field("workspace", &self.workspace)
             .field("account_id", &self.account_id)
+            .field(
+                "access_key_id",
+                &self.access_key.as_ref().map(|key| &key.id),
+            )
             .field("role_arn", &self.role.as_ref().map(|role| &role.arn))
             .field("profile", &self.profile)
             .field("regions", &self.regions)
@@ -157,6 +170,27 @@ fn role_arn_shape(value: &str, account: &str) -> bool {
         && resource
             .strip_prefix("role/")
             .is_some_and(|name| !name.is_empty())
+}
+
+/// IAM's access key IDs: 16 to 128 characters, upper-case letters and digits. A temporary key
+/// (`ASIA...`) also needs a session token, which the server never takes, so only long-term keys.
+fn access_key_id_shape(value: &str) -> bool {
+    (16..=128).contains(&value.len())
+        && value.starts_with("AKIA")
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit())
+}
+
+/// The secret access key from its file: 40 characters of base64 in practice, checked loosely.
+fn read_secret_access_key(path: &str) -> Option<String> {
+    let secret = std::fs::read_to_string(path).ok()?;
+    let secret = secret.trim();
+    let shaped = (16..=128).contains(&secret.len())
+        && secret
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte));
+    shaped.then(|| secret.to_owned())
 }
 
 fn external_id_shape(value: &str) -> bool {
@@ -211,9 +245,11 @@ impl fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 /// Every setting the connector reads. Any one of them turns it on.
-const SETTINGS: [&str; 9] = [
+const SETTINGS: [&str; 11] = [
     "OPEN_COMPLIANCE_AWS_WORKSPACE",
     "OPEN_COMPLIANCE_AWS_ACCOUNT_ID",
+    "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID",
+    "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
     "OPEN_COMPLIANCE_AWS_ROLE_ARN",
     "OPEN_COMPLIANCE_AWS_EXTERNAL_ID",
     "OPEN_COMPLIANCE_AWS_PROFILE",
@@ -272,6 +308,29 @@ impl Config {
         let account_id = account
             .filter(|value| account_id_shape(value))
             .ok_or(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ACCOUNT_ID"))?;
+        let access_key = match (
+            read("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"),
+            read("OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE"),
+        ) {
+            (None, None) => None,
+            (Some(id), Some(file)) => {
+                if !access_key_id_shape(&id) {
+                    return Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"));
+                }
+                let secret = read_secret_access_key(&file).ok_or(ConfigError::Invalid(
+                    "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
+                ))?;
+                Some(AccessKey { id, secret })
+            }
+            (Some(_), None) => {
+                return Err(ConfigError::Invalid(
+                    "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
+                ));
+            }
+            (None, Some(_)) => {
+                return Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID"));
+            }
+        };
         let role = match (role, external_id) {
             (None, None) => None,
             (Some(arn), Some(external_id)) => {
@@ -322,6 +381,7 @@ impl Config {
         Ok(Some(Arc::new(Self {
             workspace,
             account_id,
+            access_key,
             role,
             profile: read("OPEN_COMPLIANCE_AWS_PROFILE"),
             regions,
@@ -843,13 +903,13 @@ pub(crate) async fn claim_due(
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(None);
     }
-    let claim = sqlx::query_scalar::<_, i64>(&format!(
+    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "UPDATE aws_check_schedules
          SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
          WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
            AND (lease_until IS NULL OR lease_until <= statement_timestamp())
          RETURNING claim_fence"
-    ))
+    )))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
     .fetch_optional(&mut *tx)
@@ -868,14 +928,14 @@ pub(crate) async fn claim_now(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, i64>(&format!(
+    Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO aws_check_schedules (workspace_id, lease_until, claim_fence)
          VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
          ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
          WHERE aws_check_schedules.lease_until IS NULL
             OR aws_check_schedules.lease_until <= statement_timestamp()
          RETURNING claim_fence"
-    ))
+    )))
     .bind(f64::from(LEASE_SECONDS))
     .bind(workspace)
     .fetch_optional(connection)

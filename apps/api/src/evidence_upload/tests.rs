@@ -217,9 +217,9 @@ impl Fixture {
     }
 
     async fn count(&self, table: &str) -> i64 {
-        sqlx::query_scalar(&format!(
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&self.workspace)
         .fetch_one(&self.pool)
         .await

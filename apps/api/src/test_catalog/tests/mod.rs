@@ -46,7 +46,9 @@ use crate::{
 };
 
 mod catalog;
+mod comments;
 mod mappings;
+mod owners;
 mod settings;
 
 const ORIGIN: &str = "http://127.0.0.1:3000";

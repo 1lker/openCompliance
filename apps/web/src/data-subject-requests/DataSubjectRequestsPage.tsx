@@ -1,9 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
 import { PrivacyListTabs } from "../privacy/PrivacyShell";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -22,6 +21,7 @@ import {
   FilterBar,
   InlineFact,
   InlineFacts,
+  NarrowFilters,
   Page,
   PageFailure,
   RegisterTable,
@@ -32,6 +32,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PersonFact } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
@@ -504,18 +505,9 @@ export function DataSubjectRequestsPage({
     >
       {searchInput}
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={activeFacetCount > 0}
-          trigger={(
-            <Text as="span" type="label">
-              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {facetSelectors}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={activeFacetCount}>
+{facetSelectors}
+</NarrowFilters>
       ) : facetSelectors}
     </FilterBar>
   ) : undefined;
@@ -688,12 +680,12 @@ export function DataSubjectRequestsPage({
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={clearSaved}
                 pagination={(route.before !== null || nextBefore !== null) ? (
-                  <Pagination
-                    variant="none"
+                  <Pager
                     label="Data subject request pages"
                     page={pageNumber}
+                    pageSize={REGISTER_PAGE_SIZE}
+                    itemCount={requests.length}
                     hasMore={nextBefore !== null}
-                    onChange={() => undefined}
                     getPageHref={(target) =>
                       dsrListHref(filters, target < pageNumber ? previousCursor : nextBefore)
                     }

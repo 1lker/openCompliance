@@ -1,12 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Text } from "@astryxdesign/core/Text";
-import { useIsNarrow } from "../ui/breakpoints";
-import { DateText } from "../ui/DateText";
-import { FilterBar, ViewTabs } from "../ui/layout";
+import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
+import { formatDateTime } from "../ui/format";
+import { Actions, FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
 import {
   allWorkKinds,
+  groupRecords,
   workGroupKeys,
   type WorkGroupKey,
   type WorkGroups,
@@ -142,7 +141,7 @@ export function MyWorkFilterBar({
   onUrgenciesChange,
   onClearFilters,
   total,
-  visibleTotal,
+  dueSoonDays,
   asOf,
   isLoaded,
   hasFilters,
@@ -161,12 +160,13 @@ export function MyWorkFilterBar({
   onUrgenciesChange: (next: WorkGroupKey[]) => void;
   onClearFilters: () => void;
   total: number;
-  visibleTotal: number;
+  dueSoonDays?: number | null;
   asOf?: string;
   isLoaded: boolean;
   hasFilters: boolean;
 }) {
   const narrow = useIsNarrow();
+  const compact = useIsCompact();
   const urgencyOptions = workGroupKeys
     .filter((key) => (groups ? groups[key].total > 0 : false) || selectedUrgencies.includes(key))
     .map((key) => ({ value: key, label: groupTitle(key, scope) }));
@@ -175,12 +175,30 @@ export function MyWorkFilterBar({
     urgencyOptions.length > 1
     || selectedUrgencies.length > 0
     || (canManageTeam && urgencyOptions.length > 0);
-  const showCount = visibleTotal > 0 || scope !== "mine" || hasFilters;
-  const countNode = isLoaded && asOf && showCount ? (
-    <Text type="supporting" color="secondary" hasTabularNumbers>
-      {visibleTotal} {visibleTotal === 1 ? "item" : "items"} · As of <DateText value={asOf} withTime />
-    </Text>
-  ) : undefined;
+  const showCount = total > 0 || scope !== "mine" || hasFilters;
+  const weekDetail = dueSoonDays == null
+    ? "Due today only"
+    : `Due today or within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`;
+  const chips: { label: string; keys: WorkGroupKey[]; detail?: string }[] = [
+    { label: "Overdue", keys: ["overdue"] },
+    { label: "This week", keys: ["dueToday", "dueSoon"], detail: weekDetail },
+    { label: "Waiting", keys: ["waiting"] },
+    { label: "Later", keys: ["upcoming", "noDate"], detail: "Upcoming or no due date" },
+  ];
+  const countNode = groups && asOf && showCount ? chips.map(({ label, keys, detail }) => {
+    const count = keys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
+    const active = selectedUrgencies.length === keys.length && keys.every((key) => selectedUrgencies.includes(key));
+    return (
+      <Button
+        key={label}
+        label={`${label} ${count}`}
+        tooltip={`${detail ? detail + ". " : ""}As of ${formatDateTime(asOf)}`}
+        variant={active ? "secondary" : "ghost"}
+        aria-pressed={active}
+        onClick={() => onUrgenciesChange(active ? [] : keys)}
+      />
+    );
+  }) : undefined;
 
   const hasSecondaryControls = showKindFilter || showUrgencyFilter;
   const secondaryCount = (selectedKinds.length > 0 ? 1 : 0) + (selectedUrgencies.length > 0 ? 1 : 0);
@@ -212,37 +230,34 @@ export function MyWorkFilterBar({
   ) : null;
 
   const hasFilterControls = hasSecondaryControls || hasFilters;
+  // Leave room for both selectors beside the scope tabs, including long kind names.
+  const separateCounts = canManageTeam && !narrow && (compact || selectedKinds.length > 0);
+  const countRow = countNode && <Actions isFlush aria-label="Filter by urgency">{countNode}</Actions>;
   const filterBar = hasFilterControls ? (
-    <FilterBar label="Filter work queue" count={countNode}>
+    <FilterBar label="Filter work queue" count={separateCounts ? undefined : countNode}>
       {hasSecondaryControls && (narrow ? (
-        <Collapsible
-          defaultIsOpen={secondaryCount > 0}
-          trigger={(
-            <Text as="span" type="label">
-              {secondaryCount > 0 ? `Filters (${secondaryCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {secondaryControls}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={secondaryCount}>
+          {secondaryControls}
+        </NarrowFilters>
       ) : secondaryControls)}
       {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
     </FilterBar>
-  ) : countNode;
+  ) : null;
 
   if (!canManageTeam) {
-    return filterBar ?? null;
+    return filterBar ?? countRow ?? null;
   }
 
   return (
-    <ViewTabs
-      label="Queue scope"
-      tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
-      currentId={scope}
-      onSelect={(id) => onScopeChange(id as WorkScope)}
-      end={filterBar}
-    />
+    <>
+      <ViewTabs
+        label="Queue scope"
+        tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
+        currentId={scope}
+        onSelect={(id) => onScopeChange(id as WorkScope)}
+        end={filterBar}
+      />
+      {(separateCounts || !hasFilterControls) && countRow}
+    </>
   );
 }

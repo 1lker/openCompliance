@@ -1,8 +1,9 @@
 import { workspaceHref } from "../routes/paths";
+import { TITLE_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
-export type PeopleTab = "people" | "trainings" | "leavers";
+export type PeopleTab = "people" | "org-chart" | "trainings" | "leavers";
 
 /** Which leavers the Leavers tab lists, by end date. */
 export type LeaverPeriod = "all" | "90d" | "12m" | "year" | "last_year";
@@ -43,10 +44,10 @@ export function parsePeopleRoute(search: string): PeopleRoute {
   const period = params.get("period");
   const leaverState = params.get("state");
   return {
-    tab: tab === "trainings" || tab === "leavers" ? tab : "people",
+    tab: tab === "org-chart" || tab === "trainings" || tab === "leavers" ? tab : "people",
     period: isLeaverPeriod(period) ? period : "all",
     leaverState: isLeaverState(leaverState) ? leaverState : "all",
-    q: (params.get("q") ?? "").slice(0, 120),
+    q: (params.get("q") ?? "").slice(0, TITLE_MAX),
     status: status === "left" || status === "all" ? status : "active",
     overdue: params.get("overdue") === "true",
     group: group && ID.test(group) ? group : null,
@@ -57,7 +58,7 @@ export function parsePeopleRoute(search: string): PeopleRoute {
 
 function params(next: Partial<PeopleRoute>): Record<string, string> {
   const result: Record<string, string> = {};
-  if (next.tab === "trainings" || next.tab === "leavers") result.tab = next.tab;
+  if (next.tab === "org-chart" || next.tab === "trainings" || next.tab === "leavers") result.tab = next.tab;
   if (next.tab === "leavers" && next.period && next.period !== "all") result.period = next.period;
   if (next.tab === "leavers" && next.leaverState && next.leaverState !== "all") result.state = next.leaverState;
   if (next.q?.trim()) result.q = next.q.trim();

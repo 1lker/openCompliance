@@ -7,6 +7,7 @@ import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { invalidatePolicyData, policyKeys } from "./queries";
 import {
   listPolicies,
@@ -115,7 +116,13 @@ export function usePolicyLibrary(
         onCreated(revision);
       },
       (failure: unknown) => {
-        if (controller.signal.aborted || records.rejectScope(failure)) return;
+        if (controller.signal.aborted) return;
+        // A refused save in the open New policy drawer: it holds the refusal with what was typed, and the list stays.
+        if (isAuthError(failure)) {
+          refuseUnlessDeferred(onAccessChange, failure, () => records.rejectScope(failure));
+          return;
+        }
+        if (records.rejectScope(failure)) return;
         if (apiErrorCode(failure) === "request_id_reused") {
           pendingRequest.current = undefined;
           setError("This request conflicts with a saved operation. Review the details before retrying.");

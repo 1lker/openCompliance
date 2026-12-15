@@ -7,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { useWorkspaceRead, WorkspaceReadsBanner } from "../settings/workspaceReads";
 import { DateText } from "../ui/DateText";
-import { ContentStack, SettingCode, Facts, InlineRow, Page, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, SettingCode, Facts, InlineRow, Page, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
@@ -17,6 +17,8 @@ import { views } from "../workspace-nav";
 import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./transport";
 import type { SetupCheckState } from "./useSetupCheck";
 import { workspaceHref } from "../routes/paths";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const probeLabels: Record<ProbeId, string> = {
   oidc_discovery: "Identity provider",
@@ -97,6 +99,8 @@ const probeLabels: Record<ProbeId, string> = {
   tenable_vm_workspace: "Tenable VM connector workspace",
   qualys_vmdr_connection: "Qualys VMDR connection",
   qualys_vmdr_workspace: "Qualys VMDR connector workspace",
+  fleet_connection: "Fleet connection",
+  fleet_workspace: "Fleet connector workspace",
   tls_certificate: "HTTPS certificate",
   evidence_directory: "Document storage",
   clock_skew: "Database clock",
@@ -123,6 +127,7 @@ const connectorIds: readonly ProbeId[] = [
   "snowflake_connection", "snowflake_workspace",
   "tenable_vm_connection", "tenable_vm_workspace",
   "qualys_vmdr_connection", "qualys_vmdr_workspace",
+  "fleet_connection", "fleet_workspace",
   "prowler_workspace",
 ];
 
@@ -202,6 +207,8 @@ const connectorMarkIds: Partial<Record<ProbeId, string>> = {
   tenable_vm_workspace: "tenable_vm",
   qualys_vmdr_connection: "qualys_vmdr",
   qualys_vmdr_workspace: "qualys_vmdr",
+  fleet_connection: "fleet",
+  fleet_workspace: "fleet",
   prowler_workspace: "prowler",
 };
 
@@ -326,28 +333,14 @@ function summary(probes: readonly SetupProbe[]) {
   return `${parts.join(", ")}.`;
 }
 
-function connectorSummary(probes: readonly SetupProbe[]): string {
-  const byConnector = new Map<string, ProbeStatus[]>();
-  for (const probe of probes) {
-    if (!connectorIds.includes(probe.id)) continue;
-    const key = connectorMarkIds[probe.id] ?? probe.id;
-    const statuses = byConnector.get(key);
-    if (statuses) statuses.push(probe.status);
-    else byConnector.set(key, [probe.status]);
-  }
-  let connected = 0;
-  let attention = 0;
-  for (const statuses of byConnector.values()) {
-    if (statuses.some((status) => status === "failed" || status === "warning")) {
-      attention += 1;
-    } else if (statuses.some((status) => status === "ok")) {
-      connected += 1;
-    }
-  }
-  if (connected === 0 && attention === 0) return "None connected";
-  if (attention === 0) return `${connected} connected`;
+function serverCredentialSummary(probes: readonly SetupProbe[]): string {
+  // Each connector has at most one credential probe. A *_workspace probe only checks that its destination exists.
+  const credentials = probes.filter((probe) => connectorIds.includes(probe.id) && !probe.id.endsWith("_workspace"));
+  const working = credentials.filter((probe) => probe.status === "ok").length;
+  const attention = credentials.filter(needsAttention).length;
+  if (attention === 0) return working === 0 ? "Not checked" : `${working} working`;
   const attentionText = `${attention} ${attention === 1 ? "needs" : "need"} attention`;
-  return connected === 0 ? attentionText : `${connected} connected, ${attentionText}`;
+  return working === 0 ? attentionText : `${working} working, ${attentionText}`;
 }
 
 // An item that needs attention comes before any other step, so "working" is only claimed when nothing needs it.
@@ -372,12 +365,15 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       )}
       {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
-          <Text>Everything this workspace needs is working. Capture a pull request to record your first check.</Text>
+          <Text>Everything this workspace needs is working. Connect GitHub and run its tests to record your first check.</Text>
           <InlineRow><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></InlineRow>
         </>
       )}
       {!fixFirst && result.nextStep === "enable_connector" && (
-        <Text>Ask your server administrator to enable the GitHub connector, then run the setup check again. After that, capture a pull request to record your first check.</Text>
+        <>
+          <Text>GitHub is not turned on on this server yet. Its page lists the steps to turn it on. Then run the setup check again.</Text>
+          <InlineRow><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></InlineRow>
+        </>
       )}
     </Region>
   );
@@ -449,7 +445,7 @@ function FullCheckContent({
               key={group.title}
               title={group.title}
               level={3}
-              actions={<Link href={views.connectors.href}>Manage connectors</Link>}
+              actions={<ActionLink href={views.connectors.href} label="Manage connectors" />}
             >
               <Rows aria-label="Connectors items">
                 {active.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
@@ -515,7 +511,8 @@ export default function SetupCheck({
   const [showFullCheck, setShowFullCheck] = useState(false);
   const fullCheckId = useId();
   const shown = state.kind === "ready" ? state.result : state.kind === "unavailable" ? undefined : state.last;
-  const coordinated = useWorkspaceRead("setupCheck", {
+  // A failed check is the Workspace page's one banner, with every other part that failed.
+  useWorkspaceRead("setupCheck", {
     failed: state.kind === "error",
     hasResult: Boolean(shown),
     loadedAt: shown?.checkedAt,
@@ -525,57 +522,31 @@ export default function SetupCheck({
 
   if (state.kind === "unavailable") {
     return (
-      <Page type="settings" actions={null} notice={coordinated ? <WorkspaceReadsBanner /> : undefined}>
+      <Page type="settings" actions={null} notice={<WorkspaceReadsBanner />}>
         {leading}
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Setup check unavailable"
-        />
+        <PageUnavailable />
         {children}
       </Page>
     );
   }
   if (!shown && state.kind === "error") {
-    if (coordinated) {
-      return (
-        <Page type="settings" notice={<WorkspaceReadsBanner />}>
-          {leading}
-          <Region title="Setup check">
-            <Text color="secondary">Not available</Text>
-          </Region>
-          {children}
-        </Page>
-      );
-    }
     return (
-      <Page type="settings">
+      <Page type="settings" notice={<WorkspaceReadsBanner />}>
         {leading}
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title="Could not run the setup check"
-          onRetry={onRerun}
-        />
+        <Region title="Setup check">
+          <Text color="secondary">Not available</Text>
+        </Region>
         {children}
       </Page>
     );
   }
-  const fallbackNotice = shown && state.kind === "error" ? (
-    <PageFailure
-      kind="refresh"
-      title="The setup check could not be refreshed"
-      loadedAt={shown.checkedAt}
-      onRetry={onRerun}
-    />
-  ) : undefined;
   const evidenceProbe = shown?.probes.find((probe) => probe.id === "evidence_directory" && probe.freeMebibytes != null);
   const hasConnectorProbes = Boolean(shown?.probes.some((probe) => connectorIds.includes(probe.id)));
   return (
     <Page
       type="settings"
       isBusy={state.kind === "loading"}
-      notice={coordinated ? <WorkspaceReadsBanner /> : fallbackNotice}
+      notice={<WorkspaceReadsBanner />}
     >
       {leading}
       <Region
@@ -584,7 +555,7 @@ export default function SetupCheck({
           <>
             <Button
               label={showFullCheck ? "Hide full check" : "Show full check"}
-              variant="ghost"
+              variant="secondary"
               isDisabled={!shown}
               aria-expanded={showFullCheck}
               aria-controls={showFullCheck ? fullCheckId : undefined}
@@ -606,10 +577,10 @@ export default function SetupCheck({
                   : []),
                 ...(hasConnectorProbes
                   ? [{
-                    label: "Connectors",
+                    label: "Server credentials",
                     value: (
-                      <Link href={views.connectors.href}>
-                        {connectorSummary(shown.probes)}
+                      <Link href={views.connectors.href} hasUnderline>
+                        {serverCredentialSummary(shown.probes)}
                       </Link>
                     ),
                   }]

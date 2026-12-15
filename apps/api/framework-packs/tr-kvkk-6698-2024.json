@@ -4,7 +4,7 @@
   "name": "KVKK (Law No. 6698)",
   "edition": "6698-2024",
   "sourceEdition": "Law No. 6698 of 24 March 2016, as amended by Law No. 7499 (applying from 1 June 2024), with the implementing regulations, communiqués and binding Personal Data Protection Board decisions in force in December 2026",
-  "sourceNote": "Identifiers and headings name the operative articles of Law No. 6698 (Kişisel Verilerin Korunması Kanunu, as amended by Law No. 7499) and of its binding regulations, communiqués and Board decisions (2018/10, 2019/10, 2019/271, 2024/959, 2025/1572, 2025/2393, 2026/347), grouped into project-defined sections S1 to S8. English headings are taken from the Personal Data Protection Authority’s official English translations on kvkk.gov.tr: Law No. 6698 (https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law), By-Law on Erasure, Destruction or Anonymization of Personal Data (https://www.kvkk.gov.tr/Icerik/6636/By-Law-on-Erasure-Destruction-or-Anonymization-of-Personal-Data), By-Law on the Procedures and Principles for the Transfer of Personal Data Abroad (https://www.kvkk.gov.tr/Icerik/7996/-The-Procedures-And-Principles-For-The-Transfer-Of-Personal-Data-Abroad), Communiqué on the Obligation to Inform (https://www.kvkk.gov.tr/Icerik/6637/Communique-On-Principles-And-Procedures-To-Be-Followed-In-Fullfillment-Of-The-Obligation-To-Inform), By-Law on Data Controllers Registry (https://www.kvkk.gov.tr/Icerik/6635/By-Law-On-Data-Controllers-Registry), Board Decision No. 2019/10 (https://www.kvkk.gov.tr/Icerik/6647/The-Board-Decision-No-2019-10-of-24-01-2019-about-Procedures-and-Principles-of-Personal-Data-Breach-Notification-) and Board Decision No. 2019/271 (https://www.kvkk.gov.tr/Icerik/6599/Board-Decision-on-Minimum-Elements-that-Should-be-Included-in-the-Communication-of-the-breach-by-the-Data-Controller-to-the-Data-Subject). Where no official English translation exists (Board Decision No. 2018/10, https://www.kvkk.gov.tr/Icerik/4110/2018-10), the official Turkish headings are used. Consult mevzuat.gov.tr, resmigazete.gov.tr and kvkk.gov.tr for the authoritative Turkish texts.",
+  "sourceNote": "Identifiers and headings name the operative articles of Law No. 6698 (Kişisel Verilerin Korunması Kanunu, as amended by Law No. 7499) and of its binding regulations, communiqués and Board decisions (2018/10, 2019/10, 2019/271, 2024/959, 2025/1572, 2025/2393, 2026/347), grouped into project-defined sections S1 to S8. English headings are taken from the Personal Data Protection Authority’s official English translations on kvkk.gov.tr: Law No. 6698 (https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law), By-Law on Erasure, Destruction or Anonymization of Personal Data (https://www.kvkk.gov.tr/Icerik/6636/By-Law-on-Erasure-Destruction-or-Anonymization-of-Personal-Data), By-Law on the Procedures and Principles for the Transfer of Personal Data Abroad (https://www.kvkk.gov.tr/Icerik/7996/-The-Procedures-And-Principles-For-The-Transfer-Of-Personal-Data-Abroad), Communiqué on the Obligation to Inform (https://www.kvkk.gov.tr/Icerik/6637/Communique-On-Principles-And-Procedures-To-Be-Followed-In-Fullfillment-Of-The-Obligation-To-Inform), By-Law on Data Controllers Registry (https://www.kvkk.gov.tr/Icerik/6635/By-Law-On-Data-Controllers-Registry), Board Decision No. 2019/10 (https://www.kvkk.gov.tr/Icerik/6647/The-Board-Decision-No-2019-10-of-24-01-2019-about-Procedures-and-Principles-of-Personal-Data-Breach-Notification-) and Board Decision No. 2019/271 (https://www.kvkk.gov.tr/Icerik/6599/Board-Decision-on-Minimum-Elements-that-Should-be-Included-in-the-Communication-of-the-breach-by-the-Data-Controller-to-the-Data-Subject). Where no official English translation exists (Board Decision No. 2018/10, https://www.kvkk.gov.tr/Icerik/4110/2018-10), the official Turkish headings are used. Consult mevzuat.gov.tr, resmigazete.gov.tr and kvkk.gov.tr for the authoritative Turkish texts. Descriptions carry the article text from these sources (Turkish for 2018/10); long provisions are shortened and marked “[…]”.",
   "licenceNote": "Officially published Turkish laws, regulations, communiqués and Board decisions may be reused freely under Article 31 of Law No. 5846 on Intellectual and Artistic Works, so no attribution is required. It contains no text from the Personal Data Protection Authority’s explanatory guides (Rehberler), which carry restrictive copyright notices.",
   "requirements": [
     {
@@ -14,22 +14,26 @@
     {
       "identifier": "MADDE-4",
       "title": "General Principles",
-      "parent": "S1"
+      "parent": "S1",
+      "description": "(1) Personal data shall only be processed in compliance with procedures and principles laid down in this Law or other laws. (2) The following principles shall be complied within the processing of personal data: a) Lawfulness and fairness b) Being accurate and kept up to date where necessary. c) Being processed for specified, explicit and legitimate purposes. ç) Being relevant, limited and proportionate to the purposes for which they are processed. d) Being stored for the period laid down by relevant legislation or the period required for the purpose for which the personal data are processed."
     },
     {
       "identifier": "MADDE-5",
       "title": "Conditions for processing personal data",
-      "parent": "S1"
+      "parent": "S1",
+      "description": "(1) Personal data shall not be processed without explicit consent of the data subject. (2) Personal data may be processed without seeking the explicit consent of the data subject only in cases where one of the following conditions is met: a) It is expressly provided for by the laws. b) It is necessary for the protection of life or physical integrity of the person himself/herself or of any other person, who is unable to explain his/her consent due to the physical disability or whose consent is not deemed legally valid. c) Processing of personal data of the parties of a contract is necessary, provided that it is directly related to the establishment or performance of the contract. ç) It is necessary for compliance with a legal obligation to which the data controller is subject. d) Personal data have been made public by the data subject himself/herself. e) Data processing is necessary for the establishment, exercise or protection of any right. f) Processing of data is necessary for the legitimate interests pursued by the data controller, provided that this processing shall not violate the fundamental rights and freedoms of the data subject."
     },
     {
       "identifier": "MADDE-6",
       "title": "Conditions for processing of special categories of personal data",
-      "parent": "S1"
+      "parent": "S1",
+      "description": "(1) Personal data relating to the race, ethnic origin, political opinion, philosophical belief, religion, religious sect or other belief, appearance, membership to associations, foundations or trade-unions, data concerning health, sexual life, criminal convictions and security measures, and the biometric and genetic data are deemed to be special categories of personal data. (2) (Repealed: 2/3/2024- Art. 7499/33) (3) (Amended: 2/3/2024- Art. 7499/33) It is prohibited to process special categories of personal data. However, such processing is permitted under the following conditions: a) Data subject has given his/her explicit consent, b) It is explicitly provided by laws, c) It is necessary for the protection of life or physical integrity of the person himself/herself or of any other person who is unable to explain his/her consent due to the physical disability or whose consent is not deemed legally valid, ç) It relates to personal data that have been made public by the data subject, and processing is in consistent with data subject’s intention to make such data public, d) It is necessary for the establishment, exercise or protection of any right, e) It is necessary for the protection of public health, preventive medicine, medical diagnosis, treatment and care services, and for the planning, management and financing of health-care services by persons subject to legal obligation of confidentiality or by competent public institutions and organizations, f) It is necessary for the fulfilment of legal obligations in the fields of employment, occupational health and safety, social security, social services, and social assistance, g) It relates to the current or former members and affiliates of foundations, associations, and other non-profit organizations established for political, philosophical, religious, or trade union purposes, or to individuals who are in regular contact with these organizations, […]"
     },
     {
       "identifier": "MADDE-6-4",
       "title": "Adequate measures, as determined by the Board, shall also be implemented in the processing of special categories of personal data",
-      "parent": "S1"
+      "parent": "S1",
+      "description": "(4) Adequate measures, as determined by the Board, shall also be implemented in the processing of special categories of personal data."
     },
     {
       "identifier": "S2",
@@ -38,42 +42,50 @@
     {
       "identifier": "MADDE-7",
       "title": "Erasure, destruction or anonymization of personal data",
-      "parent": "S2"
+      "parent": "S2",
+      "description": "Despite being processed in compliance with the provisions of this Law and other relevant laws, personal data shall be erased, destructed or anonymized by the data controller, ex officio or on the request of the data subject, in the event that the reasons for the processing no longer exist. (2) The Provisions of other laws relating to the erasure, destruction or anonymization of personal data are reserved. (3) Procedures and principles for the erasure, destruction or anonymization of personal data shall be laid down through by-law."
     },
     {
       "identifier": "SYA-5",
       "title": "Principles regarding the Personal Data Storage and Disposal Policy",
-      "parent": "S2"
+      "parent": "S2",
+      "description": "(1) Pursuant to Article 16 of the Law; data controllers who are obliged to register with Data Controllers’ Registry system shall issue personal data storage and disposal policy in accordance with personal data processing inventory. (2) To issue personal data storage and disposal policy shall not mean that personal data are stored, erased, destructed or anonymized in accordance with the Law and the By-Law. (3) For data controllers who are not obliged to issue personal data storage and disposal policy, the obligation of storage, erasure, destruction or anonymization of personal data shall continue pursuant to the Law and By-Law."
     },
     {
       "identifier": "SYA-7",
       "title": "Principles",
-      "parent": "S2"
+      "parent": "S2",
+      "description": "(1) Personal data shall be erased, destructed or anonymized by the controller ex officio (by its own initiative) or upon the request of the data subject, in the event that all of the conditions for processing laid down in Article 5 and Article 6 of the Law no longer exist. (2) It is mandatory to act in accordance with general principles of Article 4 of the Law, technical and organizational measures to be taken within the scope of Article 12, provisions of the relevant legislation, Board decisions and personal data storage and disposal policy in erasure, destruction and anonymization of personal data. (3) All operations relating to erasure, destruction and anonymization of personal data shall be recorded and those records shall be stored for minimum three years excluding other legal obligations. (4) The data controller is obliged to describe the methods used for the erasure, destruction and anonymization operations of personal data in the relevant policies and procedures. (5) Unless otherwise decided by the Board, the data controller may choose one of the appropriate methods for periodic erasure, destruction or anonymization of personal data ex officio. Upon request of data subject, the data controller may choose appropriate method with justified grounds."
     },
     {
       "identifier": "SYA-8",
       "title": "Erasure of personal data",
-      "parent": "S2"
+      "parent": "S2",
+      "description": "(1) Erasure of personal data is the process of rendering personal data inaccessible and non-reusable for the users concerned, by no means. (2) The data controller is obliged to take necessary technical and organizational measures required for ensuring erased data to be inaccessible and non-reusable for its users concerned."
     },
     {
       "identifier": "SYA-9",
       "title": "Destruction of personal data",
-      "parent": "S2"
+      "parent": "S2",
+      "description": "(1) Destruction is the process of rendering personal data inaccessible, irretrievable or non-reusable by anyone, by no means. (2) The data controller is obliged to take any type of technical and organizational measures required for ensuring destruction of personal data."
     },
     {
       "identifier": "SYA-10",
       "title": "Anonymization of personal data",
-      "parent": "S2"
+      "parent": "S2",
+      "description": "(1) Anonymization is the process of rendering personal data impossible to link with an identified or identifiable natural person, even through matching them with other data. (2) To anonymize the personal data, personal data shall be rendered impossible to relate to identified or identifiable person, even through using appropriate techniques in respect of the recording medium and relevant field of activity, such as recovery of data by the data controller, recipient or recipient groups and matching data with other data. (3) The data controller is obliged to take any type of technical and organizational measures required for ensuring anonymization of personal data."
     },
     {
       "identifier": "SYA-11",
       "title": "Time periods for ex officio erasure, destruction and anonymization of personal data",
-      "parent": "S2"
+      "parent": "S2",
+      "description": "(1) The data controller, who has issued data storage and disposal policy, shall erase, destruct or anonymize the personal data in the first periodic disposal process following the date when obligation of erasure, destruction or anonymization of personal data arises. (2) Time interval for periodic disposal shall be defined in personal data storage and disposal policy by the data controller. This time interval cannot exceed six months in any case. (3) Data controllers who are not obliged to issue personal data storage and disposal policy, shall erase, destruct or anonymize personal data within three months following the date for obligation of erasure, destruction or anonymization of personal data arises. (4) Board may shorten the durations specified in this Article in the case of irreparable or impossible damages, and in the event of explicit infringement of the law."
     },
     {
       "identifier": "SYA-12",
       "title": "Time period for erasure and destruction of personal data upon request of data subject",
-      "parent": "S2"
+      "parent": "S2",
+      "description": "(1) When the data subject requests erasure or destruction of his/her personal data from the data controller, pursuant to Article 11 and 13 of the Law; a) In the event that all of the conditions for the processing no longer exist; the data controller shall erase, destruct or anonymize the mentioned personal data which are subject to the request. The data controller shall act on the request of the data subject at the latest within thirty days and inform the data subject. b) In the event that all of the conditions for the processing no longer exist and the personal data which are subject to the request have been transferred to any third party; the data controller shall notify the third party of such request and ensure the performance of necessary operations by the third party within the scope of this By-Law. c) In the event that all of the conditions for the processing have not disappeared completely, the request may be rejected by the data controller in accordance with the Article 13(3) of the Law together with its justified grounds and such rejection shall be communicated to the data subject in writing or by electronic means at the latest within thirty days. CHAPTER FOUR Miscellaneous and Final Provisions"
     },
     {
       "identifier": "S3",
@@ -82,57 +94,68 @@
     {
       "identifier": "MADDE-8",
       "title": "Transfer of personal data",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(1) Personal data shall not be transferred without explicit consent of the data subject. (2) Personal data may be transferred without seeking explicit consent of data subject upon the existence of one of the conditions provided for in: a) the second paragraph of Article 5, b) the third paragraph of Article 6, provided that sufficient measures are taken. (3) The Provisions of other laws relating to transfer of personal data are reserved."
     },
     {
       "identifier": "MADDE-9-1",
       "title": "Transfer of personal data abroad: adequacy decision regarding the country, sectors within that country, or international organizations",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(1) Personal data may be transferred abroad by data controllers and data processors provided that one of the conditions set out in Article 5 and Article 6 is met and there is an adequacy decision regarding the country, sectors within that country, or international organizations to which the transfer will be made."
     },
     {
       "identifier": "MADDE-9-4A",
       "title": "Transfer of personal data abroad: agreement not classified as an international convention between public institutions and organizations, with Board’s approval",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(4) In the absence of an adequacy decision, personal data may be transferred abroad by data controllers and data processors if one of the conditions specified in Article 5 and Article 6 is met and data subjects retain enforceable rights and effective legal remedies in the country to which the transfer is to be made, provided that one of the following appropriate safeguards is ensured: … a) The existence of an agreement, which is not classified as an international convention, between public institutions and organizations or international organizations abroad and public institutions and organizations or professional organizations with public institution status in Türkiye, and the Board’s approval for the transfer;"
     },
     {
       "identifier": "MADDE-9-4B",
       "title": "Transfer of personal data abroad: binding corporate rules approved by the Board",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(4) In the absence of an adequacy decision, personal data may be transferred abroad by data controllers and data processors if one of the conditions specified in Article 5 and Article 6 is met and data subjects retain enforceable rights and effective legal remedies in the country to which the transfer is to be made, provided that one of the following appropriate safeguards is ensured: … b) The existence of binding corporate rules approved by the Board containing provisions on personal data protection, which the companies within a group of undertakings engaged in joint economic activities are obliged to comply with;"
     },
     {
       "identifier": "MADDE-9-4C",
       "title": "Transfer of personal data abroad: standard contract published by the Board",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(4) In the absence of an adequacy decision, personal data may be transferred abroad by data controllers and data processors if one of the conditions specified in Article 5 and Article 6 is met and data subjects retain enforceable rights and effective legal remedies in the country to which the transfer is to be made, provided that one of the following appropriate safeguards is ensured: … c) The existence of a standard contract published by the Board, containing information such as data categories, purposes of the data transfer, recipients and recipient groups, technical and organizational measures to be taken by the data importer, and additional measures for special categories of personal data;"
     },
     {
       "identifier": "MADDE-9-5",
       "title": "The standard contract shall be notified to the Authority by the data controller or data processor within five business days following its signature",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(5) The standard contract shall be notified to the Authority by the data controller or data processor within five business days following its signature."
     },
     {
       "identifier": "MADDE-9-4CH",
       "title": "Transfer of personal data abroad: written commitment containing provisions to ensure adequate protection, and the Board’s approval",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(4) In the absence of an adequacy decision, personal data may be transferred abroad by data controllers and data processors if one of the conditions specified in Article 5 and Article 6 is met and data subjects retain enforceable rights and effective legal remedies in the country to which the transfer is to be made, provided that one of the following appropriate safeguards is ensured: … ç) The existence of a written commitment containing provisions to ensure adequate protection, and the Board’s approval for the transfer;"
     },
     {
       "identifier": "MADDE-9-6",
       "title": "Transfer of personal data abroad in the absence of an adequacy decision and appropriate safeguards, provided that such transfer is occasional",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(6) In the absence of an adequacy decision and where one of the appropriate safeguards specified paragraph four cannot be ensured, data controllers and data processors may transfer personal data abroad only under one of the circumstances specified below, provided that such transfer is incidental: a) The data subject has given explicit consent to the transfer, provided that he/she has been informed of the potential risks involved; b) The transfer is necessary for the performance of a contract between the data subject and data controller, or for the implementation of pre-contractual measures taken at the request of the data subject; c) The transfer is necessary for the establishment or performance of a contract between the data controller and another natural or legal person for the benefit of the data subject; ç) The transfer is necessary for an overriding public interest; d) The transfer of personal data is necessary for the establishment, exercise, or protection of any right; e) Transfer of personal data is necessary for the protection of life or physical integrity of a person himself/herself or of any other person, who is unable to provide consent due to physical disability or whose consent is not deemed legally valid; f) The transfer is made from a publicly accessible registry or a registry accessible to persons with legitimate interest, provided that the conditions for accessing the registry under relevant legislation are met, and that the person with a legitimate interest has requested the transfer."
     },
     {
       "identifier": "MADDE-9-8",
       "title": "Safeguards and provisions of Article 9 also apply to onward transfers of personal data transferred abroad and transfers to international organizations",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(8) Data controllers and data processors shall ensure that the safeguards established under this Law, as well as the provisions of this Article, also apply to onward transfers of personal data that have been transferred abroad and transfers to international organizations."
     },
     {
       "identifier": "MADDE-9-9",
       "title": "Transfer of personal data abroad only with the approval of the Board where the interest of Türkiye or the data subject would be seriously harmed",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(9) Without prejudice to international convention provisions, personal data may be transferred abroad only with the approval of the Board and after obtaining the opinion of the relevant public institution or organization, in cases where the interest of Türkiye or the data subject would be seriously harmed."
     },
     {
       "identifier": "YDA-7",
       "title": "Transfer of personal data abroad by the processor",
-      "parent": "S3"
+      "parent": "S3",
+      "description": "(1) In cases where personal data is transferred abroad by the processor, the processor shall act within the purpose and scope established by the controller, on behalf of the controller, and in accordance with the controller’s instructions. The processor shall implement all necessary technical and organisational measures to ensure an appropriate level of security, corresponding to the nature of personal data, in order to prevent unlawful processing of personal data, unlawful access to personal data, and to ensure protection of personal data. (2) The transfer of personal data abroad by the processor shall not relieve the controller of its responsibility to comply with the procedures and principles, and to ensure the necessary safeguards stipulated in the Law and this By-Law. The controller shall be obliged to ensure that the technical and organisational measures specified in the first paragraph are implemented by the processor. (3) If the processor is obliged to notify the standard contract pursuant to the Article 14(5), the processor shall fulfil this notification obligation independently of any instructions from the controller."
     },
     {
       "identifier": "S4",
@@ -141,32 +164,38 @@
     {
       "identifier": "MADDE-10",
       "title": "Obligation of Data Controller to Inform",
-      "parent": "S4"
+      "parent": "S4",
+      "description": "(1) At the time when personal data are obtained, the data controller or the person authorised by it is obliged to inform the data subjects about the following: a) the identity of the data controller and of its representative, if any, b) the purpose of processing of personal data; c) to whom and for which purposes the processed personal data may be transferred, ç) the method and legal basis of collection of personal data, d) other rights referred to in Article 11."
     },
     {
       "identifier": "AYD-5-A",
       "title": "Principles and procedures: obligation to inform in any case of processing, prior to a purpose change, with proof of fulfilment by the data controller",
-      "parent": "S4"
+      "parent": "S4",
+      "description": "(1) The following procedures and principles shall be followed at the time of the fulfilment of the obligation to inform by the data controller or the person authorized by it by using physical or electronic media such as oral or written statement, voice recording, call centre: … a) The obligation to inform shall be fulfilled in any case of processing depending on the explicit consent of data subject or other conditions for processing in the Law."
     },
     {
       "identifier": "AYD-5-CH",
       "title": "Information to be given to data subject within the scope of the obligation to inform shall conform to those given in the Registry",
-      "parent": "S4"
+      "parent": "S4",
+      "description": "(1) The following procedures and principles shall be followed at the time of the fulfilment of the obligation to inform by the data controller or the person authorized by it by using physical or electronic media such as oral or written statement, voice recording, call centre: … ç) If the data controller is obliged to register with the Registry, information to be given to data subject within the scope of the obligation to inform shall conform to those given in the Registry."
     },
     {
       "identifier": "AYD-5-F",
       "title": "Where processing is on the basis of explicit consent, procedures of the obligation to inform and obtaining explicit consent shall be performed separately",
-      "parent": "S4"
+      "parent": "S4",
+      "description": "(1) The following procedures and principles shall be followed at the time of the fulfilment of the obligation to inform by the data controller or the person authorized by it by using physical or electronic media such as oral or written statement, voice recording, call centre: … f) In the event that processing personal data is on the basis of explicit consent, procedures of the obligation to inform and obtaining explicit consent shall be performed separately."
     },
     {
       "identifier": "AYD-5-G",
       "title": "Principles and procedures: specified, explicit and legitimate purpose; clear and plain language; legal basis, recipient group and method of obtaining data",
-      "parent": "S4"
+      "parent": "S4",
+      "description": "(1) The following procedures and principles shall be followed at the time of the fulfilment of the obligation to inform by the data controller or the person authorized by it by using physical or electronic media such as oral or written statement, voice recording, call centre: … g) The purpose of processing personal data to be explained within the scope of the obligation to inform shall be specified, explicit and legitimate. While the obligation to inform is being fulfilled, general and ambiguous statements should be avoided. Statements which may raise opinions on processing of personal data for other possible purposes shall not be used."
     },
     {
       "identifier": "AYD-6",
       "title": "The Obligation to Inform in cases where personal data are not obtained directly from data subject",
-      "parent": "S4"
+      "parent": "S4",
+      "description": "(1) In cases where personal data are not obtained directly from data subjects; the obligation to inform shall be fulfilled: a) within a reasonable time following the obtainment of the personal data, b) at the first instance of communication in case personal data are used to communicate with the data subject, c) at the time of the first transfer of personal data at the latest in case personal data are to be transferred."
     },
     {
       "identifier": "S5",
@@ -175,47 +204,56 @@
     {
       "identifier": "MADDE-11-A",
       "title": "To learn whether his/her personal data are processed or not, and to demand for information as to if his/her personal data have been processed",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) Each person has the right to request to the data controller about him/her; … a) to learn whether his/her personal data are processed or not,"
     },
     {
       "identifier": "MADDE-11-C",
       "title": "To learn the purpose of processing and compliance with the purpose, and to know the third parties to whom personal data are transferred in country or abroad",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) Each person has the right to request to the data controller about him/her; … c) to learn the purpose of the processing of his/her personal data and whether these personal data are used in compliance with the purpose ,"
     },
     {
       "identifier": "MADDE-11-D",
       "title": "To request the rectification of the incomplete or inaccurate data, if any",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) Each person has the right to request to the data controller about him/her; … d) to request the rectification of the incomplete or inaccurate data, if any,"
     },
     {
       "identifier": "MADDE-11-E",
       "title": "To request the erasure or destruction of his/her personal data under the conditions referred to in Article 7",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) Each person has the right to request to the data controller about him/her; … e) to request the erasure or destruction of his/her personal data under the conditions referred to in Article 7,"
     },
     {
       "identifier": "MADDE-11-F",
       "title": "To request reporting of the operations carried out pursuant to sub-paragraphs (d) and (e) to third parties to whom his/her personal data have been transferred",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) Each person has the right to request to the data controller about him/her; … f) to request reporting of the operations carried out pursuant to sub-paragraphs (d) and (e) to third parties to whom his/her personal data have been transferred,"
     },
     {
       "identifier": "MADDE-11-G",
       "title": "To object to the occurrence of a result against the person himself/herself by analyzing the data processed solely through automated systems",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) Each person has the right to request to the data controller about him/her; … g) to object to the occurrence of a result against the person himself/herself by analyzing the data processed solely through automated systems,"
     },
     {
       "identifier": "MADDE-11-GH",
       "title": "To claim compensation for the damage arising from the unlawful processing of his/her personal data",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) Each person has the right to request to the data controller about him/her; … ğ) to claim compensation for the damage arising from the unlawful processing of his/her personal data."
     },
     {
       "identifier": "MADDE-13",
       "title": "Request to the Data Controller",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) The data subject shall make the requests relating to the implementation of this Law to the data controller in writing or by other means to be determined by the Board. (2) The data controller shall conclude demands in the request within the shortest time by taking into account the nature of the demand and at the latest within thirty days and free of charge. However if the action requires an extra cost, fees may be charged in the tariff determined by the Board. (3) The data controller shall act on the request or refuse it together with justified grounds and communicate its response to the data subject in writing or by electronic means. In case the demand in the request is accepted, it shall be fulfilled by the data controller. If the request is made due to fault of the data controller, the fee is refunded to data subject."
     },
     {
       "identifier": "MADDE-14",
       "title": "Complaint to the Board",
-      "parent": "S5"
+      "parent": "S5",
+      "description": "(1) If the request is refused, the response is found insufficient or the request is not responded within the specified time period, the data subject may lodge a complaint with the Board within thirty days as of he or she learns about the response of the data controller, or within sixty days as of the request date, in any case. (2) A complaint shall not be lodged before exhausting the remedy of the request to the data controller pursuant to Article 13. (3) The right to compensation, under the general provisions, of those whose personal rights are violated, is reserved."
     },
     {
       "identifier": "S6",
@@ -224,62 +262,74 @@
     {
       "identifier": "MADDE-12-1",
       "title": "Take all necessary technical and organizational measures to prevent unlawful processing and unlawful access and to ensure protection of personal data",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "(1) The data controller is obliged to take all necessary technical and organizational measures to provide an appropriate level of security for the purposes of: a) preventing unlawful processing of personal data, b) preventing unlawful access to personal data, c) ensuring protection of personal data."
     },
     {
       "identifier": "MADDE-12-2",
       "title": "Data controller shall jointly be responsible with persons processing personal data on its behalf for taking the measures laid down in the first paragraph",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "(2) In case the processing of personal data is carried out by another natural or legal person on behalf of the data controller, the data controller shall jointly be responsible with these persons for taking the measures laid down in the first paragraph."
     },
     {
       "identifier": "MADDE-12-3",
       "title": "Data controller is obliged to carry out the necessary audits, or have them made, in its own institution or organization, to ensure implementation of this Law",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "(3) The data controller is obliged to carry out the necessary audits, or have them made, in its own institution or organization, in order to ensure the implementation of the provisions of this Law."
     },
     {
       "identifier": "MADDE-12-4",
       "title": "Data controllers and data processors shall not disclose personal data contrary to this Law nor use them for other purposes; obligation continues after office",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "(4) The data controllers and data processors shall not disclose the personal data that they have learned to anyone contrary to the provisions of this Law, neither shall they use such data for purposes other than that for which the personal data have been processed. This obligation shall continue even after the end of their term of office ."
     },
     {
       "identifier": "MADDE-12-5",
       "title": "Where processed data are obtained by others by unlawful means, communicate the breach to the data subject and notify it to the Board within the shortest time",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "(5) In case the data processed are obtained by others by unlawful means, the data controller shall communicate the breach to the data subject and notify it to the Board within the shortest time. Where necessary, the Board may announce such breach at its official website or through in any other way it deems appropriate. CHAPTER FOUR Request, Complaint and Data Controllers’ Registry"
     },
     {
       "identifier": "KK-2019-10-LOG",
       "title": "The Board Decision No. 2019/10 of 24.01.2019 about Procedures and Principles of Personal Data Breach Notification",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "The Board interpreted the provision of “the shortest time” in Article 12 (5) of the Law (In case the processed data are obtained by others by unlawful means, the data controller shall communicate the breach to the data subject and notify to the Board within the shortest time…) as 72 hours and within this scope the data controller shall notify the Board without delay and not later than 72 hours after having become aware of the breach. From the date following the identification of persons affected by such data breach, data subjects should be communicated about breach in the shortest reasonable period of time. If the contact address of the data subject can be reached, notification should be made directly, or if it cannot be reached, notification should be made by appropriate methods such as the publication on the data controller’s website, Where such notification cannot be achieved within 72 hours, the reasons for the delay should be attached to the notification to be made to the Board without undue further delay. The following “Personal Data Breach Notification Form” shall be used in the notification to the Board, In cases where it is not possible to provide the information in the form simultaneously, this information shall be provided gradually, without delay. The controller shall document all personal data breaches, including the facts relating to the personal data breach, its effects and the measures taken. That documentation shall be available for Board to examine. If the personal data held by the data processor is obtained by others by unlawful methods, the data processor shall notify the data controller without any delay. If data breach occurs in the presence of data controller established abroad, in case this breach affects data subject residing in Türkiye and Data Subjects benefit from the products and services provided within Türkiye, data controller shall notify the Board within the same principles, In case of a data breach, […]"
     },
     {
       "identifier": "KK-2019-271",
       "title": "Board Decision on Minimum Elements that Should be Included in the Communication of the breach by the Data Controller to the Data Subject",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "The communication of the breach to be made by the data controller to the data subject should be made in a clear and plain language and include at least; Time of the data breach occurred, Categories of personal data that are affected by the breach (by distinguishing between personal data / special categories of personal data) Possible consequences of personal data breach, Measures that have been taken or advised to be taken by the data subject after the breach to mitigate the negative effects of data breach, The contact ways to provide information to the data subjects about the data breach such as the name and contact details of the contact persons, or the link of the data controller's web page, call center number and so on."
     },
     {
       "identifier": "KK-2018-10-1",
       "title": "Özel nitelikli kişisel verilerin güvenliğine yönelik sistemli, yönetilebilir ve sürdürülebilir ayrı bir politika ve prosedürün belirlenmesi",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "1- Özel nitelikli kişisel verilerin güvenliğine yönelik sistemli, kuralları net bir şekilde belli, yönetilebilir ve sürdürülebilir ayrı bir politika ve prosedürün belirlenmesi,"
     },
     {
       "identifier": "KK-2018-10-2",
       "title": "Özel nitelikli kişisel verilerin işlenmesi süreçlerinde yer alan çalışanlara yönelik",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "2- Özel nitelikli kişisel verilerin işlenmesi süreçlerinde yer alan çalışanlara yönelik, a) Kanun ve buna bağlı yönetmelikler ile özel nitelikli kişisel veri güvenliği konularında düzenli olarak eğitimler verilmesi, b) Gizlilik sözleşmelerinin yapılması, c) Verilere erişim yetkisine sahip kullanıcıların, yetki kapsamlarının ve sürelerinin net olarak tanımlanması, ç) Periyodik olarak yetki kontrollerinin gerçekleştirilmesi, d) Görev değişikliği olan ya da işten ayrılan çalışanların bu alandaki yetkilerinin derhal kaldırılması. Bu kapsamda, veri sorumlusu tarafından kendisine tahsis edilen envanterin iade alınması,"
     },
     {
       "identifier": "KK-2018-10-3",
       "title": "Özel nitelikli kişisel verilerin işlendiği, muhafaza edildiği ve/veya erişildiği ortamlar, elektronik ortam ise",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "3- Özel nitelikli kişisel verilerin işlendiği, muhafaza edildiği ve/veya erişildiği ortamlar, elektronik ortam ise a) Verilerin kriptografik yöntemler kullanılarak muhafaza edilmesi, b) Kriptografik anahtarların güvenli ve farklı ortamlarda tutulması, c) Veriler üzerinde gerçekleştirilen tüm hareketlerin işlem kayıtlarının güvenli olarak loglanması, ç) Verilerin bulunduğu ortamlara ait güvenlik güncellemelerinin sürekli takip edilmesi, gerekli güvenlik testlerinin düzenli olarak yapılması/yaptırılması, test sonuçlarının kayıt altına alınması, d) Verilere bir yazılım aracılığı ile erişiliyorsa bu yazılıma ait kullanıcı yetkilendirmelerinin yapılması, bu yazılımların güvenlik testlerinin düzenli olarak yapılması/yaptırılması, test sonuçlarının kayıt altına alınması, e) Verilere uzaktan erişim gerekiyorsa en az iki kademeli kimlik doğrulama sisteminin sağlanması,"
     },
     {
       "identifier": "KK-2018-10-4",
       "title": "Özel nitelikli kişisel verilerin işlendiği, muhafaza edildiği ve/veya erişildiği ortamlar, fiziksel ortam ise",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "4- Özel nitelikli kişisel verilerin işlendiği, muhafaza edildiği ve/veya erişildiği ortamlar, fiziksel ortam ise a) Özel nitelikli kişisel verilerin bulunduğu ortamın niteliğine göre yeterli güvenlik önlemlerinin (elektrik kaçağı, yangın, su baskını, hırsızlık vb. durumlara karşı) alındığından emin olunması, b) Bu ortamların fiziksel güvenliğinin sağlanarak yetkisiz giriş çıkışların engellenmesi,"
     },
     {
       "identifier": "KK-2018-10-5",
       "title": "Özel nitelikli kişisel veriler aktarılacaksa",
-      "parent": "S6"
+      "parent": "S6",
+      "description": "5- Özel nitelikli kişisel veriler aktarılacaksa a) Verilerin e-posta yoluyla aktarılması gerekiyorsa şifreli olarak kurumsal e-posta adresiyle veya Kayıtlı Elektronik Posta (KEP) hesabı kullanılarak aktarılması, b) Taşınabilir Bellek, CD, DVD gibi ortamlar yoluyla aktarılması gerekiyorsa kriptografik yöntemlerle şifrelenmesi ve kriptografik anahtarın farklı ortamda tutulması, c) Farklı fiziksel ortamlardaki sunucular arasında aktarma gerçekleştiriliyorsa, sunucular arasında VPN kurularak veya sFTP yöntemiyle veri aktarımının gerçekleştirilmesi, ç) Verilerin kağıt ortamı yoluyla aktarımı gerekiyorsa evrakın çalınması, kaybolması ya da yetkisiz kişiler tarafından görülmesi gibi risklere karşı gerekli önlemlerin alınması ve evrakın “gizlilik dereceli belgeler” formatında gönderilmesi gerekir."
     },
     {
       "identifier": "S7",
@@ -288,32 +338,38 @@
     {
       "identifier": "MADDE-16",
       "title": "Data Controllers’ Registry",
-      "parent": "S7"
+      "parent": "S7",
+      "description": "(1) Under the supervision of the Board, the Data Controllers’ Registry shall be kept by the Presidency and be made publicly available. (2) Natural or legal persons who process personal data shall register with the Data Controllers’ Registry prior to the start of data processing. However, by taking into account the objective criteria set by the Board such as the nature and quantity of the data processed, that data processing is laid down in a law, or transferring the data to third parties, the Board may provide derogation from the obligation of registration with the Data Controllers’ Registry. (3) Application for registration with the Data Controllers’ Registry shall be made with a notification including: a) The identity and address of the data controller and of its representative, if any, b) The purpose for which the personal data will be processed, c) The explanations relating to group(s) of persons subject to the data and the data categories of these persons, ç) The recipients or groups of recipients to whom the personal data may be transferred, d) The personal data which are envisaged to be transferred abroad, e) The measures taken concerning the security of personal data. f) The maximum storage period necessary for the purpose for which personal data are processed. (4) Any changes in the information given pursuant to the third paragraph shall be immediately notified to the Presidency (5) Other procedures and principles relating to the Data Controllers’ Registry shall be laid down through a by-law. CHAPTER FIVE Crimes and Misdemeanours"
     },
     {
       "identifier": "VERBIS-5-CH",
       "title": "Data controllers under registration obligation are obliged to prepare Personal Data Processing Inventory",
-      "parent": "S7"
+      "parent": "S7",
+      "description": "(1) Following principles, rules and procedures shall be applied in establishment, management and supervision of the Registry: … ç) (Amended: OG-28/4/2019-30758) Data controllers under registration obligation are obliged to prepare Personal Data Processing Inventory. The information to be entered in the application for the Registry is prepared based on Personal Data Processing Inventory."
     },
     {
       "identifier": "VERBIS-8-2",
       "title": "Data controllers who become obliged to register later shall register with the Registry within thirty days following their entry into the obligation",
-      "parent": "S7"
+      "parent": "S7",
+      "description": "(2) If the data controllers, who are not under the registration obligation, become obliged to register later, they shall register with the Registry within thirty days following their entry into the obligation."
     },
     {
       "identifier": "VERBIS-11-2",
       "title": "Representatives of data controllers not established in Türkiye shall submit certified copy of decision for the designation of a representative to the Authority",
-      "parent": "S7"
+      "parent": "S7",
+      "description": "(2) Representatives of data controllers not established in Türkiye shall submit certified copy of decision for the designation of a representative to be taken its competent or person to the Authority during application."
     },
     {
       "identifier": "VERBIS-11-4",
       "title": "Data controllers in Türkiye and representatives of data controllers not established in Türkiye shall enter contact person information into the Registry",
-      "parent": "S7"
+      "parent": "S7",
+      "description": "4) Data controllers established in Türkiye and representatives of data controllers not established in Türkiye shall enter contact person information into the Registry at the time of registration. Contact person is not authorized to represent data controllers in accordance with the provisions of the Law and the By-law."
     },
     {
       "identifier": "VERBIS-13",
       "title": "Changes in Registry records",
-      "parent": "S7"
+      "parent": "S7",
+      "description": "(1) In case of any change in the Registry records, data controllers shall notify the Authority through VERBIS within seven days of the date of change."
     },
     {
       "identifier": "S8",
@@ -322,27 +378,76 @@
     {
       "identifier": "MADDE-15-3",
       "title": "Data controller shall send the information and documents demanded by the Board within fifteen days, and shall enable, where necessary, on-the-spot examination",
-      "parent": "S8"
+      "parent": "S8",
+      "description": "(3) Except for the information and documents having the status of state secret, the data controller shall send the information and documents demanded by the Board related to the subject of examination within fifteen days, and shall enable, where necessary, on-the-spot examination."
     },
     {
       "identifier": "MADDE-15-5",
       "title": "Board decision to remedy infringements shall be implemented within thirty days at the latest; compliance with decisions to stop processing or transfer abroad",
-      "parent": "S8"
+      "parent": "S8",
+      "description": "(5) As a result of the examination made upon complaint or ex officio, in cases where it is understood that an infringement exists, the Board shall decide that the identified infringements shall be remedied by the relevant data controller and notify this decision to the relevant parties. This decision shall be implemented without delay and within thirty days at the latest after the notification,"
     },
     {
       "identifier": "MADDE-17",
       "title": "Crimes",
-      "parent": "S8"
+      "parent": "S8",
+      "description": "(1) Articles 135 to 140 of Turkish Penal Code No. 5237 of 26/9/2004 shall be applied to the crimes concerning personal data. (2) Those who do not erase or anonymize personal data as contrary to the provision of Article 7 of this Law shall be punished in accordance with Article 138 of the Law No. 5237."
     },
     {
       "identifier": "MADDE-18",
       "title": "Misdemeanours",
-      "parent": "S8"
+      "parent": "S8",
+      "description": "1) For the purposes of this Law; a) An administrative fine of 5.000 to 100.000 TL shall be imposed on those who fail to fulfil the obligation to inform as stipulated in Article 10; b) An administrative fine of 15.000 to 1.000.000 TL shall be imposed on those who fail to fulfil the obligations related to data security as stipulated in Article 12; c) An administrative fine of 25.000 to 1.000.000 TL shall be imposed on those who fail to comply with the decisions issued by the Board as stipulated in Article 15; ç) An administrative fine of 20.000 to 1.000.000 TL shall be imposed on those who act contrary to the obligations for registry with the Data Controllers’ Registry and for notification as stipulated in Article 16; d) (Added: 2/3/2024- Art. 7499/35) An administrative fine of 50.000 to 1.000.000 TL shall be imposed on those who fail to fulfil the obligation to notify as stipulated in Article 9(5). (2) (Amended: 2/3/2024- Art. 7499/35) The administrative fines provided for in subparagraphs (a), (b), (c) and (ç) of the first paragraph shall be imposed on the data controller; the fine stipulated in subparagraph (d) shall be imposed on the data controller or on natural persons and legal persons governed by private law that process data. (3) (Added: 2/3/2024- Art. 7499/35) Administrative fines imposed by the Board may be appealed in administrative courts. (4) In the event that the actions listed in the first paragraph be committed within the public institutions and organizations, and the professional organizations with public institution status, the disciplinary provisions shall be applied to the civil servants and other public officers employed in the relevant public institutions and organizations and those employed in the professional organizations with public institution status upon the notice of the Board, and the result shall reported to the Board. Transitional Provisions Provisional Article 3 – (Added: 2/3/2024- Art. 7499/36) The first paragraph of Article 9, […]"
     },
     {
       "identifier": "MADDE-28",
       "title": "Exemptions",
-      "parent": "S8"
+      "parent": "S8",
+      "description": "(1) The provisions of this Law shall not be applied in the following cases where: a) personal data are processed by natural persons within the scope of purely personal activities of the data subject or of family members living together with him/her in the same dwelling provided that it is not to be disclosed to third parties and the obligations about data security is to be complied with. b) personal data are processed for official statistics and provided that they are being anonymized for the purposes for such as research, planning and statistics. (c) personal data are processed with artistic, historical, literary or scientific purposes, or within the scope of freedom of expression provided that national defence, national security, public security, public order, economic security, right to privacy or personal rights are not violated or the process doesn’t constitute a crime. (ç) personal data are processed within the scope of preventive, protective and intelligence activities carried out by public institutions and organizations duly authorised and assigned by law to maintain national defence, national security, public security, public order or economic security. (d) personal data are processed by judicial authorities or execution authorities with regard to investigation, prosecution, judicial or execution proceedings. (2) Provided that it is in compliance with and proportionate to the purpose and fundamental principles of this Law, Article 10 regarding the data controller's obligation to inform, Article 11 regarding the rights of the data subject, excluding the right to claim compensation, and Article 16 regarding the obligation to register with the Data Controllers’ Registry shall not be applied in the following cases where personal data processing: a) is necessary for the prevention of committing a crime or for crime investigation. b) is carried out on the data which are made public by the data subject himself/herself. […]"
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "kvkk-personal-data-breach-response-plan",
+      "title": "Personal data breach response plan",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "MADDE-12-5",
+        "KK-2019-10-LOG",
+        "KK-2019-271"
+      ],
+      "starterControl": "breach-notification"
+    },
+    {
+      "policy": "kvkk-personal-data-storage-and-disposal-policy",
+      "title": "Personal data storage and disposal policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "SYA-5",
+        "MADDE-7",
+        "SYA-7",
+        "SYA-8",
+        "SYA-9",
+        "SYA-10",
+        "SYA-11",
+        "SYA-12"
+      ],
+      "starterControl": "data-storage-and-disposal-governance"
+    },
+    {
+      "policy": "kvkk-special-category-data-security-policy",
+      "title": "Special categories of personal data security policy",
+      "need": "required",
+      "requirements": [
+        "MADDE-6-4",
+        "KK-2018-10-1",
+        "MADDE-6",
+        "KK-2018-10-2",
+        "KK-2018-10-3",
+        "KK-2018-10-4",
+        "KK-2018-10-5"
+      ],
+      "starterControl": "special-category-data-security"
     }
   ]
 }

@@ -50,7 +50,7 @@ export default {
   <p class="source-note">Hosted tools differ from each other and change often; check each vendor's current offer. Vanta, Drata and Secureframe are trademarks of their owners and are named here only for comparison.</p>
 
   <h2>Compare with a specific tool</h2>
-  <p><a href="/vanta-alternative">Vanta</a> · <a href="/drata-alternative">Drata</a> · <a href="/secureframe-alternative">Secureframe</a> · <a href="/dsalta-alternative">DSALTA</a></p>
+  <p><a href="/vanta-alternative">Vanta</a> · <a href="/drata-alternative">Drata</a> · <a href="/secureframe-alternative">Secureframe</a></p>
 
   <h2>Who Open Compliance fits</h2>
   <ul class="check-list">

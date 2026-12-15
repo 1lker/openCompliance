@@ -1,16 +1,15 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Facts, MachineText } from "../ui/layout";
+import { EmptyState, Facts, MachineText } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
+import { ActivityIdsCopyable, ActivityRecordDetails, type InlinePersonRenderer } from "./ActivityRecordCell";
 import {
   actionLabel,
   eventActor,
@@ -91,16 +90,18 @@ function ActivityEventPeekBody({
     return (
       <PeekPanel
         isOpen
+        size="default"
         title="Activity event"
         onClose={onClose}
         focusKey={`missing-${peekId}`}
       >
         <EmptyState
-          isCompact
-          title="This event is not on this page"
-          description="The event may be on another page or outside the current filters."
-          headingLevel={3}
-        />
+          variant="first-use"
+          placement="region"
+          hint="The event may be on another page or outside the current filters."
+        >
+          This event is not on this page
+        </EmptyState>
       </PeekPanel>
     );
   }
@@ -126,6 +127,8 @@ function ActivityEventPeekBody({
   return (
     <PeekPanel
       isOpen
+      // An event is a few facts, not a record: the standard width leaves the log beside it readable.
+      size="default"
       title={actionLabel(event)}
       subtitle={(
         <Tooltip content={event.recordedAt}>
@@ -158,13 +161,15 @@ function ActivityEventPeekBody({
       </PeekBlock>
 
       <PeekBlock title="Record and details">
-        <ActivityRecordDetails
-          event={event}
-          renderPerson={renderPerson}
-          empty={<Text color="secondary">Workspace</Text>}
-          showExpandableDetails={false}
-          omitLinkHref={primaryLink?.href ?? null}
-        />
+        <ActivityIdsCopyable.Provider value>
+          <ActivityRecordDetails
+            event={event}
+            renderPerson={renderPerson}
+            empty={<Text color="secondary">Workspace</Text>}
+            showExpandableDetails={false}
+            omitLinkHref={primaryLink?.href ?? null}
+          />
+        </ActivityIdsCopyable.Provider>
       </PeekBlock>
 
       {event.signInThrottle !== null && (

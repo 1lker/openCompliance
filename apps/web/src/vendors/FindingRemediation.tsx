@@ -13,8 +13,7 @@ import { failureOf, type Assignment, type WriteFailure } from "../connector-reme
 import { isProgramRecordId } from "../program-scope/transport";
 import { riskRecordHref } from "../risk-register/route";
 import { createRequestId } from "../shared/requestId";
-import { useIsNarrow } from "../ui/breakpoints";
-import { Actions, ContentStack, IndentedRow, InlineRow, RowWithAction, TightStack } from "../ui/layout";
+import { Actions, ContentStack, NestedWorkItemRow, RowWithAction } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -122,7 +121,6 @@ export function DecisionRemediation({
 }) {
   const [drawer, setDrawer] = useState<"assign" | "close" | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
-  const narrow = useIsNarrow();
   const line = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLButtonElement>(null);
   const request = useRef<{ key: string; id: string } | null>(null);
@@ -202,30 +200,25 @@ export function DecisionRemediation({
   }, [access, authFailure, sourceKind, sourceId, onSaved, open]);
 
   const itemBlock = item ? (
-    <TightStack>
-      <InlineRow
-        wrap={manages && open ? "nowrap" : "wrap"}
-        fill={manages && open ? "start" : undefined}
-        justify="between"
-        vAlign={narrow ? "start" : "center"}
-      >
-        <InlineRow containerRef={line} tabIndex={-1} vAlign={narrow ? "start" : "center"}>
-          <RemediationStatusText status={item.status} closedByDecision={item.status === "verified" && Boolean(item.closureNote)} />
-          <Person
-            person={open && item.unowned ? null : item.owner}
-            secondary="Owner"
-            operator={active && item.unowned && operator ? false : undefined}
-            inline
-          />
-          {active && <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" />}
-        </InlineRow>
-        {manages && open && (
-          <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" items={[
-            { id: "assign", label: "Change owner", onClick: () => { savingRef.current = false; setDrawer("assign"); } },
-            { id: "close", label: "Close item", onClick: () => { savingRef.current = false; setDrawer("close"); } },
-          ]} />
-        )}
-      </InlineRow>
+    <NestedWorkItemRow
+      factsRef={line}
+      state={<RemediationStatusText status={item.status} closedByDecision={item.status === "verified" && Boolean(item.closureNote)} />}
+      person={(
+        <Person
+          person={open && item.unowned ? null : item.owner}
+          secondary="Owner"
+          operator={active && item.unowned && operator ? false : undefined}
+          inline
+        />
+      )}
+      due={active ? <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" /> : undefined}
+      menu={manages && open ? (
+        <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" items={[
+          { id: "assign", label: "Change owner", onClick: () => { savingRef.current = false; setDrawer("assign"); } },
+          { id: "close", label: "Close item", onClick: () => { savingRef.current = false; setDrawer("close"); } },
+        ]} />
+      ) : undefined}
+    >
       {sourceKind === "vendor_finding" && item.status === "fixed" && (
         <Text color="secondary">
           {canVerify
@@ -234,7 +227,7 @@ export function DecisionRemediation({
         </Text>
       )}
       {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
-    </TightStack>
+    </NestedWorkItemRow>
   ) : null;
 
   const openAction = !item && manages ? (
@@ -249,7 +242,7 @@ export function DecisionRemediation({
         ) : (
           <>
             {children}
-            {itemBlock ? (children ? <IndentedRow>{itemBlock}</IndentedRow> : itemBlock) : openAction && <Actions>{openAction}</Actions>}
+            {itemBlock ?? (openAction && <Actions>{openAction}</Actions>)}
           </>
         )}
       </ContentStack>

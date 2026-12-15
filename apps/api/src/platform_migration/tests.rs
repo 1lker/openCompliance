@@ -209,9 +209,9 @@ async fn post_archive(
 }
 
 async fn count_workspace_rows(pool: &PgPool, table: &str, workspace: &str) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-    ))
+    )))
     .bind(workspace)
     .fetch_one(pool)
     .await
@@ -3083,9 +3083,9 @@ async fn drata_recorded_snapshot_rehearses_imports_idempotently_and_never_infers
         "program_policy_reviews",
         "program_policy_publications",
     ] {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&ws)
         .fetch_one(&pool)
         .await

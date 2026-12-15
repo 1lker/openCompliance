@@ -21,7 +21,7 @@ export default function PlaceholderRefusal({ placeholders, subject, description,
   const count = placeholders.length;
   return (
     <Banner status="error" role="alert" collapsible={{ defaultIsOpen: isOpen }}
-      title={count === 1 ? `A placeholder is still in this ${subject}.` : `${count} placeholders are still in this ${subject}.`}
+      title={count === 1 ? `A placeholder is still in this ${subject}` : `${count} placeholders are still in this ${subject}`}
       description={description} endContent={endContent}>
       <Rows aria-label={`Placeholders still in the ${subject}`}>
         {placeholders.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}

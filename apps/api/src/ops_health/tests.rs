@@ -78,7 +78,7 @@ async fn liveness_stays_200_and_readiness_fails_closed_without_leaking_paths_or_
 
     let (live_status, _, live_body) = get_health(&app, "/api/health/live").await;
     assert_eq!(live_status, StatusCode::OK);
-    assert_eq!(live_body, json!({ "status": "ok" }));
+    assert_eq!(live_body, json!({ "status": "ok", "version": "dev" }));
 
     let evidence_dir_str = evidence_dir.to_string_lossy();
     for path in ["/api/health/ready", "/api/health"] {
@@ -87,6 +87,7 @@ async fn liveness_stays_200_and_readiness_fails_closed_without_leaking_paths_or_
         assert_eq!(
             body,
             json!({
+                "version": "dev",
                 "status": "not_ready",
                 "checks": {
                     "database": "unavailable",
@@ -118,6 +119,7 @@ async fn liveness_stays_200_and_readiness_fails_closed_without_leaking_paths_or_
     assert_eq!(
         body,
         json!({
+            "version": "dev",
             "status": "not_ready",
             "checks": {
                 "database": "unavailable",
@@ -128,7 +130,7 @@ async fn liveness_stays_200_and_readiness_fails_closed_without_leaking_paths_or_
     );
     let (live_status, _, live_body) = get_health(&app, "/api/health/live").await;
     assert_eq!(live_status, StatusCode::OK);
-    assert_eq!(live_body, json!({ "status": "ok" }));
+    assert_eq!(live_body, json!({ "status": "ok", "version": "dev" }));
 }
 
 #[test]
@@ -168,7 +170,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
     let admin_pool = crate::test_support::connect_test_pool(&url).await;
     let token = access::random_token().unwrap();
     let schema = format!("ops_health_{}", &token[..16]);
-    sqlx::query(&format!(r#"CREATE SCHEMA "{schema}""#))
+    sqlx::query(sqlx::AssertSqlSafe(format!(r#"CREATE SCHEMA "{schema}""#)))
         .execute(&admin_pool)
         .await
         .unwrap();
@@ -197,7 +199,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         // 1. Blank schema: DB reachable, migrations pending -> 503; liveness stays 200.
         let (status, _, body) = get_health(&app_with_store, "/api/health/live").await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body, json!({ "status": "ok" }));
+        assert_eq!(body, json!({ "status": "ok", "version": "dev" }));
 
         for path in ["/api/health/ready", "/api/health"] {
             let (status, _, body) = get_health(&app_with_store, path).await;
@@ -205,6 +207,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
             assert_eq!(
                 body,
                 json!({
+                    "version": "dev",
                     "status": "not_ready",
                     "checks": {
                         "database": "ok",
@@ -223,8 +226,8 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
                 .next()
                 .expect("at least one embedded migration");
             let mut conn = schema_pool.acquire().await.unwrap();
-            conn.ensure_migrations_table().await.unwrap();
-            conn.apply(first).await.unwrap();
+            conn.ensure_migrations_table(&open_compliance_migrations::MIGRATOR.table_name).await.unwrap();
+            conn.apply(&open_compliance_migrations::MIGRATOR.table_name, first).await.unwrap();
         }
         let (status, _, body) = get_health(&app_with_store, "/api/health/ready").await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
@@ -243,6 +246,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         assert_eq!(
             body,
             json!({
+                "version": "dev",
                 "status": "ok",
                 "checks": {
                     "database": "ok",
@@ -258,6 +262,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
             assert_eq!(
                 body,
                 json!({
+                    "version": "dev",
                     "status": "ok",
                     "checks": {
                         "database": "ok",
@@ -289,6 +294,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         assert_eq!(
             body,
             json!({
+                "version": "dev",
                 "status": "not_ready",
                 "checks": {
                     "database": "ok",
@@ -337,6 +343,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         assert_eq!(
             body,
             json!({
+                "version": "dev",
                 "status": "not_ready",
                 "checks": {
                     "database": "ok",
@@ -394,6 +401,7 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
             assert_eq!(
                 body,
                 json!({
+                    "version": "dev",
                     "status": "not_ready",
                     "checks": {
                         "database": "unavailable",
@@ -406,16 +414,18 @@ async fn readiness_checks_database_migrations_and_evidence_directory() {
         }
         let (live_status, _, live_body) = get_health(&app_with_store, "/api/health/live").await;
         assert_eq!(live_status, StatusCode::OK);
-        assert_eq!(live_body, json!({ "status": "ok" }));
+        assert_eq!(live_body, json!({ "status": "ok", "version": "dev" }));
     })
     .catch_unwind()
     .await;
 
     schema_pool.close().await;
-    sqlx::query(&format!(r#"DROP SCHEMA IF EXISTS "{schema}" CASCADE"#))
-        .execute(&admin_pool)
-        .await
-        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        r#"DROP SCHEMA IF EXISTS "{schema}" CASCADE"#
+    )))
+    .execute(&admin_pool)
+    .await
+    .unwrap();
     if let Err(payload) = outcome {
         std::panic::resume_unwind(payload);
     }
@@ -762,6 +772,28 @@ fn nginx_template_hardens_tls_headers_and_callback_error_log() {
         configured_headers,
         vec!["strict-transport-security"],
         "nginx template must only add Strict-Transport-Security"
+    );
+
+    // Compression covers the hashed build files only, never API responses (BREACH).
+    let gzip_on: Vec<usize> = template
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| line.trim() == "gzip on;")
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(
+        gzip_on.len(),
+        1,
+        "nginx template must enable gzip exactly once"
+    );
+    let assets_location = template
+        .lines()
+        .position(|line| line.trim() == "location /assets/ {")
+        .expect("nginx template compresses the /assets/ location");
+    assert_eq!(
+        gzip_on[0],
+        assets_location + 1,
+        "gzip must be enabled only inside location /assets/"
     );
 
     // Callback error-log suppression must cover OIDC, Google Workspace, and Slack callbacks.

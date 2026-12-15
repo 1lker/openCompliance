@@ -7,7 +7,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -80,6 +79,8 @@ import {
   type DocumentVersionChoice,
 } from "../controls/DocumentVersionPicker";
 import { ReviewDrawer, TierDrawer } from "./VendorDrawers";
+import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 const QUESTIONNAIRE_DOCUMENT_FIELD_ID = "vendor-questionnaire-document";
 
@@ -364,22 +365,13 @@ export function VendorQuestionnairePage({
     <WayfindingBreadcrumbs
       areaBreadcrumbs={host?.areaBreadcrumbs}
       screenBreadcrumbs={crumbs}
-      breadcrumbSuffix={host?.breadcrumbSuffix}
     />
   );
 
   if (state.status === "missing") {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {resolvedCrumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Vendor not found"
-            description="It may not exist, or it may not be shared with you."
-            actions={<Link href={listHref} hasUnderline>Back to vendors</Link>}
-          />
-        </ContentStack>
+      <Page type="record" title="Vendor" breadcrumbs={resolvedCrumbs}>
+        <RecordNotFound title="Vendor not found" back={{ href: listHref, label: "Back to vendors" }} />
       </Page>
     );
   }
@@ -757,14 +749,15 @@ function LoadedQuestionnairePage({
     />
   ) : undefined;
 
-  const secondaryActions = effectivePhase === "ready" && !readOnly ? (
+  // The header menu holds only Clear draft, so it shows only while there is a draft to clear.
+  const secondaryActions = effectivePhase === "ready" && !readOnly && vm.hasDraftContent ? (
     <PageHeaderMenu
       label={`More actions for ${vendor.name} review questionnaire`}
       items={[
         {
           label: "Clear draft",
           variant: "destructive",
-          isDisabled: vm.isClearingDraft || !vm.hasDraftContent,
+          isDisabled: vm.isClearingDraft,
           onClick: () => setConfirmClear(true),
         },
       ]}
@@ -842,6 +835,7 @@ function LoadedQuestionnairePage({
         cancelLabel="Keep draft"
         isBusy={vm.isClearingDraft}
         onConfirm={() => void handleClearDraft()}
+        returnFocusFallbackRef={headingRef}
       />
     </>
   );
@@ -878,7 +872,7 @@ function LoadedQuestionnairePage({
           headingLevel={2}
           title="Vendor not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Link href={listHref} hasUnderline>Back to vendors</Link>}
+          actions={<ActionLink href={listHref} label="Back to vendors" />}
         />
       ) : effectivePhase === "failed" || !vm.data ? (
         <PageFailure

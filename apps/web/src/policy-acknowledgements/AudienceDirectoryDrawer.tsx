@@ -5,7 +5,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -17,6 +16,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -32,13 +33,16 @@ import {
   Rows,
   TightStack,
   TokenList,
+  useTabPanelIds,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
@@ -93,6 +97,7 @@ export default function AudienceDirectoryDrawer({
 }) {
   const toast = useActionToast();
   const [tab, setTab] = useState<DirectoryTab>("groups");
+  const { tabId, panelId } = useTabPanelIds<DirectoryTab>();
 
   const [groups, setGroups] = useState<PolicyAudienceGroup[]>([]);
   const [groupsNextBefore, setGroupsNextBefore] = useState<string | null>(null);
@@ -820,7 +825,10 @@ export default function AudienceDirectoryDrawer({
       setDialogSubmitting(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
-        onCloseRef.current();
+        // A refused save in New audience group, Add directory person or Record exclusion stays in that drawer with
+        // what was typed while the drawer holds the refusal.
+        if (isAuthError(failure)) stopUnlessDeferred(() => onCloseRef.current());
+        else onCloseRef.current();
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
@@ -853,9 +861,7 @@ export default function AudienceDirectoryDrawer({
   const peopleCountText =
     peopleError || (!peopleHasLoaded && peopleLoading)
       ? undefined
-      : peoplePage > 1 || peopleNextBefore !== null
-        ? `Showing ${people.length} ${people.length === 1 ? "person" : "people"}`
-        : `${people.length} ${people.length === 1 ? "person" : "people"}`;
+      : `${people.length} ${people.length === 1 ? "person" : "people"}`;
 
   return (
     <>
@@ -875,16 +881,21 @@ export default function AudienceDirectoryDrawer({
             targeted group adds them to open rounds with their own due date.
           </Text>
 
-          <TabList value={tab} onChange={(value) => setTab(value as DirectoryTab)} aria-label="Audience directory sections">
-            <Tab value="groups" label={groupsTabLabel} />
-            <Tab value="people" label={peopleTabLabel} />
-            <Tab value="exclusions" label={exclusionsTabLabel} />
+          <TabList
+            role="tablist"
+            value={tab}
+            onChange={(value) => setTab(value as DirectoryTab)}
+            aria-label="Audience directory sections"
+          >
+            <Tab id={tabId("groups")} panelId={panelId("groups")} value="groups" label={groupsTabLabel} />
+            <Tab id={tabId("people")} panelId={panelId("people")} value="people" label={peopleTabLabel} />
+            <Tab id={tabId("exclusions")} panelId={panelId("exclusions")} value="exclusions" label={exclusionsTabLabel} />
           </TabList>
         </PeekBlock>
 
         <PeekBlock>
           {tab === "groups" && (
-            <ContentStack>
+            <ContentStack id={panelId("groups")} role="tabpanel" aria-labelledby={tabId("groups")}>
               {groupsError && (
                 <PageFailure
                   kind="load"
@@ -988,10 +999,11 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(groupsPage > 1 || groupsNextBefore !== null) && (
-                    <Pagination
-                      variant="none"
+                    <Pager
                       label="Audience group pages"
                       page={groupsPage}
+                      pageSize={REGISTER_PAGE_SIZE}
+                      itemCount={groups.length}
                       hasMore={groupsNextBefore !== null}
                       isDisabled={groupsLoading}
                       onChange={goToGroupsPage}
@@ -1003,7 +1015,7 @@ export default function AudienceDirectoryDrawer({
           )}
 
           {tab === "people" && (
-            <ContentStack>
+            <ContentStack id={panelId("people")} role="tabpanel" aria-labelledby={tabId("people")}>
               <Actions stretchBelow="narrow">
                 <Button
                   ref={addPersonBtnRef}
@@ -1147,10 +1159,11 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(peoplePage > 1 || peopleNextBefore !== null) && (
-                    <Pagination
-                      variant="none"
+                    <Pager
                       label="Directory people pages"
                       page={peoplePage}
+                      pageSize={REGISTER_PAGE_SIZE}
+                      itemCount={people.length}
                       hasMore={peopleNextBefore !== null}
                       isDisabled={peopleLoading}
                       onChange={goToPeoplePage}
@@ -1162,7 +1175,7 @@ export default function AudienceDirectoryDrawer({
           )}
 
           {tab === "exclusions" && (
-            <ContentStack>
+            <ContentStack id={panelId("exclusions")} role="tabpanel" aria-labelledby={tabId("exclusions")}>
               {exclusionsError && (
                 <PageFailure
                   kind="load"
@@ -1250,10 +1263,11 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(exclusionsPage > 1 || exclusionsNextBefore !== null) && (
-                    <Pagination
-                      variant="none"
+                    <Pager
                       label="Directory exclusion pages"
                       page={exclusionsPage}
+                      pageSize={REGISTER_PAGE_SIZE}
+                      itemCount={exclusions.length}
                       hasMore={exclusionsNextBefore !== null}
                       isDisabled={exclusionsLoading}
                       onChange={goToExclusionsPage}

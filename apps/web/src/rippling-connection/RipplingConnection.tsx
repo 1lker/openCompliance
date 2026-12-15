@@ -775,7 +775,7 @@ export default function RipplingConnection({ access }: {
           provider="rippling"
           labelledBy={headingId}
           access={access}
-          consequence="The people roster and the device disk encryption check cannot run until the server administrator connects a Rippling company with an API token."
+          consequence="The people roster and the device disk encryption check cannot run until an administrator connects a Rippling company with an API token."
         />
       </Page>
     );

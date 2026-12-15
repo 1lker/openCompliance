@@ -239,8 +239,11 @@ test("closed drawers on Frameworks, Controls and Policies add no busy or status 
 
   const expectClean = async (statuses: string[] = []) => {
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-    await expect(page.locator('[role="status"]').filter({ hasText: /\S/ })).toHaveText(statuses);
-    await expect(page.locator("dialog")).toHaveCount(0);
+    // An empty state is a status line of the page's own content, not something a drawer left behind.
+    await expect(page.locator('[role="status"]:not([data-oc-empty-state] [role="status"])').filter({ hasText: /\S/ })).toHaveText(statuses);
+    // The shell keeps its command menu's closed dialog on every page; the page's own drawers leave none.
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.locator('dialog:not([aria-label="Search and go to"])')).toHaveCount(0);
   };
 
   await page.goto("/frameworks");

@@ -54,7 +54,7 @@ function connectorSetup(view: WorkspaceView, label: string, guideAnchor: string 
 }
 
 /** What the Connectors page says of a connector the server does not set up for this workspace. */
-export const NOT_ENABLED = "Not enabled on this server";
+export const NOT_ENABLED = "Not connected";
 
 /**
  * Everything a screen shows about a provider. Typed over the contract's provider list, so a provider
@@ -304,6 +304,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Hosts and vulnerability detections",
     category: "security",
     setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
+  },
+  fleet: {
+    label: "Fleet",
+    resources: "Hosts and disk encryption",
+    category: "devices",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "fleet-setup" },
   },
   people_joins: {
     label: "People joins",

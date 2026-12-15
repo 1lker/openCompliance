@@ -80,7 +80,7 @@ async fn remediation(
 }
 
 async fn count(pool: &PgPool, sql: &str, workspace: &str) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(workspace)
         .fetch_one(pool)
         .await
@@ -362,10 +362,10 @@ async fn a_leavers_owned_work_is_listed_and_handed_over_once_to_owners_who_may_o
     assert!(records.iter().all(|(_, _, from, _, by, reason)| {
         from == LEAVER && by == "priya-admin" && reason == "Leaving the company"
     }));
-    let owner: String = sqlx::query_scalar(&format!(
+    let owner: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT definition->>'ownerMemberId' FROM ({}) current WHERE current.id = $2",
         crate::control_register::current_control_definitions()
-    ))
+    )))
     .bind(&workspace)
     .bind(controls[0])
     .fetch_one(&pool)
@@ -474,10 +474,10 @@ fn member_ids(page: &Value) -> Vec<&str> {
 }
 
 async fn control_owner(pool: &PgPool, workspace: &str, control: i64) -> String {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT definition->>'ownerMemberId' FROM ({}) current WHERE current.id = $2",
         crate::control_register::current_control_definitions()
-    ))
+    )))
     .bind(workspace)
     .bind(control)
     .fetch_one(pool)
@@ -1092,7 +1092,7 @@ async fn backend(connection: &mut PgConnection) -> i32 {
 }
 
 async fn lock(connection: &mut PgConnection, sql: &str, workspace: &str, id: &str) {
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(workspace)
         .bind(id)
         .execute(connection)

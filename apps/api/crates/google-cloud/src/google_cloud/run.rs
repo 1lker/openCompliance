@@ -12,10 +12,13 @@ use super::{
     rules, schedule,
     source::{Fetch, Google, SourceError},
 };
-use crate::connector_contract::{
-    CoverageReason, Provider,
-    health::{self, HealthChange, HealthState},
-    store,
+use crate::{
+    connector_contract::{
+        CoverageReason, Provider,
+        health::{self, HealthChange, HealthState},
+        store,
+    },
+    connector_inventory::{self, CollectionState},
 };
 
 /// How the run ended, for the run record and health.
@@ -31,6 +34,11 @@ pub struct Summary {
     /// Organization scope: the projects the walk listed, when it listed every one of them.
     /// The connection shows these as the projects in scope.
     pub listed: Option<Vec<String>>,
+    /// The connector's inventory change time when the run started. Every write checks the
+    /// connector is still connected and unchanged since, so a disconnect and a reconnect during
+    /// one project's read still stop the run. `None` before the run claimed one (only the
+    /// disconnect is checked then).
+    inventory_fence: Option<Option<DateTime<Utc>>>,
 }
 
 impl Summary {
@@ -64,6 +72,9 @@ pub enum RunError {
     /// The run was closed as incomplete while it read, because its lease ran out. It records
     /// nothing more: the run that replaced it owns the results.
     Closed,
+    /// An operator disconnected the connector in the inventory. The run records nothing more,
+    /// neither checks nor health.
+    Disconnected,
     Database(sqlx::Error),
 }
 
@@ -102,6 +113,7 @@ pub async fn collect_and_record(
     // Resolve per-workspace Essential Eight test settings once before network I/O so the DB
     // connection is returned to the pool before calling Google APIs.
     let e8_settings = resolve_e8_settings(pool, &config.workspace).await?;
+    let inventory_fence = claim_fence(pool, &config.workspace).await?;
     let log_window_hours = e8_settings.app_control_log_window_hours();
     let listed = collect::projects(fetch, &config.scope).await;
     let first_gap = listed.gaps.first().map(|gap| gap.reason());
@@ -111,6 +123,7 @@ pub async fn collect_and_record(
         health_gap: first_gap,
         refused: false,
         listed: None,
+        inventory_fence: Some(inventory_fence),
     };
     let read: Vec<String> = listed
         .projects
@@ -229,8 +242,53 @@ fn record_result_gaps(
     }
 }
 
+/// The connector's inventory change time as the run starts, or `Disconnected` when an operator
+/// disconnected it.
+async fn claim_fence(pool: &PgPool, workspace: &str) -> Result<Option<DateTime<Utc>>, RunError> {
+    let mut tx = pool.begin().await?;
+    let fence =
+        connector_inventory::lock_connected_fence(&mut tx, workspace, Provider::GoogleCloud)
+            .await?;
+    tx.commit().await?;
+    match fence {
+        connector_inventory::ConnectedFence::Connected(fence) => Ok(fence),
+        connector_inventory::ConnectedFence::Disconnected => Err(RunError::Disconnected),
+    }
+}
+
+/// Holds the connector's inventory row until the caller's transaction ends, after a disconnect
+/// that has not committed yet, and refuses the write once the connector is disconnected or
+/// its inventory row changed since the run started.
+async fn require_connected(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    fence: Option<Option<DateTime<Utc>>>,
+) -> Result<(), RunError> {
+    let connected = match fence {
+        Some(fence) => {
+            connector_inventory::lock_connected_since(
+                connection,
+                workspace,
+                Provider::GoogleCloud,
+                fence,
+            )
+            .await?
+        }
+        None => {
+            connector_inventory::lock_provider(&mut *connection, workspace, Provider::GoogleCloud)
+                .await?;
+            !connector_inventory::disconnected_held(connection, workspace, Provider::GoogleCloud)
+                .await?
+        }
+    };
+    if !connected {
+        return Err(RunError::Disconnected);
+    }
+    Ok(())
+}
+
 /// Records one project's results. A run keeps its lease and holds itself open for the whole
-/// write; a run that was closed records nothing.
+/// write; a run that was closed, or whose connector was disconnected, records nothing.
 async fn record(
     pool: &PgPool,
     workspace: &str,
@@ -240,6 +298,7 @@ async fn record(
     summary: &mut Summary,
 ) -> Result<(), RunError> {
     let mut tx = pool.begin().await?;
+    require_connected(&mut tx, workspace, summary.inventory_fence).await?;
     if let Some(run) = run
         && !schedule::renew_lease(&mut tx, workspace, run).await?
     {
@@ -256,13 +315,27 @@ async fn record(
 }
 
 /// Runs the tests once for the configured scope and records the run, checks and health.
-/// A run that cannot read records insufficient evidence; it never stops the schedule.
+/// A run that cannot read records insufficient evidence; it never stops the schedule. A
+/// disconnected connector reads nothing.
 pub async fn execute(
     pool: &PgPool,
     config: &Config,
     client: &reqwest::Client,
     run_id: i64,
 ) -> Result<Summary, RunError> {
+    let state = {
+        let mut connection = pool.acquire().await?;
+        connector_inventory::collection_state(
+            &mut connection,
+            &config.workspace,
+            Provider::GoogleCloud,
+            true,
+        )
+        .await?
+    };
+    if state == CollectionState::Disconnected {
+        return Err(RunError::Disconnected);
+    }
     let summary = match auth::tokens(client, &config.credentials).await {
         Ok(tokens) => {
             let google = Google::new(client.clone(), tokens);
@@ -277,6 +350,7 @@ pub async fn execute(
                 health_gap: Some(reason.reason()),
                 refused: matches!(error, AuthError::Unreadable | AuthError::Refused),
                 listed: None,
+                inventory_fence: Some(claim_fence(pool, &config.workspace).await?),
             };
             match &config.scope {
                 Scope::Projects(ids) => {
@@ -323,8 +397,8 @@ pub async fn execute(
     Ok(summary)
 }
 
-/// Records how the run ended and the health it left. A run that was closed meanwhile
-/// records neither.
+/// Records how the run ended and the health it left. A run that was closed meanwhile, or
+/// whose connector was disconnected, records neither.
 pub async fn finish(
     pool: &PgPool,
     config: &Config,
@@ -332,6 +406,7 @@ pub async fn finish(
     summary: &Summary,
 ) -> Result<(), RunError> {
     let mut tx = pool.begin().await?;
+    require_connected(&mut tx, &config.workspace, summary.inventory_fence).await?;
     let finished = sqlx::query(
         "UPDATE google_cloud_runs
          SET finished_at = statement_timestamp(), projects = $3, complete = $4, listed_projects = $5

@@ -53,6 +53,7 @@ import {
   type PagerdutyTestSummary,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const PAGERDUTY_MARK = { kind: "connector", id: "pagerduty" } as const;
 
@@ -379,12 +380,7 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={PAGERDUTY_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The PagerDuty connection is not available"
-          description="Only an operator of this workspace can see the PagerDuty connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }
@@ -411,7 +407,7 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
           provider="pagerduty"
           labelledBy={headingId}
           access={access}
-          consequence="On-call coverage, incident lifecycle, post-incident review and audit trail checks cannot run until the server administrator connects a PagerDuty account with an operator-managed API key or OAuth client secret file."
+          consequence="On-call coverage, incident lifecycle, post-incident review and audit trail checks cannot run until an administrator connects a PagerDuty account with an operator-managed API key or OAuth client secret file."
           permissions={(
             <PagerDutyAccessRegion
               scopes={connection.scopes}

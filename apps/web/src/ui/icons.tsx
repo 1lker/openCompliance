@@ -2,6 +2,8 @@ import { registerIcons } from "@astryxdesign/core/Icon";
 import {
   Archive,
   ArchiveX,
+  ArrowLeft,
+  ArrowRight,
   BadgeCheck,
   Ban,
   Bell,
@@ -35,6 +37,7 @@ import {
   IdCard,
   KeyRound,
   ListChecks,
+  Lock,
   Mail,
   MailCheck,
   MailMinus,
@@ -66,6 +69,8 @@ const iconProps = { size: "1em", "aria-hidden": true } as const;
  */
 const ocIcons = {
   "oc:home": <House {...iconProps} />,
+  "oc:goTo": <ArrowRight {...iconProps} />,
+  "oc:goBack": <ArrowLeft {...iconProps} />,
   "oc:evidence": <FileCheck {...iconProps} />,
   "oc:controls": <ShieldCheck {...iconProps} />,
   "oc:frameworks": <BookOpen {...iconProps} />,
@@ -124,6 +129,7 @@ const ocIcons = {
   "oc:themeDark": <Moon {...iconProps} />,
   "oc:themeSystem": <Monitor {...iconProps} />,
   "oc:sidebar": <PanelLeft {...iconProps} />,
+  "oc:locked": <Lock {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

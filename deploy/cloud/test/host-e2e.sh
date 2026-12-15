@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs the host script's steps against a real Docker with a real image, without a cloud: secrets,
 # the placeholder certificate, Compose settings, the stack behind the HTTPS proxy, the first
-# administrator's link or code, a backup, a certificate deployment and a second run.
+# administrator's link or code, a backup, a certificate deployment, a second run, and a connector
+# secret file installed as deploy/cloud/README.md says.
 # Needs root, Docker with Compose, curl and openssl. It does not install packages, touch disks or
 # call Let's Encrypt.
 #   sudo deploy/cloud/test/host-e2e.sh IMAGE TAG
@@ -27,7 +28,8 @@ check() {
 mkdir -p "$root/etc" "$root/data" "$root/lib"
 # A copy of the checkout, as on a server, so the generated .env stays out of the repository.
 mkdir -p "$root/src"
-(cd "$repo" && git ls-files -z | xargs -0 -I{} cp --parents -p {} "$root/src/")
+# Without -p and under umask 077, as cloud-init and git leave a checkout on a server.
+(umask 077 && cd "$repo" && git ls-files -z | xargs -0 -I{} cp --parents {} "$root/src/")
 cat >"$root/etc/deploy.env" <<CFG
 OC_CLOUD='generic'
 OC_DOMAIN='$domain'
@@ -45,7 +47,9 @@ ready() { curl -fsS -k --noproxy "*" --max-time 10 --resolve "$domain:443:127.0.
 load_config
 ensure_secrets
 ensure_placeholder_certificate app "$OC_DOMAIN"
+readable_checkout
 write_compose_env
+check "the proxy can read its entrypoint" test "$(stat -c '%a' "$OC_SRC/deploy/nginx/entrypoint.sh")" = 644
 check "the encryption secret belongs to the app user only" \
     test "$(stat -c '%u %a' "$OC_DATA/secrets/encryption-secret")" = "10001 400"
 check "the TLS key belongs to the proxy user only" test "$(stat -c '%u %a' "$OC_DATA/tls/app/privkey.pem")" = "101 400"
@@ -88,6 +92,20 @@ write_compose_env
 start_stack
 check "a second run keeps the generated secrets" test "$before" = "$(cat "$OC_DATA/secrets/postgres-password")"
 check "the app is still ready after a second run" ready
+
+# A connector secret file as deploy/cloud/README.md tells an operator to install it: on the data
+# disk, owned by the app user (UID 10001), mode 0400, named in settings.env with its overlay. The
+# connector itself stays off without shared sign-in, so the app reads the file in a one-off
+# container started from the same Compose files rather than in the running stack.
+connector_secret="$OC_DATA/secrets/snyk-api-token"
+openssl rand -hex 24 >"$root/lib/snyk-api-token"
+install -o 10001 -g 10001 -m 0400 "$root/lib/snyk-api-token" "$connector_secret"
+printf 'OC_CONNECTORS=snyk\nOPEN_COMPLIANCE_SNYK_API_TOKEN_FILE=%s\n' "$connector_secret" >"$OC_DATA/settings.env"
+load_config
+write_compose_env
+check "OC_CONNECTORS adds the connector's overlay" grep -q '^COMPOSE_FILE=.*deploy/compose/snyk.yaml' "$OC_SRC/.env"
+check "the app user reads the connector secret file the server installed" \
+    sh -c "test \"\$(cd '$OC_SRC' && docker compose run --rm --no-deps -T --entrypoint cat app /run/secrets/snyk_api_token)\" = \"\$(cat '$root/lib/snyk-api-token')\""
 
 [ "$failures" = 0 ] || { printf '%s check(s) failed\n' "$failures"; compose logs --tail 50; exit 1; }
 printf 'all checks passed\n'

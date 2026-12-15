@@ -118,6 +118,7 @@ pub(super) async fn seed(
         risk(app, operator, risk_text, &scope, (treatment, revision)).await?;
     }
     vendors(app, operator, first_day).await?;
+    responsibilities(app, operator).await?;
     disclosure_policy(app, operator).await?;
     for entry in [&repository, &service, &production, &entity] {
         send(
@@ -155,7 +156,7 @@ pub(super) async fn seed(
 
     // Evidence requests may not be due before today, so this one is due on the day the program
     // is completed, normally its first day, and is overdue from the next.
-    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today: NaiveDate = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&state.pool)
         .await?;
     seed_dsrs(app, state, operator, &service, today).await?;
@@ -174,7 +175,7 @@ pub(super) async fn seed(
     Ok(())
 }
 
-fn write(actor: &Actor, request_id: &str, extra: Value) -> Value {
+pub(super) fn write(actor: &Actor, request_id: &str, extra: Value) -> Value {
     let mut body = json!({
         "workspaceId": WORKSPACE, "memberId": actor.member_id, "requestId": request_id,
     });
@@ -346,12 +347,12 @@ async fn current_revision(
     Ok(latest(&revisions(app, operator, control).await?)?)
 }
 
-fn days_before(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
+pub(super) fn days_before(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
     day.checked_sub_days(Days::new(days))
         .ok_or_else(|| io::Error::other("the example program date is out of range"))
 }
 
-fn days_after(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
+pub(super) fn days_after(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
     day.checked_add_days(Days::new(days))
         .ok_or_else(|| io::Error::other("the example program date is out of range"))
 }
@@ -589,6 +590,86 @@ async fn vendors(
     Ok(())
 }
 
+/// Names who is accountable for each part of the program: ilker runs the program, security and
+/// infrastructure, Caner holds people operations, and privacy was handed from ilker to Caner,
+/// so the history shows a handover. A responsibility already past the revision a step writes is
+/// left as the workspace holds it.
+async fn responsibilities(app: &Router, operator: &Actor) -> Result<(), Box<dyn Error>> {
+    let listed = request(
+        app,
+        operator,
+        Method::GET,
+        "/api/program/responsibilities",
+        None,
+    )
+    .await?;
+    let steps: [(&str, &str, i64, &str); 6] = [
+        (
+            "program",
+            roster::OPERATOR,
+            0,
+            "example-responsibility-program",
+        ),
+        (
+            "information_security",
+            roster::OPERATOR,
+            0,
+            "example-responsibility-information-security",
+        ),
+        (
+            "infrastructure",
+            roster::OPERATOR,
+            0,
+            "example-responsibility-infrastructure",
+        ),
+        (
+            "people_operations",
+            roster::PARTICIPANT,
+            0,
+            "example-responsibility-people-operations",
+        ),
+        (
+            "privacy",
+            roster::OPERATOR,
+            0,
+            "example-responsibility-privacy",
+        ),
+        (
+            "privacy",
+            roster::PARTICIPANT,
+            1,
+            "example-responsibility-privacy-handover",
+        ),
+    ];
+    for (key, holder, revision, request_id) in steps {
+        let Some(current) = listed["responsibilities"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|item| item["key"] == key)
+        else {
+            return Err(io::Error::other(format!("responsibility {key} is not listed")).into());
+        };
+        if current["revision"].as_i64().unwrap_or_default() > revision {
+            continue;
+        }
+        request(
+            app,
+            operator,
+            Method::PUT,
+            &format!("/api/program/responsibilities/{key}"),
+            Some(json!({
+                "workspaceId": WORKSPACE, "memberId": operator.member_id,
+                "requestId": request_id, "expectedRevision": revision,
+                "name": current["name"], "description": current["description"],
+                "holderMemberId": holder,
+            })),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 /// The vulnerability disclosure policy from SECURITY.md, reviewed and published.
 async fn disclosure_policy(app: &Router, operator: &Actor) -> Result<(), Box<dyn Error>> {
     let (title, content, request) = text::DISCLOSURE_POLICY;
@@ -604,6 +685,23 @@ async fn disclosure_policy(app: &Router, operator: &Actor) -> Result<(), Box<dyn
     )
     .await?;
     let policy = string(&created["revision"], "policyId")?;
+    publish_policy(
+        app,
+        operator,
+        policy,
+        request,
+        "Matches SECURITY.md in the repository.",
+    )
+    .await
+}
+
+pub(super) async fn publish_policy(
+    app: &Router,
+    operator: &Actor,
+    policy: &str,
+    request: &str,
+    reason: &str,
+) -> Result<(), Box<dyn Error>> {
     let revision = format!("/api/program/policies/{policy}/revisions/1");
     send(
         app,
@@ -614,7 +712,7 @@ async fn disclosure_policy(app: &Router, operator: &Actor) -> Result<(), Box<dyn
             &format!("{request}-review"),
             json!({
                 "decision": "approved",
-                "reason": "Matches SECURITY.md in the repository.",
+                "reason": reason,
                 "singleOperator": true,
             }),
         ),

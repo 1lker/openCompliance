@@ -54,14 +54,15 @@ resource "aws_security_group" "web" {
   name        = "${var.name}-web"
   description = "Open Compliance HTTPS and the Lets Encrypt challenge"
   vpc_id      = aws_vpc.main.id
-  ingress {
+  # Public on purpose: this is the web server. nosemgrep silences "allows public ingress" here.
+  ingress { # nosemgrep
     description = "Lets Encrypt HTTP-01 challenge and the redirect to HTTPS"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
-  ingress {
+  ingress { # nosemgrep
     description = "Open Compliance over HTTPS"
     from_port   = 443
     to_port     = 443
@@ -71,6 +72,7 @@ resource "aws_security_group" "web" {
   # The server needs outbound HTTPS to many hosts: packages, the image registry, Let's Encrypt and S3.
   #trivy:ignore:AWS-0104
   egress {
+    description = "Outbound HTTPS to packages, the image registry, Lets Encrypt and S3"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"

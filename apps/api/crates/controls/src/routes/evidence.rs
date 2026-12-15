@@ -12,7 +12,7 @@ use open_compliance_core::route_guard::{
 
 use crate::{
     check_drafts, check_review, connector_record, control_register, evidence_documents,
-    evidence_upload, external_findings, framework_packs, restore_drills,
+    evidence_forms, evidence_upload, external_findings, framework_packs, restore_drills,
 };
 
 pub(super) fn routes() -> ApiRoutes {
@@ -121,6 +121,21 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
+            "/external-findings/message-templates",
+            route_guard::get(
+                Members(ADMINISTER.or(&[Role::Reviewer])),
+                external_findings::templates::list_templates,
+            )
+            .post(Members(ADMINISTER), external_findings::templates::create_template)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/external-findings/message-templates/{id}",
+            route_guard::put(Members(ADMINISTER), external_findings::templates::update_template)
+            .delete(Members(ADMINISTER), external_findings::templates::delete_template)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
             "/external-findings/{id}",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Tester])),
@@ -194,6 +209,11 @@ pub(super) fn routes() -> ApiRoutes {
                 Token(Scope::UploadEvidence),
                 evidence_upload::upload_to_evidence_request,
             ),
+        )
+        .route(
+            "/evidence-forms",
+            route_guard::post(MembersRecordingRefusals(OWN_CONTROLS), evidence_forms::submit)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/documents",
@@ -271,6 +291,10 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests",
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::control_tests::read),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/crosswalks",
+            route_guard::get(Members(MANAGE_PROGRAM), framework_packs::crosswalks::read),
         )
         .route(
             "/framework-packs/{origin}/{framework}/{edition}/readiness",

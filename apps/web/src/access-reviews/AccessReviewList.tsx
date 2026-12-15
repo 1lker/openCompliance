@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,8 +7,9 @@ import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { ContentStack, InlineFacts, Page, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
+import { ContentStack, EmptyState, InlineFacts, Page, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { personFact } from "../ui/Person";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -109,6 +109,7 @@ export default function AccessReviewList({
       toolbar={(
         <ViewTabs
           label="Review status"
+          level="secondary"
           tabs={TABS.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id }) }))}
           currentId={route.status}
           onSelect={(id) => onNavigateSearch(
@@ -136,11 +137,13 @@ export default function AccessReviewList({
         {records.page && reviews.length === 0 ? (
           <EmptyState
             headingLevel={2}
-            title={route.status === "completed" ? "No signed-off reviews yet" : "No open access reviews"}
-            description={route.status === "completed"
+            variant="first-use"
+            hint={route.status === "completed"
               ? "A review appears here once every account is decided, every removal is recorded and it is signed off."
               : "Start a review to have someone confirm who should keep access to a system."}
-          />
+          >
+            {route.status === "completed" ? "No signed-off reviews yet" : "No open access reviews"}
+          </EmptyState>
         ) : reviews.length > 0 ? (
           <RegisterTable
             kind="records"
@@ -151,6 +154,7 @@ export default function AccessReviewList({
             isOneColumnList
             pagination={(
               <RecordPages label="Access review pages" page={records.pageNumber} hasMore={records.hasNext}
+                pageSize={REGISTER_PAGE_SIZE} itemCount={reviews.length}
                 isDisabled={records.busy} onChange={records.goTo}
                 failure={records.pageFailed
                   ? { title: "Could not load this page of access reviews.", onRetry: records.retryPage, isRetrying: records.busy }

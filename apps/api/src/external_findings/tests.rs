@@ -166,6 +166,107 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         .status(),
         StatusCode::FORBIDDEN,
     );
+    let templates = format!("{FINDINGS}/message-templates");
+    let template = json!({
+        "workspaceId": workspace, "memberId": "operator", "requestId": "reply-one",
+        "title": "Scope confirmation", "message": "Please confirm the scope."
+    });
+    assert_eq!(
+        call(&app, &templates, &auditor, Some(template.clone()))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, saved) = call(&app, &templates, &operator, Some(template.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        call(&app, &templates, &operator, Some(template.clone())).await,
+        (StatusCode::OK, saved.clone())
+    );
+    assert_eq!(
+        call(&app, &templates, &auditor, None).await,
+        (StatusCode::OK, json!([saved]))
+    );
+    assert_eq!(
+        call(&app, &templates, &foreign, None).await,
+        (StatusCode::OK, json!([]))
+    );
+
+    let item = format!("{templates}/{}", saved["id"].as_str().unwrap());
+    let mut change = template.clone();
+    change["requestId"] = json!("reply-two");
+    change["revision"] = json!(1);
+    change["message"] = json!("Please confirm the new scope.");
+    assert_eq!(
+        call(&app, &templates, &operator, Some(change.clone()))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut foreign_change = change.clone();
+    foreign_change["workspaceId"] = json!(other_workspace);
+    for method in ["PUT", "DELETE"] {
+        let send = |path: String, cookie: &str, body: &Value| {
+            app.clone().oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+        };
+        assert_eq!(
+            send(item.clone(), &auditor, &change)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        for path in [item.clone(), format!("{templates}/missing")] {
+            let response = send(path, &foreign, &foreign_change).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            assert_eq!(
+                to_bytes(response.into_body(), 1024).await.unwrap(),
+                r#"{"error":"not_found"}"#
+            );
+        }
+    }
+    let (status, updated) = edit(&app, &item, &operator, change.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["revision"], 2);
+    assert_eq!(updated["message"], change["message"]);
+    assert_eq!(
+        edit(&app, &item, &operator, change.clone()).await.0,
+        StatusCode::CONFLICT
+    );
+    for (revision, expected) in [(1, StatusCode::CONFLICT), (2, StatusCode::NO_CONTENT)] {
+        change["revision"] = json!(revision);
+        let response = app
+            .clone()
+            .oneshot(
+                Request::delete(&item)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::COOKIE, &operator)
+                    .body(Body::from(change.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+    assert_eq!(
+        call(&app, &templates, &operator, Some(template)).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(call(&app, &templates, &auditor, None).await.1, json!([]));
+    let events: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id = $1 AND member_id = 'operator' AND kind LIKE 'finding_template_%'")
+        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    assert_eq!(events, 3);
+
     let mut invalid_roles = create.clone();
     invalid_roles["testerMemberId"] = json!("foreign-tester");
     let missing = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -203,6 +304,40 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     let id = finding["id"].as_str().unwrap().to_owned();
     let detail = format!("{FINDINGS}/{id}");
     let reports = format!("{detail}/reports");
+    let mut regression = create.clone();
+    regression["regressionOf"] = json!(id);
+    regression["testerMemberId"] = json!("other-tester");
+    regression["requestId"] = json!("recurring");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression.clone()))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut malformed = regression.clone();
+    malformed["regressionOf"] = json!("\0");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(malformed)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&app, FINDINGS, &tester, Some(regression.clone()))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let mut foreign_regression = regression.clone();
+    foreign_regression["workspaceId"] = json!(other_workspace);
+    foreign_regression["testerMemberId"] = json!("foreign-tester");
+    foreign_regression["remediationOwnerMemberId"] = json!("operator");
+    let mut absent = foreign_regression.clone();
+    absent["regressionOf"] = json!("missing");
+    assert_eq!(
+        call(&app, FINDINGS, &foreign, Some(foreign_regression)).await,
+        missing
+    );
+    assert_eq!(call(&app, FINDINGS, &foreign, Some(absent)).await, missing);
+
     for (cookie, refused) in [
         (&auditor, &wrong_role),
         (&foreign, &missing),
@@ -321,6 +456,32 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         call(&app, "/api/check-summaries", &auditor, None).await.1["checks"][0]["id"],
         "private"
     );
+
+    let (status, child) = call(&app, FINDINGS, &operator, Some(regression.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{child}");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression.clone())).await,
+        (StatusCode::OK, child.clone())
+    );
+    regression["regressionOf"] = Value::Null;
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression)).await.0,
+        StatusCode::CONFLICT
+    );
+    let child_path = format!("{FINDINGS}/{}", child["id"].as_str().unwrap());
+    let earlier = call(&app, &child_path, &operator, None).await.1;
+    assert_eq!(earlier["recurrences"][0]["id"], id);
+    assert_eq!(earlier["recurrences"][0]["earlier"], true);
+    assert_eq!(
+        call(&app, &detail, &operator, None).await.1["recurrences"][0]["id"],
+        child["id"]
+    );
+    for (path, cookie) in [(&child_path, &other_tester), (&detail, &tester)] {
+        let (status, visible) = call(&app, path, cookie, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(visible.get("recurrences").is_none());
+        assert!(visible.get("regressionOf").is_none());
+    }
 
     crate::members::codes::revoke(&pool, &workspace, "tester")
         .await
@@ -726,6 +887,8 @@ async fn external_findings_list_filters_search_and_status_across_pages() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids_of(&tester_hit), ["f-051"]);
     assert_eq!(tester_hit["total"], 1);
+    assert_eq!(tester_hit["access"]["workspaceId"], workspace);
+    assert_eq!(tester_hit["access"]["memberId"], "tester");
 
     let (status, tester_unassigned) =
         call(&app, &format!("{FINDINGS}?q=qux-99"), &tester, None).await;
@@ -738,6 +901,24 @@ async fn external_findings_list_filters_search_and_status_across_pages() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids_of(&other_tester_res), Vec::<String>::new());
     assert_eq!(other_tester_res["total"], 0);
+
+    // Searching does not count as viewing a finding. Opening the result does.
+    let reads = "SELECT external_finding_id FROM access_events
+                 WHERE workspace_id = $1 AND kind = 'external_finding_read'";
+    let before = sqlx::query_scalar::<_, Option<String>>(reads)
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(before.is_empty());
+    let (status, _) = call(&app, &format!("{FINDINGS}/f-051"), &tester, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let after = sqlx::query_scalar::<_, Option<String>>(reads)
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(after, [Some("f-051".to_owned())]);
 
     // Invalid filter queries return 400 invalid_request.
     let too_long_q = "a".repeat(161);
@@ -1094,6 +1275,7 @@ async fn a_new_remediation_owner_takes_over_the_open_task_the_previous_owner_hel
     let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
     let owner = sign_in(&app, &pool, &workspace, "owner", Role::Operator, None).await;
     let next_owner = sign_in(&app, &pool, &workspace, "next-owner", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "third", Role::Operator, None).await;
     // An administrator alone may not own a remediation task.
     sign_in(
         &app,
@@ -1194,34 +1376,106 @@ async fn a_new_remediation_owner_takes_over_the_open_task_the_previous_owner_hel
     );
     assert_eq!(finding_task().await["owner"]["id"], "owner");
 
-    // A new owner who may not own a remediation task leaves it with the owner who holds it; so does any new owner
-    // while the task is held by a member other than the previous owner.
-    for (request, to) in [
-        ("to-administrator", "administrator"),
-        ("to-next", "next-owner"),
-    ] {
-        let (status, edited) = edit(&app, &detail, &operator, reown(request, to)).await;
-        assert_eq!(status, StatusCode::OK, "{edited}");
-        assert_eq!(edited["remediationOwnerMemberId"], to);
-        assert_eq!(finding_task().await["owner"]["id"], "owner");
-    }
+    let assigned_entries = |task: &Value| {
+        task["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|entry| entry["kind"] == "assigned")
+            .count()
+    };
+
+    // A new owner who may not own a remediation task leaves it with the owner who holds it.
+    let (status, edited) = edit(
+        &app,
+        &detail,
+        &operator,
+        reown("to-administrator", "administrator"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["remediationOwnerMemberId"], "administrator");
+    assert_eq!(finding_task().await["owner"]["id"], "owner");
+    // The task left behind follows the next owner change.
+    let (status, _) = edit(&app, &detail, &operator, reown("to-next", "next-owner")).await;
+    assert_eq!(status, StatusCode::OK);
+    let followed = finding_task().await;
+    assert_eq!(followed["owner"]["id"], "next-owner", "{followed}");
+    assert_eq!(assigned_entries(&followed), 2, "{followed}");
+
+    // A task given directly to another member stays with them when the finding's owner changes.
+    let (status, reassigned) = call(
+        &app,
+        "/api/remediations",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "direct-task",
+            "sourceKind": "external_finding", "sourceId": id, "ownerMemberId": "owner"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reassigned}");
+    let (status, _) = edit(&app, &detail, &operator, reown("to-third", "third")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finding_task().await["owner"]["id"], "owner");
     let (status, _) = edit(&app, &detail, &operator, reown("back-to-owner", "owner")).await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(assigned_entries(&finding_task().await), 3);
 
     // The open task moves with its owner, in the task's history and the new owner's work.
-    let (status, edited) = edit(&app, &detail, &operator, reown("moves-task", "next-owner")).await;
+    let moves = reown("moves-task", "next-owner");
+    let (status, edited) = edit(&app, &detail, &operator, moves.clone()).await;
     assert_eq!(status, StatusCode::OK, "{edited}");
     let moved = finding_task().await;
     assert_eq!(moved["owner"]["id"], "next-owner", "{moved}");
     let history = moved["history"].as_array().unwrap();
-    assert_eq!(history.len(), 2, "{moved}");
-    assert_eq!(history[1]["kind"], "assigned");
-    assert_eq!(history[1]["actor"]["id"], "operator");
-    assert_eq!(history[1]["owner"]["id"], "next-owner");
+    assert_eq!(assigned_entries(&moved), 4, "{moved}");
+    let last = history
+        .iter()
+        .rev()
+        .find(|entry| entry["kind"] == "assigned")
+        .unwrap();
+    assert_eq!(last["actor"]["id"], "operator");
+    assert_eq!(last["owner"]["id"], "next-owner");
     let (_, work) = call(&app, "/api/my-work", &next_owner, None).await;
     assert!(lists_task(&work), "{work}");
     let (_, work) = call(&app, "/api/my-work", &owner, None).await;
     assert!(!lists_task(&work), "{work}");
+    // Replaying the edit that moved the task returns the finding and records no second assignment.
+    let (status, replayed) = edit(&app, &detail, &operator, moves).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["remediationOwnerMemberId"], "next-owner");
+    let after_replay = finding_task().await;
+    assert_eq!(after_replay["owner"]["id"], "next-owner");
+    assert_eq!(assigned_entries(&after_replay), 4, "{after_replay}");
+
+    // A task whose owner was removed follows the next owner change.
+    sqlx::query(
+        "UPDATE remediation_tasks SET owner_member_id = NULL WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(task_id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _) = edit(
+        &app,
+        &detail,
+        &operator,
+        reown("ownerless-to-third", "third"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finding_task().await["owner"]["id"], "third");
+    let (status, _) = edit(
+        &app,
+        &detail,
+        &operator,
+        reown("third-to-next", "next-owner"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(finding_task().await["owner"]["id"], "next-owner");
 
     // A recorded fix waits for verification with the member who recorded it.
     let document: i64 = sqlx::query_scalar(
@@ -1271,14 +1525,5 @@ async fn a_new_remediation_owner_takes_over_the_open_task_the_previous_owner_hel
     assert_eq!(status, StatusCode::OK);
     let closed = finding_task().await;
     assert_eq!(closed["owner"]["id"], "next-owner", "{closed}");
-    assert_eq!(
-        closed["history"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|entry| entry["kind"] == "assigned")
-            .count(),
-        2,
-        "{closed}"
-    );
+    assert_eq!(assigned_entries(&closed), 6, "{closed}");
 }

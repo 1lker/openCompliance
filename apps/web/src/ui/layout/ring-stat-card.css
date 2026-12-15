@@ -1,0 +1,70 @@
+/* RingStatCard and ProgressRing (ui/layout/RingStatCard.tsx): one fraction as a ring in the accent ink. */
+
+.oc-ring-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+  block-size: 100%;
+}
+
+.oc-ring-stat-card-head {
+  min-block-size: var(--spacing-7);
+}
+
+.oc-ring-stat-card-body {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-5);
+  margin-block: auto;
+}
+
+.oc-ring-stat-card-context {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+.oc-progress-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: calc(var(--spacing-12) * 2.5);
+  block-size: calc(var(--spacing-12) * 2.5);
+}
+
+.oc-progress-ring > svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  transform: rotate(-90deg);
+}
+
+.oc-progress-ring-track,
+.oc-progress-ring-arc {
+  fill: none;
+  stroke-width: 9;
+}
+
+.oc-progress-ring-track {
+  stroke: var(--color-background-gray);
+}
+
+.oc-progress-ring-arc {
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+}
+
+.oc-progress-ring-centre {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* Inside the ring's stroke: a long count wraps rather than run under the arc. */
+  max-inline-size: 76%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

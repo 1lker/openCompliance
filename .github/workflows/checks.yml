@@ -46,6 +46,23 @@ jobs:
       - run: pnpm --dir apps/web lint
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      # The database tests run many scratch databases in parallel, and a
+      # migration test holds a lock on every table it rewrites. With the image
+      # default (64 locks x 100 connections) the shared lock table fills up and
+      # PostgreSQL answers "out of shared memory" (SQLSTATE 53200). A service
+      # container takes no server flags, so set it and restart the container.
+      - name: Give the test database a larger lock table
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          PG_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+        run: |
+          psql "$PG_URL" -c "ALTER SYSTEM SET max_locks_per_transaction = 512"
+          docker restart "$PG_CONTAINER"
+          for _ in $(seq 1 30); do
+            pg_isready -h 127.0.0.1 -p 5432 -U postgres && break
+            sleep 1
+          done
+          test "$(psql "$PG_URL" -tAc 'SHOW max_locks_per_transaction')" = 512
       - name: Test database-backed permission boundaries
         run: scripts/test-database.sh postgres://postgres:postgres@127.0.0.1:5432/postgres
       - name: Check generated API contract

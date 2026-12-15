@@ -211,6 +211,49 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
     .await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
 
+    let form = |id: &str| {
+        json!({
+            "workspaceId":workspace,"memberId":"omar","requestId":"minutes",
+            "evidence":{"evidenceOn":"2026-01-01","controls":[{"id":id,"revision":1}],
+                "answers":{"kind":"not_applicable","form":"board_minutes","reason":"No meeting"}}
+        })
+    };
+    let path = "/api/evidence-forms";
+    assert_eq!(
+        call(&app, Method::POST, path, &owner, Some(form(&other))).await,
+        wrong_role()
+    );
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign_manager = sign_in_as(
+        &pool,
+        &app,
+        &foreign_workspace,
+        "priya",
+        Role::Operator,
+        &[],
+    )
+    .await;
+    let foreign = control(
+        &app,
+        &foreign_workspace,
+        ("priya", &foreign_manager),
+        "priya",
+    )
+    .await;
+    let missing = send(
+        &app,
+        Method::POST,
+        path,
+        &owner,
+        Some(form("9223372036854775807")),
+    )
+    .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        send(&app, Method::POST, path, &owner, Some(form(&foreign))).await,
+        missing
+    );
+
     // Reads the other control, and is refused changing it or adding evidence to it.
     let (status, read) = call(
         &app,
@@ -388,6 +431,9 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::GET, "/api/connectors/kandji"),
         (Method::POST, "/api/connectors/kandji/runs"),
         (Method::POST, "/api/connectors/kandji/schedule"),
+        (Method::GET, "/api/connectors/fleet"),
+        (Method::POST, "/api/connectors/fleet/runs"),
+        (Method::POST, "/api/connectors/fleet/schedule"),
         (Method::GET, "/api/connectors/azure-devops"),
         (Method::POST, "/api/connectors/azure-devops/connect"),
         (Method::POST, "/api/connectors/azure-devops/disconnect"),
@@ -827,6 +873,8 @@ fn migrator_before(version: i64) -> Migrator {
         ignore_missing: all.ignore_missing,
         locking: all.locking,
         no_tx: all.no_tx,
+        table_name: all.table_name.clone(),
+        create_schemas: all.create_schemas.clone(),
     }
 }
 
@@ -837,7 +885,7 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let schema = format!("upgrade_{}", &access::random_token().unwrap()[..16]);
     let admin = crate::test_support::connect_test_pool(&url).await;
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -847,7 +895,9 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(&search_path[..]))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -939,7 +989,7 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
     }
     drop(app);
     pool.close().await;
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();
@@ -969,6 +1019,7 @@ const NETLIFY: &str = "/api/connectors/netlify";
 const INTUNE: &str = "/api/connectors/intune";
 const JAMF_PRO: &str = "/api/connectors/jamf-pro";
 const KANDJI: &str = "/api/connectors/kandji";
+const FLEET: &str = "/api/connectors/fleet";
 const AZURE_DEVOPS: &str = "/api/connectors/azure-devops";
 const BITBUCKET: &str = "/api/connectors/bitbucket";
 const GITLAB: &str = "/api/connectors/gitlab";
@@ -1015,7 +1066,7 @@ const API_TOKENS: &str = "/api/api-tokens";
 /// Rows of the route matrix pinned by hand: a preset, a route and the answer it gets. The matrix
 /// test derives its expectations from each route's declaration, so these rows are what fails
 /// when a declaration admits a preset it should not, or refuses one it should admit.
-const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 178] = [
+const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 181] = [
     (Preset::Administrator, "GET", DUE_DATES, Pinned::Refused),
     (
         Preset::ComplianceManager,
@@ -1160,6 +1211,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 178] = [
     (Preset::Administrator, "GET", KANDJI, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", KANDJI, Pinned::Refused),
     (Preset::Contributor, "GET", KANDJI, Pinned::Refused),
+    // And Fleet.
+    (Preset::Administrator, "GET", FLEET, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", FLEET, Pinned::Refused),
+    (Preset::Contributor, "GET", FLEET, Pinned::Refused),
     // And Azure DevOps.
     (Preset::Administrator, "GET", AZURE_DEVOPS, Pinned::Admitted),
     (
@@ -2392,7 +2447,7 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     let schema = format!("fixsplit_{}", &access::random_token().unwrap()[..16]);
     let admin = crate::test_support::connect_test_pool(&url).await;
-    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
         .unwrap();
@@ -2402,7 +2457,9 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
         .after_connect(move |connection, _| {
             let search_path = search_path.clone();
             Box::pin(async move {
-                sqlx::query(&search_path).execute(connection).await?;
+                sqlx::query(sqlx::AssertSqlSafe(&search_path[..]))
+                    .execute(connection)
+                    .await?;
                 Ok(())
             })
         })
@@ -2468,7 +2525,7 @@ async fn a_fix_recorded_before_the_split_keeps_its_task_closed() {
         .unwrap();
     drop(app);
     drop(pool);
-    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA {schema} CASCADE")))
         .execute(&admin)
         .await
         .unwrap();

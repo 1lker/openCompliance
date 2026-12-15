@@ -1,4 +1,4 @@
-//! TDD unit tests for the 14 Google Cloud Essential Eight tests, error classification,
+//! TDD unit tests for the 15 Google Cloud Essential Eight tests, error classification,
 //! SSRF/URL validation, pagination/incompleteness, checked arithmetic, and normalization.
 
 use std::{collections::HashMap, sync::Mutex};
@@ -13,13 +13,14 @@ use super::{
     BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
     BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
     BUCKET_MIN_BACKUP_RETENTION_DAYS, CLOUD_LOGGING_APP_CONTROL_EVENTS, ESSENTIAL_EIGHT_CATALOG,
-    EssentialEightSettings, JUDGES, MAX_BACKUP_AGE_HOURS, OSCONFIG_APP_CONTROL_POLICIES,
-    OSCONFIG_WINDOWS_INVENTORY, PARAMETERS, PLAN_MIN_BACKUP_RETENTION_DAYS,
-    REQUIRE_BACKUP_VAULT_CMEK, RESTORE_TEST_INTERVAL_DAYS, RUNTIME_SUPPORT_DATE_OVERRIDES,
-    SCC_VULNERABILITY_SLA, STORAGE_BUCKET_LOCK_IMMUTABILITY, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-    V1_RULES, VAULT_MIN_BACKUP_RETENTION_DAYS, VM_OS_RELEASE_CURRENCY,
-    VM_OS_RELEASE_CURRENCY_OVERRIDES, VM_OS_SUPPORT_DATE_OVERRIDES, VM_OS_VERSION_AND_EOL,
-    VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
+    EssentialEightSettings, JUDGES, LOGGING_BUCKET_AND_SINK_IMMUTABILITY, LOGGING_SINKS_AND_ALERTS,
+    MAX_BACKUP_AGE_HOURS, OSCONFIG_APP_CONTROL_POLICIES, OSCONFIG_WINDOWS_INVENTORY, PARAMETERS,
+    PLAN_MIN_BACKUP_RETENTION_DAYS, REQUIRE_BACKUP_VAULT_CMEK, RESTORE_TEST_INTERVAL_DAYS,
+    RUNTIME_SUPPORT_DATE_OVERRIDES, SCC_THREAT_FINDINGS_TRIAGED, SCC_VULNERABILITY_SLA,
+    STORAGE_BUCKET_LOCK_IMMUTABILITY, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, V1_RULES,
+    VAULT_MIN_BACKUP_RETENTION_DAYS, VM_OS_RELEASE_CURRENCY, VM_OS_RELEASE_CURRENCY_OVERRIDES,
+    VM_OS_SUPPORT_DATE_OVERRIDES, VM_OS_VERSION_AND_EOL, VM_OS_VULNERABILITY_REMEDIATION_SLA,
+    VULNERABILITY_SCANNING_CADENCE,
 };
 use crate::{
     access::AccessPolicy,
@@ -29,7 +30,8 @@ use crate::{
     google_cloud::{
         Config, Parameters,
         collect::{
-            self, APP_CONTROL_LOG_FILTER, AncestorPolicies, Project, SCC_VULNERABILITY_FILTER_QUERY,
+            self, APP_CONTROL_LOG_FILTER, AncestorPolicies, Project, SCC_THREAT_FILTER_QUERY,
+            SCC_VULNERABILITY_FILTER_QUERY,
         },
         essential_eight_constants::{
             TimestampRelation, days_to_seconds, extract_os_policy_assignment_id, extract_zone,
@@ -40,9 +42,9 @@ use crate::{
         rules::{self, RULES},
         source::{
             APP_ENGINE, BACKUP_DR, CLOUD_FUNCTIONS, COMPUTE, CONTAINER, Fetch, IAM, LOGGING,
-            OS_CONFIG, RESOURCE_MANAGER, Request, SECURITY_CENTER, SERVICE_USAGE, SQL_ADMIN,
-            STORAGE, SourceError, TokenScope, WEB_SECURITY_SCANNER, classify, is_allowed_url,
-            list_aggregated, list_all, list_post,
+            MONITORING, OS_CONFIG, RESOURCE_MANAGER, Request, SECURITY_CENTER,
+            SECURITY_CENTER_MANAGEMENT, SERVICE_USAGE, SQL_ADMIN, STORAGE, SourceError, TokenScope,
+            WEB_SECURITY_SCANNER, classify, is_allowed_url, list_aggregated, list_all, list_post,
         },
     },
     test_settings::Value as SettingValue,
@@ -139,6 +141,17 @@ fn full_parameters() -> EssentialEightSettings {
         .with_app_control_log_window_hours(24)
         .with_backup_buckets(&[" Northwind-Backups "])
         .with_bucket_min_backup_retention_days(30)
+        .with_triage_min_severity("medium")
+        .with_critical_triage_sla_hours(4)
+        .with_high_triage_sla_hours(24)
+        .with_medium_triage_sla_hours(72)
+        .with_siem_sink_destinations(&[
+            "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security",
+        ])
+        .with_log_alert_policies(&["Suspicious sudo"])
+        .with_log_buckets(&["_Default"])
+        .with_min_log_retention_days(30)
+        .with_approved_log_admins(&["group:log-admins@northwind.example"])
 }
 
 fn e8_compliant() -> Recorded {
@@ -493,6 +506,58 @@ fn e8_compliant() -> Recorded {
             "name": "prod-gke",
             "currentMasterVersion": "1.35.2-gke.1100",
             "releaseChannel": { "channel": "REGULAR" }
+        }] })),
+    );
+
+    // Security Command Center threat detection and one fresh threat finding.
+    source.set(
+        format!(
+            "{SECURITY_CENTER_MANAGEMENT}/projects/{PROJECT}/locations/global/securityCenterServices"
+        ),
+        Ok(json!({ "securityCenterServices": [{
+            "name": format!("projects/{PROJECT}/locations/global/securityCenterServices/event-threat-detection"),
+            "intendedEnablementState": "ENABLED",
+            "effectiveEnablementState": "ENABLED"
+        }] })),
+    );
+    source.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": format!("projects/{PROJECT}/sources/2/locations/global/findings/t1"),
+                "category": "Persistence: IAM Anomalous Grant",
+                "resourceName": format!("//cloudresourcemanager.googleapis.com/projects/{PROJECT}"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "THREAT",
+                "severity": "HIGH",
+                "createTime": recent_2h
+            }
+        }] })),
+    );
+
+    // Cloud Logging: the _Default bucket is locked for 400 days.
+    source.set(
+        format!("{LOGGING}/projects/{PROJECT}/locations/-/buckets"),
+        Ok(json!({ "buckets": [{
+            "name": format!("projects/{PROJECT}/locations/global/buckets/_Default"),
+            "lifecycleState": "ACTIVE",
+            "locked": true,
+            "retentionDays": 400
+        }] })),
+    );
+
+    // Cloud Monitoring: one log-based alert policy that pages the on-call channel.
+    source.set(
+        format!("{MONITORING}/projects/{PROJECT}/alertPolicies"),
+        Ok(json!({ "alertPolicies": [{
+            "name": format!("projects/{PROJECT}/alertPolicies/41"),
+            "displayName": "Suspicious sudo",
+            "enabled": true,
+            "conditions": [{
+                "conditionMatchedLog": { "filter": "logName:\"syslog\" AND textPayload:\"sudo\"" }
+            }],
+            "notificationChannels": [format!("projects/{PROJECT}/notificationChannels/9")]
         }] })),
     );
 
@@ -866,10 +931,10 @@ fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() 
 
 #[test]
 fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
-    assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 15);
-    assert_eq!(RULES.len(), 32);
-    assert_eq!(PARAMETERS.len(), 11);
-    assert_eq!(JUDGES.len(), 11);
+    assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 18);
+    assert_eq!(RULES.len(), 37);
+    assert_eq!(PARAMETERS.len(), 14);
+    assert_eq!(JUDGES.len(), 14);
     assert_eq!(V1_RULES.len(), 10);
     for entry in ESSENTIAL_EIGHT_CATALOG {
         assert!(entry.rule.id.starts_with("google-cloud."));
@@ -931,7 +996,7 @@ fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
 }
 
 #[tokio::test]
-async fn fully_configured_compliant_project_passes_all_14_essential_eight_tests() {
+async fn fully_configured_compliant_project_passes_all_15_essential_eight_tests() {
     let source = e8_compliant();
     let results = run_with(&source, org_project(), &full_parameters()).await;
     assert_eq!(results.len(), RULES.len());
@@ -4666,8 +4731,8 @@ fn readdress_and_verify(
 
 #[test]
 fn ian_441_catalog_versions_parameters_and_scrubbed_descriptions() {
-    assert_eq!(PARAMETERS.len(), 11);
-    assert_eq!(JUDGES.len(), 11);
+    assert_eq!(PARAMETERS.len(), 14);
+    assert_eq!(JUDGES.len(), 14);
     assert_eq!(V1_RULES.len(), 10);
 
     for rp in &PARAMETERS {
@@ -5617,11 +5682,11 @@ async fn ian_442_online_runtimes_catalog_disambiguation_gke_and_no_published_end
 }
 
 #[tokio::test]
-async fn ian_441_all_eleven_judges_verify_unread_and_refuse_tampering() {
+async fn ian_441_all_judges_verify_unread_and_refuse_tampering() {
     let settings = full_parameters();
     let results = run_with(&e8_compliant(), project(), &settings).await;
 
-    let judged_rules: [RuleIdentity; 11] = [
+    let judged_rules: [RuleIdentity; 14] = [
         BACKUPDR_VAULT_IAM_CONTROLS,
         OSCONFIG_APP_CONTROL_POLICIES,
         VM_OS_VERSION_AND_EOL,
@@ -5633,9 +5698,12 @@ async fn ian_441_all_eleven_judges_verify_unread_and_refuse_tampering() {
         CLOUD_LOGGING_APP_CONTROL_EVENTS,
         STORAGE_BUCKET_LOCK_IMMUTABILITY,
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
+        SCC_THREAT_FINDINGS_TRIAGED,
+        LOGGING_SINKS_AND_ALERTS,
+        LOGGING_BUCKET_AND_SINK_IMMUTABILITY,
     ];
 
-    // 1. All 11 passing judged rules replay cleanly, and tampering `outcome` is rejected by every Judge
+    // 1. All 14 passing judged rules replay cleanly, and tampering `outcome` is rejected by every Judge
     for rule in judged_rules {
         let result = result_of(&results, rule);
         assert_eq!(result.outcome(), Outcome::Passed, "{}", rule.id);
@@ -5651,7 +5719,7 @@ async fn ian_441_all_eleven_judges_verify_unread_and_refuse_tampering() {
         );
     }
 
-    // 2. All unread_with_settings records for the 11 judged rules replay cleanly via verify_judged
+    // 2. All unread_with_settings records for the 14 judged rules replay cleanly via verify_judged
     let unread = rules::unread_with_settings(
         &project(),
         SourceError::Unauthenticated,

@@ -2,17 +2,19 @@ import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import {
+  ActionLink,
   Actions,
   ContentStack,
+  type FactItem,
   Facts,
   InlineFact,
   InlineFacts,
@@ -24,11 +26,11 @@ import {
   RegisterTable,
   RowSummary,
   TightStack,
-  type FactItem,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { connectorsViewTabs } from "../connectors/ConnectorsShell";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -46,6 +48,7 @@ import {
 import { ProwlerSettingsDrawer } from "./ProwlerSettingsDrawer";
 import { useProwlerImportSettings } from "./useProwlerImportSettings";
 import { useProwlerScans } from "./useProwlerScans";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type RegisterTab = "scans" | "settings";
 
@@ -117,7 +120,6 @@ export function ProwlerScansPage({
   access,
   search,
   onNavigateSearch,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   search: string;
@@ -126,7 +128,6 @@ export function ProwlerScansPage({
 }) {
   const canManage = reachesSection(access, "manageProwlerImports");
   const canOpenAws = access.workspaceId !== "demo" && !isRoleRestricted(access, "aws");
-  const importDisabledReasonId = useId();
   const route = useMemo(() => parseRegisterRoute(search), [search]);
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -195,16 +196,50 @@ export function ProwlerScansPage({
     },
   ];
 
+  const overlays = canManage ? (
+    <>
+      <ProwlerImportDrawer
+        isOpen={importOpen}
+        isSubmitting={scans.upload.isPending}
+        settingsReply={settingsReply}
+        onClose={() => setImportOpen(false)}
+        onOpenSettings={() => {
+          setImportOpen(false);
+          setSettingsOpen(true);
+        }}
+        onUpload={(file) => scans.upload.mutateAsync(file)}
+        onImported={() => {
+          setImportOpen(false);
+          if (route.page > 1) {
+            pageCursorsRef.current = new Map([[1, null]]);
+            onNavigateSearch(buildRegisterSearch(null, 1), { replace: true });
+          }
+        }}
+      />
+
+      <ProwlerSettingsDrawer
+        isOpen={settingsOpen}
+        isSubmitting={settingsHook.save.isPending}
+        settingsReply={settingsReply}
+        settingsLoading={settingsHook.status === "loading"}
+        settingsError={settingsHook.failure}
+        catalog={settingsHook.catalog}
+        catalogLoading={settingsHook.catalogLoading}
+        catalogError={settingsHook.catalogError}
+        onRetrySettings={settingsHook.retry}
+        onRetryCatalog={settingsHook.retryCatalog}
+        onClose={() => setSettingsOpen(false)}
+        onSave={(input) => settingsHook.save.mutateAsync(input)}
+        onSaved={() => setSettingsOpen(false)}
+      />
+    </>
+  ) : undefined;
+
+  // The drawers stay when the page withdraws: a drawer that holds a refused save keeps what was entered.
   if (scans.status === "unauthorized" || settingsHook.status === "unauthorized") {
     return (
-      <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Prowler scans unavailable"
-          description="Could not confirm workspace access for Prowler scans."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+      <Page type="register" overlays={importOpen || settingsOpen ? overlays : undefined}>
+        <PageUnavailable />
       </Page>
     );
   }
@@ -336,13 +371,13 @@ export function ProwlerScansPage({
   ) : undefined;
 
   const accountMissing = Boolean(settings && !settings.expectedAccountId);
+  // Without an account the drawer itself says so and opens the settings, so the button stays usable; it waits only for
+  // the settings to load.
   const importDisabledReason = !settings
     ? settingsLoadFailed
       ? "Load import settings before importing a scan."
       : "Loading import settings."
-    : accountMissing
-      ? "Set a 12-digit AWS account ID before importing a scan."
-      : undefined;
+    : undefined;
 
   const showSetupEmptyState = Boolean(
     pageData && rows.length === 0 && settings && accountMissing && !scansLoadFailed && !settingsLoadFailed,
@@ -424,54 +459,16 @@ export function ProwlerScansPage({
         type="register"
         description="Import AWS reports from Prowler, an open-source AWS security scanner, and track scope coverage."
         notice={notice}
-        primaryAction={canManage ? (
+        primaryAction={canManage && !showSetupEmptyState ? (
           <Button
             label="Import scan"
             variant="primary"
             isDisabled={Boolean(importDisabledReason)}
             tooltip={importDisabledReason}
-            aria-describedby={showSetupEmptyState ? importDisabledReasonId : undefined}
             onClick={() => setImportOpen(true)}
           />
         ) : undefined}
-        overlays={canManage ? (
-          <>
-            <ProwlerImportDrawer
-              isOpen={importOpen}
-              isSubmitting={scans.upload.isPending}
-              settingsReply={settingsReply}
-              onClose={() => setImportOpen(false)}
-              onOpenSettings={() => {
-                setImportOpen(false);
-                setSettingsOpen(true);
-              }}
-              onUpload={(file) => scans.upload.mutateAsync(file)}
-              onImported={() => {
-                setImportOpen(false);
-                if (route.page > 1) {
-                  pageCursorsRef.current = new Map([[1, null]]);
-                  onNavigateSearch(buildRegisterSearch(null, 1), { replace: true });
-                }
-              }}
-            />
-
-            <ProwlerSettingsDrawer
-              isOpen={settingsOpen}
-              isSubmitting={settingsHook.save.isPending}
-              settingsReply={settingsReply}
-              settingsLoading={settingsHook.status === "loading"}
-              settingsError={settingsHook.failure}
-              catalog={settingsHook.catalog}
-              catalogLoading={settingsHook.catalogLoading}
-              catalogError={settingsHook.catalogError}
-              onRetrySettings={settingsHook.retry}
-              onRetryCatalog={settingsHook.retryCatalog}
-              onClose={() => setSettingsOpen(false)}
-              onSave={(input) => settingsHook.save.mutateAsync(input)}
-              onSaved={() => setSettingsOpen(false)}
-            />
-          </>
-        ) : undefined}
+        overlays={overlays}
       >
         {showSetupEmptyState ? (
           canManage ? (
@@ -480,7 +477,7 @@ export function ProwlerScansPage({
                 title="Set up Prowler imports"
                 meta={supportedProwlerText}
               >
-                <ContentStack id={importDisabledReasonId}>
+                <ContentStack>
                   <EmptyState
                     isCompact
                     headingLevel={3}
@@ -494,11 +491,7 @@ export function ProwlerScansPage({
                           onClick={() => setSettingsOpen(true)}
                         />
                         {canOpenAws && (
-                          <Button
-                            label="Open AWS connector"
-                            variant="ghost"
-                            href={workspaceHref("aws")}
-                          />
+                          <ActionLink href={workspaceHref("aws")} label="Open AWS connector" />
                         )}
                       </Actions>
                     )}
@@ -553,12 +546,12 @@ export function ProwlerScansPage({
                   columns={columns}
                   isOneColumnList
                   pagination={(route.page > 1 || nextAfter !== null) ? (
-                    <Pagination
-                      variant="none"
+                    <Pager
                       label="Prowler scan pages"
                       page={route.page}
+                      pageSize={REGISTER_PAGE_SIZE}
+                      itemCount={rows.length}
                       hasMore={nextAfter !== null}
-                      onChange={() => undefined}
                       getPageHref={getPageHref}
                       isDisabled={!scans.settled}
                     />

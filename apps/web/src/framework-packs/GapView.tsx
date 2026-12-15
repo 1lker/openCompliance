@@ -4,7 +4,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -25,6 +24,7 @@ import { policyRecordHref } from "../policies/policyRoute";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { PackLicenceDrawer, PackLicenceTrigger } from "./PackLicence";
 import RequirementControlTests from "./RequirementControlTests";
+import RequirementCrosswalks from "./RequirementCrosswalks";
 import RequirementLevels from "./RequirementLevels";
 import {
   REQUIREMENT_FACETS,
@@ -55,22 +55,24 @@ import {
   Facts,
   FilterBar,
   InlineFacts,
-  MachineText,
   Page,
   PageFailure,
   Region,
   RegisterTable,
+  RequirementCode,
   RowHoverActions,
   RowWithAction,
   SplitView,
   TightStack,
 } from "../ui/layout";
+import { RecordNotFound } from "../ui/states";
 import { Person, PersonFact, personName, personStatus } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { useActionToast } from "../ui/feedback";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 import { findWorkspaceScrollContainers } from "../routes/scrollRestoration";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -81,6 +83,13 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, lacksViewCapability, meets } from "../
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 
 const PEEK_CONTROL_PREFIX = "control:";
+
+/** The tree's Status menu; with no status chosen every requirement shows. */
+const STATUS_OPTIONS: { value: Exclude<GapFilter, "all">; label: string }[] = [
+  { value: "no_control", label: "No control" },
+  { value: "mapped", label: "Mapped" },
+];
+
 const EMPTY_LINKED_POLICIES: ReadonlySet<string> = new Set();
 
 function withSectionAndPeek(rawSearch: string, section?: string, peekControlId?: string): string {
@@ -200,11 +209,11 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
       id: requirement.identifier,
       label: status ? (
         <TightStack>
-          <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>
+          <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
           {status}
         </TightStack>
       ) : (
-        <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>
+        <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
       ),
       isSelected: requirement.identifier === selected,
       isExpanded: true,
@@ -338,7 +347,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   return (
     <Region title="Linked policies" level={3} headingId="framework-policies-heading">
       {policies.length === 0 ? (
-        <Text color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} color="inherit" type="inherit">Link one from Policies</Link></Text>
+        <Text color="secondary">No policy is linked to the controls mapped here. <Link href={workspaceHref("policies")} color="inherit" type="inherit" hasUnderline>Link one from Policies</Link></Text>
       ) : (
         <DividerRows aria-label="Linked policies">
           {policies.map((policy) => (
@@ -572,18 +581,32 @@ export default function GapView({ access, pack, requirement, missing, period, se
     } else if (!detailShown && lastRequirement.current) {
       const returnId = lastRequirement.current;
       lastRequirement.current = null;
-      if (savedTreeScroll.current !== null) {
-        setElementScrollTop(pageScroller(), savedTreeScroll.current);
+      const restoredScroll = savedTreeScroll.current !== null;
+      if (restoredScroll) {
+        setElementScrollTop(pageScroller(), savedTreeScroll.current!);
         savedTreeScroll.current = null;
       }
       if (!document.querySelector("dialog[open]")) {
-        document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(returnId)}"]`)?.focus({ preventScroll: true });
+        const node = document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(returnId)}"]`);
+        if (node) {
+          node.focus({ preventScroll: true });
+          // A deep link opened the requirement without a tree scroll to return to: bring its tree item into view.
+          // It waits a frame, after the navigation has set the page's own scroll.
+          if (!restoredScroll) window.requestAnimationFrame(() => node.scrollIntoView({ block: "center" }));
+        } else {
+          // Its group is closed, so the item is not drawn: focus the page title rather than leaving focus nowhere.
+          const title = document.querySelector<HTMLElement>("main h1");
+          if (title) {
+            if (!title.hasAttribute("tabindex")) title.tabIndex = -1;
+            title.focus({ preventScroll: true });
+          }
+        }
       }
     }
   }, [isSplitCollapsed, selectedId, detailShown]);
 
   const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow]);
-  useRecordTitle(view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, view.pack.name]
+  useRecordTitle(gaps.notFound ? "Framework not found" : view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, view.pack.name]
     .filter(Boolean).join(" · "));
 
   const readinessFailure = readiness.error;
@@ -600,9 +623,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
   if (gaps.status === "unavailable" || readinessUnavailable) {
     return (
       <Page type="register">
-        <EmptyState title="Framework unavailable" headingLevel={2}
-          description="This framework is not available in the current workspace."
-          actions={<Button label="All frameworks" variant="secondary" href={workspaceHref("frameworks")} />} />
+        {gaps.notFound || (readinessUnavailable && readinessFailure instanceof ApiError && readinessFailure.status === 404)
+          ? <RecordNotFound title="Framework not found" back={{ href: workspaceHref("frameworks"), label: "Back to frameworks" }} />
+          : <PageUnavailable back={{ href: workspaceHref("frameworks"), label: "Back to frameworks" }} />}
       </Page>
     );
   }
@@ -686,11 +709,18 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const requirementsHref = buildRequirementHref(undefined, undefined, period, filters);
   const overviewHref = packOverviewHref ?? packHref(pack);
+  // A framework with sections names its overview and its requirements section; one without sections lists its
+  // requirements on its own page, so its name leads back to them.
+  const packCrumbs = sectionTitle ? [
+    <BreadcrumbItem key="pack" href={overviewHref}>{view.pack.name}</BreadcrumbItem>,
+    <BreadcrumbItem key="section" href={requirementsHref}>{sectionTitle}</BreadcrumbItem>,
+  ] : [
+    <BreadcrumbItem key="pack" href={requirementsHref}>{view.pack.name}</BreadcrumbItem>,
+  ];
   const breadcrumbs = selected && !missingList ? (
     <Breadcrumbs label="Framework navigation">
       <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-      <BreadcrumbItem href={overviewHref}>{view.pack.name}</BreadcrumbItem>
-      <BreadcrumbItem href={requirementsHref}>{sectionTitle ?? "Requirements"}</BreadcrumbItem>
+      {packCrumbs}
       {ancestors.map((ancestor) => (
         <BreadcrumbItem key={ancestor.identifier} href={buildRequirementHref(ancestor.identifier, undefined, period, filters)}>
           {ancestor.identifier}
@@ -735,11 +765,15 @@ export default function GapView({ access, pack, requirement, missing, period, se
           onChange={searchField.onChange}
           onKeyDown={searchField.onKeyDown}
         />
-        <SegmentedControl label="Requirement state" value={filter} onChange={(value) => updateFilters({ state: value as GapFilter, q: searchField.takeCommittedDraft() })}>
-          <SegmentedControlItem value="all" label="All" />
-          <SegmentedControlItem value="no_control" label="No control" />
-          <SegmentedControlItem value="mapped" label="Mapped" />
-        </SegmentedControl>
+        <Selector
+          label="Requirement status"
+          isLabelHidden
+          options={STATUS_OPTIONS}
+          value={filter === "all" ? null : filter}
+          placeholder="Status"
+          hasClear
+          onChange={(value) => updateFilters({ state: parseGapFilter(value), q: searchField.takeCommittedDraft() })}
+        />
         {facets.map((facet) => (
           <Selector
             key={facet.key}
@@ -788,7 +822,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             key: "referenceCode", header: "Citation",
             renderCell: (citation) => (
               <TightStack>
-                <MachineText>{citation.referenceCode}</MachineText>
+                <Text><RequirementCode>{citation.referenceCode}</RequirementCode></Text>
                 <InlineFacts
                   items={[
                     `${citation.edition} edition`,
@@ -822,7 +856,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <Text>{citation.controlTitle}</Text>
                 <InlineFacts
                   items={[
-                    <MachineText key="code" as="span" type="supporting">{citation.referenceCode}</MachineText>,
+                    <RequirementCode key="code">{citation.referenceCode}</RequirementCode>,
                     `${citation.edition} edition`,
                     !citation.requirementIdentifier && "No matching requirement",
                   ]}
@@ -854,7 +888,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <ContentStack as="section" aria-labelledby="framework-requirement-heading">
       <TightStack>
         <Heading id="framework-requirement-heading" level={2} ref={detailHeading} tabIndex={-1}>
-          <MachineText as="span" type="inherit">{selected.identifier}</MachineText> {selected.title}
+          <RequirementCode>{selected.identifier}</RequirementCode> {selected.title}
         </Heading>
         {selected.readiness && <ReadinessText state={selected.readiness} />}
         {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
@@ -888,6 +922,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
           canOpenControls={canOpenControls}
           peekedControlId={!narrow ? peekedControlId : undefined}
           onOpenControl={canOpenControls && !narrow ? (controlId, opts) => openControlPeek(controlId, opts) : undefined} />
+      )}
+      {selected.state !== "section" && pack.origin === "shipped" && (
+        <RequirementCrosswalks access={access} pack={pack} identifier={selected.identifier}
+          controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange} />
       )}
     </ContentStack>
   ) : undefined;

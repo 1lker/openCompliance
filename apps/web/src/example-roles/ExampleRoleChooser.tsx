@@ -29,7 +29,9 @@ export default function ExampleRoleChooser({
     <Region
       title="Example workspace"
       headingId="example-role-heading"
-      description="Choose a role to sign in as that person. Every record here is synthetic."
+      description={roles.state.roster.readOnly
+        ? "Choose a role to sign in as that person and look around. Every record here is synthetic, and this public demo is read-only."
+        : "Choose a role to sign in as that person. Every record here is synthetic."}
     >
       <ExampleRoleNotice />
       <Rows aria-label="Roles in the example workspace">

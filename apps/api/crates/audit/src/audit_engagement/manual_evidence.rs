@@ -161,7 +161,7 @@ pub(super) async fn selected(
     selection: &ManualEvidenceSelection,
 ) -> Result<ManualEvidence, AppError> {
     let (control, id) = selection.ids()?;
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {}
          FROM audit_engagement_manual_evidence s
          JOIN control_manual_evidence e ON
@@ -169,7 +169,7 @@ pub(super) async fn selected(
          WHERE s.workspace_id=$1 AND s.engagement_id=$2 AND s.control_id=$3 AND s.manual_evidence_id=$4
            AND ($5::date IS NULL OR e.evidence_on >= $5) AND e.evidence_on < $6",
         evidence_fields("e")
-    ))
+    )))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind(control)
