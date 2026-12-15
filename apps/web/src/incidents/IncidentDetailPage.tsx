@@ -23,11 +23,11 @@ import {
   DetailRegion,
   type FactItem,
   Facts,
-  IndentedRow,
   InlineFacts,
   InlineRow,
   ItemLines,
   MachineText,
+  NestedWorkItemRow,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -727,7 +727,7 @@ function DetailsTab({
         <DetailRegion key={item.title} title={item.title}>{item.text}</DetailRegion>
       ))}
 
-      {/* DESIGN-GATE check 6: each nested follow-up item gets its own indented row with state, Person with relationship label, DueText, and row MoreMenu. */}
+      {/* DESIGN-GATE check 6: each nested follow-up item is a NestedWorkItemRow. */}
       {incident.followUpItems.length > 0 && (
         <Region
           title="Follow-up items"
@@ -739,53 +739,50 @@ function DetailsTab({
                 key={item.id}
                 label={<Text>{item.title}</Text>}
                 description={(
-                  <ItemLines>
-                    <IndentedRow>
-                      <InlineRow justify="between">
-                        <InlineRow>
-                          <LifecycleText
-                            kind="remediation"
-                            state={item.status === "completed" ? "closed" : "open"}
-                          />
-                          <Person
-                            person={item.owner}
-                            secondary="Owner"
-                            operator={item.ownerActive ? undefined : false}
-                            inline
-                          />
-                          {item.status === "open" ? (
-                            <DueText
-                              date={item.dueOn}
-                              state={item.overdue ? "overdue" : "none"}
-                              prefix="Due"
-                            />
-                          ) : item.completedAt ? (
-                            <Text type="supporting" color="secondary">
-                              Completed <DateText value={item.completedAt} />
-                            </Text>
-                          ) : null}
-                        </InlineRow>
-                        {canManage && item.status === "open" && (
-                          <MoreMenu
-                            label={`More actions for ${item.title}`}
-                            alignment="end"
-                            items={[
-                              {
-                                id: "complete",
-                                label: "Mark completed",
-                                onClick: () => onCompleteFollowUp(item),
-                              },
-                            ]}
-                          />
-                        )}
-                      </InlineRow>
-                    </IndentedRow>
-                    {item.completionNote && (
-                      <IndentedRow>
-                        <Text type="supporting" color="secondary">{item.completionNote}</Text>
-                      </IndentedRow>
+                  <NestedWorkItemRow
+                    state={(
+                      <LifecycleText
+                        kind="remediation"
+                        state={item.status === "completed" ? "closed" : "open"}
+                      />
                     )}
-                  </ItemLines>
+                    person={(
+                      <Person
+                        person={item.owner}
+                        secondary="Owner"
+                        operator={item.ownerActive ? undefined : false}
+                        inline
+                      />
+                    )}
+                    due={item.status === "open" ? (
+                      <DueText
+                        date={item.dueOn}
+                        state={item.overdue ? "overdue" : "none"}
+                        prefix="Due"
+                      />
+                    ) : item.completedAt ? (
+                      <Text type="supporting" color="secondary">
+                        Completed <DateText value={item.completedAt} />
+                      </Text>
+                    ) : undefined}
+                    menu={canManage && item.status === "open" ? (
+                      <MoreMenu
+                        label={`More actions for ${item.title}`}
+                        alignment="end"
+                        items={[
+                          {
+                            id: "complete",
+                            label: "Mark completed",
+                            onClick: () => onCompleteFollowUp(item),
+                          },
+                        ]}
+                      />
+                    ) : undefined}
+                  >
+                    {item.completionNote && (
+                      <Text type="supporting" color="secondary">{item.completionNote}</Text>
+                    )}
+                  </NestedWorkItemRow>
                 )}
               />
             ))}
