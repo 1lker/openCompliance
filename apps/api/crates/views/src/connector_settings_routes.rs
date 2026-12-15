@@ -297,15 +297,9 @@ pub async fn switch(
         } else {
             "connector_turned_off"
         };
-        access::event(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            kind,
-            None,
-        )
-        .await
-        .map_err(errors::database_unavailable)?;
+        access::event(&mut tx, &member.workspace_id, &member.member_id, kind, None)
+            .await
+            .map_err(errors::database_unavailable)?;
     }
     let settings = view(&mut tx, &state, member, connection).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
