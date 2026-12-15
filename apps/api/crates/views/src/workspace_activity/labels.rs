@@ -864,7 +864,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0258_connector_settings.sql");
+        include_str!("../../../../migrations/0259_connector_settings.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

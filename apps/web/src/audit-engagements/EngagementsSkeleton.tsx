@@ -1,6 +1,8 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { workspaceHref } from "../routes/paths";
 import { ContentStack } from "../ui/layout";
+import { usePageHostContext } from "../ui/layout/PageHostContext";
+import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 
 /** Companion skeleton for the full-width audit engagements register list. */
@@ -13,7 +15,10 @@ export function EngagementRecordSkeleton({ label = "Loading engagement details" 
   return <PageSkeleton kind="record" label={label} />;
 }
 
-/** Record-shaped loading shell (breadcrumbs + record skeleton) while verifying or loading an engagement record. */
+/**
+ * Record-shaped loading shell (breadcrumbs + record skeleton) while verifying or loading an engagement record. Its
+ * trail is the loaded record's: the areas above the record, never the record itself.
+ */
 export function EngagementRecordPending({
   label = "Loading engagement details",
   title = "Audit engagement",
@@ -21,12 +26,18 @@ export function EngagementRecordPending({
   label?: string;
   title?: string;
 }) {
+  const host = usePageHostContext();
   return (
     <ContentStack>
-      <Breadcrumbs label="Audit engagement navigation">
-        <BreadcrumbItem href={workspaceHref("engagements")}>Audit engagements</BreadcrumbItem>
-        <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
-      </Breadcrumbs>
+      <WayfindingBreadcrumbs
+        areaBreadcrumbs={host?.areaBreadcrumbs}
+        screenBreadcrumbs={(
+          <Breadcrumbs label="Audit engagement navigation">
+            <BreadcrumbItem href={workspaceHref("engagements")}>Audit engagements</BreadcrumbItem>
+            <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
+          </Breadcrumbs>
+        )}
+      />
       <EngagementRecordSkeleton label={label} />
     </ContentStack>
   );

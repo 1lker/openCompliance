@@ -358,7 +358,7 @@ test("a custom rule's page has one page title with its breadcrumb back to Tests"
   const crumbs = page.getByRole("navigation", { name: "Test navigation" });
   const testsLink = crumbs.getByRole("link", { name: "Tests", exact: true });
   await expect(testsLink).toHaveAttribute("href", "/tests");
-  await expect(crumbs.getByText(restore.title, { exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(crumbs).not.toContainText(restore.title);
 
   await testsLink.click();
   await expect(page).toHaveURL(/\/tests$/);

@@ -3,7 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import type { RefObject } from "react";
+import { Fragment, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { riskReviewDateLabel } from "../risk-register/acceptance";
@@ -20,6 +20,7 @@ import {
   InlineFacts,
   ItemLines,
   PageFailure,
+  RequirementCode,
   TightStack,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -176,7 +177,11 @@ export default function RiskSnapshotDrawer({
                       )}
                       {risk.annexACodes.length > 0 && (
                         <MetadataListItem label="Annex A codes">
-                          <Text>{risk.annexACodes.join(", ")}</Text>
+                          <Text>
+                            {risk.annexACodes.map((code, index) => (
+                              <Fragment key={code}>{index > 0 && ", "}<RequirementCode>{code}</RequirementCode></Fragment>
+                            ))}
+                          </Text>
                         </MetadataListItem>
                       )}
                       {risk.linkedControls.length > 0 && (

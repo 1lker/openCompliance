@@ -6,7 +6,7 @@ import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -95,16 +95,7 @@ export function VendorList({
 
   const searchBox = useDebouncedSearch(route.search, (committed) => {
     onRoute({ search: committed, ...FIRST_PAGE }, true);
-  });
-  const { discardPending } = searchBox;
-  const prevNavRef = useRef({ peekId: route.peekId, before: route.before, page: route.page });
-  useEffect(() => {
-    const previous = prevNavRef.current;
-    if (previous.peekId !== route.peekId || previous.before !== route.before || previous.page !== route.page) {
-      prevNavRef.current = { peekId: route.peekId, before: route.before, page: route.page };
-      discardPending();
-    }
-  }, [discardPending, route.before, route.page, route.peekId]);
+  }, { discardOn: `${route.peekId}|${route.before}|${route.page}` });
 
   const updateListRoute = (patch: Partial<VendorRoute>) => {
     const search = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();

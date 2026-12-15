@@ -757,7 +757,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
 
   // Attempt 3 -> 201 seeded rotates requestId after refusal
   await soaSeedBtn.click();
-  await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
+  await expect(page.getByText("93 of 93 controls")).toBeVisible();
   expect(seedPayloads).toHaveLength(3);
   expect(seedPayloads[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId });
   expect(typeof seedPayloads[2]?.requestId).toBe("string");
@@ -784,7 +784,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(soaSearch).toHaveValue("Physical");
   await expect(a71Link).toBeFocused();
   await soaSearch.fill("");
-  await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
+  await expect(page.getByText("93 of 93 controls")).toBeVisible();
 
   // Open A.7.1 via URL-synced <Link>: verify human starter-control title (no raw slug or prefilled rationale/flipTrigger),
   // confirm exclusion keeps justification blank and focuses the textarea, then handle stale 409 and save.
@@ -1294,6 +1294,15 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
       ? route.fulfill({ json: { access: operator, snapshot: snap } })
       : route.fulfill({ status: 404, json: { error: "not_found" } });
   });
+  const snapshotExports: string[] = [];
+  await page.route(/\/api\/program\/risks\/snapshots\/(\d+)\/export$/, (route) => {
+    const id = /\/api\/program\/risks\/snapshots\/(\d+)\/export$/.exec(route.request().url())?.[1] ?? "";
+    snapshotExports.push(id);
+    return route.fulfill({
+      headers: { "Content-Disposition": `attachment; filename="risk-assessment-snapshot-${id}.json"` },
+      json: snapshots.get(id) ?? {},
+    });
+  });
 
   await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, risks: [liveRisk], nextBefore: null } }));
@@ -1561,9 +1570,11 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   const secondSnapRow = snapshotsTable.getByRole("row").filter({ hasText: "Q1 2027 Post-Reassessment Freeze" });
   await expect(frozenRow).toBeVisible();
   await expect(secondSnapRow).toBeVisible();
-  const inspectSnapBtn = frozenRow.getByRole("button", { name: "Inspect", exact: true });
-  const inspectSecondSnapBtn = secondSnapRow.getByRole("button", { name: "Inspect", exact: true });
-  await inspectSnapBtn.click();
+  const snapLink = frozenRow.getByRole("link", { name: "Q4 2026 ISO Risk Freeze", exact: true });
+  const secondSnapLink = secondSnapRow.getByRole("link", { name: "Q1 2027 Post-Reassessment Freeze", exact: true });
+  // The row's menu inspects a snapshot and exports it; the row's own link inspects it too.
+  await frozenRow.getByRole("button", { name: "Actions for Q4 2026 ISO Risk Freeze" }).click();
+  await page.getByRole("menuitem", { name: "Inspect", exact: true }).click();
 
   const reopenedSnapDrawer = page.getByRole("dialog", { name: "Q4 2026 ISO Risk Freeze" });
   await expect(reopenedSnapDrawer).toBeVisible();
@@ -1574,13 +1585,25 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(reopenedSnapDrawer).not.toContainText("A.5.1");
   await page.keyboard.press("Escape");
   await expect(reopenedSnapDrawer).toHaveCount(0);
-  await expect(inspectSnapBtn).toBeFocused();
+  await expect.poll(() => frozenRow.evaluate((row) => row.contains(document.activeElement))).toBe(true);
+
+  const snapshotDownload = page.waitForEvent("download");
+  await secondSnapRow.getByRole("button", { name: "Actions for Q1 2027 Post-Reassessment Freeze" }).click();
+  await page.getByRole("menuitem", { name: "Export JSON", exact: true }).click();
+  expect((await snapshotDownload).suggestedFilename()).toBe("risk-assessment-snapshot-11.json");
+  expect(snapshotExports).toEqual(["11"]);
+
+  await snapLink.click();
+  await expect(reopenedSnapDrawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(reopenedSnapDrawer).toHaveCount(0);
+  await expect(snapLink).toBeFocused();
 
   // Switch snapshot "10" -> "11" behind the non-modal InfoDrawer (replace: true), then verify Browser Back & Escape
   // keep RisksSection mounted and restore focus to snapshot "11"'s trigger.
-  await inspectSnapBtn.click();
+  await snapLink.click();
   await expect(reopenedSnapDrawer).toBeVisible();
-  await inspectSecondSnapBtn.focus();
+  await secondSnapLink.focus();
   await page.keyboard.press("Enter");
   const snap11Drawer = page.getByRole("dialog", { name: "Q1 2027 Post-Reassessment Freeze" });
   await expect(snap11Drawer).toBeVisible();
@@ -1590,18 +1613,18 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await expect(snap11Drawer).toHaveCount(0);
   await expect(page).not.toHaveURL(/snapshot=/);
   await expect.poll(() => readMountToken(snapshotsTable)).toBe("risks-snapshots-mounted");
-  await expect(inspectSecondSnapBtn).toBeFocused();
+  await expect(secondSnapLink).toBeFocused();
 
-  await inspectSnapBtn.click();
+  await snapLink.click();
   await expect(reopenedSnapDrawer).toBeVisible();
-  await inspectSecondSnapBtn.focus();
+  await secondSnapLink.focus();
   await page.keyboard.press("Enter");
   await expect(snap11Drawer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(snap11Drawer).toHaveCount(0);
   await expect(page).not.toHaveURL(/snapshot=/);
   await expect.poll(() => readMountToken(snapshotsTable)).toBe("risks-snapshots-mounted");
-  await expect(inspectSecondSnapBtn).toBeFocused();
+  await expect(secondSnapLink).toBeFocused();
 
   // Invalid deep link ?snapshot=999999 renders the not-found line, no Retry, and only the drawer's own Close
   await page.goto("/iso-27001?section=risks&snapshot=999999");
@@ -2220,8 +2243,8 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
 
   // Part D: Operator sees reviewer dispositions separately on /iso-27001?section=overview without merging into org readiness
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100 requirements met");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0%");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100");
   const dispTable = page.getByRole("table", { name: "External reviewer dispositions" });
   await expect(dispTable).toBeVisible();
   await expect(dispTable).toContainText("ISO/IEC 27001:2022 SoA v1");
@@ -2675,8 +2698,8 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
 
   // Overview keeps canonical readiness summary without redundant ISO pack self-links.
   await page.goto("/iso-27001?section=overview");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0% ready");
-  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100 requirements met");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0%");
+  await expect(page.getByLabel("ISO 27001 ISMS summary")).toContainText("0 of 100");
   await expect(page.getByRole("link", { name: "Open ISO 27001 pack", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 pack" })).toHaveCount(0);
 
@@ -2816,8 +2839,9 @@ test("AC 6 & C5.1-C5.4: Unified gaps filtering and ISO 27001 framework journey (
   await expect(page.getByText("2 of 100", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open ISO 27001 ISMS workspace", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open ISO 27001 ISMS workspace" })).toHaveCount(0);
-  await expect(page.getByText("0% ready")).toBeVisible();
-  await expect(page.getByText("0 of 100 requirements met")).toBeVisible();
+  const readiness = page.getByRole("region", { name: "Readiness", exact: true });
+  await expect(readiness.getByText("0%", { exact: true })).toBeVisible();
+  await expect(readiness.getByText("0 of 100", { exact: true })).toBeVisible();
   await expect(page.getByText("Evidence not defined").first()).toBeVisible();
   await expect(page.getByRole("link", { name: controlUnconfigured.title }).first()).toHaveAttribute(
     "href",

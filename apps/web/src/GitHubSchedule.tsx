@@ -221,7 +221,8 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
         }
         if (failure.status === 401) {
           if (source === "action") {
-            onAccessChange();
+            // A refused save goes through the session's refusal path, which an open drawer holds with what was entered.
+            onAccessChange(failure);
             return true;
           }
           if (!retriedInitialAuth.current) {

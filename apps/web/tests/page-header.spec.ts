@@ -440,6 +440,14 @@ for (let start = 0; start < operatorViews.length; start += VIEW_BATCH_SIZE) {
   });
 }
 
+test("a framework's Applicability tab keeps the trail its Requirements tab shows, ending at Frameworks", async ({ page }) => {
+  const view = operatorViews.find((candidate) => candidate.name === "Statement of Applicability")!;
+  await assertOperatorViewHeader(page, view);
+  const trail = page.getByRole("navigation", { name: "Framework navigation" });
+  await expect(trail.getByRole("link", { name: "Frameworks", exact: true })).toBeVisible();
+  await expect(trail.getByRole("link", { name: "SOC 2 Security", exact: true })).toHaveCount(0);
+});
+
 test("the Frameworks header places Import custom pack and Add starter controls like every other page", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
   const width = page.viewportSize()?.width ?? 1440;
   await mockOperatorWorkspace(page);

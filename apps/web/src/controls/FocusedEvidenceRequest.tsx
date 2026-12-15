@@ -521,7 +521,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
 
   if (!focus || status === "unavailable") {
     return (
-      <Page type="record" title="Controls" breadcrumbs={crumbs}>
+      <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
         <PageFailure
           kind="refresh"
           announcement="alert"
@@ -534,7 +534,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   }
   if (status === "error") {
     return (
-      <Page type="record" title="Controls" breadcrumbs={crumbs}>
+      <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
         <PageFailure
           kind="load"
           headingLevel={2}
@@ -547,7 +547,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   }
   if (!ready) {
     return (
-      <Page type="record" title="Controls" breadcrumbs={crumbs}>
+      <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
         <PageSkeleton kind="record" label="Loading evidence request" />
       </Page>
     );

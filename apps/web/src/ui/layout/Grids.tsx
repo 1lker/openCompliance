@@ -56,8 +56,11 @@ type StatFigure =
   }
   | {
     value?: undefined;
-    /** The tile's one bar (Astryx `ProgressBar`), named by its label. */
-    progress: { label: string; value: number; max: number };
+    /**
+     * The tile's one bar (Astryx `ProgressBar`), named by its label. With `isLabelHidden` the tile's own label names
+     * it on screen and the bar's label names it for screen readers only.
+     */
+    progress: { label: string; value: number; max: number; isLabelHidden?: boolean };
   };
 
 /**

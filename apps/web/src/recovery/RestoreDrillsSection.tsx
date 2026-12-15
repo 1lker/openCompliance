@@ -32,6 +32,7 @@ import {
   formatDrillPeekParam,
   parseDrillPeekParam,
 } from "./format";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { RecordRestoreDrillDrawer } from "./RecordRestoreDrillDrawer";
 import { RestoreDrillPeek } from "./RestoreDrillPeek";
 import type { RestoreDrill } from "./transport";
@@ -138,8 +139,8 @@ function RestoreDrillsSectionInner({
   const handleScopeFailure = useCallback(
     (err: unknown): boolean => {
       if (isAuthError(err)) {
-        setAttachingDrill(null);
-        onAccessChange(err);
+        // A refused attach stays in its drawer with the chosen control while the drawer holds the refusal.
+        refuseUnlessDeferred(onAccessChange, err, () => setAttachingDrill(null));
         return true;
       }
       return false;
@@ -180,7 +181,29 @@ function RestoreDrillsSectionInner({
     retry,
   });
 
-  if (unavailable) return null;
+  // The drawers stay mounted when the section withdraws: a drawer that holds a refused save keeps what was entered.
+  const drawers = (
+    <>
+      <RecordRestoreDrillDrawer
+        access={access}
+        isOpen={recordingDrill}
+        onClose={() => setRecordingDrill(false)}
+        onRecorded={handleRecorded}
+        onAccessChange={onAccessChange}
+      />
+      <AttachDrillDrawer
+        access={access}
+        drill={attachingDrill}
+        isOpen={attachingDrill !== null}
+        onClose={() => setAttachingDrill(null)}
+        onAttached={handleAttached}
+        onScopeFailure={handleScopeFailure}
+        onAccessRefresh={handleAccessRefresh}
+      />
+    </>
+  );
+
+  if (unavailable) return drawers;
 
   const canAttach = reachesSection(access, "attachRestoreDrill");
 
@@ -394,22 +417,7 @@ function RestoreDrillsSectionInner({
         onNext={nextDrill ? () => openPeek(nextDrill.id, true) : undefined}
         hasNavigation={drills.length > 1 && peekIndex >= 0}
       />
-      <RecordRestoreDrillDrawer
-        access={access}
-        isOpen={recordingDrill}
-        onClose={() => setRecordingDrill(false)}
-        onRecorded={handleRecorded}
-        onAccessChange={onAccessChange}
-      />
-      <AttachDrillDrawer
-        access={access}
-        drill={attachingDrill}
-        isOpen={attachingDrill !== null}
-        onClose={() => setAttachingDrill(null)}
-        onAttached={handleAttached}
-        onScopeFailure={handleScopeFailure}
-        onAccessRefresh={handleAccessRefresh}
-      />
+      {drawers}
     </>
   );
 }

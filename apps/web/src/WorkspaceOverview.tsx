@@ -110,7 +110,7 @@ export function RecentChecks({ overview }: { overview: Overview }) {
     <Region
       title="Recent checks"
       headingId="recent-checks-heading"
-      meta={`Showing ${recentChecks.length} of ${total}`}
+      meta={`${recentChecks.length} of ${total}`}
       actions={<ActionLink href={workspaceHref("evidence")} label="View all checks" />}
     >
       <DividerRows as="ul" kind="log">

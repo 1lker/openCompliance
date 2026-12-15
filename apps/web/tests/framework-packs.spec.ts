@@ -263,7 +263,7 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   await expect(page.getByText("Official identifiers", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Map control", exact: true })).toBeEnabled();
   await expect(page.getByRole("dialog", { name: "Map control", includeHidden: true })).toHaveCount(0);
-  await expect(page.getByText("No control").first()).toBeVisible();
+  await expect(page.getByRole("tree", { name: "Requirements", exact: true }).getByText("No control").first()).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Unmapped citations" })).toBeVisible();
 
@@ -396,7 +396,7 @@ test("mapping a control reads the readiness again", async ({ page }) => {
   });
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
   const readiness = page.getByRole("region", { name: "Readiness", exact: true });
-  await expect(readiness).toContainText("43% ready");
+  await expect(readiness).toContainText("43%");
   await expect(readiness).toContainText("3 of 7");
   await expect.poll(() => reads.length).toBe(1);
   await mapFromDetail(page, control);
@@ -742,7 +742,7 @@ test("readiness and missing lists render policy gap states, unknown fallbacks, s
     requirements: [],
   };
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
-  await expect(readiness).toContainText("100% ready");
+  await expect(readiness).toContainText("100%");
   await expect(readiness).toContainText("2 of 2");
   await expect(readiness).toContainText("1 due soon");
   await expect(readiness.getByRole("link", { name: "Requirements not met" })).toHaveCount(0);
@@ -1180,19 +1180,44 @@ test("a filtered count leaves out a parent requirement kept only to show its mat
   const count = page.getByRole("status").filter({ hasText: "requirements" });
   await expect(count).toHaveText("3 requirements");
 
-  await page.getByRole("radio", { name: "No control" }).click();
+  await chooseRequirementStatus(page, "No control");
   await expect(page.getByRole("treeitem", { name: /AC-2\(1\)/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /AT-2/ })).toBeVisible();
   await expect(count).toHaveText("2 of 3 requirements");
 
-  await page.getByRole("radio", { name: "Mapped" }).click();
+  await chooseRequirementStatus(page, "Mapped");
   await expect(page.getByRole("treeitem", { name: /AC-2\(1\)/ })).toHaveCount(0);
   await expect(count).toHaveText("1 of 3 requirements");
 
-  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await chooseRequirementStatus(page, null);
   await page.getByRole("textbox", { name: "Search requirements" }).fill("Automated");
   await expect(page.getByRole("treeitem", { name: /AT-2/ })).toHaveCount(0);
   await expect(count).toHaveText("1 of 3 requirements");
+});
+
+test("a custom pack's longest requirement code wraps instead of running off the screen", { tag: "@narrow" }, async ({ page }) => {
+  const code = "NORTHWIND_VENDOR_SECURITY_PRIVILEGED_ACCESS_REVIEW_QUARTERLY_001";
+  const longCodes: Gaps = {
+    access: operator,
+    pack: { ...custom, requirementCount: 1, mappedRequirementCount: 0 },
+    counts: { noControl: 1, mapped: 0 },
+    requirements: [
+      requirement("NW", "Vendor security", null, "section"),
+      requirement(code, "Quarterly privileged access review", "NW", "no_control"),
+    ],
+    unmappedCitations: [],
+  };
+  await mockSession(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [longCodes.pack], nextBefore: null },
+  }));
+  await page.route("**/api/framework-packs/custom/northwind-vendor-security/2026/requirements", (route) => route.fulfill({ json: longCodes }));
+  await page.goto(`/frameworks?pack=custom%2Fnorthwind-vendor-security%2F2026&requirement=${code}`);
+
+  const heading = page.getByRole("heading", { level: 2, name: new RegExp(`^${code}`) });
+  await expect(heading).toBeVisible();
+  const right = await heading.getByText(code, { exact: true }).evaluate((element) => element.getBoundingClientRect().right);
+  expect(right).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
 test("a refused pack file names each problem by line, requirement, policy and field, and imports nothing", async ({ page }) => {
@@ -1645,7 +1670,7 @@ test("gap view filter and search persist in the URL across reload and clear a fi
   await mockPackRoutes(page, { isoActive: true, mapped: true, writes: [] });
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
 
-  await page.getByRole("radio", { name: "No control" }).click();
+  await chooseRequirementStatus(page, "No control");
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toHaveCount(0);
   await expect(page.getByRole("treeitem", { name: /A\.5\.16/ })).toBeVisible();
@@ -1658,7 +1683,7 @@ test("gap view filter and search persist in the URL across reload and clear a fi
   await page.reload();
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).toHaveURL(/q=Identity/);
-  await expect(page.getByRole("radio", { name: "No control" })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: /^Requirement status/ })).toContainText("No control");
   await expect(page.getByRole("textbox", { name: "Search requirements" })).toHaveValue("Identity");
   await expect(page.getByRole("treeitem", { name: /A\.5\.16/ })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: /A\.5\.15/ })).toHaveCount(0);
@@ -1668,7 +1693,7 @@ test("gap view filter and search persist in the URL across reload and clear a fi
   await expect(page).toHaveURL(/requirement=A\.5\.16/);
   await expect(page.getByRole("region", { name: /A\.5\.16 Identity management/ })).toBeVisible();
 
-  await page.getByRole("radio", { name: "Mapped" }).click();
+  await chooseRequirementStatus(page, "Mapped");
   await expect(page).toHaveURL(/state=mapped/);
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(page.getByRole("region", { name: /A\.5\.16 Identity management/ })).toHaveCount(0);
@@ -1687,7 +1712,7 @@ test("a requirement detail's breadcrumb keeps its filters, and reload keeps the 
   await openJudgedIso(page);
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
 
-  await page.getByRole("radio", { name: "Mapped" }).click();
+  await chooseRequirementStatus(page, "Mapped");
   await page.getByRole("textbox", { name: "Search requirements" }).fill("Access");
   await page.getByRole("treeitem", { name: /A\.5\.15/ }).click();
   await expect(page).toHaveURL(/requirement=A\.5\.15/);
@@ -1711,7 +1736,7 @@ test("a requirement detail's breadcrumb keeps its filters, and reload keeps the 
   await expect(page).toHaveURL(/state=mapped/);
   await expect(page).toHaveURL(/q=Access/);
   await expect(detail.getByRole("heading", { level: 2, name: /A\.5\.15 Access control/ })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "Mapped" })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: /^Requirement status/ })).toContainText("Mapped");
   await expect(page.getByRole("textbox", { name: "Search requirements" })).toHaveValue("Access");
 
   // Following the page breadcrumb back to Requirements clears requirement while keeping filters.
@@ -2112,13 +2137,12 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(page).toHaveURL(/q=oversight/);
   await expect(parentDetail).toBeVisible();
 
-  // A framework without sections names itself once in the breadcrumb, and that name leads back to its requirements.
-  await expect(page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true })).toHaveCount(0);
-
-  // Opening DORA-ART-6 from child DORA-ART-6(4)'s breadcrumb under the same search keeps it open too.
+  // The framework's breadcrumb leads back to its requirements with the search kept.
   await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA and Level 2 technical standards", exact: true }).click();
   await expect(page).toHaveURL(/q=oversight/);
   await expect(page).not.toHaveURL(/requirement=/);
+
+  // Opening DORA-ART-6 from child DORA-ART-6(4)'s breadcrumb under the same search keeps it open too.
   await childTreeItem.click();
   await expect(childDetail).toBeVisible();
   await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA-ART-6", exact: true }).click();
@@ -2184,6 +2208,19 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
 });
 
+test("a requirement with nothing above it leads back to its framework's requirements from the breadcrumb", async ({ page }) => {
+  await mockDoraNonSectionParent(page);
+  await page.goto("/frameworks?pack=shipped%2Feu-dora%2F2022-2554-l2-2024-2025&requirement=DORA-CH2");
+  await expect(page).toHaveURL(/requirement=DORA-CH2(&|$)/);
+
+  const back = page.getByRole("navigation", { name: "Framework navigation" })
+    .getByRole("link", { name: "DORA and Level 2 technical standards", exact: true });
+  await expect(back).toBeVisible();
+  await back.click();
+  await expect(page).not.toHaveURL(/requirement=/);
+  await expect(page.getByRole("treeitem", { name: /^DORA-CH2 / })).toBeVisible();
+});
+
 test("gap view keeps an open non-section parent requirement across filter updates while a child matches, and clears it once neither matches", async ({ page }) => {
   const { parentLabel, writes } = await mockDoraNonSectionParent(page, { parentMapped: true, childCitation: true });
   const parentTreeItem = page.getByRole("treeitem", { name: /^DORA-ART-6 / });
@@ -2207,7 +2244,7 @@ test("gap view keeps an open non-section parent requirement across filter update
   await page.getByRole("textbox", { name: "Search requirements" }).fill("");
   await parentTreeItem.getByText(parentLabel, { exact: true }).click();
   await expect(parentDetail).toBeVisible();
-  await page.getByRole("radio", { name: "No control" }).click();
+  await chooseRequirementStatus(page, "No control");
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).toHaveURL(/requirement=DORA-ART-6(&|$)/);
   await expect(parentDetail).toBeVisible();
@@ -2239,6 +2276,17 @@ async function chooseFacet(page: Page, label: FacetLabel, optionName: string | R
   const option = page.getByRole("option", { name: optionName, exact: typeof optionName === "string" });
   await expect(option).toBeVisible();
   await option.click();
+}
+
+/** Picks a status in the requirement tree's Status menu; `null` clears it, so every requirement shows. */
+async function chooseRequirementStatus(page: Page, status: "No control" | "Mapped" | null) {
+  const combobox = await revealFilterCombobox(page, /^Requirement status/, requirementsRegion(page));
+  if (status === null) {
+    await page.getByRole("button", { name: "Clear Requirement status" }).click();
+    return;
+  }
+  await combobox.click();
+  await page.getByRole("option", { name: status, exact: true }).click();
 }
 
 async function expectFacetPickers(page: Page, expected: readonly FacetLabel[]) {
@@ -2379,7 +2427,7 @@ test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserv
   await chooseFacet(page, "Baseline", "Moderate");
   await expect(page).toHaveURL(/baseline=moderate(&|$)/);
   await expect(count).toHaveText("2 of 4 requirements");
-  await page.getByRole("radio", { name: "No control" }).click();
+  await chooseRequirementStatus(page, "No control");
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).toHaveURL(/baseline=moderate/);
   await expect(count).toHaveText("1 of 4 requirements");
@@ -2424,7 +2472,7 @@ test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserv
 
   // Mapping AC-2(1) under baseline=moderate & state=no_control sends the mapping and clears the now-filtered-out detail.
   await chooseFacet(page, "Baseline", "Moderate");
-  await page.getByRole("radio", { name: "No control" }).click();
+  await chooseRequirementStatus(page, "No control");
   await page.getByRole("treeitem", { name: /^AC-2\(1\)/ }).click();
   await detail.getByRole("button", { name: "Map control" }).click();
   const drawer = page.getByRole("dialog", { name: "Map control", exact: true });

@@ -1063,7 +1063,28 @@ test("focused evidence request keeps the reassign dialog on 404 when the request
   await confirm.click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: "Evidence request unavailable" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Evidence request navigation" }).getByRole("link", { name: "Controls" })).toBeVisible();
   expect(reads).toBe(readsOnOpen + 2);
+});
+
+test("focused evidence request keeps its way back to Controls while it loads and when it cannot load", async ({ page }) => {
+  await mockWorkspace(page, () => requester);
+  let answer: (() => Promise<void>) | undefined;
+  let markAsked = () => {};
+  const asked = new Promise<void>((resolve) => { markAsked = resolve; });
+  await page.route(parentPath, (route) => {
+    answer = () => route.fulfill({ status: 500, json: { error: "internal" } });
+    markAsked();
+  });
+
+  await page.goto(`/controls?control=${control.id}&request=${open.id}`);
+  await asked;
+  const backToControls = page.getByRole("navigation", { name: "Evidence request navigation" }).getByRole("link", { name: "Controls" });
+  await expect(backToControls).toHaveAttribute("href", "/controls");
+
+  await answer!();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load the evidence request" })).toBeVisible();
+  await expect(backToControls).toHaveAttribute("href", "/controls");
 });
 
 test("control Evidence tab places Reassign and Change due date inside a row MoreMenu, and Change due date works from both the tab and focused request", async ({ page }) => {

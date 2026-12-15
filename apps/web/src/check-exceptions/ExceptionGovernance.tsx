@@ -241,7 +241,7 @@ function RetestSummary({ retest, placement }: { retest: VerifiedRetest; placemen
 
 export default function ExceptionGovernance({
   access, checkId, checkTitle, digest, historical = false, factsPlacement = "peek", level = 3,
-  expectedExceptionId, initial, revalidateSession, onCheckUnavailable, reloadEvidence,
+  expectedExceptionId, initial, revalidateSession, onCheckUnavailable, onSaveRefused, reloadEvidence,
 }: {
   access: WorkspaceAccess;
   checkId: string;
@@ -254,6 +254,8 @@ export default function ExceptionGovernance({
   initial?: ExceptionResponse;
   revalidateSession: (error?: ApiError, signal?: AbortSignal) => Promise<boolean>;
   onCheckUnavailable: () => void;
+  /** Hands a save's 401 or 403 to the session, so an open drawer keeps what was typed. */
+  onSaveRefused?: (error: ApiError) => void;
   reloadEvidence: () => void;
 }) {
   const { workspaceId, memberId, role, presets, capabilities } = access;
@@ -261,7 +263,7 @@ export default function ExceptionGovernance({
   const scope = useMemo(() => ({
     access: { workspaceId, memberId, role, presets, capabilities }, checkId, digest, expectedExceptionId, followsUp,
   }), [workspaceId, memberId, role, presets, capabilities, checkId, digest, expectedExceptionId, followsUp]);
-  const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical, initial);
+  const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical, initial, onSaveRefused);
   const proposal = vm.data?.exception;
   const [mode, setMode] = useState<"proposal" | "decision" | "retest">("proposal");
   const canEdit = vm.canPropose || vm.canWithdraw || vm.canDecide || vm.canLinkRetest;

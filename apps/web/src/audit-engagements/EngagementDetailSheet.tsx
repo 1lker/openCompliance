@@ -1615,7 +1615,21 @@ export function EngagementDetailSheet({
       }]
       : []),
     ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples" }] : []),
-    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Feedback" }] : []),
+    ...(hasFeedbackSection
+      ? [{
+        id: "feedback" as const,
+        label: "Feedback",
+        // The entries the feedback ledger has read so far, with "+" while older pages are unread; none while it loads
+        // or when it is empty.
+        endContent: feedbackEntries.length > 0
+          ? (
+            <Text type="supporting" hasTabularNumbers>
+              {feedbackNextBefore !== null ? `${feedbackEntries.length}+` : feedbackEntries.length}
+            </Text>
+          )
+          : undefined,
+      }]
+      : []),
     { id: "details", label: "Details" },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
@@ -1939,7 +1953,7 @@ export function EngagementDetailSheet({
         )}
 
         {isOverview && (
-          <Region title="Overview" headingId="engagement-overview-heading" level={2}>
+          <Region title="Overview" headingId="engagement-overview-heading" level={2} isTitleHidden={!hasReviewSummary}>
             <Facts placement="page" aria-label="Engagement status summary">
               <MetadataListItem label="Audit team">
                 <InlineFacts tone="body" items={teamSummaryItems} />
@@ -2012,6 +2026,7 @@ export function EngagementDetailSheet({
             engagement={engagement}
             reviewers={detail.reviewers}
             currentMemberId={access.memberId}
+            hasContentAbove={hasReviewSummary}
             canManage={operator && !locked}
             busy={team.busy}
             inviteButtonRef={inviteButton}
@@ -2033,6 +2048,7 @@ export function EngagementDetailSheet({
             title={`Selected evidence (${selectedEvidenceCount})`}
             headingId="selected-evidence-heading"
             level={2}
+            isTitleHidden={!hasReviewSummary || Boolean(addEvidence)}
             isFocusTarget
             actions={addEvidence}
           >
@@ -2468,6 +2484,7 @@ export function EngagementDetailSheet({
         {showFeedback && hasFeedbackTargets && (
           <EngagementFeedbackSection
             engagementId={engagement.id}
+            isTitleHidden={!requestedFollowUpId && !hasReviewSummary}
             titles={titles}
             entries={feedbackEntries}
             followUpStates={feedbackFollowUpStates}

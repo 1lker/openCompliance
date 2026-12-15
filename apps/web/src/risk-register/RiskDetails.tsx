@@ -8,7 +8,7 @@ import { iso27001Href } from "../iso27001-isms/route";
 import { MemberPerson } from "../people/useMemberPeople";
 import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFacts, MachineText, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, Region, RequirementCode, Rows, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { treatmentActivitySummary } from "./riskStatus";
@@ -95,7 +95,7 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
           {annexACodes.length > 0 ? (
             <InlineFacts
               tone="body"
-              items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+              items={annexACodes.map((code) => <RequirementCode key={code}>{code}</RequirementCode>)}
             />
           ) : (
             <EmptyState

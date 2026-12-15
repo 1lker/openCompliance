@@ -521,8 +521,11 @@ test("a server refusal of the chosen targets is told plainly in the form, which 
   const messages: string[] = [];
   for (const attempt of [1, 2, 3]) {
     await createButton(drawer).click();
+    await expect.poll(() => writes.length).toBe(attempt);
     const refusal = banner(drawer);
     await expect(refusal).toBeVisible();
+    // Each refusal reads differently; wait until this attempt's text has replaced any earlier one before reading it.
+    await expect.poll(async () => messages.includes(await refusal.innerText())).toBe(false);
     // It says what to do, and shows neither the status nor the code the server answered.
     await expect(refusal).not.toContainText(/400|422|500|invalid_evidence_targets|unknown_evidence_target|token_unavailable|HTTP/i);
     messages.push(await refusal.innerText());

@@ -18,10 +18,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A file edited by hand in the server's copy of the repository no longer stops an update. It is saved
   as a patch under `/var/lib/opencompliance/local-changes/` and put back as released.
 - A version started on a database that a newer version has migrated stops with a message that names
-  the migration and says what to do.
+  the migration, both releases and what to do.
+- The server names its release (`0.1.2`, `main-<commit>`, or `dev` for a build of your own) on
+  `/api/health`, in `check-deployment`, in `opencompliance status` and in About.
 
-**Upgrade notes:** one migration, 0257 (audit populations): new tables and two new kinds of access event. No settings to
-change.
+**Upgrade notes:** two migrations: 0257 (audit populations: new tables and two new kinds of access
+event) and 0258 (a list of the releases that have served the database, with no workspace data). No
+settings to change.
 
 ## 0.1.1 (2026-12-14)
 

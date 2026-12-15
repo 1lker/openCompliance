@@ -195,9 +195,49 @@ export function ProwlerScansPage({
     },
   ];
 
+  const overlays = canManage ? (
+    <>
+      <ProwlerImportDrawer
+        isOpen={importOpen}
+        isSubmitting={scans.upload.isPending}
+        settingsReply={settingsReply}
+        onClose={() => setImportOpen(false)}
+        onOpenSettings={() => {
+          setImportOpen(false);
+          setSettingsOpen(true);
+        }}
+        onUpload={(file) => scans.upload.mutateAsync(file)}
+        onImported={() => {
+          setImportOpen(false);
+          if (route.page > 1) {
+            pageCursorsRef.current = new Map([[1, null]]);
+            onNavigateSearch(buildRegisterSearch(null, 1), { replace: true });
+          }
+        }}
+      />
+
+      <ProwlerSettingsDrawer
+        isOpen={settingsOpen}
+        isSubmitting={settingsHook.save.isPending}
+        settingsReply={settingsReply}
+        settingsLoading={settingsHook.status === "loading"}
+        settingsError={settingsHook.failure}
+        catalog={settingsHook.catalog}
+        catalogLoading={settingsHook.catalogLoading}
+        catalogError={settingsHook.catalogError}
+        onRetrySettings={settingsHook.retry}
+        onRetryCatalog={settingsHook.retryCatalog}
+        onClose={() => setSettingsOpen(false)}
+        onSave={(input) => settingsHook.save.mutateAsync(input)}
+        onSaved={() => setSettingsOpen(false)}
+      />
+    </>
+  ) : undefined;
+
+  // The drawers stay when the page withdraws: a drawer that holds a refused save keeps what was entered.
   if (scans.status === "unauthorized" || settingsHook.status === "unauthorized") {
     return (
-      <Page type="register">
+      <Page type="register" overlays={importOpen || settingsOpen ? overlays : undefined}>
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -433,44 +473,7 @@ export function ProwlerScansPage({
             onClick={() => setImportOpen(true)}
           />
         ) : undefined}
-        overlays={canManage ? (
-          <>
-            <ProwlerImportDrawer
-              isOpen={importOpen}
-              isSubmitting={scans.upload.isPending}
-              settingsReply={settingsReply}
-              onClose={() => setImportOpen(false)}
-              onOpenSettings={() => {
-                setImportOpen(false);
-                setSettingsOpen(true);
-              }}
-              onUpload={(file) => scans.upload.mutateAsync(file)}
-              onImported={() => {
-                setImportOpen(false);
-                if (route.page > 1) {
-                  pageCursorsRef.current = new Map([[1, null]]);
-                  onNavigateSearch(buildRegisterSearch(null, 1), { replace: true });
-                }
-              }}
-            />
-
-            <ProwlerSettingsDrawer
-              isOpen={settingsOpen}
-              isSubmitting={settingsHook.save.isPending}
-              settingsReply={settingsReply}
-              settingsLoading={settingsHook.status === "loading"}
-              settingsError={settingsHook.failure}
-              catalog={settingsHook.catalog}
-              catalogLoading={settingsHook.catalogLoading}
-              catalogError={settingsHook.catalogError}
-              onRetrySettings={settingsHook.retry}
-              onRetryCatalog={settingsHook.retryCatalog}
-              onClose={() => setSettingsOpen(false)}
-              onSave={(input) => settingsHook.save.mutateAsync(input)}
-              onSaved={() => setSettingsOpen(false)}
-            />
-          </>
-        ) : undefined}
+        overlays={overlays}
       >
         {showSetupEmptyState ? (
           canManage ? (
