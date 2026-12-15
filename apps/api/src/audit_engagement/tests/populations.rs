@@ -1,4 +1,11 @@
+use std::io::Cursor;
+
 use super::*;
+use crate::handoff_package::{
+    format::{HANDOFF_FILE, MANIFEST_FILE},
+    test_support::files,
+    verify::verify,
+};
 
 async fn window(
     pool: &PgPool,
@@ -378,9 +385,79 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        call(&app, &release_path, &reviewer, Some(reviewer_binding))
-            .await
-            .0,
+        call(
+            &app,
+            &release_path,
+            &reviewer,
+            Some(reviewer_binding.clone())
+        )
+        .await
+        .0,
         StatusCode::FORBIDDEN
     );
+
+    // The handoff package carries the released population with its draws, never the unreleased
+    // versions, and its digest is the SHA-256 of the canonical rows it ships.
+    let root = format!("{ENGAGEMENTS}/{id}");
+    let (status, preview) = call(&app, &format!("{root}/export-preview"), &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["sections"]["populations"], 1, "{preview}");
+    assert_eq!(preview["sections"]["populationSamples"], 2, "{preview}");
+    let response = send(
+        &app,
+        &format!("{root}/export"),
+        Some(&reviewer),
+        Some(reviewer_binding),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let package = to_bytes(response.into_body(), 64 * 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    let (status, history) = call(&app, &format!("{root}/exports"), &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let fingerprint = history["signingFingerprint"].as_str().unwrap().to_owned();
+    let report = verify(&mut Cursor::new(&package), Some(&fingerprint));
+    assert!(report.passed(), "{}", report.render());
+    let entries = files(&package);
+    let entry = |name: &str| {
+        entries
+            .iter()
+            .find(|(path, _)| path == name)
+            .unwrap_or_else(|| panic!("missing archive entry {name}"))
+            .1
+            .clone()
+    };
+    let manifest: Value = serde_json::from_slice(&entry(MANIFEST_FILE)).unwrap();
+    let section = manifest["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| section["name"] == "populationsAndSampling")
+        .unwrap();
+    assert_eq!(section["status"], "included", "{section}");
+    let handoff: Value = serde_json::from_slice(&entry(HANDOFF_FILE)).unwrap();
+    let packaged = handoff["populations"].as_array().unwrap();
+    assert_eq!(packaged.len(), 1, "{packaged:?}");
+    let packaged = &packaged[0];
+    assert_eq!(packaged["id"], population_id.as_str());
+    assert_eq!(packaged["version"], 1);
+    assert_eq!(packaged["digest"], digest.as_str());
+    assert_eq!(packaged["draws"].as_array().unwrap().len(), 2);
+    assert_eq!(packaged["draws"][0]["seed"], "auditor-seed");
+    assert!(packaged["generatedBy"].get("active").is_none());
+    let json_file = format!("populations/{population_id}/v1/population.json");
+    let csv_file = format!("populations/{population_id}/v1/population.csv");
+    assert_eq!(packaged["jsonFile"], json_file.as_str());
+    assert_eq!(packaged["csvFile"], csv_file.as_str());
+    let canonical = entry(&json_file);
+    let hex: String = Sha256::digest(&canonical)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(format!("sha256:{hex}"), digest);
+    let canonical: Value = serde_json::from_slice(&canonical).unwrap();
+    assert_eq!(canonical["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(String::from_utf8(entry(&csv_file)).unwrap(), csv);
 }

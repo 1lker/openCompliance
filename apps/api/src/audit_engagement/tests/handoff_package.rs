@@ -1095,7 +1095,7 @@ async fn tombstone_document_version(pool: &PgPool, workspace: &str, document_id:
 
 fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
     let sections = preview["sections"].as_object().unwrap();
-    assert_eq!(sections.len(), 20, "{preview}");
+    assert_eq!(sections.len(), 22, "{preview}");
     assert!(sections.get("vendors").is_none(), "{preview}");
     assert!(sections.get("vendorIds").is_none(), "{preview}");
     assert!(handoff.get("vendors").is_none(), "{handoff}");
@@ -1148,6 +1148,12 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         })
         .count();
 
+    // A package without released populations leaves the list out.
+    let populations = handoff
+        .get("populations")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let expected_sections = json!({
         "checks": active_checks,
         "reports": active_reports,
@@ -1186,6 +1192,11 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
             .len(),
         "feedback": handoff["feedback"].as_array().unwrap().len(),
         "auditTeam": handoff["auditTeam"].as_array().unwrap().len(),
+        "populations": populations.len(),
+        "populationSamples": populations
+            .iter()
+            .map(|population| population["sampleCount"].as_u64().unwrap())
+            .sum::<u64>(),
     });
     assert_eq!(preview["sections"], expected_sections, "{preview}");
     assert_eq!(preview["sections"]["auditTeam"], expected_audit_team);

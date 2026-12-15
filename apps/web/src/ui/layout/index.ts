@@ -43,6 +43,7 @@ export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
   AccentSwatch,
+  CommaList,
   ContentStack,
   FormRow,
   IndentedRow,

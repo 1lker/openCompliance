@@ -31,7 +31,9 @@ pub const SHIPPED: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../policy-templates/policy-templates.json"
 ));
-const FORMAT_VERSION: u32 = 1;
+const FORMAT_VERSION: u32 = 2;
+/// Most guidance notes a template may carry.
+const GUIDANCE_MAX: usize = 12;
 
 /// Why a framework pack relates to a policy template.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -79,6 +81,10 @@ pub struct PolicyTemplate {
     /// Stable slug; matches shipped required policy slugs where applicable.
     pub id: String,
     pub title: String,
+    /// Raised by a release that changes the template's text. A policy started from a template keeps
+    /// the version it came from; a newer one is offered as a comparison, never applied.
+    #[schema(minimum = 1)]
+    pub version: u32,
     pub purpose: String,
     pub scope: String,
     pub owner_role: String,
@@ -89,6 +95,9 @@ pub struct PolicyTemplate {
     pub starter_controls: Vec<String>,
     pub framework_mappings: Vec<TemplateFrameworkMapping>,
     pub placeholders: Vec<String>,
+    /// Notes for the person adapting the template. They are shown while drafting and are never
+    /// part of the policy text.
+    pub guidance: Vec<String>,
     pub sources: Vec<TemplateSource>,
     pub content: String,
 }
@@ -142,6 +151,14 @@ pub fn shipped() -> Result<&'static PolicyTemplateLibrary, AppError> {
         tracing::error!("Shipped starter policy templates failed validation");
         AppError::internal(ErrorCode::AccessUnavailable)
     })
+}
+
+/// The shipped template with this id, if this build still ships it.
+pub fn find(id: &str) -> Result<Option<&'static PolicyTemplate>, AppError> {
+    Ok(shipped()?
+        .templates
+        .iter()
+        .find(|template| template.id == id))
 }
 
 /// The placeholders of the shipped starter templates that the policy's `texts` (its title, then its
@@ -274,6 +291,18 @@ pub fn validate(
                 problems.push(format!(
                     "{id}: {label} contains a Markdown code mark (backtick)"
                 ));
+            }
+        }
+        if template.version == 0 {
+            problems.push(format!("{id}: version must be 1 or more"));
+        }
+        if template.guidance.is_empty() || template.guidance.len() > GUIDANCE_MAX {
+            problems.push(format!("{id}: needs 1 to {GUIDANCE_MAX} guidance notes"));
+        }
+        for note in &mut template.guidance {
+            match valid_plain_text(note, TEXT_MAX) {
+                Ok(normalized) if !normalized.contains('`') => *note = normalized,
+                _ => problems.push(format!("{id}: invalid guidance note")),
             }
         }
         if template.section_outline.is_empty()
@@ -941,6 +970,26 @@ mod tests {
     }
 
     /// What startup says about the shipped templates after `change` has broken one rule.
+    #[test]
+    fn a_template_needs_a_version_of_one_or_more() {
+        let said = startup_says_after(|set| set.templates[0].version = 0);
+        assert!(said.contains("version must be 1 or more"), "{said}");
+    }
+
+    #[test]
+    fn a_template_needs_plain_text_guidance_notes() {
+        for (change, case) in [
+            (Vec::new(), "no notes"),
+            (vec!["Two\nlines".to_owned()], "a control character"),
+            (vec!["Uses `code`".to_owned()], "a backtick"),
+            (vec!["  ".to_owned()], "a blank note"),
+            (vec!["Note".to_owned(); GUIDANCE_MAX + 1], "too many notes"),
+        ] {
+            let said = startup_says_after(|set| set.templates[0].guidance = change);
+            assert!(said.contains("guidance note"), "{case}: {said}");
+        }
+    }
+
     fn startup_says_after(change: impl FnOnce(&mut PolicyTemplateLibrary)) -> String {
         let mut broken = single_template_set();
         change(&mut broken);

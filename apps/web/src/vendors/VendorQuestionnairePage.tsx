@@ -749,14 +749,15 @@ function LoadedQuestionnairePage({
     />
   ) : undefined;
 
-  const secondaryActions = effectivePhase === "ready" && !readOnly ? (
+  // The header menu holds only Clear draft, so it shows only while there is a draft to clear.
+  const secondaryActions = effectivePhase === "ready" && !readOnly && vm.hasDraftContent ? (
     <PageHeaderMenu
       label={`More actions for ${vendor.name} review questionnaire`}
       items={[
         {
           label: "Clear draft",
           variant: "destructive",
-          isDisabled: vm.isClearingDraft || !vm.hasDraftContent,
+          isDisabled: vm.isClearingDraft,
           onClick: () => setConfirmClear(true),
         },
       ]}
@@ -834,6 +835,7 @@ function LoadedQuestionnairePage({
         cancelLabel="Keep draft"
         isBusy={vm.isClearingDraft}
         onConfirm={() => void handleClearDraft()}
+        returnFocusFallbackRef={headingRef}
       />
     </>
   );

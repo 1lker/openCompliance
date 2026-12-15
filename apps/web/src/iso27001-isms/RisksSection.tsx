@@ -343,7 +343,7 @@ export default function RisksSection({
       renderCell: (snap) => {
         const isExporting = exportingId === snap.id;
         return (
-          <RowHoverActions>
+          <RowHoverActions isBusy={isExporting}>
             <MoreMenu
               label={`Actions for ${snap.title}`}
               alignment="end"

@@ -1,11 +1,12 @@
 {
-  "formatVersion": 1,
+  "formatVersion": 2,
   "sourceNote": "Policy mappings reference official requirement identifiers from the shipped Open Compliance framework packs (AICPA 2017 Trust Services Criteria Security, ISO/IEC 27001:2022, GDPR, Bilgi ve İletişim Güvenliği Rehberi, NIS2, DORA, the EU AI Act, the Cyber Resilience Act, UK GDPR, NIST CSF 2.0, NIST SP 800-53 Rev. 5, NIST SP 800-171 Rev. 3, CMMC 2.0, FedRAMP, NIST AI RMF, HIPAA Security Rule, NYDFS Part 500, and FTC Safeguards Rule; the KVKK, Essential Eight, UK Cyber Essentials, and CCPA and CPRA packs list no required policy) and starter control IDs from the shipped starter control library. Template content is written fresh by the Open Compliance project in its own words, informed by public-domain and openly licensed primary guidance (NIST SP 800 series and CSF 2.0, UK NCSC OGL v3.0, UK ICO OGL v3.0, US CISA BOD 20-01, EUR-Lex GDPR, EDPB guidelines, and OWASP CC BY-SA 4.0). No copyrighted standard text or proprietary policy template text is reproduced. Review intervals, operational SLAs, and retention periods not fixed by statute are left as operator-configurable placeholders.",
   "licenceNote": "All 29 policy templates in this file are original project works suitable for distribution under Open Compliance's open-source licence. AICPA Trust Services Criteria and ISO/IEC 27001/27002 remain copyrighted by their respective publishers and are referenced strictly by identifier. SANS Institute and CIS policy templates were checked and excluded from reuse; all templates are written fresh by the Open Compliance project. OWASP ASVS and OWASP SAMM (CC BY-SA 4.0) informed the secure development template; no text from either is copied. Referenced NIST and CISA materials are US federal public domain (17 U.S.C. § 105); referenced UK NCSC, ICO, and GOV.UK materials are published under the Open Government Licence v3.0; EU legislation on EUR-Lex is open for reuse under Commission Decision 2011/833/EU.",
   "templates": [
     {
       "id": "information-security-policy",
       "title": "Information Security Policy",
+      "version": 1,
       "purpose": "Establishes top-level executive commitment, governance, security objectives, policy hierarchy, compliance monitoring, internal audit, exception handling, and continual improvement for the ISMS and security compliance program.",
       "scope": "All Personnel, contractors, systems, data stores, networks, facilities (where applicable), and third-party services within program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security",
@@ -238,6 +239,12 @@
         "[Maximum Exception Duration - set by the operator]",
         "[Acknowledgement Deadline - set by the operator]"
       ],
+      "guidance": [
+        "This is the top policy the others hang from. Keep it short and point to the topic policies instead of repeating their rules.",
+        "Auditors read Sections 3 and 4 first: write security objectives you can measure and name real roles, not only job titles you do not have.",
+        "Leadership approval is the evidence most often missing. Approve it through the normal flow so the approval date and approver are recorded.",
+        "If you are a small team, one person can hold several roles. Say so in Section 4 rather than inventing separate owners."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -301,6 +308,7 @@
     {
       "id": "risk-management-policy",
       "title": "Risk Management Policy",
+      "version": 1,
       "purpose": "Defines a structured, repeatable process for establishing risk criteria, identifying threats (including fraud) and vulnerabilities, analyzing and evaluating risks, selecting treatments, approving risk acceptances, and performing privacy DPIAs.",
       "scope": "All information assets, systems, products, business processes, data processing activities, and suppliers within program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Risk and Security",
@@ -529,6 +537,12 @@
         "[Risk Acceptance Review Period - set by the operator]",
         "[Risk Monitoring Cadence - set by the operator]"
       ],
+      "guidance": [
+        "Write likelihood and impact scales your team will really use. Three to five levels is enough for most organisations.",
+        "State who may accept a risk above appetite and up to which level. Auditors check that accepted risks were signed by that role.",
+        "Link the policy to the risk register in Open Compliance so the reviewer can see the process running, not only described.",
+        "If GDPR is not in scope, remove the DPIA paragraphs in Section 8 rather than leaving them unused."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -585,6 +599,7 @@
     {
       "id": "access-control-policy",
       "title": "Access Control Policy",
+      "version": 1,
       "purpose": "Governs logical access requests, approvals, least-privilege and separation-of-duties enforcement, privileged access and system utility controls, source code access, mover/leaver revocation, and periodic user access reviews.",
       "scope": "All Personnel, contractors, service accounts, and third-party users accessing identity providers, cloud accounts, applications, databases, repositories, and networks in program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security and IT",
@@ -786,6 +801,12 @@
         "[Privileged Access Review Cadence - set by the operator]",
         "[Access Revocation Remediation Target - set by the operator]"
       ],
+      "guidance": [
+        "Match the review cadence in Section 9 to what your access reviews in Open Compliance actually do; a promise you do not keep becomes a finding.",
+        "Name the identity provider and the systems that hold production or customer data. These are the ones auditors sample.",
+        "Offboarding time limits are tested against real leavers. Pick a deadline you can prove from your HR and identity records.",
+        "Shared and break-glass accounts need an owner and a reason. List them or say there are none."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -828,6 +849,7 @@
     {
       "id": "change-management-policy",
       "title": "Change Management Policy",
+      "version": 1,
       "purpose": "Establishes controlled workflows for requesting, assessing, testing, independently approving, deploying, and verifying standard, normal, emergency, and non-code operational changes to production systems.",
       "scope": "All code, infrastructure, database, network, identity, SaaS configuration, and operating procedure changes affecting in-scope production environments.",
       "ownerRole": "Chief Technology Officer (CTO) or Head of Engineering",
@@ -991,6 +1013,12 @@
         "[Incident / Change Tracking System]",
         "[Emergency Post-Review Window - set by the operator]"
       ],
+      "guidance": [
+        "Describe the flow you already use, for example pull request, review and merge. Auditors test real changes against this text.",
+        "Say who may approve their own change, if anyone, and when. Self-approval without a written rule is a common finding.",
+        "Emergency changes still need a record after the fact. Set a time limit for the retrospective review.",
+        "Infrastructure, database and configuration changes made outside the code repository belong in Section 6; do not leave them unstated."
+      ],
       "sources": [
         {
           "title": "2017 Trust Services Criteria (With Revised Points of Focus - 2022)",
@@ -1040,6 +1068,7 @@
     {
       "id": "logging-and-monitoring-policy",
       "title": "Logging and Monitoring Policy",
+      "version": 1,
       "purpose": "Defines required security audit log sources, centralized tamper-resistant log storage, UTC clock synchronization, log privacy hygiene, continuous anomaly detection, alert triage, and log retention.",
       "scope": "All cloud control planes, production infrastructure, identity providers, code hosts, CI/CD pipelines, endpoints, and critical SaaS applications in program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security Operations",
@@ -1190,6 +1219,12 @@
         "[Active Log Retention Period - set by the operator]",
         "[Archived Log Retention Period - set by the operator]"
       ],
+      "guidance": [
+        "List the systems that send logs and where they go. A short table in Section 4 is easier to test than a general sentence.",
+        "Set a retention period that fits your legal duties and your storage budget; one year is a common choice, but it is yours to set.",
+        "Say who looks at alerts and how quickly. Auditors ask for examples of alerts and what was done about them.",
+        "Avoid logging secrets and unnecessary personal data. Section 5 is where you write how that is prevented."
+      ],
       "sources": [
         {
           "title": "2017 Trust Services Criteria (With Revised Points of Focus - 2022)",
@@ -1246,6 +1281,7 @@
     {
       "id": "business-continuity-policy",
       "title": "Business Continuity Policy",
+      "version": 1,
       "purpose": "Establishes Business Impact Analysis, operator-defined RTO/RPO/MTPD recovery targets, capacity and redundancy planning, security continuity during disruption, out-of-band BCP/DR plans, and regular continuity exercises.",
       "scope": "All critical business functions, production services, supporting IT infrastructure, personnel dependencies, and critical third-party dependencies within program scope.",
       "ownerRole": "Chief Operating Officer (COO) or Chief Technology Officer (CTO)",
@@ -1424,6 +1460,12 @@
         "[Status Page URL]",
         "[Continuity Exercise Cadence - set by the operator]"
       ],
+      "guidance": [
+        "Recovery time and recovery point objectives must come from a business impact analysis, even a short one. Record that analysis as evidence.",
+        "For a cloud-hosted product, the plan is mostly about provider outages, data restore and key people. Say so plainly.",
+        "Plan at least one exercise a year and keep its notes. An untested plan is the usual audit finding here.",
+        "Name an alternate for every critical role; small teams often depend on one person."
+      ],
       "sources": [
         {
           "title": "2017 Trust Services Criteria (With Revised Points of Focus - 2022)",
@@ -1466,6 +1508,7 @@
     {
       "id": "incident-response-policy",
       "title": "Incident Response Policy",
+      "version": 1,
       "purpose": "Defines end-to-end procedures for reporting, triaging, classifying, containing, eradicating, recovering from, preserving forensic evidence for, communicating about, and conducting post-incident lessons learned on security incidents.",
       "scope": "All Personnel, contractors, systems, cloud environments, endpoints, networks, and third-party services handling company or customer data.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security",
@@ -1725,6 +1768,12 @@
         "[Post-Incident Review Target - set by the operator]",
         "[Policy Owner Role]"
       ],
+      "guidance": [
+        "Put a reporting channel everyone can find, such as a chat channel or an email address, and keep it the same in all policies.",
+        "Severity levels should drive who is called and how fast. Keep the table short enough to use under pressure.",
+        "Legal notification deadlines differ by law (for example GDPR 72 hours, NIS2 24 hours for an early warning). Check which apply to you.",
+        "Record every incident, including small ones, in Open Compliance's incident register. Auditors sample from it."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -1774,6 +1823,7 @@
     {
       "id": "supplier-security-policy",
       "title": "Supplier Security Policy",
+      "version": 1,
       "purpose": "Governs third-party supplier inventory, risk tiering (Low/Medium/High), pre-engagement security and privacy due diligence, contractual security and GDPR Article 28 DPA terms, outsourced development oversight, ongoing monitoring, and offboarding.",
       "scope": "All external suppliers, cloud providers, SaaS vendors, data processors, subprocessors, and outsourced development partners handling company systems or data.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security and Procurement",
@@ -1987,6 +2037,12 @@
         "[Low-Tier Vendor Review Cadence - set by the operator]",
         "[Supplier Offboarding Target - set by the operator]"
       ],
+      "guidance": [
+        "Start from the vendors you already pay. Tier them by the data they hold and how much you depend on them.",
+        "For high-tier suppliers, keep their assurance report or questionnaire and the date you reviewed it.",
+        "Contracts should cover security, breach notice and data processing terms. Section 6 lists what to look for, not wording to copy into contracts.",
+        "Remember to remove supplier access and data when a contract ends."
+      ],
       "sources": [
         {
           "title": "2017 Trust Services Criteria (With Revised Points of Focus - 2022)",
@@ -2043,6 +2099,7 @@
     {
       "id": "acceptable-use-policy",
       "title": "Acceptable Use Policy",
+      "version": 1,
       "purpose": "Defines rules of behavior for Personnel using corporate systems, devices, email, chat, approved software, external/AI tools, clear desk and clear screen hygiene, malware caution, prohibited activities, monitoring notice, and return of assets.",
       "scope": "All employees, officers, contractors, consultants, interns, and temporary personnel using company systems, accounts, or approved personal devices.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of IT and Security",
@@ -2186,6 +2243,12 @@
         "[Asset Return Target - set by the operator]",
         "[Acknowledgement Deadline - set by the operator]"
       ],
+      "guidance": [
+        "Write this for every employee and contractor. Plain words matter more here than anywhere else.",
+        "Set the screen lock timeout and approved software channel to what your device management really enforces.",
+        "Tell people what is monitored and why; some countries require this notice before monitoring.",
+        "Ask every person to acknowledge it. Open Compliance can assign and track acknowledgements once the policy is in force."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -2235,6 +2298,7 @@
     {
       "id": "backup-policy",
       "title": "Backup Policy",
+      "version": 1,
       "purpose": "Defines backup scope, operator-set schedules aligned to RPO, logical/immutable/offline ransomware-resistant isolation, encryption, access separation, retention and GDPR erasure alignment, and periodic restore testing.",
       "scope": "All production databases, customer data stores, object storage, configurations, source code, corporate records, and security logs requiring recovery.",
       "ownerRole": "Head of Infrastructure or Chief Technology Officer (CTO)",
@@ -2374,6 +2438,12 @@
         "[Restore Failure Remediation Target - set by the operator]",
         "[Approver Role]"
       ],
+      "guidance": [
+        "List what is backed up, how often and where. Managed databases often back up automatically; say which service does it.",
+        "Keep at least one copy that an attacker with production access cannot delete.",
+        "Test a restore on a schedule and keep the result. Auditors ask for the last restore test, not the backup job log.",
+        "Backups of personal data must follow your retention and erasure rules; Section 6 is where you explain how."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -2430,6 +2500,7 @@
     {
       "id": "data-protection-policy",
       "title": "Data Protection Policy",
+      "version": 1,
       "purpose": "Establishes overarching GDPR accountability governance under Article 24(2), data protection principles (Art. 5), lawful bases and special-category safeguards (Art. 6–10), RoPA (Art. 30), privacy by design and DPIAs (Art. 25, 35–36), DPO governance (Art. 37–39), and processor/authority duties.",
       "scope": "All personal data processing activities carried out by the organization as Controller, Joint Controller, or Processor across all systems and personnel.",
       "ownerRole": "Data Protection Officer (DPO) or Privacy Lead",
@@ -2575,6 +2646,12 @@
         "[RoPA Review Cadence - set by the operator]",
         "[Policy Owner Role]"
       ],
+      "guidance": [
+        "Decide whether you act as controller, processor or both, and for which processing. Much of this policy depends on that answer.",
+        "Keep the records of processing activities in Open Compliance's Privacy section so this policy can point to them.",
+        "Remove paragraphs that do not apply, for example children's data, rather than leaving them unanswered.",
+        "If you have no legal duty to appoint a DPO, name the person who owns privacy instead and say why no DPO is appointed."
+      ],
       "sources": [
         {
           "title": "Regulation (EU) 2016/679 (General Data Protection Regulation)",
@@ -2631,6 +2708,7 @@
     {
       "id": "code-of-conduct-policy",
       "title": "Code of Conduct and Ethics Policy",
+      "version": 1,
       "purpose": "Defines integrity, ethical standards, anti-fraud and accurate-recordkeeping duties, conflict-of-interest disclosures, confidentiality, speak-up/non-retaliation protections, and formal disciplinary enforcement.",
       "scope": "All directors, executives, employees, interns, contractors, and temporary workers across all jurisdictions.",
       "ownerRole": "Chief People Officer or Head of Legal and Compliance",
@@ -2707,6 +2785,12 @@
         "[Board / Approver Role]",
         "[Code Acknowledgement Cadence - set by the operator]"
       ],
+      "guidance": [
+        "Write values you will enforce. A conduct policy that contradicts daily practice weakens the rest of the program.",
+        "Give at least one way to raise a concern that does not go through the person's own manager.",
+        "Say who handles investigations and how people are protected from retaliation.",
+        "Ask everyone to acknowledge it at joining and after material changes."
+      ],
       "sources": [
         {
           "title": "2017 Trust Services Criteria (With Revised Points of Focus - 2022)",
@@ -2742,6 +2826,7 @@
     {
       "id": "human-resources-security-policy",
       "title": "Human Resources Security Policy",
+      "version": 1,
       "purpose": "Governs pre-employment background screening, employment and confidentiality terms, onboarding security checklists, recurring security and privacy awareness training, responsibility handover, timely leaver access revocation, and asset return.",
       "scope": "All full-time and part-time employees, executives, interns, contractors, consultants, and temporary workers throughout their engagement lifecycle.",
       "ownerRole": "Chief People Officer or Head of Human Resources",
@@ -2825,6 +2910,12 @@
         "[Asset Return Target - set by the operator]",
         "[Legal / Privacy Role]"
       ],
+      "guidance": [
+        "Screening must follow local employment and privacy law. Describe the checks you actually run and for which roles.",
+        "Confidentiality terms belong in contracts; this policy says that they must be there and who checks.",
+        "Onboarding and offboarding steps are tested against real joiners and leavers. Keep the checklists you use.",
+        "Training completion can be tracked in Open Compliance People and trainings."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -2867,6 +2958,7 @@
     {
       "id": "authentication-and-password-policy",
       "title": "Authentication and Password Policy",
+      "version": 1,
       "purpose": "Defines centralized SSO, mandatory and phishing-resistant MFA, modern length- and breach-screening-based password standards (aligned with NIST SP 800-63B-4 and UK NCSC without arbitrary rotation or composition rules), credential storage/reset hygiene, and non-human secrets vaulting.",
       "scope": "All human and non-human identities authenticating to corporate directories, cloud accounts, code hosts, SaaS tools, endpoints, VPNs, and production systems.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security and IT",
@@ -2943,6 +3035,12 @@
         "[Approved Secrets Manager]",
         "[Service Secret Rotation Schedule - set by the operator]"
       ],
+      "guidance": [
+        "Prefer single sign-on with multi-factor authentication everywhere it is available, and list the systems where it is not.",
+        "Modern guidance favours long passphrases and no forced periodic changes. Do not reintroduce complexity rules out of habit.",
+        "Service accounts, API keys and tokens need owners and a rotation rule. Name your secrets store.",
+        "Write what happens after a suspected credential leak: who resets what, and how quickly."
+      ],
       "sources": [
         {
           "title": "NIST SP 800-63B-4, Digital Identity Guidelines: Authentication and Authenticator Management",
@@ -2999,6 +3097,7 @@
     {
       "id": "asset-management-policy",
       "title": "Asset Management Policy",
+      "version": 1,
       "purpose": "Establishes asset inventory maintenance, named asset ownership, scope tracking, hardened provisioning, periodic reconciliation against cloud/MDM/SaaS providers, return of assets on departure, and sanitized reuse or disposal.",
       "scope": "All physical hardware, endpoints, cloud accounts and workloads, code repositories, SaaS services, data stores, and critical records in program scope.",
       "ownerRole": "Head of IT or Chief Information Security Officer (CISO)",
@@ -3081,6 +3180,12 @@
         "[Asset Discrepancy Remediation Target - set by the operator]",
         "[Asset Return Target - set by the operator]"
       ],
+      "guidance": [
+        "Your inventory can be several sources: cloud accounts, device management and a SaaS list. Say which source is the record for each kind of asset.",
+        "Every asset needs an owner. Small teams can name a role per asset type instead of a person per asset.",
+        "Reconcile the inventory on a fixed schedule and keep the result.",
+        "Disposal must wipe data. Keep the wipe or destruction record for laptops and disks."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -3130,6 +3235,7 @@
     {
       "id": "information-classification-and-handling-policy",
       "title": "Information Classification and Handling Policy",
+      "version": 1,
       "purpose": "Defines a four-level sensitivity classification scheme (Public, Internal, Confidential, Restricted including GDPR Art. 9/10 data), labelling rules, private-by-default storage, masking/pseudonymization, DLP, and secure internal/external information transfer rules.",
       "scope": "All electronic and physical information created, stored, processed, or transferred by or on behalf of the organization.",
       "ownerRole": "Chief Information Security Officer (CISO) or Privacy Lead",
@@ -3224,6 +3330,12 @@
         "[Security / IT Role]",
         "[Incident Reporting Channel]"
       ],
+      "guidance": [
+        "Three or four levels are enough. More levels are rarely used correctly.",
+        "Give one or two everyday examples per level, such as customer exports or source code.",
+        "Labelling can be light, for example folder names or document headers. Describe what you really do.",
+        "Transfer rules should name the approved tools for sharing confidential files."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -3273,6 +3385,7 @@
     {
       "id": "cryptography-and-key-management-policy",
       "title": "Cryptography and Key Management Policy",
+      "version": 1,
       "purpose": "Defines encryption standards in transit and at rest, approved peer-reviewed cryptographic algorithms and libraries, prohibited legacy ciphers, KMS/HSM key lifecycle governance (generation, vaulting, rotation, compromise revocation, destruction), TLS certificates, and email signing.",
       "scope": "All production applications, APIs, databases, storage volumes, backups, networks, email domains, endpoints, and cryptographic keys/certificates in program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security Engineering",
@@ -3381,6 +3494,12 @@
         "[Key Rotation Schedule by Key Type - set by the operator]",
         "[Certificate Renewal Lead Time - set by the operator]"
       ],
+      "guidance": [
+        "Point to approved algorithms by reference to current public guidance rather than freezing a list that will age.",
+        "Most cloud services encrypt at rest by default. Say which services and who manages the keys.",
+        "Key rotation, revocation and access to key material are what auditors test. Name your key management service.",
+        "Check export and local encryption laws if you operate in several countries."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -3430,6 +3549,7 @@
     {
       "id": "data-retention-and-disposal-policy",
       "title": "Data Retention and Disposal Policy",
+      "version": 1,
       "purpose": "Governs operator-defined retention schedules aligned with storage limitation, protection of retained records, legal holds, verified electronic deletion and anonymization, and NIST SP 800-88 Rev. 2 physical media sanitization and destruction.",
       "scope": "All electronic and physical business, HR, financial, customer, personal, compliance, log, and backup records and storage media held by the organization or its processors.",
       "ownerRole": "Data Protection Officer (DPO) or Chief Information Security Officer (CISO)",
@@ -3513,6 +3633,12 @@
         "[Marketing Retention Period - set by the operator]",
         "[Backup Retention Period - set by the operator per Backup Policy]"
       ],
+      "guidance": [
+        "Build the retention schedule from real record types: customer data, logs, backups, HR files, contracts.",
+        "Statutory periods differ by country and sector. Confirm each period with whoever gives you legal advice.",
+        "Legal holds must stop deletion. Say who can place and lift a hold.",
+        "Show how deletion is done and recorded, including in backups."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -3562,6 +3688,7 @@
     {
       "id": "secure-development-policy",
       "title": "Secure Software Development Policy",
+      "version": 1,
       "purpose": "Defines secure SDLC practices from early security/privacy design requirements and threat modeling through secure coding, dependency and pipeline security, environment separation, synthetic test data protection, automated and penetration testing, and outsourced development oversight.",
       "scope": "All internally built and outsourced software, APIs, infrastructure-as-code, build pipelines, and engineering personnel within program scope.",
       "ownerRole": "Chief Technology Officer (CTO) or VP of Engineering",
@@ -3663,6 +3790,12 @@
         "[Release-Blocking Severity Threshold - set by the operator]",
         "[Penetration Test Cadence - set by the operator]"
       ],
+      "guidance": [
+        "Describe the controls your pipeline already enforces, such as required review, branch protection and dependency scanning.",
+        "Keep test data free of real personal data, or say how it is masked.",
+        "Security testing before release can be automated scanning plus periodic penetration tests. State the cadence you can keep.",
+        "If you use contractors or open-source contributors, Section 8 is where you set the rules for their code."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -3726,6 +3859,7 @@
     {
       "id": "vulnerability-management-policy",
       "title": "Vulnerability and Patch Management Policy",
+      "version": 1,
       "purpose": "Defines continuous vulnerability scanning, threat intelligence monitoring, anti-malware protection, risk-based triage, operator-defined remediation SLAs by severity, verified closure, and time-bound exception handling.",
       "scope": "All cloud workloads, containers, databases, network gear, custom applications, third-party dependencies, and managed corporate endpoints in program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security Operations",
@@ -3810,6 +3944,12 @@
         "[Low Remediation SLA - set by the operator]",
         "[Approver Role]"
       ],
+      "guidance": [
+        "Set remediation deadlines by severity that you can meet; auditors compare them with real closure dates.",
+        "Name the scanners and sources you use, including dependency alerts and cloud posture findings.",
+        "Accepted vulnerabilities need an owner, a reason and an expiry date.",
+        "Re-scan or retest before closing; Open Compliance tests and findings can show this."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -3866,6 +4006,7 @@
     {
       "id": "endpoint-and-remote-working-policy",
       "title": "Endpoint, Mobile Device, and Remote Working Policy",
+      "version": 1,
       "purpose": "Sets mandatory MDM enrollment, full-disk encryption, screen-lock, OS patching, EDR/anti-malware, remote-wipe, mobile/BYOD boundaries, and home-office/travel security rules for off-site Personnel.",
       "scope": "All company-issued laptops, workstations, mobile devices, approved BYOD devices, and remote/hybrid/traveling Personnel.",
       "ownerRole": "Head of IT or Chief Information Security Officer (CISO)",
@@ -3960,6 +4101,12 @@
         "[Lost Device Reporting Target - set by the operator]",
         "[Incident Reporting Channel]"
       ],
+      "guidance": [
+        "Write the device baseline your device management enforces: disk encryption, screen lock, updates and endpoint protection.",
+        "Decide clearly whether personal devices may access company data, and with what limits.",
+        "Give a single number or channel for reporting a lost device, and say how fast it must be reported.",
+        "Remote working rules should stay practical: public Wi-Fi, screen privacy and travel."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -4016,6 +4163,7 @@
     {
       "id": "network-security-policy",
       "title": "Network Security Policy",
+      "version": 1,
       "purpose": "Defines network architecture diagrams, cloud VPC/VNet and environment segmentation, Zero Trust principles, default-deny boundary filtering, prohibition of public administrative/database ports, wireless/DNS/email domain protections, web filtering, and firewall rule reviews.",
       "scope": "All cloud VPCs/VNets, firewalls, load balancers, WAFs, DNS zones, office LAN/Wi-Fi networks, and VPN/ZTNA gateways in program scope.",
       "ownerRole": "Head of Infrastructure or Chief Information Security Officer (CISO)",
@@ -4090,6 +4238,12 @@
         "[Security Role]",
         "[Network Rule Review Cadence - set by the operator]"
       ],
+      "guidance": [
+        "For a cloud-only product, network security is mostly security groups, private networks and managed firewalls. Describe those, not an office network you do not have.",
+        "Keep an up-to-date network or data flow diagram; auditors ask for it.",
+        "Firewall and security group rules need a periodic review. Record who reviewed and when.",
+        "Default-deny for inbound traffic is the expected baseline."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -4146,6 +4300,7 @@
     {
       "id": "physical-security-policy",
       "title": "Physical and Environmental Security Policy",
+      "version": 1,
       "purpose": "Defines physical security perimeters, badge/entry access control, visitor escorting, secure equipment rooms, environmental/utility/cabling protections, clear desk rules, and explicit cloud-hosted / remote-first Statement of Applicability handling.",
       "scope": "All occupied corporate offices, coworking suites, equipment closets, physical assets, and cloud-provider physical assurance reviews (with explicit remote-first SoA exclusion guidance where no offices exist).",
       "ownerRole": "Head of Workplace Operations or Chief Operating Officer (COO)",
@@ -4271,6 +4426,12 @@
         "[Physical Log / CCTV Retention Period - set by the operator]",
         "[Facilities / Security Contact]"
       ],
+      "guidance": [
+        "If you have no office or data centre, say so in Section 4 and rely on your cloud provider's assurance reports.",
+        "For shared or rented offices, describe the controls you control: visitor rules, locked storage and clear desk.",
+        "Keep cloud provider attestations as evidence for the data centre controls you inherit.",
+        "Delete sections that do not apply instead of leaving them as unanswered promises."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -4313,6 +4474,7 @@
     {
       "id": "cloud-security-policy",
       "title": "Cloud Security Policy",
+      "version": 1,
       "purpose": "Governs cloud service acquisition, shared responsibility mapping, approved regions, account/tenant isolation, SSO/least-privilege IAM, IaC hardening, storage/database/key-vault security, CSPM monitoring, and cloud exit planning.",
       "scope": "All public, private, and hybrid cloud accounts, subscriptions, projects, IaaS/PaaS platforms, and critical SaaS tenants within program scope.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Cloud Infrastructure",
@@ -4397,6 +4559,12 @@
         "[Cloud Service Key Rotation Cadence - set by the operator]",
         "[Security Alerting Channel]"
       ],
+      "guidance": [
+        "Write the shared responsibility split for each main provider. Auditors want to see that you know which controls are yours.",
+        "Separate production from other accounts or projects and limit who can reach production.",
+        "Turn on provider audit logs and posture checks. Open Compliance connectors can collect these as evidence.",
+        "An exit strategy can be short: how you would export data and move if a provider fails or changes terms."
+      ],
       "sources": [
         {
           "title": "ISO/IEC 27001:2022 Information security management systems - Requirements (catalogue record)",
@@ -4446,6 +4614,7 @@
     {
       "id": "personal-data-breach-policy",
       "title": "Personal Data Breach Response and Notification Policy",
+      "version": 1,
       "purpose": "Defines GDPR Articles 33–34 personal data breach detection, awareness determination, controller vs. processor escalation, statutory 72-hour supervisory authority notification, high-risk data subject communication, exemptions, and mandatory Article 33(5) internal breach register.",
       "scope": "All Personnel, contractors, and processors handling personal data where accidental or unlawful destruction, loss, alteration, unauthorized disclosure, or access may occur.",
       "ownerRole": "Data Protection Officer (DPO) or Privacy Lead",
@@ -4526,6 +4695,12 @@
         "[DPO / Privacy Contact Email]",
         "[Breach Exercise Cadence - set by the operator]"
       ],
+      "guidance": [
+        "This policy works with the incident response policy. Keep one reporting channel and one decision flow.",
+        "GDPR requires notice to the authority within 72 hours of becoming aware, unless the breach is unlikely to result in a risk. Record the reasoning either way.",
+        "Keep a breach register even for breaches that need no notification.",
+        "If you are a processor, the duty is to tell the controller without undue delay. Check your contracts for shorter deadlines."
+      ],
       "sources": [
         {
           "title": "Regulation (EU) 2016/679 (General Data Protection Regulation)",
@@ -4575,6 +4750,7 @@
     {
       "id": "data-subject-rights-policy",
       "title": "Data Subject Rights Handling Policy",
+      "version": 1,
       "purpose": "Defines intake, logging, controller-vs-processor routing, proportionate identity verification, statutory 1-month (and 2-month extension) response deadlines under GDPR Article 12, third-party redaction, recipient notification (Art. 19), and fulfillment of Articles 15–22 rights.",
       "scope": "All Personnel, support teams, HR, engineering, and processors handling personal data subject to individual rights requests.",
       "ownerRole": "Data Protection Officer (DPO) or Privacy Lead",
@@ -4658,6 +4834,12 @@
         "[DSR Register / Tracking System]",
         "[Processor DSR Forwarding Target - set by the operator]"
       ],
+      "guidance": [
+        "Give one intake channel and log every request. Open Compliance's Privacy section tracks requests and their deadlines.",
+        "The GDPR deadline is one month, extendable by two further months for complex requests, with notice to the person.",
+        "Verify identity in proportion to the request; do not ask for more data than needed.",
+        "If you are a processor, forward requests to the controller and say how fast."
+      ],
       "sources": [
         {
           "title": "Regulation (EU) 2016/679 (General Data Protection Regulation)",
@@ -4700,6 +4882,7 @@
     {
       "id": "international-data-transfers-policy",
       "title": "International Personal Data Transfers Policy",
+      "version": 1,
       "purpose": "Governs cross-border transfer mapping, reliance on adequacy decisions (Art. 45), EU 2021 Standard Contractual Clauses and BCRs (Art. 46–47), Transfer Impact Assessments and EDPB 01/2020 supplementary measures, third-country authority demands (Art. 48), narrow derogations (Art. 49), and transfer suspension rules.",
       "scope": "All cross-border transfers, remote access, hosting, backups, support views, and onward subprocessor disclosures of personal data outside the EEA/UK or other restricted regimes.",
       "ownerRole": "Data Protection Officer (DPO) or General Counsel",
@@ -4776,6 +4959,12 @@
         "[Legal Role]",
         "[Transfer Re-Evaluation Cadence - set by the operator]"
       ],
+      "guidance": [
+        "Map where personal data goes, including support tools and sub-processors outside your region.",
+        "For each transfer, record the mechanism used: adequacy decision, standard contractual clauses or another basis.",
+        "Transfer impact assessments should be short and kept with the vendor record.",
+        "Say who handles a foreign authority's request for data, and that it is checked before anything is disclosed."
+      ],
       "sources": [
         {
           "title": "Regulation (EU) 2016/679 (General Data Protection Regulation)",
@@ -4825,6 +5014,7 @@
     {
       "id": "privacy-notice-and-transparency-policy",
       "title": "Privacy Notice and Transparency Policy",
+      "version": 1,
       "purpose": "Governs drafting, plain-language standards, mandatory Articles 13 and 14 disclosure checklists, direct vs. 1-month indirect notice timing, RoPA reconciliation, version archival, and material change notifications for all external and internal privacy notices.",
       "scope": "All customer, website, product, cookie, job applicant, employee, and contractor privacy notices published by the organization.",
       "ownerRole": "Data Protection Officer (DPO) or Privacy Lead",
@@ -4893,6 +5083,12 @@
         "[DPO / Privacy Contact Email]",
         "[Notice Reconciliation Cadence - set by the operator]"
       ],
+      "guidance": [
+        "This policy governs how notices are written and kept current; the notices themselves are separate documents.",
+        "Keep an inventory of every notice: website, product, job applicants, employees.",
+        "Version each notice and record when material changes were communicated.",
+        "Write notices in plain language. Auditors and regulators read them as a user would."
+      ],
       "sources": [
         {
           "title": "Regulation (EU) 2016/679 (General Data Protection Regulation)",
@@ -4935,6 +5131,7 @@
     {
       "id": "external-security-communication-and-vdp-policy",
       "title": "External Security Communication and Vulnerability Disclosure Policy",
+      "version": 1,
       "purpose": "Governs accurate customer security communications, controlled Trust Center assurance sharing, advance notices of security-relevant changes, public vulnerability disclosure intake (security.txt and good-faith safe harbor), and contacts with regulators and specialist security groups.",
       "scope": "All external security communications, public vulnerability disclosure surfaces, customer assurance sharing, and regulatory/CERT liaison channels.",
       "ownerRole": "Chief Information Security Officer (CISO) or Head of Security",
@@ -5012,6 +5209,12 @@
         "[Public Security / VDP Page URL]",
         "[VDP Acknowledgement Target - set by the operator]",
         "[Vulnerability Tracking System]"
+      ],
+      "guidance": [
+        "Publish a security contact, for example a security.txt file, and make sure someone reads it.",
+        "Say which systems researchers may test and what they must not do.",
+        "State how quickly you acknowledge a report and how you keep the reporter informed.",
+        "Your trust center or status page can be the channel for security commitments to customers."
       ],
       "sources": [
         {
