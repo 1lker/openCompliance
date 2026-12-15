@@ -260,7 +260,6 @@ export default function GdprOverview({
   return (
     <Page
       type="register"
-      description={GDPR_OVERVIEW_DESCRIPTION}
       secondaryActions={canEdit && data ? (
         <Button
           label={data.profile ? "Edit GDPR role" : "Record GDPR role"}
@@ -302,7 +301,11 @@ export default function GdprOverview({
       ) : undefined}
     >
       {data ? (
-        <OverviewTiles data={data} requirementsHref={requirementsHref} />
+        <>
+          <OverviewTiles data={data} requirementsHref={requirementsHref} />
+          {/* A register page drops its header description, and this line is the one the overview must keep. */}
+          <Text type="supporting" color="secondary">{GDPR_OVERVIEW_DESCRIPTION}</Text>
+        </>
       ) : query.isError ? (
         <PageFailure
           kind="load"
