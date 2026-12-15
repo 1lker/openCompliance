@@ -10,6 +10,7 @@ import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
+import AiDraftingSettings from "./AiDraftingSettings";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import { useWorkspaceRead } from "./workspaceReads";
 
@@ -82,6 +83,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
         </SettingRows>
       </ContentStack>
+      <AiDraftingSettings access={access} />
       {nameDialog}
     </>
   );

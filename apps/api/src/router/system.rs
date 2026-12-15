@@ -3,17 +3,39 @@
 use axum::extract::DefaultBodyLimit;
 
 use crate::access::{self, AccessPolicy};
+use crate::ai_drafting;
 use crate::approval_example;
 use crate::installation_identity;
 use crate::limits;
 use crate::ops_health;
 use crate::ops_metrics;
 use crate::route_guard::Requirement::{Members, Public};
-use crate::route_guard::{self, ADMINISTER, ApiRoutes};
+use crate::route_guard::{self, ADMINISTER, ApiRoutes, MANAGE_PROGRAM};
 use crate::setup_check;
 
 pub(super) fn routes(access: &AccessPolicy) -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/ai-drafting/settings",
+            route_guard::get(Members(ADMINISTER), ai_drafting::read)
+                .put(Members(ADMINISTER), ai_drafting::save)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/ai-drafting/test",
+            route_guard::post(Members(ADMINISTER), ai_drafting::test_connection)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/ai-drafting/policy",
+            route_guard::post(Members(MANAGE_PROGRAM), ai_drafting::draft_policy)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/ai-drafting/answer",
+            route_guard::post(Members(MANAGE_PROGRAM), ai_drafting::suggest_answer)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
         .route(
             "/health",
             route_guard::get(
