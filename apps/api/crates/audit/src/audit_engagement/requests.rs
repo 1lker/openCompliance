@@ -1131,8 +1131,8 @@ async fn waiting_answer(
     answer_id: &str,
 ) -> Result<(i64, String), AppError> {
     let answer = positive_id(answer_id).map_err(|_| not_found())?;
-    let row: Option<(String, Option<DateTime<Utc>>, Option<DateTime<Utc>>)> = sqlx::query_as(
-        "SELECT prepared_by_member_id, sent_at, discarded_at
+    let row: Option<(String, bool)> = sqlx::query_as(
+        "SELECT prepared_by_member_id, sent_at IS NULL AND discarded_at IS NULL
          FROM audit_engagement_request_answers
          WHERE workspace_id = $1 AND request_id = $2 AND id = $3 FOR UPDATE",
     )
@@ -1144,7 +1144,7 @@ async fn waiting_answer(
     .map_err(errors::database_unavailable)?;
     match row {
         None => Err(not_found()),
-        Some((preparer, None, None)) => Ok((answer, preparer)),
+        Some((preparer, true)) => Ok((answer, preparer)),
         Some(_) => Err(conflict(ErrorCode::AuditRequestClosed)),
     }
 }
