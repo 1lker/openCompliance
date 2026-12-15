@@ -201,7 +201,7 @@ test("a manager creates a checklist item and confirms it without optional eviden
   expect((await request).postDataJSON()).toMatchObject({
     kind: "checklist", name: system.name, ownerMemberId: priya.id, dueOffsetDays: 7, evidenceRequired: false,
   });
-  await expect(page.getByRole("dialog", { name: "Offboarding settings" }).getByText(system.name)).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Offboarding settings" }).getByText(system.name, { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   // A departure recorded after setup receives the new task.
   leaver = record("8", "Lee Example", [task], { recordedAt: "2026-12-01T14:00:00Z" });
@@ -213,7 +213,9 @@ test("a manager creates a checklist item and confirms it without optional eviden
   await page.getByRole("menuitem", { name: "Confirm completion" }).click();
   const confirm = page.getByRole("dialog", { name: "Confirm completion" });
   await confirm.getByRole("button", { name: "Confirm completion" }).click();
-  await expect(peek.getByText(/1 of 1 completed/)).toBeVisible();
+  await expect(peek).toContainText("1 of 1 completed");
+  await peek.getByRole("button", { name: "Actions for Laptop return" }).click();
+  await expect(page.getByRole("menuitem", { name: "Withdraw confirmation" })).toBeVisible();
 });
 
 test("missing checklist proof fails closed and retry restores settings", async ({ page }) => {
@@ -232,7 +234,7 @@ test("missing checklist proof fails closed and retry restores settings", async (
     } });
   });
   await page.goto("/people?tab=leavers");
-  await expect(page.getByText("Could not load leavers.")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load leavers" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Systems & deadline" })).toBeDisabled();
   broken = false;
   await page.getByRole("button", { name: "Retry" }).click();
