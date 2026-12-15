@@ -104,13 +104,5 @@ export const TRAINING_REFERENCE_MAX = 160;
 /** Matches Astryx `@astryxdesign/core/src/Typeahead/BaseTypeahead.tsx:640` debounce interval. */
 export const SEARCH_DEBOUNCE_MS = 150;
 
-/** Longest asset name, in characters (`apps/api/crates/views/src/asset_routes.rs` `record_system`). */
-export const ASSET_NAME_MAX = 300;
 /** Longest asset description, in characters (`apps/api/crates/views/src/asset_routes.rs`). */
 export const ASSET_DESCRIPTION_MAX = 1000;
-/** Most classification tags on one asset (`apps/api/crates/views/src/asset_routes.rs` `MAX_TAGS`). */
-export const ASSET_TAGS_MAX = 8;
-/** Longest classification tag, in characters (`apps/api/crates/views/src/asset_routes.rs` `MAX_TAG_LENGTH`). */
-export const ASSET_TAG_MAX = 40;
-/** Assets per page of `GET /api/assets` (`apps/api/crates/views/src/asset_routes.rs` `PAGE_SIZE`). */
-export const ASSET_PAGE_SIZE = 200;
