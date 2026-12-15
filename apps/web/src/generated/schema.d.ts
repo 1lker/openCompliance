@@ -30484,7 +30484,7 @@ export interface components {
          * @description Whose file an import reads.
          * @enum {string}
          */
-        Publisher: "bsi_c5" | "vda_isa";
+        Publisher: "bsi_c5" | "vda_isa" | "iso_iec_42001";
         PushResult: {
             coverage?: components["schemas"]["CustomCoverageStatement"] | null;
             observations?: components["schemas"]["PushedObservation"][];

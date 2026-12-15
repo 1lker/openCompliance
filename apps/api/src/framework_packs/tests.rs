@@ -155,7 +155,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     // Inactive pack: listed, gap view refused.
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["packs"].as_array().unwrap().len(), 27);
+    assert_eq!(list["packs"].as_array().unwrap().len(), 28);
     assert!(
         list["packs"]
             .as_array()
@@ -1290,6 +1290,7 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "aicpa-soc2-processing-integrity",
             "aicpa-soc2-security",
             "au-essential-eight",
+            "ca-pipeda",
             "ccpa-cpra",
             "cmmc",
             "eu-ai-act",
@@ -1722,6 +1723,13 @@ async fn publisher_files_import_as_custom_packs_with_the_publisher_notice() {
     assert_eq!(preview["requirements"].as_array().unwrap().len(), 5);
 
     for (request_id, publisher, bytes, framework, count) in [
+        (
+            "import-iso",
+            "iso_iec_42001",
+            fixtures::iso_42001_epub(),
+            "iso-iec-42001",
+            32,
+        ),
         ("import-c5", "bsi_c5", c5.clone(), "bsi-c5", 3),
         (
             "import-isa",

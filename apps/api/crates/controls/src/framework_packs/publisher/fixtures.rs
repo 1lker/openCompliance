@@ -207,3 +207,56 @@ pub fn isa_workbook() -> Vec<u8> {
         ),
     ])
 }
+
+/// Synthetic English EPUB with the public clause numbering and invented body text.
+pub fn iso_42001_epub() -> Vec<u8> {
+    iso_book("ISO/IEC 42001:2023", &iso_chapters())
+}
+
+pub(super) fn iso_chapters() -> String {
+    let mut chapter = String::new();
+    for id in super::iso_42001::CLAUSES {
+        let title = match *id {
+            "4" => "Context of the organization",
+            "5" => "Leadership",
+            "6" => "Planning",
+            "7" => "Support",
+            "8" => "Operation",
+            "9" => "Performance evaluation",
+            "10" => "Improvement",
+            _ => "Sample heading",
+        };
+        chapter.push_str(&format!("<h2><span>{id}</span><span>{title}</span></h2><p>Example <em>{id}</em> &amp; notes.</p>"));
+    }
+    chapter
+}
+
+pub(super) fn iso_book(edition: &str, chapters: &str) -> Vec<u8> {
+    let split = chapters
+        .find("<h2><span>8</span>")
+        .unwrap_or(chapters.len());
+    let (first, second) = chapters.split_at(split);
+    zip(&[
+        ("mimetype", "application/epub+zip"),
+        (
+            "META-INF/container.xml",
+            r#"<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>"#,
+        ),
+        (
+            "OPS/book.opf",
+            &format!(
+                r#"<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>{edition}</dc:title></metadata>
+        <manifest><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <spine><itemref idref="a"/><itemref idref="b"/></spine></package>"#
+            ),
+        ),
+        (
+            "OPS/b.xhtml",
+            &format!("<html><body>{second}<h1>Annex A</h1><p>Out of scope.</p></body></html>"),
+        ),
+        (
+            "OPS/a.xhtml",
+            &format!("<html><body><h1>Introduction</h1><p>Preface.</p>{first}</body></html>"),
+        ),
+    ])
+}

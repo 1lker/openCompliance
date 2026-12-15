@@ -504,8 +504,8 @@ pub(crate) enum ImportSource {
         source_note: String,
         licence_note: String,
     },
-    /// A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive
-    /// or the VDA ISA workbook.
+    /// A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive,
+    /// the VDA ISA workbook or the ISO/IEC 42001:2023 English EPUB.
     Publisher {
         publisher: publisher::Publisher,
         content: String,
