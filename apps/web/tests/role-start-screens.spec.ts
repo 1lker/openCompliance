@@ -252,7 +252,7 @@ test.describe("one shell for every role", () => {
     const links = nav.getByRole("link");
     await expect(nav.getByRole("link", { name: "Assigned policies", exact: true })).toHaveAttribute("href", "/assigned-policies");
     await expect(nav.getByRole("link", { name: "Changes", exact: true })).toHaveAttribute("href", "/changes");
-    const labels = (await links.allInnerTexts()).map((text) => text.trim()).filter((text) => text !== "Open Compliance");
+    const labels = (await links.allInnerTexts()).map((text) => text.trim()).filter((text) => text !== "" && text !== "Open Compliance");
     expect(labels.sort()).toEqual(["Assigned policies", "Changes", "My work", "Settings"]);
   });
 });

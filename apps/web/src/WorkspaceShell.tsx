@@ -13,15 +13,17 @@ import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from ".
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
+import { useInboxUnread } from "./inbox/useInboxUnread";
 import { presetLabels } from "./members/transport";
 import { isPrivacyView, privacyAreaTitle } from "./privacy/PrivacyShell";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
-import { workspaceHref } from "./routes/paths";
+import { viewPaths, workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { AccountMenu } from "./ui/AccountMenu";
+import { followRailHref } from "./ui/CommandMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { ShellPageContext } from "./ui/layout/PageContext";
 import { PageHostProvider, type ArrivalBackLinkData } from "./ui/layout/PageHostContext";
@@ -184,6 +186,9 @@ function WorkspaceRailDock({
           switchRole={switchRole}
           appearanceContent={<AppearanceMenuItems appearance={appearance} onChange={setAppearance} showPreviews />}
           onAbout={onOpenAbout}
+          onNotifications={isRoleRestricted(access, "notifications")
+            ? undefined
+            : () => followRailHref(viewPaths.notifications)}
           onSignOut={onSignOut}
           signOutBusy={signOutBusy}
         />
@@ -374,9 +379,18 @@ export default function WorkspaceShell({
       || (rememberedRail.account === undefined && !identity.settled)
     ),
   );
+  const inboxUnread = useInboxUnread(access, Boolean(access) && !isRoleRestricted(access!, "inbox"));
   const navGroups = access
     ? resolveWorkflowNavGroups(access, view, { privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
     : [];
+  const inbox = access && !isRoleRestricted(access, "inbox") ? {
+    key: "inbox",
+    label: views.inbox.label,
+    href: views.inbox.href,
+    icon: viewIcons.inbox,
+    isSelected: view === "inbox",
+    count: inboxUnread,
+  } : undefined;
   const pinnedFooterNav = access ? resolvePinnedSettingsItem(access, view) : undefined;
   const publicLinks = !access ? publicViewKeys.map((key) => ({
     key,
@@ -438,6 +452,7 @@ export default function WorkspaceShell({
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
+      inbox={inbox}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       railPending={railPending}

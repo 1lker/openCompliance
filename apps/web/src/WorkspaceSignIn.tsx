@@ -42,6 +42,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "api-tokens": "Sign in to manage API tokens",
   "ai-assistants": "Sign in to connect an AI assistant",
   "my-work": "Sign in to view my work",
+  inbox: "Sign in to view your inbox",
   activity: "Sign in to view the activity log",
   frameworks: "Sign in to view frameworks",
   "iso27001-isms": "Sign in to view ISO 27001 ISMS",

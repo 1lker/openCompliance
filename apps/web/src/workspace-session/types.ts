@@ -44,6 +44,7 @@ export type WorkspaceView =
   | "api-tokens"
   | "ai-assistants"
   | "my-work"
+  | "inbox"
   | "activity"
   | "github"
   | "frameworks"

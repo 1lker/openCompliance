@@ -4,13 +4,14 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
 use super::{
-    choices::{self, Choice},
+    choices::{self, Choice, ChoiceSource},
     config::Config,
     destinations::{self, DestinationTestHooks, NotificationSeal},
-    fanout,
+    fanout, inbox,
     message::Message,
     store::{self, Claimed, EMAIL, NewDelivery, SLACK, TEAMS, WEBHOOK},
     transport::{self, AttemptOutcome, DestinationSend, Failure},
+    unsubscribe,
 };
 use crate::{
     AppState,
@@ -95,6 +96,8 @@ pub(crate) enum QueueOutcome {
     Deduped,
     /// The member chose to get this in their digest; it waits for the next one.
     Digested,
+    /// Nothing is sent, and the event waits in the member's in-app inbox.
+    InApp,
 }
 
 /// The server channels a message to one member may go to.
@@ -114,8 +117,9 @@ impl Channels {
 }
 
 /// Queues `message` to one member on `channels`, as the member chose: as it happens, kept for
-/// their digest, or recorded as suppressed because they turned it off. A message without a
-/// category (a test) is always sent; the work digest is the digest itself.
+/// their digest, or recorded as suppressed because they turned it off; and puts it in their
+/// in-app inbox when they keep that kind of event there. A message without a category (a test)
+/// is always sent; the work digest is the digest itself.
 #[allow(clippy::too_many_arguments)]
 async fn queue_on(
     connection: &mut sqlx::PgConnection,
@@ -133,6 +137,47 @@ async fn queue_on(
         None => None,
     };
     let choice = applied.map(|applied| (applied.choice, applied.source));
+    let in_app = match (category, applied) {
+        (Some(category), Some(applied)) if choices::is_choosable(category) && applied.in_app => {
+            inbox::record(connection, workspace, member, key, message).await?
+        }
+        _ => false,
+    };
+    let outcome = queue_by_email(
+        connection,
+        config,
+        channels,
+        workspace,
+        member,
+        key,
+        message,
+        before_setup,
+        category,
+        applied,
+        choice,
+    )
+    .await?;
+    Ok(match outcome {
+        QueueOutcome::Suppressed if in_app => QueueOutcome::InApp,
+        QueueOutcome::Deduped if in_app => QueueOutcome::InApp,
+        outcome => outcome,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn queue_by_email(
+    connection: &mut sqlx::PgConnection,
+    config: &Config,
+    channels: Channels,
+    workspace: &str,
+    member: &str,
+    key: &str,
+    message: &Message,
+    before_setup: BeforeSetup,
+    category: Option<NotificationCategory>,
+    applied: Option<choices::Applied>,
+    choice: Option<(Choice, ChoiceSource)>,
+) -> Result<QueueOutcome, sqlx::Error> {
     let mut opted_out = false;
     if let (Some(category), Some(applied)) = (category, applied)
         && category != NotificationCategory::WorkDigest
@@ -611,8 +656,45 @@ async fn attempt(
             let Some(address) = contact else {
                 return AttemptOutcome::err(Failure::NoContactAddress, None);
             };
-            let (subject, body) = message.email(&config.public_origin);
-            transport::send_email(smtp, &address, subject, body).await
+            let (subject, mut body) = message.email(&config.public_origin);
+            let links = match (claimed.recipient_member_id.as_deref(), message.category()) {
+                (Some(member), Some(category)) => {
+                    let Ok(mut connection) = pool.acquire().await else {
+                        return AttemptOutcome::err(Failure::Unreachable, None);
+                    };
+                    match unsubscribe::links(
+                        &mut connection,
+                        seal,
+                        &config.public_origin,
+                        &claimed.workspace_id,
+                        member,
+                        category,
+                    )
+                    .await
+                    {
+                        Ok(links) => links,
+                        Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+                    }
+                }
+                _ => None,
+            };
+            if claimed.recipient_member_id.is_some() && message.category().is_some() {
+                body.push_str(&format!(
+                    "\nChoose which emails you get: {}/settings/notifications\n",
+                    config.public_origin
+                ));
+            }
+            if let Some(links) = &links {
+                body.push_str(&format!("Turn off these emails: {}\n", links.page));
+            }
+            transport::send_email(
+                smtp,
+                &address,
+                subject,
+                body,
+                links.as_ref().map(|links| links.one_click.as_str()),
+            )
+            .await
         }
         WEBHOOK => {
             let Some(webhook) = config.webhook.as_ref() else {

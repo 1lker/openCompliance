@@ -43243,6 +43243,230 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/me/inbox": {
+      "get": {
+        "tags": [
+          "notifications::inbox"
+        ],
+        "operationId": "getMyInbox",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The signed-in member's inbox, newest first, and how many items they have not opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The inbox could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/me/inbox/read": {
+      "post": {
+        "tags": [
+          "notifications::inbox"
+        ],
+        "operationId": "markMyInboxRead",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkInboxReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The items are marked as read; the unread count that remains",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxUnread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neither ids nor all, both, or too many ids",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The items could not be marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/me/inbox/unread": {
+      "get": {
+        "tags": [
+          "notifications::inbox"
+        ],
+        "operationId": "getMyInboxUnread",
+        "responses": {
+          "200": {
+            "description": "How many inbox items the signed-in member has not opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxUnread"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The inbox could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/me/notifications/preferences": {
       "get": {
         "tags": [
@@ -47266,6 +47490,128 @@
           }
         },
         "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/unsubscribe": {
+      "get": {
+        "tags": [
+          "notifications::unsubscribe"
+        ],
+        "operationId": "getNotificationUnsubscribe",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from the email's unsubscribe link",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The kind of email the link turns off; nothing is changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unsubscribe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid, no longer current, or the member left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The link could not be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      },
+      "post": {
+        "tags": [
+          "notifications::unsubscribe"
+        ],
+        "operationId": "postNotificationUnsubscribe",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The token from the email's unsubscribe link",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "That kind of email is off for the member; their in-app inbox is unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unsubscribe"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid, no longer current, or the member left",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The email could not be turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
       }
     },
     "/api/oauth/authorization-server": {
@@ -112723,6 +113069,99 @@
           }
         }
       },
+      "Inbox": {
+        "type": "object",
+        "description": "A page of the member's inbox, newest first.",
+        "required": [
+          "access",
+          "items",
+          "unread"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Pass as `before` for the next page; absent on the last."
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items the member has not opened, across all pages."
+          }
+        }
+      },
+      "InboxItem": {
+        "type": "object",
+        "description": "One event in the inbox.",
+        "required": [
+          "id",
+          "category",
+          "event",
+          "title",
+          "linkPath",
+          "createdAt"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string",
+            "description": "The kind of event, as the delivery log names it."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "linkPath": {
+            "type": "string",
+            "description": "The signed-in page the event is about."
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "InboxUnread": {
+        "type": "object",
+        "description": "How many inbox items the member has not opened.",
+        "required": [
+          "access",
+          "unread"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "unread": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "IncidentActivityEvent": {
         "type": "object",
         "required": [
@@ -123033,6 +123472,23 @@
           }
         }
       },
+      "MarkInboxReadRequest": {
+        "type": "object",
+        "description": "Which items to mark as read: some by id, or every one.",
+        "properties": {
+          "all": {
+            "type": "boolean"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "MarkPolicyPersonLeft": {
         "type": "object",
         "required": [
@@ -127748,27 +128204,38 @@
       },
       "MyNotificationChoice": {
         "type": "object",
-        "description": "How one kind of event reaches the member.",
+        "description": "How one kind of event reaches the member: in their inbox, and by email.",
         "required": [
           "category",
           "choice",
           "source",
-          "defaultChoice"
+          "defaultChoice",
+          "inApp",
+          "defaultInApp"
         ],
         "properties": {
           "category": {
             "$ref": "#/components/schemas/NotificationCategory"
           },
           "choice": {
-            "$ref": "#/components/schemas/Choice"
+            "$ref": "#/components/schemas/Choice",
+            "description": "How it reaches the member by email."
           },
           "defaultChoice": {
             "$ref": "#/components/schemas/Choice",
-            "description": "What applies when the member has no choice of their own."
+            "description": "The email choice that applies when the member has none of their own."
+          },
+          "defaultInApp": {
+            "type": "boolean",
+            "description": "Whether it shows in the inbox when the member has no choice of their own."
+          },
+          "inApp": {
+            "type": "boolean",
+            "description": "Whether it shows in the member's in-app inbox."
           },
           "source": {
             "$ref": "#/components/schemas/ChoiceSource",
-            "description": "`member` when the member chose it; otherwise whose default applies."
+            "description": "`member` when the member chose the email choice; otherwise whose default applies."
           }
         }
       },
@@ -128939,14 +129406,20 @@
         "type": "object",
         "required": [
           "category",
-          "choice"
+          "choice",
+          "inApp"
         ],
         "properties": {
           "category": {
             "$ref": "#/components/schemas/NotificationCategory"
           },
           "choice": {
-            "$ref": "#/components/schemas/Choice"
+            "$ref": "#/components/schemas/Choice",
+            "description": "How it reaches the member by email."
+          },
+          "inApp": {
+            "type": "boolean",
+            "description": "Whether it shows in the in-app inbox."
           }
         },
         "additionalProperties": false
@@ -163081,6 +163554,23 @@
           }
         }
       },
+      "Unsubscribe": {
+        "type": "object",
+        "description": "The kind of email an unsubscribe link turns off.",
+        "required": [
+          "category",
+          "off"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "off": {
+            "type": "boolean",
+            "description": "True when that kind of email is already off for the member."
+          }
+        }
+      },
       "UpdateChangeRecord": {
         "type": "object",
         "required": [
@@ -168119,18 +168609,24 @@
         "required": [
           "category",
           "choice",
-          "productDefault"
+          "productDefault",
+          "inApp"
         ],
         "properties": {
           "category": {
             "$ref": "#/components/schemas/NotificationCategory"
           },
           "choice": {
-            "$ref": "#/components/schemas/Choice"
+            "$ref": "#/components/schemas/Choice",
+            "description": "How it reaches members by email."
+          },
+          "inApp": {
+            "type": "boolean",
+            "description": "Whether it shows in members' in-app inbox."
           },
           "productDefault": {
             "$ref": "#/components/schemas/Choice",
-            "description": "The product's default, which applies when the workspace sets none."
+            "description": "The product's email default, which applies when the workspace sets none."
           }
         }
       },

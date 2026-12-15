@@ -1,7 +1,8 @@
-//! What each member chose to hear about, and how: as it happens, in their digest, or not at all.
+//! What each member chose to hear about, and how: in their in-app inbox, and by email as it
+//! happens, in their digest, or not at all.
 //!
-//! A member's own choice wins; without one, the workspace default an operator set applies; without
-//! that, the product's default for the category. Which categories a member can choose for depends
+//! For each channel, a member's own choice wins; without one, the workspace default an operator set
+//! applies; without that, the product's default for the category. Which categories a member can choose for depends
 //! on their role and presets: a member is only asked about events that can reach them.
 
 use serde::{Deserialize, Serialize};
@@ -143,6 +144,9 @@ pub fn eligible(category: NotificationCategory, role: Role, presets: &[Preset]) 
     }
 }
 
+/// The product's default for the inbox: every event a member can receive shows there.
+pub const PRODUCT_IN_APP: bool = true;
+
 /// The product's default: failed checks wait for the digest, so a sweep never floods anyone;
 /// everything else is sent as it happens.
 pub const fn product_default(category: NotificationCategory) -> Choice {
@@ -155,16 +159,21 @@ pub const fn product_default(category: NotificationCategory) -> Choice {
 #[derive(FromRow)]
 struct ChoiceRow {
     member_choice: Option<String>,
+    member_in_app: Option<bool>,
     workspace_choice: Option<String>,
+    workspace_in_app: Option<bool>,
     cadence: Option<String>,
 }
 
 /// What applies to one active member for one category.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Applied {
+    /// How the event reaches the member by email.
     pub choice: Choice,
     pub source: ChoiceSource,
     pub cadence: DigestCadence,
+    /// Whether the event shows in the member's in-app inbox.
+    pub in_app: bool,
 }
 
 impl Applied {
@@ -187,15 +196,18 @@ pub async fn applied(
     category: NotificationCategory,
 ) -> Result<Option<Applied>, sqlx::Error> {
     let row: Option<ChoiceRow> = sqlx::query_as(
-        "SELECT (SELECT email FROM member_notification_preferences mp
-                 WHERE mp.workspace_id = m.workspace_id AND mp.member_id = m.member_id
-                   AND mp.category = $3) AS member_choice,
-                (SELECT email FROM workspace_notification_defaults wd
-                 WHERE wd.workspace_id = m.workspace_id AND wd.category = $3) AS workspace_choice,
-                (SELECT digest_cadence FROM member_notification_settings s
-                 WHERE s.workspace_id = m.workspace_id AND s.member_id = m.member_id) AS cadence
+        "SELECT mp.email AS member_choice, mp.in_app AS member_in_app,
+                wd.email AS workspace_choice, wd.in_app AS workspace_in_app,
+                s.digest_cadence AS cadence
          FROM workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         LEFT JOIN member_notification_preferences mp
+             ON mp.workspace_id = m.workspace_id AND mp.member_id = m.member_id
+            AND mp.category = $3
+         LEFT JOIN workspace_notification_defaults wd
+             ON wd.workspace_id = m.workspace_id AND wd.category = $3
+         LEFT JOIN member_notification_settings s
+             ON s.workspace_id = m.workspace_id AND s.member_id = m.member_id
          WHERE m.workspace_id = $1 AND m.member_id = $2 AND p.deactivated_at IS NULL",
     )
     .bind(workspace)
@@ -221,6 +233,7 @@ pub async fn applied(
             choice: Choice::Digest,
             source,
             cadence,
+            in_app: false,
         }));
     }
     let (choice, source) = resolve(
@@ -232,7 +245,22 @@ pub async fn applied(
         choice,
         source,
         cadence,
+        in_app: resolve_in_app(row.member_in_app, row.workspace_in_app),
     }))
+}
+
+/// Whether an event shows in the inbox: the member's own choice, else the workspace default, else
+/// the product default.
+pub fn resolve_in_app(member: Option<bool>, workspace: Option<bool>) -> bool {
+    member.or(workspace).unwrap_or(PRODUCT_IN_APP)
+}
+
+/// A stored choice for one category, by channel; a channel left `None` follows the default.
+#[derive(Clone, Debug, FromRow)]
+pub struct Stored {
+    pub category: String,
+    pub email: Option<String>,
+    pub in_app: Option<bool>,
 }
 
 /// A member's own choice, else the workspace default, else the product default.
@@ -254,9 +282,9 @@ pub fn resolve(
 pub async fn workspace_defaults(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<Vec<(String, String)>, sqlx::Error> {
+) -> Result<Vec<Stored>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT category, email FROM workspace_notification_defaults
+        "SELECT category, email, in_app FROM workspace_notification_defaults
          WHERE workspace_id = $1",
     )
     .bind(workspace)
@@ -269,9 +297,9 @@ pub async fn member_choices(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
-) -> Result<Vec<(String, String)>, sqlx::Error> {
+) -> Result<Vec<Stored>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT category, email FROM member_notification_preferences
+        "SELECT category, email, in_app FROM member_notification_preferences
          WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(workspace)
@@ -300,17 +328,23 @@ pub async fn cadence(
         .unwrap_or(DigestCadence::Daily))
 }
 
-/// Saves a member's choice for one category. A choice equal to the default that would apply
-/// without it is not kept, so the member keeps following the default when it changes.
+/// Saves a member's choice for one category on both channels. A channel whose choice equals the
+/// default that would apply without it is not kept, so the member keeps following that default
+/// when it changes.
+#[allow(clippy::too_many_arguments)]
 pub async fn save_member_choice(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
     category: NotificationCategory,
     choice: Choice,
+    in_app: bool,
     default: Choice,
+    default_in_app: bool,
 ) -> Result<(), sqlx::Error> {
-    if choice == default {
+    let email = (choice != default).then_some(choice.as_str());
+    let in_app = (in_app != default_in_app).then_some(in_app);
+    if email.is_none() && in_app.is_none() {
         sqlx::query(
             "DELETE FROM member_notification_preferences
              WHERE workspace_id = $1 AND member_id = $2 AND category = $3",
@@ -325,14 +359,42 @@ pub async fn save_member_choice(
     sqlx::query(
         "INSERT INTO member_notification_preferences
              (workspace_id, member_id, category, in_app, email, updated_at)
-         VALUES ($1, $2, $3, true, $4, statement_timestamp())
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
          ON CONFLICT (workspace_id, member_id, category) DO UPDATE
-             SET email = EXCLUDED.email, updated_at = statement_timestamp()",
+             SET email = EXCLUDED.email, in_app = EXCLUDED.in_app,
+                 updated_at = statement_timestamp()",
     )
     .bind(workspace)
     .bind(member)
     .bind(category.as_str())
-    .bind(choice.as_str())
+    .bind(in_app)
+    .bind(email)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Turns off one kind of email for a member, keeping their in-app choice: what an unsubscribe
+/// link does.
+pub async fn turn_off_email(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    category: NotificationCategory,
+) -> Result<(), sqlx::Error> {
+    if category == NotificationCategory::WorkDigest {
+        return save_cadence(connection, workspace, member, DigestCadence::Off).await;
+    }
+    sqlx::query(
+        "INSERT INTO member_notification_preferences
+             (workspace_id, member_id, category, in_app, email, updated_at)
+         VALUES ($1, $2, $3, NULL, 'off', statement_timestamp())
+         ON CONFLICT (workspace_id, member_id, category) DO UPDATE
+             SET email = 'off', updated_at = statement_timestamp()",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(category.as_str())
     .execute(connection)
     .await?;
     Ok(())
@@ -360,15 +422,19 @@ pub async fn save_cadence(
     Ok(())
 }
 
-/// Saves the workspace default for one category; the product default removes the row.
+/// Saves the workspace default for one category on both channels; a channel equal to the product
+/// default is not kept, and a category with neither removes the row.
 pub async fn save_workspace_default(
     connection: &mut PgConnection,
     workspace: &str,
     actor: &str,
     category: NotificationCategory,
     choice: Choice,
+    in_app: bool,
 ) -> Result<(), sqlx::Error> {
-    if choice == product_default(category) {
+    let email = (choice != product_default(category)).then_some(choice.as_str());
+    let in_app = (in_app != PRODUCT_IN_APP).then_some(in_app);
+    if email.is_none() && in_app.is_none() {
         sqlx::query(
             "DELETE FROM workspace_notification_defaults
              WHERE workspace_id = $1 AND category = $2",
@@ -381,16 +447,18 @@ pub async fn save_workspace_default(
     }
     sqlx::query(
         "INSERT INTO workspace_notification_defaults
-             (workspace_id, category, email, updated_by_member_id, updated_at)
-         VALUES ($1, $2, $3, $4, statement_timestamp())
+             (workspace_id, category, email, in_app, updated_by_member_id, updated_at)
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
          ON CONFLICT (workspace_id, category) DO UPDATE
              SET email = EXCLUDED.email,
+                 in_app = EXCLUDED.in_app,
                  updated_by_member_id = EXCLUDED.updated_by_member_id,
                  updated_at = statement_timestamp()",
     )
     .bind(workspace)
     .bind(category.as_str())
-    .bind(choice.as_str())
+    .bind(email)
+    .bind(in_app)
     .bind(actor)
     .execute(connection)
     .await?;
@@ -420,6 +488,14 @@ mod tests {
             resolve(C::Assignments, None, None),
             (Choice::Immediate, ChoiceSource::Role)
         );
+    }
+
+    #[test]
+    fn the_inbox_follows_the_member_then_the_workspace_then_shows_everything() {
+        assert!(!resolve_in_app(Some(false), Some(true)));
+        assert!(resolve_in_app(Some(true), Some(false)));
+        assert!(!resolve_in_app(None, Some(false)));
+        assert!(resolve_in_app(None, None));
     }
 
     #[test]
