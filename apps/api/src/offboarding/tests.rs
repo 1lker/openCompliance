@@ -659,3 +659,52 @@ async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["total"], 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
+    let f = fixture().await;
+    let left_on = today() - Days::new(3);
+    let departure = f
+        .leaver("Lee Example", "1042", "lee@example.com", left_on)
+        .await;
+    let systems = format!("{OFFBOARDING}/systems");
+    let task = |name: &str, owner: &str, days: i32, required: bool| {
+        json!({
+            "kind": "checklist", "name": name, "ownerMemberId": owner,
+            "dueOffsetDays": days, "evidenceRequired": required
+        })
+    };
+    let mut missing = None;
+    for owner in ["absent", "sam", "rita"] {
+        let result = f
+            .post(&systems, &f.priya, "priya", task("Laptop", owner, 0, false))
+            .await;
+        assert_eq!(result.0, StatusCode::NOT_FOUND);
+        assert_eq!(&result, missing.get_or_insert(result.clone()));
+    }
+    let mut keys = Vec::new();
+    for input in [
+        task("Laptop", "priya", 0, false),
+        task("Badge", "priya", 365, true),
+    ] {
+        let (status, body) = f.post(&systems, &f.priya, "priya", input).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let system = &body["system"];
+        assert_eq!(system["owner"]["displayName"], "Priya Shah");
+        keys.push(format!("system:{}", system["id"].as_str().unwrap()));
+    }
+    let path = format!("{OFFBOARDING}/{departure}/confirmations");
+    let completion = |key: &str| json!({ "itemKey": key, "removedOn": today() });
+    let (status, _) = f.post(&path, &f.priya, "priya", completion(&keys[1])).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = f.post(&path, &f.priya, "priya", completion(&keys[0])).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["record"]["state"], "late");
+    let (status, page) = f
+        .get(&format!("{OFFBOARDING}?state=unresolved"), &f.priya)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["records"][0]["counts"]["open"], 1);
+}

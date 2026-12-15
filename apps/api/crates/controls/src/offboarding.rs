@@ -79,7 +79,7 @@ pub enum OffboardingState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OffboardingStateFilter {
-    /// Not removed everywhere yet: open or overdue.
+    /// At least one item is open or overdue, even if another was completed late.
     Unresolved,
     Overdue,
     Late,
@@ -123,7 +123,9 @@ pub struct OffboardingSystem {
     pub id: String,
     pub name: String,
     pub kind: OffboardingSystemKind,
+    #[schema(required = true)]
     pub owner: Option<PersonRef>,
+    #[schema(required = true)]
     pub due_offset_days: Option<i32>,
     pub evidence_required: bool,
     pub created_at: DateTime<Utc>,
@@ -182,7 +184,9 @@ pub struct OffboardingItem {
     /// For a system tracked by hand: its ID.
     #[schema(required = true)]
     pub system_id: Option<String>,
+    #[schema(required = true)]
     pub owner: Option<PersonRef>,
+    #[schema(required = true)]
     pub due_offset_days: Option<i32>,
     pub evidence_required: bool,
     pub deadline_on: NaiveDate,
@@ -333,7 +337,7 @@ pub struct CreateOffboardingSystem {
     pub member_id: String,
     /// Up to 160 characters, unique among the active systems.
     pub name: String,
-    /// `system`, `shared_account` or `checklist`. Only checklist items take the next three fields.
+    /// `system`, `shared_account` or `checklist`. Checklist items require ownerMemberId, dueOffsetDays and evidenceRequired. Omit these for access removals.
     pub kind: OffboardingSystemKind,
     pub owner_member_id: Option<String>,
     /// Calendar days after the end date, 0 through 365.
@@ -977,11 +981,12 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
     }
 }
 
-fn matches(filter: Option<OffboardingStateFilter>, state: OffboardingState) -> bool {
+fn matches(filter: Option<OffboardingStateFilter>, record: &OffboardingRecord) -> bool {
+    let state = record.state;
     match filter {
         None => true,
         Some(OffboardingStateFilter::Unresolved) => {
-            matches!(state, OffboardingState::Open | OffboardingState::Overdue)
+            record.counts.open > 0 || record.counts.overdue > 0
         }
         Some(OffboardingStateFilter::Overdue) => state == OffboardingState::Overdue,
         Some(OffboardingStateFilter::Late) => state == OffboardingState::Late,
@@ -1057,7 +1062,7 @@ pub async fn list(
     }
     let matching: Vec<OffboardingRecord> = all
         .into_iter()
-        .filter(|record| matches(query.state, record.state))
+        .filter(|record| matches(query.state, record))
         .collect();
     let total = matching.len() as i64;
     let start = usize::try_from(page - 1)
@@ -1185,7 +1190,7 @@ pub async fn update_settings(
     operation_id = "createOffboardingSystem",
     request_body = CreateOffboardingSystem,
     responses(
-        (status = 201, description = "System added; it applies to everyone who left on or after today and to earlier leavers until it is archived", body = OffboardingSystemResponse),
+        (status = 201, description = "Item added for all leavers, including earlier departures. Archiving excludes departures after the archive date.", body = OffboardingSystemResponse),
         (status = 400, description = "Invalid name or kind, or too many active systems (offboarding_system_limit)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
@@ -1379,13 +1384,13 @@ async fn is_leaver(
     params(("id" = String, Path, description = "Departure ID")),
     request_body = ConfirmOffboardingRemoval,
     responses(
-        (status = 201, description = "Removal confirmed; the leaver's record as it stands now", body = OffboardingRecordResponse),
+        (status = 201, description = "Item confirmed; the leaver's record as it stands now", body = OffboardingRecordResponse),
         (status = 400, description = "Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required, or the leaver confirming their own removal (offboarding_self_confirmation)", body = ApiError),
         (status = 404, description = "Leaver or system unavailable in this scope", body = ApiError),
         (status = 409, description = "The item already has a standing confirmation (offboarding_already_confirmed)", body = ApiError),
-        (status = 500, description = "Removal could not be confirmed", body = ApiError)
+        (status = 500, description = "Item could not be confirmed", body = ApiError)
     )
 )]
 pub async fn confirm(
