@@ -9,7 +9,7 @@
 use axum::{
     Json,
     extract::{Path, Query, State, rejection::JsonRejection},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -116,6 +116,26 @@ pub struct ScopeEntry {
     name: String,
 }
 
+/// What the GitHub repositories screen decided for a repository.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AssetConnectorDecision)]
+pub enum ConnectorDecision {
+    Selected,
+    OutOfScope,
+}
+
+/// A GitHub repository's scope decision on the GitHub repositories screen. The inventory shows it
+/// and never makes a second one.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AssetConnectorScope)]
+pub struct ConnectorScope {
+    decision: ConnectorDecision,
+    /// Why the repository is out of scope.
+    reason: Option<String>,
+}
+
 /// One asset.
 #[derive(Debug, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -133,8 +153,14 @@ pub struct Asset {
     state: String,
     #[sqlx(json(nullable))]
     owner: Option<PersonRef>,
+    /// The scope entry it sits in. A GitHub repository's comes from its decision on the GitHub
+    /// repositories screen.
     #[sqlx(json(nullable))]
     scope_entry: Option<ScopeEntry>,
+    /// A GitHub repository's decision on the GitHub repositories screen, where its scope is
+    /// decided; absent until that screen decides it, and for every other asset.
+    #[sqlx(json(nullable))]
+    connector_scope: Option<ConnectorScope>,
     classification: Vec<String>,
     /// What the provider reports about it, such as an account's two-step verification state.
     #[schema(value_type = Object)]
@@ -242,6 +268,8 @@ pub struct RecordRequest {
 #[schema(as = AssetUpdateRequest)]
 pub struct UpdateRequest {
     owner_member_id: Option<String>,
+    /// A GitHub repository keeps the scope entry its decision on the GitHub repositories screen
+    /// gives it: send that one, or none when it has none.
     scope_entry_id: Option<String>,
     classification: Vec<String>,
     /// Manual assets only.
@@ -250,7 +278,52 @@ pub struct UpdateRequest {
     review_due_on: Option<NaiveDate>,
 }
 
-const ASSET_COLUMNS: &str = "asset.id::text AS id, asset.kind, asset.provider, asset.provider_id,
+/// Whether the asset is a GitHub repository, whose scope the GitHub repositories screen decides:
+/// selected into a scope entry, or out of scope with a reason. The inventory only reads it.
+macro_rules! scoped_on_github {
+    () => {
+        "(asset.provider = 'github' AND asset.kind = 'repository')"
+    };
+}
+
+/// A subquery over `asset` that returns `$columns` of the GitHub repositories screen's decision
+/// on it as `repo`: no row for any other asset, or before that screen decided.
+macro_rules! github_decision {
+    ($columns:literal) => {
+        concat!(
+            "SELECT ",
+            $columns,
+            " FROM github_repositories repo
+             WHERE ",
+            scoped_on_github!(),
+            " AND repo.workspace_id = asset.workspace_id
+               AND repo.installation_id = CASE WHEN ",
+            scoped_on_github!(),
+            " THEN asset.source::numeric END
+               AND repo.repository_id = CASE WHEN ",
+            scoped_on_github!(),
+            " THEN asset.provider_id::numeric END
+               AND repo.decision IS NOT NULL"
+        )
+    };
+}
+
+/// Whether an asset needs a scope decision: a GitHub repository until the GitHub repositories
+/// screen decides it, any other asset while it is in no scope entry.
+macro_rules! unscoped {
+    () => {
+        concat!(
+            "CASE WHEN ",
+            scoped_on_github!(),
+            " THEN NOT EXISTS (",
+            github_decision!("1"),
+            ") ELSE asset.scope_entry_id IS NULL END"
+        )
+    };
+}
+
+const ASSET_COLUMNS: &str = concat!(
+    "asset.id::text AS id, asset.kind, asset.provider, asset.provider_id,
     asset.name, asset.state, asset.classification, asset.details, asset.description,
     asset.review_due_on, asset.first_seen_at, asset.last_seen_at, asset.changed_at,
     CASE WHEN asset.owner_member_id IS NULL THEN NULL ELSE jsonb_build_object(
@@ -264,18 +337,30 @@ const ASSET_COLUMNS: &str = "asset.id::text AS id, asset.kind, asset.provider, a
                               = (asset.workspace_id, asset.owner_member_id))) END AS owner,
     (SELECT jsonb_build_object('id', entry.id::text, 'name', entry.name)
      FROM program_scope_entries entry
-     WHERE (entry.workspace_id, entry.id) = (asset.workspace_id, asset.scope_entry_id)) AS scope_entry";
+     WHERE (entry.workspace_id, entry.id) = (asset.workspace_id, CASE WHEN ",
+    scoped_on_github!(),
+    " THEN (",
+    github_decision!("repo.scope_entry_id"),
+    ") ELSE asset.scope_entry_id END)) AS scope_entry,
+    (",
+    github_decision!("jsonb_build_object('decision', repo.decision, 'reason', repo.reason)"),
+    ") AS connector_scope"
+);
 
 /// The filters of the list as SQL over `asset`, from `$2` on.
-const FILTERS: &str = "asset.workspace_id = $1
+const FILTERS: &str = concat!(
+    "asset.workspace_id = $1
     AND ($2::text IS NULL OR asset.kind = $2)
     AND ($3::text IS NULL OR asset.state = $3)
     AND ($4::text IS NULL OR asset.name ILIKE '%' || $4 || '%')
     AND CASE $5::text
         WHEN 'unowned' THEN asset.state = 'active' AND asset.owner_member_id IS NULL
-        WHEN 'unscoped' THEN asset.state = 'active' AND asset.scope_entry_id IS NULL
+        WHEN 'unscoped' THEN asset.state = 'active' AND ",
+    unscoped!(),
+    "
         WHEN 'review_due' THEN asset.state = 'active' AND asset.review_due_on <= current_date
-        ELSE true END";
+        ELSE true END"
+);
 
 fn like_escaped(value: &str) -> String {
     value
@@ -350,18 +435,26 @@ pub async fn list(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let counts = sqlx::query_as::<_, Counts>(
-        "SELECT count(*) FILTER (WHERE state <> 'retired') AS total,
-                count(*) FILTER (WHERE state <> 'retired' AND kind = 'repository') AS repositories,
-                count(*) FILTER (WHERE state <> 'retired' AND kind = 'account') AS accounts,
-                count(*) FILTER (WHERE state <> 'retired' AND kind = 'device') AS devices,
-                count(*) FILTER (WHERE state <> 'retired' AND kind = 'system') AS systems,
-                count(*) FILTER (WHERE state = 'not_seen') AS not_seen,
-                count(*) FILTER (WHERE state = 'active' AND owner_member_id IS NULL) AS unowned,
-                count(*) FILTER (WHERE state = 'active' AND scope_entry_id IS NULL) AS unscoped,
-                count(*) FILTER (WHERE state = 'active' AND review_due_on <= current_date) AS review_due
-         FROM assets WHERE workspace_id = $1",
-    )
+    let counts = sqlx::query_as::<_, Counts>(concat!(
+        "SELECT count(*) FILTER (WHERE asset.state <> 'retired') AS total,
+                count(*) FILTER (WHERE asset.state <> 'retired' AND asset.kind = 'repository')
+                    AS repositories,
+                count(*) FILTER (WHERE asset.state <> 'retired' AND asset.kind = 'account')
+                    AS accounts,
+                count(*) FILTER (WHERE asset.state <> 'retired' AND asset.kind = 'device')
+                    AS devices,
+                count(*) FILTER (WHERE asset.state <> 'retired' AND asset.kind = 'system')
+                    AS systems,
+                count(*) FILTER (WHERE asset.state = 'not_seen') AS not_seen,
+                count(*) FILTER (WHERE asset.state = 'active' AND asset.owner_member_id IS NULL)
+                    AS unowned,
+                count(*) FILTER (WHERE asset.state = 'active' AND ",
+        unscoped!(),
+        ") AS unscoped,
+                count(*) FILTER (WHERE asset.state = 'active'
+                                   AND asset.review_due_on <= current_date) AS review_due
+         FROM assets asset WHERE asset.workspace_id = $1"
+    ))
     .bind(&member.workspace_id)
     .fetch_one(&mut *tx)
     .await
@@ -572,7 +665,8 @@ async fn member_event(
     tag = OPENAPI_TAG,
     request_body = RecordRequest,
     responses(
-        (status = 200, description = "The manual asset, recorded once for its request ID", body = Detail),
+        (status = 200, description = "The manual asset this member already recorded for an identical request", body = Detail),
+        (status = 201, description = "The manual asset, recorded once for its request ID", body = Detail),
         (status = 400, description = "A field is empty, too long or malformed, or a tag is not allowed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Program management or administrator access or request origin was refused", body = ApiError),
@@ -584,7 +678,7 @@ pub async fn record(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<RecordRequest>, JsonRejection>,
-) -> Result<Json<Detail>, AppError> {
+) -> Result<(StatusCode, Json<Detail>), AppError> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
@@ -610,7 +704,7 @@ pub async fn record(
         }
         let detail = detail(&mut tx, member, id).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok(Json(detail));
+        return Ok((StatusCode::OK, Json(detail)));
     }
     let scope_entry = decisions(
         &mut tx,
@@ -661,7 +755,7 @@ pub async fn record(
     .map_err(errors::database_unavailable)?;
     let detail = detail(&mut tx, member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(detail))
+    Ok((StatusCode::CREATED, Json(detail)))
 }
 
 #[utoipa::path(
@@ -677,7 +771,7 @@ pub async fn record(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Program management or administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such asset, the owner is not an internal member, or the scope entry is not an active entry of this workspace", body = ApiError),
-        (status = 409, description = "The asset is retired", body = ApiError)
+        (status = 409, description = "The asset is retired, or a GitHub repository was sent a scope entry other than the one its decision on the GitHub repositories screen gives it (`connector_scope_set_by_repository_selection`)", body = ApiError)
     )
 )]
 pub async fn update(
@@ -700,11 +794,26 @@ pub async fn update(
     }
     let classification = tags(payload.classification)?;
     let description = text(payload.description, 1000)?;
+    // A GitHub repository's scope is decided on the GitHub repositories screen, never here.
+    let scoped_on_github =
+        current.provider.as_deref() == Some("github") && current.kind == Kind::Repository.as_str();
+    if scoped_on_github
+        && payload.scope_entry_id.as_deref()
+            != current.scope_entry.as_ref().map(|entry| entry.id.as_str())
+    {
+        return Err(errors::conflict(
+            ErrorCode::ConnectorScopeSetByRepositorySelection,
+        ));
+    }
     let scope_entry = decisions(
         &mut tx,
         &member.workspace_id,
         payload.owner_member_id.as_deref(),
-        payload.scope_entry_id.as_deref(),
+        if scoped_on_github {
+            None
+        } else {
+            payload.scope_entry_id.as_deref()
+        },
     )
     .await?;
     let workspace = member.workspace_id.clone();
@@ -728,7 +837,7 @@ pub async fn update(
         .await?;
         changed = true;
     }
-    if scope_before != scope_entry {
+    if !scoped_on_github && scope_before != scope_entry {
         member_event(
             &mut tx,
             &workspace,
