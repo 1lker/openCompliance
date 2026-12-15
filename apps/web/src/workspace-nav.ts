@@ -339,13 +339,8 @@ export const workflowNavGroups = [
       "vendors",
       "incidents",
       "changes",
+      "privacy",
     ],
-  },
-  {
-    id: "privacy",
-    title: "Privacy",
-    isHeaderHidden: false,
-    items: ["privacy"],
   },
   {
     id: "audits",

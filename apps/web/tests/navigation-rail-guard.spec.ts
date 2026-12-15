@@ -100,9 +100,8 @@ const CANONICAL_NAV_MAP = [
     id: "program",
     title: "Program",
     isHeaderHidden: false,
-    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes"],
+    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "privacy"],
   },
-  { id: "privacy", title: "Privacy", isHeaderHidden: false, items: ["privacy"] },
   { id: "audits", title: "Audits", isHeaderHidden: false, items: ["audits", "trust-center"] },
 ] as const;
 
@@ -232,8 +231,7 @@ test("role and capability subsets preserve exact group order, never expose dead 
   ).toEqual([
     { id: "primary", items: ["My work"] },
     { id: "evidence", items: ["Evidence", "Tests", "Vulnerabilities"] },
-    { id: "program", items: ["Vendors", "Incidents", "Changes"] },
-    { id: "privacy", items: ["Privacy"] },
+    { id: "program", items: ["Vendors", "Incidents", "Changes", "Privacy"] },
     { id: "audits", items: ["Audits"] },
   ]);
   expect(resolvePinnedSettingsItem(reviewer, "my-work")?.label).toBe("Settings");
@@ -605,6 +603,13 @@ test("live non-operator rails match exact role subsets, with Settings pinned for
     "Audits",
     "Settings",
   ]);
+
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("link", { name: "Changes", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
 
   activeAccess = tester;
   await page.goto("/my-work");
