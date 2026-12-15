@@ -186,7 +186,8 @@ test("activates shipped packs with mappable parents and assigned identifiers and
     await expect(page.getByText("Open Compliance identifiers", { exact: true })).toHaveCount(framework === assigned ? 1 : 0);
     await expect(page.getByText("Official identifiers", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("treeitem")).toHaveCount(file.requirements.length);
-    await page.getByRole("radio", { name: "No control" }).click();
+    await page.getByRole("combobox", { name: /^Requirement status/ }).click();
+    await page.getByRole("option", { name: "No control", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: /requirements$/ })).toHaveText(`${mappable.length} requirements`);
 
     for (const parent of parents.slice(0, 1)) {

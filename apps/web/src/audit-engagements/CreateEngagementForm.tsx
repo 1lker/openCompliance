@@ -763,7 +763,10 @@ function CreateEngagementForm({
 
   async function handleSubmit() {
     const signal = lifetimeRef.current?.signal;
-    if (!signal || signal.aborted || scopeInvalid.current || submittingRef.current || !canSubmit) return;
+    if (!signal || signal.aborted || submittingRef.current || !canSubmit) return;
+    // A scope lookup refused while this drawer stays open (it holds what was typed) does not block the next save: the
+    // server judges the create again, and a refusal reaches the session as before.
+    scopeInvalid.current = false;
 
     submittingRef.current = true;
     setSubmitting(true);

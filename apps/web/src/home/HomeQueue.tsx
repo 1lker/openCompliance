@@ -1,6 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { isAuthError } from "../shared/apiError";
 import { groupRecords, workGroupKeys, workRecordTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { queueRows } from "../my-work/MyWork";
@@ -9,6 +10,7 @@ import WorkItemPeek, { opensTaskInPlace, workItemPeekKey, workPeekSearch, type O
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { EmptyState, Region } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
@@ -114,8 +116,12 @@ export default function HomeQueue({
   const toast = useActionToast();
   const peekKey = new URLSearchParams(search).get("peek") || null;
   const onAccessError = useCallback((failure: unknown) => {
-    setActionItem(undefined);
-    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+    if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, () => setActionItem(undefined));
+    else {
+      setActionItem(undefined);
+      onAccessChange(failure instanceof ApiError ? failure : undefined);
+    }
   }, [onAccessChange]);
   const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
     toast.clearFailures();
@@ -143,7 +149,28 @@ export default function HomeQueue({
   useEffect(() => {
     if (data) rememberQueueRows(access, shown);
   }, [access, data, shown]);
-  if (status === "unavailable") return null;
+  const peek = (
+    <WorkItemPeek
+      access={access}
+      rows={rows}
+      unlistedRows={firstRows.slice(HOME_PREVIEW_LIMIT)}
+      ready={Boolean(data)}
+      peekKey={peekKey}
+      actionItem={actionItem}
+      originLabel="Home · Needs attention"
+      onStepPeek={(nextKey) => onNavigateSearch(workPeekSearch(search, nextKey), { replace: true, settled: true })}
+      onClosePeek={() => onNavigateSearch(workPeekSearch(search, null), { unwindPeek: true, settled: true })}
+      onStartAction={(item) => open(item, "action")}
+      onCloseAction={() => setActionItem(undefined)}
+      onAccessError={onAccessError}
+      onMutated={(message) => {
+        toast.done(message);
+        retry();
+      }}
+    />
+  );
+  // An action drawer that holds a refused save stays with what was entered when the queue withdraws.
+  if (status === "unavailable") return actionItem ? peek : null;
   const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
   return (
     <Region
@@ -175,24 +202,7 @@ export default function HomeQueue({
           />
         )
       )}
-      <WorkItemPeek
-        access={access}
-        rows={rows}
-        unlistedRows={firstRows.slice(HOME_PREVIEW_LIMIT)}
-        ready={Boolean(data)}
-        peekKey={peekKey}
-        actionItem={actionItem}
-        originLabel="Home · Needs attention"
-        onStepPeek={(nextKey) => onNavigateSearch(workPeekSearch(search, nextKey), { replace: true, settled: true })}
-        onClosePeek={() => onNavigateSearch(workPeekSearch(search, null), { unwindPeek: true, settled: true })}
-        onStartAction={(item) => open(item, "action")}
-        onCloseAction={() => setActionItem(undefined)}
-        onAccessError={onAccessError}
-        onMutated={(message) => {
-          toast.done(message);
-          retry();
-        }}
-      />
+      {peek}
     </Region>
   );
 }

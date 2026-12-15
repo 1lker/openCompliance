@@ -62,6 +62,7 @@ import type {
 } from "./transport";
 import { useAzureDevOpsConnection } from "./useAzureDevOpsConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type LoadState =
   | { kind: "unauthorized" }
@@ -138,7 +139,8 @@ export default function AzureDevOpsConnection({ access }: {
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
-          setConnecting(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setConnecting(false));
           return;
         }
         setConnectError(connectErrorMessage(error));
@@ -175,7 +177,8 @@ export default function AzureDevOpsConnection({ access }: {
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
-          setEditingSchedule(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setEditingSchedule(false));
           return;
         }
         const message = scheduleErrorMessage(error);
@@ -211,7 +214,8 @@ export default function AzureDevOpsConnection({ access }: {
         },
         onError: (error) => {
           if (isSessionFailure(error)) {
-            setEditingAuditing(false);
+            // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+            stopUnlessDeferred(() => setEditingAuditing(false));
             return;
           }
           setAuditingError(scheduleErrorMessage(error));
@@ -230,7 +234,8 @@ export default function AzureDevOpsConnection({ access }: {
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
-          setConfirmingDisconnect(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setConfirmingDisconnect(false));
           return;
         }
         setDisconnectError(disconnectErrorMessage(error));
@@ -251,7 +256,8 @@ export default function AzureDevOpsConnection({ access }: {
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
-          setDecidingRepo(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setDecidingRepo(null));
           return;
         }
         setRepoDecisionError(repositoryDecisionErrorMessage(error));
@@ -269,7 +275,8 @@ export default function AzureDevOpsConnection({ access }: {
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
-          setRecordingApproval(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setRecordingApproval(null));
           return;
         }
         setApprovalError(retrospectiveApprovalError(error));
@@ -292,7 +299,8 @@ export default function AzureDevOpsConnection({ access }: {
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
-          setEditingSetting(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setEditingSetting(null));
           return;
         }
         const message = error instanceof ApiError && error.status === 400

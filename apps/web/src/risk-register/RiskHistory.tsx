@@ -3,7 +3,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
@@ -19,7 +19,7 @@ import {
   InlineFact,
   InlineFacts,
   InlineRow,
-  MachineText,
+  RequirementCode,
   TightStack,
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -106,7 +106,13 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
     label: "ISO 27001 Annex A codes",
     read: (risk) => ((risk.annexACodes?.length ?? 0) > 0 ? risk.annexACodes!.join(",") : null),
     show: (risk) => ((risk.annexACodes?.length ?? 0) > 0
-      ? <MachineText>{risk.annexACodes!.join(", ")}</MachineText>
+      ? (
+        <Text>
+          {risk.annexACodes!.map((code, index) => (
+            <Fragment key={code}>{index > 0 && ", "}<RequirementCode>{code}</RequirementCode></Fragment>
+          ))}
+        </Text>
+      )
       : <Absent />),
   },
 ];

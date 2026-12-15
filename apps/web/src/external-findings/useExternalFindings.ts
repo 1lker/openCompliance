@@ -130,7 +130,9 @@ export function useExternalFindings({
           const session = await loadSession(withRequestTimeout(signal, SESSION_TIMEOUT_MS));
           if (signal.aborted || epoch !== scopeEpochRef.current) return "interrupted";
           if (!sameAccess(session, access)) {
-            onAccessChange();
+            // A refused save goes through the session's refusal path, which an open drawer holds with what was
+            // typed; the session applies the changed access once that drawer closes.
+            onAccessChange(isAuthError(failure) ? failure : undefined);
             return "scope_changed";
           }
           if (failure.status === 404 && options?.allowNotFound) return "confirmed_same";

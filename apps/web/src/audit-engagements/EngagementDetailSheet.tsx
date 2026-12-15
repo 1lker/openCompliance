@@ -1615,7 +1615,21 @@ export function EngagementDetailSheet({
       }]
       : []),
     ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples" }] : []),
-    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Feedback" }] : []),
+    ...(hasFeedbackSection
+      ? [{
+        id: "feedback" as const,
+        label: "Feedback",
+        // The entries the feedback ledger has read so far, with "+" while older pages are unread; none while it loads
+        // or when it is empty.
+        endContent: feedbackEntries.length > 0
+          ? (
+            <Text type="supporting" hasTabularNumbers>
+              {feedbackNextBefore !== null ? `${feedbackEntries.length}+` : feedbackEntries.length}
+            </Text>
+          )
+          : undefined,
+      }]
+      : []),
     { id: "details", label: "Details" },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
