@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -21,12 +20,12 @@ import {
   DividerRows,
   Facts,
   InlineFacts,
-  InlineRow,
   MachineText,
   PageFailure,
   Region,
   Rows,
   TightStack,
+  TimelineEntry,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -438,52 +437,20 @@ function RevisionEntry({
   const changes = renderedChanges(revision, previous, entries);
   const compared = revision.changes !== undefined || previous !== undefined;
   return (
-    <ContentStack>
-      <TightStack>
-        <Text weight="semibold">Revision {revision.revision}</Text>
-        <InlineFacts
-          items={[
-            revision.revision === 1 && "Created",
-            revision.handover && "Handed over",
-            <MemberPerson key="by" person={revision.revisedBy} inline />,
-            <DateText key="at" value={revision.revisedAt} withTime />,
-          ]}
-        />
-      </TightStack>
-      {changes.length > 0 && (
-        <Facts placement="stack" aria-label="Changed fields">
-          {changes.map((change) => (
-            <MetadataListItem key={change.key} label={change.label}>
-              {PROSE_FIELD_KEYS.has(change.key) ? (
-                <TightStack>
-                  <TightStack>
-                    <Text type="supporting" color="secondary">Previous</Text>
-                    {change.before}
-                  </TightStack>
-                  <TightStack>
-                    <Text type="supporting" color="secondary">Updated</Text>
-                    {change.after}
-                  </TightStack>
-                </TightStack>
-              ) : (
-                <InlineRow>
-                  {change.before}
-                  <Text as="span" type="supporting" color="secondary" aria-hidden>→</Text>
-                  {change.after}
-                </InlineRow>
-              )}
-            </MetadataListItem>
-          ))}
-        </Facts>
-      )}
+    <TimelineEntry
+      title={`Revision ${revision.revision}`}
+      meta={[
+        revision.revision === 1 && "Created",
+        revision.handover && "Handed over",
+        <MemberPerson key="by" person={revision.revisedBy} inline />,
+        <DateText key="at" value={revision.revisedAt} withTime />,
+      ]}
+      changes={changes.map((change) => ({ ...change, isProse: PROSE_FIELD_KEYS.has(change.key) }))}
+      noChanges={revision.revision > 1 && compared ? "No definition fields changed." : undefined}
+      full={<FullRevisionFacts control={revision} entries={entries} />}
+    >
       {revision.handover && <WrittenText as="p">{revision.handover.reason}</WrittenText>}
-      {revision.revision > 1 && compared && changes.length === 0 && (
-        <Text as="p" color="secondary">No definition fields changed.</Text>
-      )}
-      <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-        <FullRevisionFacts control={revision} entries={entries} />
-      </Collapsible>
-    </ContentStack>
+    </TimelineEntry>
   );
 }
 
