@@ -76,11 +76,11 @@ export function RequirementCode({ title, children }: { title?: string; children?
 }
 
 /**
- * Links (or other inline-flex items) read as a sentence list, "A, B, C". Each comma belongs to the item before it, so a
- * line wraps between items and never starts with a comma (a browser may break between an inline-flex link and the
- * comma after it); an item longer than the line still wraps inside itself. The text, what is copied and what a screen
- * reader reads stay "A, B, C". Plain text and `RequirementCode` lists need no helper: a comma after text cannot start
- * a line.
+ * Links read as a sentence list, "A, B, C". An Astryx `Link` is an inline-flex box, which a browser may break away
+ * from the comma after it (a comma first on a line, or alone on one when the link is as wide as the line). Here each
+ * link is drawn inline, the comma is the plain text after its last word, and a line wraps between items or inside a
+ * long title. What is copied and read stays "A, B, C". Plain text and `RequirementCode` lists need no helper: a comma
+ * after text cannot start a line.
  */
 export function CommaList({ children }: { children?: ReactNode }) {
   const items = Children.toArray(children);

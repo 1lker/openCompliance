@@ -1064,10 +1064,9 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   white-space: nowrap;
 }
 
-/* One item of a CommaList with the comma after it, one unit on the line; an item wider than the line wraps inside its own box. */
-.oc-comma-item {
-  display: inline-block;
-  vertical-align: top;
+/* A CommaList reads as one sentence: its links are drawn inline, as Astryx draws a link inside a clamped Text, so the comma is plain text after a link's last word and a line breaks between items or inside a long title, never before a comma. */
+.oc-comma-item a {
+  display: inline;
 }
 
 .oc-setting-code {

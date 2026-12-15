@@ -167,18 +167,16 @@ export function FoldedRows({ label, defaultIsOpen = false, children }: { label: 
  *
  * `isBusy` is set while an action from these controls is running (a file being made, a write in
  * flight) and shows its progress on the trigger: the controls stay revealed, whether or not the
- * pointer or focus is still on the row, until it settles, and the trigger reads as busy to
+ * pointer or focus is still on the row, until it settles, and the menu's trigger reads as busy to
  * assistive technology (`aria-busy`; Astryx's `MoreMenu` takes no ARIA props of its own).
  */
 export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!isBusy) return undefined;
-    const triggers = Array.from(ref.current?.querySelectorAll("button") ?? []);
-    for (const trigger of triggers) trigger.setAttribute("aria-busy", "true");
-    return () => {
-      for (const trigger of triggers) trigger.removeAttribute("aria-busy");
-    };
+    const trigger = ref.current?.querySelector('button[aria-haspopup="menu"]');
+    trigger?.setAttribute("aria-busy", "true");
+    return () => trigger?.removeAttribute("aria-busy");
   }, [isBusy]);
   return <div ref={ref} className="oc-row-hover-actions" data-busy={isBusy ? "true" : undefined}>{children}</div>;
 }

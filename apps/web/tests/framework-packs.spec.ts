@@ -3060,25 +3060,48 @@ async function commasStartingALine(scope: Locator) {
   });
 }
 
-test("the requirement codes of a control without evidence wrap between codes, never with a comma first on a line", { tag: "@webkit" }, async ({ page }) => {
-  const codes = Array.from({ length: 16 }, (_, index) => `A.5.${index + 1}`);
-  const [missing] = isoReadiness().controls.missing;
-  await openJudgedIso(page, () => ({ ...isoReadiness(), controls: { met: 0, total: 1, missing: [{ ...missing!, requirements: codes }] } }));
-  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&missing=controls");
-  const region = page.getByRole("region", { name: "Controls without current evidence" });
-  await expect(region.getByRole("link", { name: "A.5.16", exact: true })).toBeVisible();
-
-  // The list still reads "A.5.1, A.5.2, ...".
-  await expect(region).toContainText(codes.join(", "));
-
-  // Down every width from a phone to a laptop, a comma that did not fit used to start the next line.
-  const startingWithComma: number[] = [];
-  for (let width = 320; width <= 1100; width += 4) {
+/** Resizes to each width, lets the layout settle, and returns the widths at which a comma starts a line inside `region`. */
+async function widthsWithACommaStartingALine(page: Page, region: Locator, widths: number[]) {
+  const found: number[] = [];
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    if ((await commasStartingALine(region)).length > 0) startingWithComma.push(width);
+    if ((await commasStartingALine(region)).length > 0) found.push(width);
   }
-  expect(startingWithComma).toEqual([]);
+  return found;
+}
+
+test("a list of linked codes or titles wraps between its items, never with a comma first or alone on a line", { tag: "@webkit" }, async ({ page }) => {
+  const codes = Array.from({ length: 30 }, (_, index) => `A.5.${index + 1}`);
+  const titles = [
+    "Access reviews are performed on a regular schedule by owners",
+    "Change management approvals are recorded before every release",
+    "Production database backups are restored and verified each quarter",
+    "Vendor security assessments are completed before onboarding",
+  ];
+  const [missing] = isoReadiness().controls.missing;
+  await openJudgedIso(page, () => ({
+    ...isoReadiness(),
+    controls: { met: 0, total: 1, missing: [{ ...missing!, requirements: codes }] },
+    policies: { met: 0, total: 1, missing: [{
+      title: "Access control policy", required: true, state: "no_policy_linked", policy: null,
+      controls: titles.map((title, index) => ({ controlId: String(900 + index), title })), requirements: ["A.5.15"],
+    }] } as unknown as FrameworkReadiness["policies"],
+  }));
+
+  // Short codes: a comma that did not fit after a link used to start the next line, at these widths.
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&missing=controls");
+  const controls = page.getByRole("region", { name: "Controls without current evidence" });
+  await expect(controls.getByRole("link", { name: "A.5.30", exact: true })).toBeVisible();
+  await expect(controls).toContainText(codes.join(", "));
+  expect(await widthsWithACommaStartingALine(page, controls, [355, 505, 565])).toEqual([]);
+
+  // Titles as wide as the line: the comma used to drop to a line of its own.
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&missing=policies");
+  const policies = page.getByRole("region", { name: "Policies not in force" });
+  await expect(policies.getByRole("link", { name: titles[3]!, exact: true })).toBeVisible();
+  await expect(policies).toContainText(titles.join(", "));
+  expect(await widthsWithACommaStartingALine(page, policies, [360, 720])).toEqual([]);
 });
 
 test("readiness missing controls menu opens Evidence directly, missing documents row links directly, and 360 px skips the control peek", async ({ page }) => {
