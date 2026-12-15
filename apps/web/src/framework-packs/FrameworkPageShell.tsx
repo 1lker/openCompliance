@@ -26,6 +26,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { meets } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import type { StarterOpenTarget } from "../starter-controls/starterRoute";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog } from "./ActivateFrameworksDialog";
@@ -515,6 +516,10 @@ export default function FrameworkPageShell({
     ...(isGdpr ? [{ id: "overview", label: "Overview", href: packHref(pack) }] : []),
     { id: "requirements", label: "Requirements", href: requirementsHref },
     { id: "applicability", label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
+    // The Security Rule's risk analysis (164.308(a)(1)(ii)(A)) has its own screen.
+    ...(pack.framework === "hipaa-security-rule" && !isRoleRestricted(access, "hipaa-risk-assessment")
+      ? [{ id: "risk-assessment", label: "Risk assessment", href: workspaceHref("hipaa-risk-assessment") }]
+      : []),
   ];
   const frameworkTabs = (
     <AreaNav label={`${packSummary.name} sections`} currentId={activeTab} hasDivider={false} items={frameworkSections} />

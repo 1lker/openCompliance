@@ -445,6 +445,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       });
     },
   });
+  const hipaaRiskAssessmentRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["hipaa-risk-assessment"],
+    validateSearch: searchParams(),
+    ...screenOptions("hipaa-risk-assessment", () => import("./screens/HipaaRiskAssessmentScreen")),
+  });
+  const hipaaRiskAssessmentRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths["hipaa-risk-assessment"]}/$assessmentId`,
+    validateSearch: searchParams("tab", "version", "peek"),
+    ...screenOptions("hipaa-risk-assessment", () => import("./screens/HipaaRiskAssessmentRecordScreen")),
+  });
   const googleWorkspaceRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["google-workspace"],
@@ -952,6 +964,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       changeDetailRoute,
       frameworksRoute,
       iso27001IsmsRoute,
+      hipaaRiskAssessmentRoute,
+      hipaaRiskAssessmentRecordRoute,
       googleWorkspaceRoute,
       googleCloudRoute,
       slackRoute,

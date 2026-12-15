@@ -104,6 +104,7 @@ export const views = {
   activity: { label: "Activity log", href: workspaceHref("activity") },
   frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
   "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
+  "hipaa-risk-assessment": { label: "HIPAA risk assessment", href: workspaceHref("hipaa-risk-assessment") },
   "setup-check": { label: "Workspace", href: workspaceHref("setup-check") },
   migrations: { label: "Import", href: workspaceHref("migrations") },
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
@@ -149,6 +150,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   incidents: "Security incidents and personal data breaches, with timelines and deadlines.",
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
   "iso27001-isms": "ISO/IEC 27001:2022 Statement of Applicability, risk treatment, clauses 4–10 and gaps.",
+  "hipaa-risk-assessment": "Versioned assessments of the Security Rule safeguards and the threats to electronic protected health information.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
   "access-reviews": "Dated reviews of who can sign in to a system, with each keep or revoke decision and the removal that followed.",
@@ -282,6 +284,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "activity",
     "frameworks",
     "iso27001-isms",
+    "hipaa-risk-assessment",
     "notifications",
     "migrations",
     "setup-check",
@@ -451,6 +454,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   controls: "controls",
   frameworks: "frameworks",
   "iso27001-isms": "frameworks",
+  "hipaa-risk-assessment": "frameworks",
   "applicability-statements": "frameworks",
   policies: "policies",
   "assigned-policies": "assigned-policies",
@@ -683,6 +687,13 @@ export function areaBreadcrumbsForView(
       { label: "Program" },
       { label: "Frameworks", href: workspaceHref("frameworks") },
       { label: "ISO/IEC 27001" },
+    ];
+  }
+  if (view === "hipaa-risk-assessment") {
+    return [
+      { label: "Program" },
+      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: viewLabel(view, access), href: workspaceHref(view) },
     ];
   }
   if (view === "applicability-statements") {
