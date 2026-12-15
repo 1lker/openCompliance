@@ -7,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { useWorkspaceRead, WorkspaceReadsBanner } from "../settings/workspaceReads";
 import { DateText } from "../ui/DateText";
-import { ContentStack, SettingCode, Facts, InlineRow, Page, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, SettingCode, Facts, InlineRow, Page, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
@@ -18,6 +18,7 @@ import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./trans
 import type { SetupCheckState } from "./useSetupCheck";
 import { workspaceHref } from "../routes/paths";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const probeLabels: Record<ProbeId, string> = {
   oidc_discovery: "Identity provider",
@@ -524,7 +525,8 @@ export default function SetupCheck({
   const [showFullCheck, setShowFullCheck] = useState(false);
   const fullCheckId = useId();
   const shown = state.kind === "ready" ? state.result : state.kind === "unavailable" ? undefined : state.last;
-  const coordinated = useWorkspaceRead("setupCheck", {
+  // A failed check is the Workspace page's one banner, with every other part that failed.
+  useWorkspaceRead("setupCheck", {
     failed: state.kind === "error",
     hasResult: Boolean(shown),
     loadedAt: shown?.checkedAt,
@@ -534,57 +536,31 @@ export default function SetupCheck({
 
   if (state.kind === "unavailable") {
     return (
-      <Page type="settings" actions={null} notice={coordinated ? <WorkspaceReadsBanner /> : undefined}>
+      <Page type="settings" actions={null} notice={<WorkspaceReadsBanner />}>
         {leading}
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Setup check unavailable"
-        />
+        <PageUnavailable />
         {children}
       </Page>
     );
   }
   if (!shown && state.kind === "error") {
-    if (coordinated) {
-      return (
-        <Page type="settings" notice={<WorkspaceReadsBanner />}>
-          {leading}
-          <Region title="Setup check">
-            <Text color="secondary">Not available</Text>
-          </Region>
-          {children}
-        </Page>
-      );
-    }
     return (
-      <Page type="settings">
+      <Page type="settings" notice={<WorkspaceReadsBanner />}>
         {leading}
-        <PageFailure
-          kind="load"
-          headingLevel={2}
-          title="Could not run the setup check"
-          onRetry={onRerun}
-        />
+        <Region title="Setup check">
+          <Text color="secondary">Not available</Text>
+        </Region>
         {children}
       </Page>
     );
   }
-  const fallbackNotice = shown && state.kind === "error" ? (
-    <PageFailure
-      kind="refresh"
-      title="The setup check could not be refreshed"
-      loadedAt={shown.checkedAt}
-      onRetry={onRerun}
-    />
-  ) : undefined;
   const evidenceProbe = shown?.probes.find((probe) => probe.id === "evidence_directory" && probe.freeMebibytes != null);
   const hasConnectorProbes = Boolean(shown?.probes.some((probe) => connectorIds.includes(probe.id)));
   return (
     <Page
       type="settings"
       isBusy={state.kind === "loading"}
-      notice={coordinated ? <WorkspaceReadsBanner /> : fallbackNotice}
+      notice={<WorkspaceReadsBanner />}
     >
       {leading}
       <Region

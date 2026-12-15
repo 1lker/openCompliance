@@ -76,7 +76,7 @@ test.describe("command menu", () => {
 
   test("opens from the Search button, switches the theme, and closes with Escape back to the button", { tag: "@webkit" }, async ({ page }) => {
     await openTrustCenter(page);
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme");
 
     const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     const search = nav.getByRole("button", { name: "Search", exact: true });

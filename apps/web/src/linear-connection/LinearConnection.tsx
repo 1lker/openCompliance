@@ -56,6 +56,7 @@ import {
   type LinearRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const LINEAR_MARK = { kind: "connector", id: "linear" } as const;
 
@@ -492,12 +493,7 @@ export default function LinearConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={LINEAR_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Linear connection is not available"
-          description="Only an operator of this workspace can see the Linear connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

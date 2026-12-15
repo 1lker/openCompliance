@@ -26,6 +26,7 @@ import {
 } from "./transport";
 import { useHandover } from "./useHandover";
 import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type MutationFailure } from "./useMembers";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
@@ -448,13 +449,7 @@ export default function MembersView({
   if (vm.status === "unavailable") {
     return (
       <Page type="register" actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Members unavailable"
-          description="Could not confirm that you have workspace administration here. An administrator of this workspace can grant it."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

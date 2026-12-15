@@ -4,6 +4,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text, type TextProps } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, Fragment, isValidElement, type MouseEvent, type ReactNode, type Ref } from "react";
+import { BreakAtSeparators } from "../BreakAtSeparators";
 import { useIsAutoHeightViewport, useIsNarrow } from "../breakpoints";
 import { truncateMiddle } from "../truncate";
 import { keepWholeUnitsInNode, useInWideRegister } from "../wholeUnits";
@@ -26,7 +27,11 @@ export function SettingCode({ value }: { value: string }) {
   );
 }
 
-/** Monospace text at its line's type step with no chip (DESIGN 4.2: account IDs, permission actions, repo names). */
+/**
+ * Monospace text at its line's type step with no chip (DESIGN 4.2: account IDs, permission actions, repo names). A
+ * text value may wrap after its separators (`/`, `.`, `@`, `_`, `-`) and never inside a part, so one long project path
+ * or branch name wraps in its column instead of turning a whole register into stacked rows.
+ */
 export function MachineText({
   type,
   color,
@@ -40,9 +45,10 @@ export function MachineText({
   title?: string;
   children?: ReactNode;
 }) {
+  const content = typeof children === "string" ? <BreakAtSeparators value={children} /> : children;
   return (
     <Text type={type} color={color} as={as} className="oc-machine-text">
-      {title ? <span title={title}>{children}</span> : children}
+      {title ? <span title={title}>{content}</span> : content}
     </Text>
   );
 }

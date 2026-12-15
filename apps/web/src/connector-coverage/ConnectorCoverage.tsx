@@ -1,4 +1,3 @@
-import { Button } from "@astryxdesign/core/Button";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
@@ -12,6 +11,7 @@ import ConnectorPeek from "./ConnectorPeek";
 import { connectorPeekSearch, openedConnectorFromSearch } from "./display";
 import FrameworkCounts from "./FrameworkCounts";
 import { useConnectorCoverage } from "./useConnectorCoverage";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const LIST_SEARCH = "?view=connector-coverage";
 
@@ -32,12 +32,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   if (status === "unavailable") {
     return (
       <Page type="overview">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Connector coverage unavailable"
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

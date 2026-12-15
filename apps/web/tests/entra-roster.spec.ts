@@ -1141,7 +1141,8 @@ test("preserves drawer input across 500, 400 and 409 failures, clears errors on 
   await expect(rosterRegion(page)).toHaveCount(0);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
+  await expect(banners(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 
   // 401 on a roster write withdraws the screen through the session-expiry flow without wedging.
   serve(makeConnection());

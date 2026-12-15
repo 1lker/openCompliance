@@ -40,6 +40,7 @@ import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { parseTrustCenterSearch, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
 import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
+import { PageUnavailable } from "../../routes/ViewUnavailable";
 
 export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
 export const EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID = "edit-trust-center-settings";
@@ -390,13 +391,7 @@ export default function TrustCenterView({
   if (vm.status === "unavailable") {
     return (
       <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Trust Center unavailable"
-          description="Could not confirm that you have program management access here. An administrator of this workspace can update your presets."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

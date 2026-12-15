@@ -892,7 +892,7 @@ test("lists frameworks as a register with search, a status filter and a result c
   // A workspace that answers 404 for the register shows it unavailable.
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("heading", { name: "Frameworks unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
 });
 
 const levelledEssentialEight: Pack = { ...iso, framework: "au-essential-eight", edition: "2023-11-ism-2026.09.4", name: "Essential Eight (ASD)" };

@@ -11,9 +11,9 @@ use open_compliance_core::route_guard::{
 
 use crate::{
     api_status, check_routes, connector_coverage, connector_inventory_routes,
-    connector_settings_routes, custom_rule_view, invitation_email, iso27001_isms, member_handover,
-    my_work, needs_attention, notifications, policy_reminders, record_comments, setup_checklist,
-    test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
+    connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email, iso27001_isms,
+    member_handover, my_work, needs_attention, notifications, policy_reminders, record_comments,
+    setup_checklist, test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -226,6 +226,24 @@ pub fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/me/notifications/preferences",
+            route_guard::get(Members(ANY_MEMBER), notifications::preferences::read_mine)
+                .put(Members(ANY_MEMBER), notifications::preferences::save_mine)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/notifications/defaults",
+            route_guard::get(
+                Members(ADMINISTER),
+                notifications::preferences::read_workspace_defaults,
+            )
+            .put(
+                Members(ADMINISTER),
+                notifications::preferences::save_workspace_defaults,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/notifications/settings",
             route_guard::put(Members(ADMINISTER), notifications::routes::put_settings)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
@@ -269,5 +287,9 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/iso-27001/readiness",
             route_guard::get(Members(MANAGE_PROGRAM), iso27001_isms::read),
+        )
+        .route(
+            "/gdpr/readiness",
+            route_guard::get(Members(MANAGE_PROGRAM), gdpr_readiness::read),
         )
 }

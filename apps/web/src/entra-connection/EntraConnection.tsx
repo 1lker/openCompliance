@@ -25,6 +25,7 @@ import { notObservedReads } from "./notObserved";
 import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const ENTRA_MARK = { kind: "connector", id: "entra" } as const;
 
@@ -141,12 +142,7 @@ export default function EntraConnection({ access }: {
   if (viewState.kind === "unavailable") {
     return (
       <Page type="connection" mark={ENTRA_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Microsoft Entra ID connection is not available"
-          description="Only an operator of this workspace can see the Microsoft Entra ID connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

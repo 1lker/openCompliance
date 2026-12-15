@@ -50,6 +50,7 @@ import {
 import { EffectivenessOutcomeText, NonconformityStatusText } from "./StatusBadges";
 import { listNonconformityRevisions } from "./transport";
 import type { EffectivenessReview, Nonconformity, NonconformityDetail, PinnedGovernanceRead } from "./types";
+import { RecordNotFound } from "../ui/states";
 
 const TABS: readonly NonconformityRecordTab[] = ["details", "effectiveness", "history"];
 
@@ -232,16 +233,8 @@ export default function NonconformityRecord({
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {crumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Corrective action not found"
-            description="It may not exist or may not be shared with you."
-            actions={<Button label="Back to corrective actions" variant="secondary" onClick={onBack} />}
-          />
-        </ContentStack>
+      <Page type="record" title="Corrective action" breadcrumbs={crumbs} overlays={overlays}>
+        <RecordNotFound title="Corrective action not found" back={{ href: listHref, label: "Back to corrective actions" }} />
       </Page>
     );
   }

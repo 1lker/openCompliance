@@ -325,6 +325,14 @@ test("shows each selected account by name with its roles, capability and enforce
   const { reads } = await openConnection(page, configured);
   const table = accountsTable(page);
   await expect(table.getByRole("row")).toHaveCount(6);
+  // On a phone each account's facts are label and value pairs on one line, not labels over values.
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    const priya = rowOf(table, "Priya Shah");
+    const label = await priya.getByText("MFA registered", { exact: true }).boundingBox();
+    const value = await priya.getByText("Registered", { exact: true }).boundingBox();
+    expect(Math.abs((label?.y ?? 0) - (value?.y ?? 99))).toBeLessThanOrEqual(4);
+    expect(value?.x ?? 0).toBeGreaterThan((label?.x ?? 0) + (label?.width ?? 0));
+  }
 
   // Capable and enforced: passed, with the Conditional Access policy that enforces it.
   const passed = rowOf(table, "Priya Shah");
@@ -1456,7 +1464,7 @@ test("withdraws the connection screen when a refresh gets 500 on the connection 
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(page.getByRole("main")).toContainText("The Microsoft Entra ID connection is not available");
+  await expect(page.getByRole("main")).toContainText("View unavailable");
 
   // Case 2: 500 on connection + 401 on test catalog sends the session back to sign-in.
   failConnection = false;
@@ -1590,8 +1598,8 @@ test("withdraws the screen and purges cached data when the test catalog returns 
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
-  await expect(page.getByRole("main")).toContainText("The Microsoft Entra ID connection is not available");
+  await expect(banners(page)).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("View unavailable");
 });
 
 test("purges prior-scope Microsoft 365 rows immediately when the workspace session changes in-app", async ({ page }) => {
