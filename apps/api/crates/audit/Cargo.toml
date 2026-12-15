@@ -31,6 +31,7 @@ utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
 open-compliance-controls.workspace = true
+open-compliance-email-domain.workspace = true
 open-compliance-github.workspace = true
 open-compliance-github-client.workspace = true
 open-compliance-identity.workspace = true

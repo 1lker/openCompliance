@@ -35,6 +35,7 @@ pub mod attention;
 pub mod bulk;
 pub mod catalog;
 mod mutations;
+pub mod public_signals;
 mod queries;
 pub mod questionnaire_draft;
 pub mod questions;

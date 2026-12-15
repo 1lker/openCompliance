@@ -21,6 +21,7 @@ pub(crate) mod content;
 mod privacy;
 mod program;
 mod program_content;
+mod public_signals;
 mod samples;
 pub(crate) mod switch;
 mod templates;

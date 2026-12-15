@@ -406,7 +406,11 @@ pub(super) async fn start_and_layer(
         ))
     });
 
+    let public_signals = open_compliance_email_domain::public_signals::system_signal_reader(
+        Arc::clone(&dns),
+    );
     router = router
+        .layer(Extension(public_signals))
         .layer(Extension(dns))
         .layer(Extension(scm_scope))
         .layer(Extension(notifier_config));
