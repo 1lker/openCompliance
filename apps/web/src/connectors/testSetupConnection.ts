@@ -1,22 +1,29 @@
-import type { WorkspaceAccess } from "../api";
+import { isConnectorHealth, type WorkspaceAccess } from "../api";
 import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { connectionState, type ConnectionState } from "./connectionState";
 import { loadInventory, validateConnector, type ConnectorProvider } from "./transport";
+
+type SetupResult = ConnectionState | { state: null; detail: string };
+
+function probeResult({ health }: { health: unknown }): ConnectionState {
+  if (!isConnectorHealth(health)) throw new Error("Invalid verification health");
+  return { state: health };
+}
 
 /** Some providers need a separate account selection after the server loads the credentials. */
 async function verifyAccount(
   account: { configured: boolean; connection?: unknown; disconnected?: boolean },
   verify: () => Promise<{ health: ConnectionState["state"] }>,
-): Promise<ConnectionState> {
+): Promise<SetupResult> {
   if (!account.configured) return { state: "not_configured" };
   if (!account.connection || account.disconnected) {
-    return { state: "not_configured", detail: "Server settings found. Open the connection and connect your account to verify access." };
+    return { state: null, detail: "Server settings found. Open the connection and connect your account to verify access." };
   }
-  return { state: (await verify()).health };
+  return probeResult(await verify());
 }
 
 /** Use the provider's read-only probe when it has one. Never start a collection to test access. */
-export async function testSetupConnection(access: WorkspaceAccess, provider: ConnectorProvider): Promise<ConnectionState> {
+export async function testSetupConnection(access: WorkspaceAccess, provider: ConnectorProvider): Promise<SetupResult> {
   switch (provider) {
     case "github": {
       const { verifyConnection } = await import("../github-connection/verification");
@@ -25,15 +32,15 @@ export async function testSetupConnection(access: WorkspaceAccess, provider: Con
     }
     case "aws": {
       const { verifyAwsConnection } = await import("../aws-connection/transport");
-      return { state: (await verifyAwsConnection(access)).health };
+      return probeResult(await verifyAwsConnection(access));
     }
     case "azure": {
       const { verifyAzureConnection } = await import("../azure-connection/transport");
-      return { state: (await verifyAzureConnection(access)).health };
+      return probeResult(await verifyAzureConnection(access));
     }
     case "google_cloud": {
       const { verifyConnection } = await import("../google-cloud/transport");
-      return { state: (await verifyConnection(access)).health };
+      return probeResult(await verifyConnection(access));
     }
     case "digitalocean": {
       const { loadDigitaloceanConnection, verifyDigitaloceanConnection } = await import("../digitalocean-connection/transport");
@@ -65,12 +72,12 @@ export async function testSetupConnection(access: WorkspaceAccess, provider: Con
       if (!connector) return { state: "not_configured" };
       if (connector.actions.validate) {
         const result = await validateConnector(access, provider);
+        if (result.connector.provider !== provider) throw new Error("Unexpected connector");
         return connectionState(result.connector);
       }
       // Inventory health can reflect a previous run. Only a new probe may confirm this setup.
-      const current = connectionState(connector);
-      if (current.state !== "verified" && current.state !== "configured") return current;
-      return { state: "configured", detail: "Open the connection to finish setup and run the first tests to verify access." };
+      if (connector.collection !== "connected" || connector.secretProblem) return connectionState(connector);
+      return { state: null, detail: "Server settings found. Open the connection to finish setup and run tests to verify access." };
     }
   }
 }

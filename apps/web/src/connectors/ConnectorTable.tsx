@@ -154,9 +154,9 @@ function connectionEffort(provider: ConnectorProvider): string {
     case "microsoft_defender_endpoint":
     case "snowflake":
     case "qualys_vmdr":
-      return "Server setting required";
+      return "Account settings and credentials";
     default:
-      return "API key";
+      return "API key or token";
   }
 }
 

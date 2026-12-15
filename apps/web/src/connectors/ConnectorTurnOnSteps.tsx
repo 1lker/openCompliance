@@ -7,9 +7,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
-import { Actions, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import type { ConnectionState } from "./connectionState";
 import { providerDisplay } from "./providerDisplay";
 import {
   HOST_SECRETS_DIRECTORY, HOST_SETTINGS_FILE, connectorComposeLines, connectorCredentialOverlays, connectorRedirectPath,
@@ -59,7 +59,7 @@ function SetupGuide({ access, provider, storageKey, steps }: {
   const client = useQueryClient();
   const test = useMutation({
     mutationFn: () => testSetupConnection(access, provider),
-    onSuccess: (result: ConnectionState) => {
+    onSuccess: (result) => {
       if (result.state === "verified") saveStep(storageKey, 0);
       void client.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
     },
@@ -104,13 +104,13 @@ function SetupGuide({ access, provider, storageKey, steps }: {
         ))}
       </Rows>
       {test.isError && (
-        <Banner status="error" title={`Could not verify ${label}`}
+        <Banner status="error" role="alert" title={`Could not verify ${label}`}
           description="Check the server settings and read permissions, then test the connection again." />
       )}
       {test.data && (
         <TightStack>
           <div role="status">
-            <ConnectorHealthText state={test.data.state} />{" "}
+            {test.data.state && <><ConnectorHealthText state={test.data.state} />{" "}</>}
             <Text>{test.data.detail ?? (test.data.state === "verified" ? "Connection verified."
               : test.data.state === "not_configured" ? "Check the settings and restart the server, then try again."
                 : "Review the credentials and read permissions on the connection page.")}</Text>
@@ -137,10 +137,16 @@ function SetupGuide({ access, provider, storageKey, steps }: {
 export function ConnectorTurnOnSteps({ provider, access }: { provider: ConnectorProvider; access: WorkspaceAccess }) {
   const label = providerDisplay[provider].label;
   const server = useQuery(serverSetupQueryOptions(access));
-  if (server.isPending) return null;
+  if (server.isPending) return <RegionSkeleton label="Loading server setup" />;
+  if (server.isError) {
+    return (
+      <Region title={TURN_ON_TITLE}>
+        <PageFailure kind="load" title="Could not load server setup" onRetry={() => void server.refetch()} />
+      </Region>
+    );
+  }
 
-  const origin = server.data?.origin ?? (typeof window === "undefined" ? "" : window.location.origin);
-  const hostInstall = server.data?.hostInstall === true;
+  const { origin, hostInstall } = server.data;
   const redirectPath = connectorRedirectPath(provider);
   const refused = redirectRefused(provider, origin);
   const { pick, overlays } = connectorCredentialOverlays(provider, origin);
