@@ -4515,3 +4515,65 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     .unwrap();
     assert_eq!(events, 2);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn isms_registers_count_records_once_and_page_history() {
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate_iso_pack(&app, &cookie, &workspace, "operator").await;
+    let path = "/api/iso-27001/registers";
+    for kind in ["context", "parties", "roles", "metrics"] {
+        let mut input = json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": kind,
+            "kind": kind, "title": "Service levels", "details": "Response time",
+            "response": "Review monthly", "ownerMemberId": "operator", "reviewOn": "2027-03-20",
+            "status": "active", "linkedControlIds": []
+        });
+        let (status, receipt) =
+            req_json(&app, Method::POST, path, &cookie, Some(input.clone())).await;
+        assert_eq!(status, StatusCode::CREATED, "{receipt}");
+        let id = receipt["id"].as_str().unwrap();
+        let url = format!("{path}/{id}");
+        let last = if kind == "metrics" { 31 } else { 3 };
+        for revision in 2..=last {
+            input["requestId"] = json!(format!("{kind}-{revision}"));
+            input["expectedRevision"] = json!(revision - 1);
+            input["title"] = json!(format!("Target {revision}"));
+            if revision == last {
+                input["reviewNote"] = json!("Reviewed");
+            }
+            let (status, body) =
+                req_json(&app, Method::PUT, &url, &cookie, Some(input.clone())).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(body["revision"], revision);
+        }
+        let history = format!("{path}?kind={kind}&history={id}");
+        let (_, page) = req_json(&app, Method::GET, &history, &cookie, None).await;
+        assert_eq!(page["records"][0]["revision"], last);
+        assert_eq!(page["hasMore"], last > 30);
+        if last > 30 {
+            assert_eq!(page["records"][29]["revision"], 2);
+            let next = format!("{history}&page=1");
+            let (_, page) = req_json(&app, Method::GET, &next, &cookie, None).await;
+            assert_eq!(page["records"][0]["revision"], 1);
+            assert_eq!(page["hasMore"], false);
+        }
+    }
+    let (_, readiness) = req_json(&app, Method::GET, ISO_READINESS, &cookie, None).await;
+    let clauses = readiness["clauses"].as_array().unwrap();
+    for (number, register) in [
+        ("4", "context"),
+        ("4", "parties"),
+        ("5", "roles"),
+        ("7", "roles"),
+        ("9", "metrics"),
+    ] {
+        let clause = clauses.iter().find(|c| c["clause"] == number).unwrap();
+        assert!(clause["links"].as_array().unwrap().iter().any(|link| {
+            link["view"] == "iso27001-register" && link["section"] == register && link["count"] == 1
+        }));
+    }
+}
