@@ -1,3 +1,4 @@
+import type { components } from "../generated/schema";
 import type { WorkspaceAccess } from "../api";
 import { listControls, requestControlResponse } from "../controls/transport";
 import { isRecord, isStringArray } from "../shared/decoders";
@@ -5,27 +6,11 @@ import { ID_MAX, TITLE_MAX, TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { packKeys } from "./queries";
 
-export type Item = {
-  identifier: string;
-  title: string;
-  description: string | null;
-  section: boolean;
-  parent: string | null;
-  controlIds: string[];
-  details?: Record<string, unknown>;
-};
-
-export type Document = {
-  name: string;
-  framework: string;
-  edition: string;
-  sourceNote: string;
-  licenceNote: string;
-  items: Item[];
-};
-
+type Schema = components["schemas"];
+export type Item = Schema["EditorItem"] & { parent: string | null; description: string | null };
+export type Document = Omit<Schema["EditorDocument"], "items"> & { items: Item[] };
 export type Version = { document: Document; revision: number; baseEdition: string | null };
-type Choice = { framework: string; name: string; draft: boolean };
+type Choice = Schema["EditorChoice"];
 const path = "/api/framework-packs/editor";
 
 export const editorKey = (access: WorkspaceAccess, framework?: string) =>
@@ -75,7 +60,7 @@ export async function saveVersion(access: WorkspaceAccess, version: Version, pub
   const { payload } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, signal: withRequestTimeout(),
     body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, discard,
-      document: version.document, revision: version.revision, baseEdition: version.baseEdition, publish }),
+      document: version.document, revision: version.revision, baseEdition: version.baseEdition, publish } satisfies Schema["EditorWrite"]),
   });
   if (typeof payload.revision !== "number" || !Number.isInteger(payload.revision) || payload.revision <= version.revision) throw new Error("Unexpected revision");
 }
