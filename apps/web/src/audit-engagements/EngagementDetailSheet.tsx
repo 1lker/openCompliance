@@ -66,6 +66,7 @@ import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, REASON_DESCRIPTION, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
 import EngagementPopulations from "./EngagementPopulations";
+import EngagementRequests from "./EngagementRequests";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { AccessWindowText } from "./EngagementList";
@@ -1589,6 +1590,7 @@ export function EngagementDetailSheet({
   );
   const hasFeedbackSection = hasFeedbackTargets;
   const hasSamplesSection = canReadPinned && !draft && !isPointInTime(engagement.assuranceType);
+  const hasRequestsSection = canReadPinned && !draft;
 
   // The ledger's total from the detail, so the tab carries it on first paint; the ledger is append-only, so entries it
   // has read since the detail loaded only raise it. Without a total (an older server), the entries read so far, with
@@ -1621,6 +1623,7 @@ export function EngagementDetailSheet({
         endContent: <Text type="supporting" hasTabularNumbers>{govRecordCount}</Text>,
       }]
       : []),
+    ...(hasRequestsSection ? [{ id: "requests" as const, label: "Requests" }] : []),
     ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples" }] : []),
     ...(hasFeedbackSection
       ? [{
@@ -1651,6 +1654,7 @@ export function EngagementDetailSheet({
   const showRecords = activeSection === "records" && hasGovernanceRecords;
   const showFeedback = activeSection === "feedback" && hasFeedbackSection;
   const showSamples = activeSection === "samples" && hasSamplesSection;
+  const showRequests = activeSection === "requests" && hasRequestsSection;
   const showDetails = activeSection === "details";
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
@@ -2442,6 +2446,17 @@ export function EngagementDetailSheet({
               />
             )}
           </>
+        )}
+
+        {showRequests && (
+          <EngagementRequests
+            key={`requests:${engagement.id}`}
+            access={access}
+            engagement={engagement}
+            controls={pinnedControls.map((control) => ({ controlId: control.controlId, title: control.title }))}
+            locked={locked}
+            onAuthFailure={onAuthFailure}
+          />
         )}
 
         {showSamples && (

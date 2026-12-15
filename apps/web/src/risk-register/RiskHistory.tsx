@@ -1,4 +1,3 @@
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -21,6 +20,7 @@ import {
   InlineRow,
   RequirementCode,
   TightStack,
+  TimelineEntry,
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
@@ -175,46 +175,21 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
   );
 
   return (
-    <ContentStack>
-      <TightStack>
-        <InlineRow>
-          <Text weight="semibold">
-            Revision {risk.revision}
-            {risk.revision === 1 ? " · Created" : ""}
-          </Text>
-          {risk.treatment?.strategy === "accept" && (risk.acceptance || ownerAccepted) && (
-            <LifecycleText
-              kind="risk_acceptance"
-              state={risk.acceptance ? risk.acceptance.state : "approved"}
-              detail={!risk.acceptance && ownerAccepted ? "owner sign-off" : undefined}
-            />
-          )}
-        </InlineRow>
-        <InlineFacts>
-          <InlineFact>{actor}</InlineFact>
-          <InlineFact><DateText value={timestamp} withTime /></InlineFact>
-        </InlineFacts>
-      </TightStack>
-
-      {risk.revision > 1 && previous && changes.length > 0 && (
-        <Facts placement="stack" aria-label="Changed fields">
-          {changes.map((change) => (
-            <MetadataListItem key={change.key} label={change.label}>
-              <InlineRow vAlign="start">
-                {change.before}
-                <Text color="secondary">→</Text>
-                {change.after}
-              </InlineRow>
-            </MetadataListItem>
-          ))}
-        </Facts>
-      )}
-
+    <TimelineEntry
+      title={`Revision ${risk.revision}`}
+      status={risk.treatment?.strategy === "accept" && (risk.acceptance || ownerAccepted) ? (
+        <LifecycleText
+          kind="risk_acceptance"
+          state={risk.acceptance ? risk.acceptance.state : "approved"}
+          detail={!risk.acceptance && ownerAccepted ? "owner sign-off" : undefined}
+        />
+      ) : undefined}
+      meta={[risk.revision === 1 && "Created", actor, <DateText key="at" value={timestamp} withTime />]}
+      changes={risk.revision > 1 && previous ? changes : undefined}
+      noChanges={risk.revision > 1 && previous ? "No risk fields changed." : undefined}
+      full={<FullRevisionFacts risk={risk} />}
+    >
       {handoverReason !== undefined && <WrittenText as="p">{handoverReason}</WrittenText>}
-
-      {risk.revision > 1 && previous && changes.length === 0 && (
-        <Text as="p" color="secondary">No risk fields changed.</Text>
-      )}
 
       {hasAcceptanceFacts && (
         <Facts placement="stack" aria-label="Acceptance activity">
@@ -253,11 +228,7 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
           )}
         </Facts>
       )}
-
-      <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-        <FullRevisionFacts risk={risk} />
-      </Collapsible>
-    </ContentStack>
+    </TimelineEntry>
   );
 }
 

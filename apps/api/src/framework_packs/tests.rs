@@ -1777,6 +1777,129 @@ async fn publisher_files_import_as_custom_packs_with_the_publisher_notice() {
     assert_eq!(preview["problems"][0]["code"], "malformed_file");
 }
 
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn crosswalks_list_linked_requirements_and_their_controls_without_counting_them() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let csf = "/api/framework-packs/shipped/nist-csf/2.0";
+    let sp80053 = "/api/framework-packs/shipped/nist-sp-800-53/r5-5.2.0";
+    for (path, request) in [(csf, "activate-csf"), (sp80053, "activate-53")] {
+        let (status, body) = call(
+            &app,
+            &format!("{path}/activation"),
+            Some(&operator),
+            Some(activation(&workspace, request, true)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"control",
+            "title":"Account lifecycle","objective":"Accounts are managed.","scope":"Production",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let (status, mapped) = call(
+        &app,
+        &format!("{sp80053}/mappings"),
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"map-ac2",
+            "requirementIdentifier":"AC-2","controlId":control}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{mapped}");
+
+    // CSF PR.AA-01 lists SP 800-53 AC-2 with its control, and NIS2 (inactive) without any.
+    let path = format!("{csf}/requirements/PR.AA-01/crosswalks");
+    let (status, read) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    let linked = read["linked"].as_array().unwrap();
+    let ac2 = linked
+        .iter()
+        .find(|item| item["framework"] == "nist-sp-800-53" && item["identifier"] == "AC-2")
+        .unwrap();
+    assert_eq!(ac2["active"], true);
+    assert_eq!(ac2["name"], "NIST SP 800-53 Rev. 5");
+    assert_eq!(
+        ac2["controls"],
+        json!([{"controlId": control, "title": "Account lifecycle"}])
+    );
+    let source = &read["sources"][ac2["sources"][0].as_u64().unwrap() as usize];
+    assert_eq!(source["publisher"], "NIST");
+    assert!(linked.iter().any(|item| item["framework"] == "eu-nis2"
+        && item["active"] == false
+        && item["controls"] == json!([])));
+
+    // The link never counts: PR.AA-01 itself still has no control.
+    let (_, view) = call(&app, &format!("{csf}/requirements"), Some(&operator), None).await;
+    assert_eq!(requirement(&view, "PR.AA-01")["state"], "no_control");
+
+    // A requirement no crosswalk names lists nothing; unknown and inactive answer as elsewhere.
+    let (status, none) = call(
+        &app,
+        &format!("{sp80053}/requirements/PM-32/crosswalks"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{none}");
+    assert_eq!(
+        (none["linked"].clone(), none["sources"].clone()),
+        (json!([]), json!([]))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{csf}/requirements/XX-99/crosswalks"),
+            Some(&operator),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{ISO}/requirements/A.5.15/crosswalks"),
+            Some(&operator),
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(&app, &path, Some(&reviewer), None).await,
+        (StatusCode::FORBIDDEN, json!({"error":"role_not_allowed"}))
+    );
+}
+
 async fn delete_call(app: &axum::Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     use axum::{
         body::{Body, to_bytes},

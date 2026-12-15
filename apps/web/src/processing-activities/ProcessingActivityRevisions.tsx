@@ -1,13 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ContentStack, CursorPagination, Facts, InlineRow, ItemLines, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, CursorPagination, DividerRows, Facts, PageFailure, TimelineEntry } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -26,13 +24,20 @@ interface FieldRow {
   label: string;
   read: (activity: ProcessingActivity) => string | null;
   show: (activity: ProcessingActivity) => ReactNode;
+  /** Long text: its old and new values stack instead of sharing one line. */
+  isProse?: boolean;
 }
 
-function textRow(label: string, read: (activity: ProcessingActivity) => string | null): FieldRow {
+function textRow(
+  label: string,
+  read: (activity: ProcessingActivity) => string | null,
+  isProse = true,
+): FieldRow {
   return {
     key: label,
     label,
     read,
+    isProse,
     show: (activity) => {
       const value = read(activity);
       return value !== null ? <WrittenText>{value}</WrittenText> : null;
@@ -65,7 +70,7 @@ function boolRow(label: string, readBool: (activity: ProcessingActivity) => bool
 }
 
 const REVISION_FIELD_ROWS: readonly FieldRow[] = [
-  textRow("Name", (activity) => activity.name),
+  textRow("Name", (activity) => activity.name, false),
   textRow("Purpose", (activity) => activity.purpose),
   {
     key: "role",
@@ -101,7 +106,7 @@ const REVISION_FIELD_ROWS: readonly FieldRow[] = [
   listRow("Processors", (activity) => activity.processors.map((vendor) => vendor.name)),
   textRow("Transfers outside the EU/EEA", (activity) => activity.thirdCountryTransfers),
   textRow("Transfer safeguard", (activity) => activity.transferSafeguard),
-  textRow("Retention period", (activity) => activity.retentionPeriod),
+  textRow("Retention period", (activity) => activity.retentionPeriod, false),
   listRow("Security measures", (activity) => activity.securityMeasures.map((control) => control.title)),
   listRow("Systems", (activity) => activity.systems.map((system) => system.name)),
   {
@@ -138,54 +143,30 @@ function RevisionEntry({
   );
 
   return (
-    <ListItem
-      label={(
-        <Text weight="semibold">
-          Revision {revision.revision} · {processingActivityChangeLabel(revision.change)}
-        </Text>
-      )}
-      description={(
-        <TightStack>
-          <Person
-            person={revision.revisedBy}
-            inline
-            secondary={<DateText value={revision.revisedAt} withTime />}
-          />
-
-          {previous && changed.length > 0 && (
-            <Facts placement="stack">
-              {changed.map((row) => (
-                <MetadataListItem key={row.key} label={row.label}>
-                  <ItemLines>
-                    <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                      <Text type="supporting" color="secondary">Was</Text>
-                      {row.read(previous) === null ? <Absent /> : row.show(previous)}
-                    </InlineRow>
-                    <InlineRow wrap="nowrap" fill="end" vAlign="start">
-                      <Text type="supporting" color="secondary">Now</Text>
-                      {row.read(revision) === null ? <Absent /> : row.show(revision)}
-                    </InlineRow>
-                  </ItemLines>
-                </MetadataListItem>
-              ))}
-            </Facts>
-          )}
-
-          {snapshotRows.length > 0 && (
-            <Collapsible
-              defaultIsOpen={false}
-              trigger={<Text as="span">Show full revision {revision.revision}</Text>}
-            >
-              <Facts placement="stack">
-                {snapshotRows.map((row) => (
-                  <MetadataListItem key={row.key} label={row.label}>
-                    {row.show(revision)}
-                  </MetadataListItem>
-                ))}
-              </Facts>
-            </Collapsible>
-          )}
-        </TightStack>
+    <TimelineEntry
+      title={`Revision ${revision.revision} · ${processingActivityChangeLabel(revision.change)}`}
+      meta={[
+        <Person key="by" person={revision.revisedBy} inline />,
+        <DateText key="at" value={revision.revisedAt} withTime />,
+      ]}
+      changes={previous
+        ? changed.map((row) => ({
+          key: row.key,
+          label: row.label,
+          before: row.read(previous) === null ? <Absent /> : row.show(previous),
+          after: row.read(revision) === null ? <Absent /> : row.show(revision),
+          isProse: row.isProse,
+        }))
+        : undefined}
+      fullLabel={`Show full revision ${revision.revision}`}
+      full={snapshotRows.length > 0 && (
+        <Facts placement="stack" aria-label="Full revision">
+          {snapshotRows.map((row) => (
+            <MetadataListItem key={row.key} label={row.label}>
+              {row.show(revision)}
+            </MetadataListItem>
+          ))}
+        </Facts>
       )}
     />
   );
@@ -246,7 +227,7 @@ export default function ProcessingActivityRevisions({
           }
         />
       ) : revisions.length > 0 ? (
-        <Rows kind="log" aria-label="Revision history">
+        <DividerRows kind="log" aria-label="Revision history">
           {revisions.map((revision, index) => {
             const nextOlder = revisions[index + 1];
             const previous =
@@ -259,7 +240,7 @@ export default function ProcessingActivityRevisions({
               />
             );
           })}
-        </Rows>
+        </DividerRows>
       ) : null}
 
       {showPagination && (
