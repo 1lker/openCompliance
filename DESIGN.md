@@ -609,7 +609,7 @@ The Search control is an icon button beside `Collapse sidebar` in the open rail'
 
 ## Navigation map
 
-Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and fixed in order: 16 items in the example workspace (15 scrollable + `Settings` pinned at the foot above the account row), or 17 when a privacy framework (`eu-gdpr`, `uk-gdpr`, or `tr-kvkk`) is active.
+Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and fixed in order: 16 items in the example workspace (15 scrollable + `Settings` pinned at the foot above the account row), or 17 when Privacy is visible in Program.
 
 ### Outer rail (canonical order)
 
@@ -629,17 +629,17 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 | `Program` | visible | `vendors` | `Vendors` | `/vendors` | `vendors` |
 | `Program` | visible | `incidents` | `Incidents` | `/incidents` | `incidents` |
 | `Program` | visible | `changes` | `Changes` | `/changes` | `changes` |
-| `Privacy` *(conditional)* | visible | `privacy` | `Privacy` | `/privacy` | `privacy`, `data-subject-requests`, `processing-activities` |
+| `Program` | visible | `privacy` *(conditional)* | `Privacy` | `/privacy` | `privacy`, `data-subject-requests`, `processing-activities` |
 | `Audits` | visible | `audits` | `Audits` | `/audits` | `audits`, `engagements`, `internal-audits`, `findings` |
 | `Audits` | visible | `trust-center` | `Trust Center` | `/trust-center` | `trust-center` |
 | Foot *(pinned above account row)* | hidden | `settings` | `Settings` | `/settings` | `settings` and all 9 Settings sections (the dialog's seven and its two pages) |
 
-- **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
+- **Privacy in Program** appears after Changes for members who can open Data subject requests or Processing activities. It stays visible and selected on Privacy pages. Elsewhere, operators who can read framework packs see it when a privacy framework (`eu-gdpr`, `uk-gdpr` or `tr-kvkk`) is active or the workspace has privacy records. Other members with Privacy access see it without a framework lookup. The public demo omits it.
 - **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
 - **`Inbox` (added 15 Dec 2026, product owner's call) is not a rail item:** it sits in the open rail's heading row before Search (an icon button, `/inbox`; Collapse then sits over the brand mark and shows on hover or focus, always on touch, so the product name keeps its full width), under Search in the collapsed rail, before `Open navigation` in the 640–1023 px top bar, and first in the bottom bar below 640 px, so the rail keeps its height and its items still fit at 1440 × 900. Every signed-in member outside the demo workspace has it. While anything is unread a small accent count sits on the icon (`99+` past 99; the button reads `Inbox, 3 unread`). The count is read every minute and when the window regains focus. The command menu lists it under Go to.
 - **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `Notifications` (their own choices) and `AI assistants`, the two sections of an external member's Settings).
 - **Non-operator rails (same groups and order):**
-  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
+  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes`, `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
   - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
   - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes` · **Foot:** `Settings` (`Notifications`, `AI assistants`).
   - **Public / unauthenticated shell:** `Overview`, `Evidence` (no `Settings`).

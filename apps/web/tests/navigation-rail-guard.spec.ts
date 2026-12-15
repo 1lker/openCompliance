@@ -102,8 +102,7 @@ const CANONICAL_NAV_MAP = [
     isHeaderHidden: false,
     items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "privacy"],
   },
-  { id: "privacy", title: "Privacy", isHeaderHidden: false, items: [] },
-  { id: "audits", title: "Audits", isHeaderHidden: true, items: ["audits", "trust-center"] },
+  { id: "audits", title: "Audits", isHeaderHidden: false, items: ["audits", "trust-center"] },
 ] as const;
 
 const EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY = [
@@ -604,6 +603,13 @@ test("live non-operator rails match exact role subsets, with Settings pinned for
     "Audits",
     "Settings",
   ]);
+
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("link", { name: "Changes", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
 
   activeAccess = tester;
   await page.goto("/my-work");
