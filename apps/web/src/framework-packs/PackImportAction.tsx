@@ -8,32 +8,46 @@ export const IMPORT_PACK_BUTTON_ID = "import-custom-pack";
 /** The page header's "Add starter controls" button; cancelling the flow returns focus to it. */
 export const ADD_STARTER_CONTROLS_BUTTON_ID = "add-starter-controls";
 
+/** Below 640 px the header's "..." holds both actions; closing either flow returns focus to it. */
+export const FRAMEWORK_ACTIONS_MENU_LABEL = "More framework actions";
+
+/** The header control that opened a framework flow: its button from 640 px up, the "..." below. */
+export function frameworkActionOpener(buttonId: string): HTMLElement | null {
+  return document.getElementById(buttonId)
+    ?? document.querySelector<HTMLElement>(`.oc-page-header button[aria-label="${FRAMEWORK_ACTIONS_MENU_LABEL}"]`);
+}
+
 type Props = {
   /** Asks the screen to open the custom pack import drawer. */
   onImportPack: () => void;
   /** Asks the screen to open the starter controls flow. */
   onAddStarter: () => void;
-  /** Below 640 px Import custom pack is the one item of a "More framework actions" menu beside the title. */
+  /** Below 640 px both actions are items of a "More framework actions" menu beside the title. */
   narrow: boolean;
 };
 
 /**
  * The Frameworks page header's actions: only on the catalogue, never inside a framework or the Applicability
  * statements tab. They are the header's own shapes (a `PageHeaderMenu` and `Button`s, not a component the header
- * cannot read), so the header places them like every other page: the menu beside the title and the primary under it
- * below 640 px, the secondary and the primary in one row above.
+ * cannot read). From 640 px up the secondary and the primary share the title line. Below 640 px both go into one "..."
+ * beside the title, so the header stays one line tall like the Applicability statements tab's (title and New
+ * statement) and the area tabs do not jump when the reader switches between them.
  */
 export function frameworkHeaderAction(search: string, { onImportPack, onAddStarter, narrow }: Props): ReactNode | undefined {
   const params = new URLSearchParams(search);
   if (params.has("pack") || params.get("tab") === "applicability") return undefined;
+  if (narrow) {
+    return (
+      <PageHeaderMenu label={FRAMEWORK_ACTIONS_MENU_LABEL} items={[
+        { label: "Add starter controls", onClick: onAddStarter },
+        { label: "Import custom pack", onClick: onImportPack },
+      ]} />
+    );
+  }
   return (
     <>
-      {narrow ? (
-        <PageHeaderMenu label="More framework actions" items={[{ label: "Import custom pack", onClick: onImportPack }]} />
-      ) : (
-        <Button id={IMPORT_PACK_BUTTON_ID} variant="secondary" label="Import custom pack"
-          onClick={(event) => { event.currentTarget.focus(); onImportPack(); }} />
-      )}
+      <Button id={IMPORT_PACK_BUTTON_ID} variant="secondary" label="Import custom pack"
+        onClick={(event) => { event.currentTarget.focus(); onImportPack(); }} />
       <Button id={ADD_STARTER_CONTROLS_BUTTON_ID} variant="primary" label="Add starter controls"
         onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
     </>

@@ -848,3 +848,26 @@ test(
     await expect(node).toBeFocused();
   },
 );
+
+test("below 1024 px, returning from a deep-linked requirement to the tree brings its item into view with focus on it", async ({ page }) => {
+  // A long tree: the deep-linked requirement sits far below the first screen.
+  const many = Array.from({ length: 40 }, (_, index) =>
+    makeRequirement(`A.8.${index + 1}`, `Technological control ${index + 1}`, "A.8", "no_control"));
+  const longGaps: GapView = {
+    ...isoGaps,
+    counts: { noControl: isoGaps.counts.noControl + many.length, mapped: 0 },
+    requirements: [...isoGaps.requirements, makeRequirement("A.8", "Technological controls", "A", "section"), ...many],
+  };
+  await mockFrameworksWorkspace(page);
+  await page.route("**/api/framework-packs/shipped/iso-iec-27001/2022/requirements", (route) =>
+    route.fulfill({ json: longGaps }),
+  );
+  await page.setViewportSize(COMPACT);
+  await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.8.38");
+  await expect(page.getByRole("heading", { level: 2, name: /A\.8\.38 Technological control 38/ })).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  const item = page.getByRole("treeitem", { name: /A\.8\.38 Technological control 38/ });
+  await expect(item).toBeFocused();
+  await expect(item).toBeInViewport();
+});
