@@ -24,6 +24,7 @@ type Review = paths["/api/program/policies/{id}/revisions/{revision}/review"]["p
 type Publish = paths["/api/program/policies/{id}/revisions/{revision}/publish"]["post"]["requestBody"]["content"]["application/json"];
 type Submit = paths["/api/program/policies/{id}/revisions/{revision}/submit"]["post"]["requestBody"]["content"]["application/json"];
 type BulkReassignPolicyOwner = paths["/api/program/policies/reassign-owner"]["post"]["requestBody"]["content"]["application/json"];
+type ImportPolicy = paths["/api/program/policies/import"]["post"]["requestBody"]["content"]["application/json"];
 export type ReassignedPolicy = Schemas["ReassignedPolicy"];
 export type SkippedPolicyOwner = Schemas["SkippedPolicyOwner"];
 export type BulkPolicyOwnerOutcome = Schemas["BulkPolicyOwnerOutcome"];
@@ -536,6 +537,88 @@ export async function comparePolicyWithTemplate(access: WorkspaceAccess, id: str
 
 export function policyExportPath(revision: PolicyRevision) {
   return `${policiesPath}/${encodeURIComponent(revision.policyId)}/revisions/${revision.revision}/export`;
+}
+
+export function policyPdfPath(revision: PolicyRevision) {
+  return `${policiesPath}/${encodeURIComponent(revision.policyId)}/revisions/${revision.revision}/pdf`;
+}
+
+/** One PDF of every policy in force, each at its in-force revision. */
+export const policiesInForcePdfPath = `${policiesPath}/in-force/pdf`;
+
+/** What a batch does to the current revision of each selected policy: approve it, or put it in force today. */
+export type PolicyBatchDecision = { kind: "approve"; reason: string } | { kind: "publish" };
+
+/**
+ * Approves or puts in force the current revision of one policy, with the same request and the same checks as the
+ * policy record does one at a time. An approval never stands in for an independent approver.
+ */
+export async function decidePolicyRevision(
+  access: WorkspaceAccess,
+  policyId: string,
+  revision: number,
+  decision: PolicyBatchDecision,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const actor = { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
+  const path = `${policiesPath}/${encodeURIComponent(policyId)}/revisions/${revision}/${decision.kind === "approve" ? "review" : "publish"}`;
+  const body: Review | Publish = decision.kind === "approve"
+    ? { ...actor, decision: "approved", reason: decision.reason, singleOperator: false }
+    : actor;
+  const { payload, status } = await requestControlResponse(path, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  if (status !== 200 && status !== 201) throw new ControlScopeError();
+  const saved = decodeRevision(payload.revision, policyId);
+  if (saved.revision !== revision) throw new ControlScopeError();
+}
+
+/**
+ * Reads one Markdown or Word file into a new policy draft. The server titles it by its first heading, or else by the
+ * file name, and answers the draft it saved.
+ */
+export async function importPolicyFile(
+  access: WorkspaceAccess,
+  file: File,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<PolicyRevision> {
+  const body: ImportPolicy = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    fileName: file.name,
+    fileContent: await base64Of(file),
+  };
+  const { payload, status } = await requestControlResponse(`${policiesPath}/import`, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  if (status !== 200 && status !== 201) throw new ControlScopeError();
+  const saved = decodeRevision(payload.revision);
+  if (saved.revision !== 1 || saved.createdByMemberId !== access.memberId) throw new ControlScopeError();
+  return saved;
+}
+
+async function base64Of(file: Blob): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return btoa(binary);
+}
+
+/** One PDF of every policy in force, or `undefined` when no policy is in force yet. */
+export async function downloadPoliciesInForce(signal: AbortSignal): Promise<DownloadedExport | undefined> {
+  const response = await fetch(policiesInForcePdfPath, { method: "GET", cache: "no-store", signal });
+  if (response.status === 409) return undefined;
+  if (!response.ok) throw await readApiError(response, { includePayload: true });
+  const blob = await response.blob();
+  return {
+    blob,
+    filename: parseContentDispositionFilename(response.headers.get("content-disposition"), "policies-in-force.pdf"),
+  };
 }
 
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;

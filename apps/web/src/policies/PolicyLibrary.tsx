@@ -4,7 +4,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { sessionScopeKey } from "../data/queryClient";
@@ -12,13 +12,14 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { peopleSearch } from "../people-register/route";
 import { hrefForViewSearch, viewForPath, workspaceHref } from "../routes/paths";
 import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { Page, PageFailure, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
+import { Page, PageFailure, PageHeaderMenu, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
@@ -27,6 +28,8 @@ import { lacksViewCapability, reachesSection } from "../workspace-session/capabi
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
+import PolicyBatchDecisionDialog, { batchNotice, inBatchScope, type PolicyBatchKind, type PolicyBatchOutcome } from "./PolicyBatchDecisionDialog";
+import PolicyImportDialog, { importNotice, type PolicyImportOutcome } from "./PolicyImportDialog";
 import { listRequiredPolicies } from "./linksTransport";
 import PolicyDraftForm from "./PolicyDraftForm";
 import {
@@ -44,10 +47,17 @@ import RequiredPolicies, { requiredCounts, type CreatedFromRow, type RequiredPol
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
-import { reassignPolicyOwners, type BulkPolicyOwnerOutcome, type Policy } from "./transport";
+import {
+  downloadPoliciesInForce,
+  reassignPolicyOwners,
+  triggerBlobDownload,
+  type BulkPolicyOwnerOutcome,
+  type Policy,
+} from "./transport";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
 type BulkTarget = { id: string; title: string };
+type BatchNotice = { title: string; reasons: string };
 
 const EMPTY_POLICIES: Policy[] = [];
 const POLICY_NOUN = { one: "policy", many: "policies" };
@@ -126,6 +136,9 @@ export default function PolicyLibrary({
   /** The Required view is the policy manager's; anyone else sees every policy. */
   const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
+  const canApprove = reachesSection(access, "reviewPolicy");
+  const canPutInForce = reachesSection(access, "publishPolicy");
+  const canSelect = canBulkReassign || canApprove || canPutInForce;
   const isAutoHeight = useIsAutoHeightViewport();
   const narrow = useIsNarrow();
   const required = useLinkQuery(
@@ -152,6 +165,11 @@ export default function PolicyLibrary({
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
   const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  /** Set while a batch approval or putting in force is open, with the policies selected when it opened. */
+  const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[] } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [batchNoticeShown, setBatchNoticeShown] = useState<BatchNotice | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const actionsUnavailableId = useId();
   const newButton = useRef<HTMLButtonElement>(null);
   const policiesTableRef = useRef<HTMLTableElement>(null);
@@ -223,6 +241,8 @@ export default function PolicyLibrary({
     access.memberId,
     access.role,
     canBulkReassign,
+    canApprove,
+    canPutInForce,
     activeQuery,
     stateFilter,
     ownerFilter,
@@ -234,6 +254,8 @@ export default function PolicyLibrary({
     setSelectedKeys(new Set());
     setBulkTargets(null);
     setSkippedNotice(null);
+    setBatch(null);
+    setBatchNoticeShown(null);
   }
 
   useEffect(() => {
@@ -252,13 +274,13 @@ export default function PolicyLibrary({
   }, [records.page, policies]);
 
   useLayoutEffect(() => {
-    if (!pendingTableFocus.current || bulkTargets !== null) return;
+    if (!pendingTableFocus.current || bulkTargets !== null || batch !== null) return;
     const table = policiesTableRef.current;
     if (table) {
       pendingTableFocus.current = false;
       table.focus({ preventScroll: true });
     }
-  }, [bulkTargets]);
+  }, [batch, bulkTargets]);
 
   const { selectionConfig, selectionState } = useTableSelectionState({
     data: policies,
@@ -272,8 +294,8 @@ export default function PolicyLibrary({
     hasRowHighlight: false,
   });
   const tablePlugins = useMemo(
-    () => (canBulkReassign && !narrow ? { selection } : undefined),
-    [canBulkReassign, narrow, selection],
+    () => (canSelect && !narrow ? { selection } : undefined),
+    [canSelect, narrow, selection],
   );
 
   const rowRef = useCallback((id: string) => (link: HTMLAnchorElement | null) => {
@@ -336,6 +358,7 @@ export default function PolicyLibrary({
     pendingTableFocus.current = true;
     setSelectedKeys(new Set());
     setBulkTargets(null);
+    setBatchNoticeShown(null);
     setSkippedNotice(
       skipped.length > 0
         ? { updatedCount: outcome.updated.length, skipped }
@@ -352,6 +375,52 @@ export default function PolicyLibrary({
       );
     }
     vm.refreshAfterBulk();
+  }
+
+  function openBatch(kind: PolicyBatchKind) {
+    const targets = policies.filter((policy) => selectedKeys.has(policy.id));
+    if (targets.length === 0) return;
+    setBatch({ kind, targets });
+  }
+
+  function handleBatchDone(outcome: PolicyBatchOutcome) {
+    pendingTableFocus.current = true;
+    setSelectedKeys(new Set());
+    setBatch(null);
+    setSkippedNotice(null);
+    setBatchNoticeShown(outcome.skipped.length > 0 ? batchNotice(outcome) : null);
+    if (outcome.updated.length === 1) markSaved(outcome.updated[0]!);
+    if (outcome.updated.length > 0 && outcome.skipped.length === 0) {
+      const count = outcome.updated.length === 1 ? "1 policy" : `${outcome.updated.length} policies`;
+      toast.done(outcome.kind === "approve" ? `${count} approved.` : `${count} put in force.`);
+    }
+    vm.refreshAfterBulk();
+  }
+
+  function handleImported(outcome: PolicyImportOutcome) {
+    setImporting(false);
+    setSkippedNotice(null);
+    setBatchNoticeShown(outcome.failed.length > 0 ? importNotice(outcome) : null);
+    if (outcome.drafts.length === 1) markSaved(outcome.drafts[0]!.policyId);
+    if (outcome.drafts.length > 0 && outcome.failed.length === 0) {
+      toast.done(outcome.drafts.length === 1 ? "1 policy imported as a draft." : `${outcome.drafts.length} policies imported as drafts.`);
+    }
+    vm.refreshAfterBulk();
+  }
+
+  async function downloadInForce() {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      const file = await downloadPoliciesInForce(withRequestTimeout());
+      if (file) triggerBlobDownload(file.blob, file.filename);
+      else toast.failed("No policy is in force yet, so there is nothing to download.");
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else toast.failed("Could not download the policies in force. Try again.");
+    } finally {
+      setDownloading(false);
+    }
   }
 
   const templateOf = (target: { controlId: string } | { starterEntryId: string }) => {
@@ -416,7 +485,7 @@ export default function PolicyLibrary({
     <Text as="span" id={actionsUnavailableId}>{actionsUnavailableText}</Text>
   ) : undefined;
 
-  const headerActions = canManagePolicies || canUseTemplates ? (
+  const headerActions = (
     <>
       {canUseTemplates && (
         <Button
@@ -437,10 +506,29 @@ export default function PolicyLibrary({
           onClick={() => { setPeekId(null); vm.create(); }}
         />
       )}
+      <PageHeaderMenu
+        label="More policy actions"
+        items={[
+          ...(canManagePolicies ? [{
+            label: "Import policies",
+            isDisabled: !vm.canChoose,
+            onClick: () => {
+              toast.clearFailures();
+              setPeekId(null);
+              setImporting(true);
+            },
+          }] : []),
+          {
+            label: "Download policies in force (PDF)",
+            isDisabled: downloading,
+            onClick: () => void downloadInForce(),
+          },
+        ]}
+      />
     </>
-  ) : undefined;
+  );
 
-  const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
+  const selectionToolbar = canSelect && selectionState.hasSelection ? (
     <SelectionToolbarFrame aria-label="Bulk policy actions">
       <TableSelectionToolbar
         selection={selectionState}
@@ -448,11 +536,11 @@ export default function PolicyLibrary({
         clearLabel="Unselect all"
         renderSelectionLabel={(count) => `${count} selected`}
         startContent={(
-          <Button
-            label="Reassign owner"
-            variant="secondary"
-            onClick={openBulkReassign}
-          />
+          <>
+            {canApprove && <Button label="Approve" variant="secondary" onClick={() => openBatch("approve")} />}
+            {canPutInForce && <Button label="Put in force" variant="secondary" onClick={() => openBatch("publish")} />}
+            {canBulkReassign && <Button label="Reassign owner" variant="secondary" onClick={openBulkReassign} />}
+          </>
         )}
       />
     </SelectionToolbarFrame>
@@ -512,7 +600,17 @@ export default function PolicyLibrary({
     <SelectionToolbarSlot filterBar={viewsRow} selectionToolbar={tab === "all" ? selectionToolbar : undefined} />
   ) : undefined;
 
-  const skippedBanner = skippedNotice ? (
+  const skippedBanner = batchNoticeShown ? (
+    <Banner
+      status="info"
+      role="status"
+      title={batchNoticeShown.title}
+      isDismissable
+      onDismiss={() => setBatchNoticeShown(null)}
+    >
+      <Text>{batchNoticeShown.reasons}</Text>
+    </Banner>
+  ) : skippedNotice ? (
     <Banner
       status="info"
       role="status"
@@ -524,7 +622,7 @@ export default function PolicyLibrary({
   ) : undefined;
 
   const peekOverlay = (
-    <OverlayPresence value={!vm.creating && !templateStart && !linkStart && !starterEntry && !bulkTargetIds ? peekPolicy : null}>
+    <OverlayPresence value={!vm.creating && !templateStart && !linkStart && !starterEntry && !bulkTargetIds && !batch && !importing ? peekPolicy : null}>
       {(activePolicy) => (
         <PolicyPeek
           access={access}
@@ -550,6 +648,28 @@ export default function PolicyLibrary({
   const overlays = (
     <>
       {peekOverlay}
+      <OverlayPresence value={canApprove || canPutInForce ? batch : null}>
+        {(activeBatch) => (
+          <PolicyBatchDecisionDialog
+            kind={activeBatch.kind}
+            access={access}
+            targets={activeBatch.targets}
+            onClose={() => setBatch(null)}
+            onDone={handleBatchDone}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={policiesTableRef}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canManagePolicies && importing}>
+        <PolicyImportDialog
+          access={access}
+          onClose={() => setImporting(false)}
+          onDone={handleImported}
+          onAccessChange={onAccessChange}
+          returnFocusFallbackRef={newButton}
+        />
+      </OverlayPresence>
       {(canManagePolicies || canUseTemplates) && (
         <>
           <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
