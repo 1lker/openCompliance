@@ -128,6 +128,27 @@ impl Message {
         }
     }
 
+    /// The record the message is about, for the inbox: its kind and id, or the message's own key
+    /// when it is about no one record.
+    pub(crate) fn target(&self, key: &str) -> (String, String) {
+        match self {
+            Self::Update {
+                target_kind,
+                target_id,
+                ..
+            } => (target_kind.clone(), target_id.clone()),
+            Self::Mention {
+                record_kind,
+                comment_id,
+                ..
+            } => (record_kind.clone(), comment_id.to_string()),
+            Self::PolicyAcknowledgementReminder { policy_id, .. } => {
+                ("policy".to_owned(), policy_id.to_string())
+            }
+            _ => ("notification".to_owned(), key.to_owned()),
+        }
+    }
+
     pub const fn event(&self) -> &'static str {
         match self {
             Self::WorkDigest { .. } => "work_digest",

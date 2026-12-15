@@ -244,6 +244,7 @@ pub async fn assign(
             severity: input.severity,
             due_on: input.due_on,
             due_reason,
+            automatic: false,
         },
         github_installation,
     )

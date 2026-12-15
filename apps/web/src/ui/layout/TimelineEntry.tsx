@@ -26,6 +26,8 @@ export type TimelineEntryProps = {
    */
   headingLevel?: 2 | 3;
   /** A status mark beside the title (the outcome's state). */
+  /** One quiet action at the end of the title row, such as `Inspect snapshot`. */
+  actions?: ReactNode;
   status?: ReactNode;
   /** One supporting line: who, then when, then at most one more fact. Empty items are left out. */
   meta: readonly ReactNode[];
@@ -51,6 +53,7 @@ export function TimelineEntry({
   title,
   headingLevel,
   status,
+  actions,
   meta,
   changes,
   noChanges,
@@ -64,7 +67,12 @@ export function TimelineEntry({
   return (
     <ContentStack>
       <TightStack>
-        {status ? <InlineRow>{heading}{status}</InlineRow> : heading}
+        {actions ? (
+          <InlineRow justify="between" vAlign="start">
+            {status ? <InlineRow>{heading}{status}</InlineRow> : heading}
+            {actions}
+          </InlineRow>
+        ) : status ? <InlineRow>{heading}{status}</InlineRow> : heading}
         <InlineFacts items={meta} />
       </TightStack>
       {changes && changes.length > 0 ? (

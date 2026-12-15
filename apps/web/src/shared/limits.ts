@@ -61,6 +61,9 @@ export const OIDC_SUBJECT_MAX_BYTES = 255;
 export const FRAMEWORK_EDITION_MAX = 32;
 /** Longest program scope entry name, in characters (`CreateScopeEntry.name` `maxLength: 120`, `apps/api/crates/controls/src/control_register/program_scope.rs:28` `NAME_LIMIT`). */
 export const SCOPE_NAME_MAX = 120;
+
+/** Longest responsibility name, in characters (`apps/api/crates/controls/src/control_register/responsibilities.rs` `NAME_MAX`). */
+export const RESPONSIBILITY_NAME_MAX = 120;
 /** Longest program scope description, in characters (`CreateScopeEntry.description` `maxLength: 1000`, `apps/api/crates/controls/src/control_register/program_scope.rs:29` `DESCRIPTION_LIMIT`). */
 export const SCOPE_DESCRIPTION_MAX = 1000;
 /** Longest long-form DPIA or policy body, in characters (`RecordDpia.*.maxLength: 16000`, `apps/api/crates/controls/src/control_register/policies.rs:32` `CONTENT_MAX`). */

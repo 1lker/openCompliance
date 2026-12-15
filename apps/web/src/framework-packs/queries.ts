@@ -16,6 +16,9 @@ export const packKeys = {
   /** Keyed by the mapped controls too, so mapping a control reads the tests again. */
   controlTests: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
     [...packKeys.all(access), "control-tests", packKey(pack), identifier, ...controlIds] as const,
+  /** Keyed by the mapped controls too, so mapping a control reads the linked requirements again. */
+  crosswalks: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
+    [...packKeys.all(access), "crosswalks", packKey(pack), identifier, ...controlIds] as const,
   /** Every reading of one framework's readiness: today's and each closed audit period's. */
   readinessReadings: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "readiness", packKey(pack)] as const,
   readiness: (access: WorkspaceAccess, pack: PackKey, period: string | null) =>

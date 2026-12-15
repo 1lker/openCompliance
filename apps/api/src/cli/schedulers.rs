@@ -18,7 +18,7 @@ use crate::{
     mongodb_atlas_connector, netlify, notifications, okta_connector, onepassword, ops_metrics,
     pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
     signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm,
-    vercel,
+    test_owners, vercel,
 };
 
 pub(super) struct StartupExtensions {
@@ -122,6 +122,7 @@ pub(super) async fn start_and_layer(
     let background = !state.access.read_only;
     let evidence_schedule = background
         .then(|| tokio::spawn(control_register::evidence_schedule::job::run(state.clone())));
+    let failing_tests = background.then(|| tokio::spawn(test_owners::run(state.pool.clone())));
     let evidence_retention_job = background.then(|| {
         tokio::spawn(evidence_retention::job::run(
             state.pool.clone(),
@@ -558,6 +559,7 @@ pub(super) async fn start_and_layer(
     let handles = [
         scheduler,
         evidence_schedule,
+        failing_tests,
         evidence_retention_job,
         policy_distribution_schedule,
         email_domains,

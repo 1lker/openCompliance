@@ -78,6 +78,11 @@ pub struct RemediationTask {
     /// member held program management. A fix closed in one step before fixes were verified
     /// separately reads the same way.
     self_verified: bool,
+    /// Opened for the failing test's owner by the job that follows failing tests, not by a
+    /// person. Left out for a task a person opened.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    opened_automatically: bool,
     /// Whether the member who recorded the fix may verify it, because no other member holds
     /// program management; false before a fix is recorded.
     fixer_may_verify: bool,

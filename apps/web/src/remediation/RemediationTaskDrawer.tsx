@@ -719,7 +719,12 @@ export default function RemediationTaskDrawer({
         {task.history.length > 0 && (
           <ContentStack as="section" aria-labelledby="remediation-task-history-heading">
             <Heading level={3} id="remediation-task-history-heading">Task history</Heading>
-            <RemediationHistoryList history={task.history} access={access} ariaLabel="Task history" />
+            <RemediationHistoryList
+              history={task.history}
+              access={access}
+              ariaLabel="Task history"
+              openedAutomatically={task.openedAutomatically}
+            />
           </ContentStack>
         )}
         {showFixForm && (

@@ -54,15 +54,22 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
 
   const title = currentSection?.label;
 
+  // Set once the reader asks to close, so focus goes back to the rail's Settings item when the dialog unmounts.
+  const closeRequested = useRef(false);
   const close = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
+    closeRequested.current = true;
     const target = new URL(behind?.href ?? (access ? startHref(access) : "/"), window.location.origin);
     onNavigateSearch(viewSearchForLocation(target.pathname, target.search), { hash: target.hash || undefined });
+    // A section with unsaved changes can hold the navigation (Keep editing); closing must work again after that.
+    window.requestAnimationFrame(() => {
+      closing.current = false;
+    });
   }, [access, behind, onNavigateSearch]);
 
   useEffect(() => () => {
-    if (!closing.current) return;
+    if (!closeRequested.current) return;
     const restore = () => {
       if (document.activeElement && document.activeElement !== document.body) return;
       settingsItem()?.focus();
