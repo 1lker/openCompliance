@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
-import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
+import { apiErrorCode, isAuthError, ApiError } from "../shared/apiError";
 import { isOneOf, isValidText, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -85,7 +85,9 @@ export default function RegisterDrawer({ access, kind, existing, review, onClose
       isDirty={JSON.stringify(draft) !== JSON.stringify(initial)}
       submitLabel={review ? "Record review" : existing ? "Save changes" : "Add " + labels.noun}
       disabledReason={conflict ? "This record changed. Reopen it to review the latest revision." : undefined}
-      error={mutation.isError && !conflict ? "Could not save. Check the owner and linked controls, then try again." : undefined}
+      error={mutation.error instanceof ApiError && mutation.error.status === 404
+        ? "The owner, a linked control or the record is unavailable. Choose a current operator and check the links."
+        : mutation.isError && !conflict ? "Could not save. Check the owner and linked controls, then try again." : undefined}
     >
       <TextInput {...field("title", labels.title)} />
       <TextArea rows={3} {...field("details", labels.details)} />

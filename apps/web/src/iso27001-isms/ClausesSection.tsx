@@ -26,10 +26,12 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { ReadinessText } from "../ui/status/ReadinessText";
+import { kinds } from "./registerApi";
+import { isOneOf } from "../shared/decoders";
 import Registers from "./Registers";
 import ObjectiveDrawer from "./ObjectiveDrawer";
 import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
-import { ISO27001_PACK_KEY, iso27001Href, type Iso27001Route, type Iso27001Section } from "./route";
+import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route, type Iso27001Section } from "./route";
 import type { ClauseMetric, ClauseRegisterLink, IsmsClauseStatus, IsmsObjective } from "./transport";
 
 const ROLE_METRIC_SINGULAR: Record<string, [string, string]> = {
@@ -112,7 +114,7 @@ export default function ClausesSection({
   route: Iso27001Route;
   clauses: readonly IsmsClauseStatus[];
   canManageObjectives: boolean;
-  onNavigate: (next: Partial<Iso27001Route>, replace?: boolean) => void;
+  onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const queryClient = useQueryClient();
@@ -214,6 +216,21 @@ export default function ClausesSection({
 
   function renderClauseLinks(clause: IsmsClauseStatus, supporting = false) {
     return clause.links.map((link) => {
+      if (link.view === "iso27001-register") {
+        const register = link.section;
+        if (!canManageObjectives || !isOneOf(kinds, register)) return null;
+        const next = { section: "clauses" as const, register, page: 0, peek: null, q: null, state: null };
+        return (
+          <Text key={register} type={supporting ? "supporting" : undefined}>
+            <Link href={iso27001Href(next)} color="inherit" onClick={event => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              onNavigate(next);
+              document.getElementById("isms-registers")?.scrollIntoView();
+            }}>{link.label} ({link.count})</Link>
+          </Text>
+        );
+      }
       const href = clauseLinkHref(clause.clause, link);
       const isInternalSection = link.view === "iso27001-isms" && link.section;
       return (
@@ -351,8 +368,11 @@ export default function ClausesSection({
         />
       </ContentStack>
 
-      <Registers access={access} route={route} onNavigate={onNavigate}
-        canManage={canManageObjectives} onAccessChange={onAccessChange} />
+      {canManageObjectives && (
+        <div id="isms-registers">
+          <Registers access={access} route={route} onNavigate={onNavigate} onAccessChange={onAccessChange} />
+        </div>
+      )}
 
       <Region
         title="Clause 6.2 information security objectives"

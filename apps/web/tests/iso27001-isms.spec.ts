@@ -111,6 +111,8 @@ const activeIsoPack: PackSummary = {
 };
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
+  await page.route("**/api/iso-27001/registers*", route =>
+    route.fulfill({ json: { access: operator, records: [], hasMore: false } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
@@ -3282,7 +3284,7 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
     writes.push(body);
     const revision = records.length + 1;
     records.unshift({
-      ...body, id: "45", revision, actor: priya, owner: priya, controls: [],
+      ...body, id: "45", overdue: false, revision, actor: priya, owner: priya, controls: [],
       recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null,
     });
     return route.fulfill({ json: { access: operator, id: "45", revision } });
@@ -3295,6 +3297,7 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
   await add.click();
   const form = page.getByRole("dialog", { name: "Add metric" });
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(form).toHaveCount(0);
   await expect(add).toBeFocused();
   await add.click();
   await form.getByLabel("Metric", { exact: true }).fill("Response time");
@@ -3318,4 +3321,10 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
   expect(writes[1]).toMatchObject({ expectedRevision: 1, title: "First response time" });
   expect(writes[2]).toMatchObject({ expectedRevision: 2, reviewNote: "Keep the target" });
   expect(new Set(writes.map(write => write.requestId)).size).toBe(3);
+  await expect(page).toHaveURL(/peek=45/);
+  await page.reload();
+  await expect(updated).toContainText("Keep the target");
+  await page.goBack();
+  await expect(updated).toHaveCount(0);
+  await expect(page.getByText("First response time", { exact: true })).toBeVisible();
 });

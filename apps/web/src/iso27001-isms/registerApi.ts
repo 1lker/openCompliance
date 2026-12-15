@@ -31,6 +31,7 @@ export type Revision = {
   response: string;
   owner: PersonRecord;
   reviewOn: string;
+  overdue: boolean;
   status: Status;
   controls: NamedControl[];
   reviewNote: string | null;
@@ -47,7 +48,7 @@ function validRevision(value: unknown, kind: Kind): value is Revision {
     && isPositiveSafeInteger(value.revision) && isValidText(value.title, TITLE_MAX)
     && isValidText(value.details, TEXT_MAX) && isValidText(value.response, TEXT_MAX)
     && person(value.owner) && person(value.actor) && isTimestamp(value.recordedAt)
-    && isControlDate(value.reviewOn) && isOneOf(statuses, value.status)
+    && typeof value.overdue === "boolean" && isControlDate(value.reviewOn) && isOneOf(statuses, value.status)
     && (value.reviewNote === null || isValidText(value.reviewNote, TEXT_MAX))
     && Array.isArray(value.controls) && value.controls.length <= LINKED_ITEMS_MAX
     && value.controls.every(c => isRecord(c) && isProgramRecordId(c.id) && isNonEmptyString(c.title));
@@ -61,6 +62,7 @@ function registerKey(access: WorkspaceAccess, kind: Kind, history?: string) {
 
 export function refreshRegister(client: QueryClient, access: WorkspaceAccess, kind: Kind, id: string) {
   // A changed review date or status can move a row between pages and filtered lists.
+  void client.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
   void client.invalidateQueries({ queryKey: registerKey(access, kind) });
   client.removeQueries({ queryKey: registerKey(access, kind, id), type: "inactive" });
 }
