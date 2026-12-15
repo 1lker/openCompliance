@@ -13,9 +13,9 @@ use sqlx::PgPool;
 
 use super::{
     WORKSPACE,
-    roster,
     content::{Actor, request, send, string, upload},
     program::first_day,
+    roster,
 };
 use crate::evidence_store;
 
