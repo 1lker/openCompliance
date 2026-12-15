@@ -1,17 +1,17 @@
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   actionLabel,
   eventActor,
   eventPerson,
-  isSystemActor,
+  systemActorLabel,
   namedTargets,
   type NamedTarget,
 } from "../activity/eventLabels";
 import { DEFAULT_ACTIVITY_FILTERS, type ActivityQueryFilters, type ActivityRecordType } from "../activity/filters";
-import { recordLinkFor } from "../activity/recordLinks";
+import { primaryRecordFilterTarget, recordLinkFor } from "../activity/recordLinks";
 import {
   ActivityScopeError,
   listActivity,
@@ -28,7 +28,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { EmptyState, ListRow, MachineText, Region, RowGroup, RowGroups, Rows } from "../ui/layout";
 import { formatDate } from "../ui/format";
-import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import { Person, personName, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection, type Section } from "../workspace-session/capabilities";
@@ -213,6 +213,7 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
   document_uploaded: { withTarget: "uploaded", withoutTarget: "uploaded a document" },
   document_downloaded: { withTarget: "downloaded", withoutTarget: "downloaded a document" },
   document_access_denied: { withTarget: "was refused access to", withoutTarget: "was refused document access" },
+  audit_request_answer_prepared: { withTarget: "prepared an audit request answer for", withoutTarget: "prepared an audit request answer" },
   audit_engagement_created: { withTarget: "created", withoutTarget: "created an audit engagement" },
   audit_engagement_assurance_set: {
     withTarget: "updated the audit type and scope for",
@@ -272,22 +273,78 @@ const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: strin
 
 const PASSIVE_LABEL = /^(.+) (created|updated|revised|approved|rejected|published|recorded|uploaded|downloaded|exported|imported|removed|added|revoked|completed|reopened|closed|verified|assigned|reassigned|submitted|dismissed|edited|generated|proposed|confirmed|disconnected|reconnected|connected|linked|unlinked|pinned|unpinned|viewed|refused|captured|changed|rotated|fixed|paused|resumed|extended|anonymised|withdrawn|screened|selected|defined|decided|sent)$/;
 
-/**
- * Formats an activity event as one plain-English sentence starting with the actor's display name
- * (DESIGN.md pattern 4 and People rules), reusing `eventLabels.ts` and `namedTargets`.
- */
+type ActivityGroup = {
+  event: ActivityEvent;
+  target: NamedTarget | undefined;
+  events: ActivityEvent[];
+};
+
+/** Compare stable record identities, never titles or links to a whole register. */
+function recentGroups(events: ActivityEvent[]): ActivityGroup[] {
+  const groups: ActivityGroup[] = [];
+  let previousKey: string | undefined;
+  for (const event of events) {
+    const record = primaryRecordFilterTarget(event);
+    const targets = namedTargets(event);
+    const target = targets.find((item) => !item.supporting) ?? targets[0];
+    // A scoped read may name the engagement first but identify a different record.
+    const key = record?.recordId && target?.link?.recordType === record.recordType && target.link.recordId === record.recordId
+      ? JSON.stringify([utcDay(event.recordedAt), event.actorMemberId ?? event.memberId, record.recordType, record.recordId])
+      : undefined;
+    const last = groups.at(-1);
+    if (last && key && key === previousKey) {
+      last.events.push(event);
+    } else {
+      if (groups.length === HOME_PREVIEW_LIMIT) break;
+      groups.push({ event, target, events: [event] });
+    }
+    previousKey = key;
+  }
+  return groups;
+}
+
+function summary(events: ActivityEvent[]): string {
+  if (events.every(({ kind, auditItemId }) =>
+    kind.startsWith("audit_request_") && kind !== "audit_request_attachment_read" && auditItemId !== null)) {
+    const requests = new Set(events.map((event) => event.auditItemId));
+    if (requests.size > 1) return `updated ${requests.size} audit requests`;
+    if (events.length === 2) return "updated one audit request twice";
+    return `updated one audit request ${events.length} times`;
+  }
+  return `recorded ${events.length} events`;
+}
+
 function ActivitySentence({
-  event,
+  group,
   access,
   roster,
 }: {
-  event: ActivityEvent;
+  group: ActivityGroup;
   access: WorkspaceAccess;
   roster: ReadonlyMap<string, string>;
 }) {
-  const actor = eventActor(event);
-  const actorLabel = isSystemActor(actor) ? "System" : resolvePersonName(actor, roster);
-  const actorNode = <bdi>{actorLabel}</bdi>;
+  const actor = eventActor(group.event);
+  const id = typeof actor === "string" ? actor : actor.id;
+  const system = systemActorLabel(id);
+  const person = typeof actor === "string"
+    ? { id, displayName: roster.get(id) ?? UNKNOWN_MEMBER_LABEL }
+    : actor;
+  const label = system ?? personName(person);
+  const sentence = activityText(group, access, roster, <bdi>{label}</bdi>);
+  if (system || label === UNKNOWN_MEMBER_LABEL) return <Text>{sentence}</Text>;
+  // A blank display name must never make the person component print the fallback ID.
+  return <Person inline person={{ ...person, displayName: label }} nameContent={sentence} />;
+}
+
+function activityText(
+  { event, events, target: primaryTarget }: ActivityGroup,
+  access: WorkspaceAccess,
+  roster: ReadonlyMap<string, string>,
+  actorNode: ReactNode,
+) {
+  if (events.length > 1 && primaryTarget) {
+    return <>{actorNode} {summary(events)} · {renderTarget(primaryTarget, access)}</>;
+  }
 
   // Membership and audit-team events name the affected person as their object.
   if (event.actorMemberId !== null) {
@@ -302,9 +359,6 @@ function ActivitySentence({
     if (event.kind === "access_issued") return <>{actorNode} granted access to <bdi>{subject}</bdi></>;
     if (event.kind === "access_revoked") return <>{actorNode} revoked access for <bdi>{subject}</bdi></>;
   }
-
-  const targets = namedTargets(event);
-  const primaryTarget = targets.find((target) => !target.supporting) ?? targets[0];
 
   if (reviewerEventKinds.has(event.kind) && event.auditItemId !== null) {
     const reviewer = resolvePersonName(eventPerson(event.reviewer, event.auditItemId), roster);
@@ -369,29 +423,35 @@ function ActivitySentence({
 }
 
 /** The UTC day of a recorded moment ("2026-12-12"), the key of its day group. */
-function utcDay(value: string): string {
+function utcDay(value: string | number): string {
   return new Date(value).toISOString().slice(0, 10);
 }
 
-/** Events in their order, grouped by the UTC day they were recorded on. */
-function byDay(events: ActivityEvent[]): Array<{ key: string; events: ActivityEvent[] }> {
-  const days: Array<{ key: string; events: ActivityEvent[] }> = [];
-  for (const event of events) {
-    const key = utcDay(event.recordedAt);
+function byDay(groups: ActivityGroup[]) {
+  const days: Array<{ key: string; groups: ActivityGroup[] }> = [];
+  for (const group of groups) {
+    const key = utcDay(group.event.recordedAt);
     const last = days.at(-1);
-    if (last && last.key === key) last.events.push(event);
-    else days.push({ key, events: [event] });
+    if (last && last.key === key) last.groups.push(group);
+    else days.push({ key, groups: [group] });
   }
   return days;
 }
 
-/** "Today", "Yesterday" or the date, by the UTC calendar the times are written in. */
-function dayLabel(day: string): string {
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  if (day === today) return "Today";
-  if (day === yesterday) return "Yesterday";
+function dayLabel(day: string, now: number): string {
+  if (day === utcDay(now)) return "Today";
+  if (day === utcDay(now - 86_400_000)) return "Yesterday";
   return formatDate(day);
+}
+
+const relative = new Intl.RelativeTimeFormat("en");
+
+function elapsed(value: string, now: number): string {
+  const minutes = Math.floor((now - Date.parse(value)) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return relative.format(-minutes, "minute");
+  if (minutes < 1440) return relative.format(-Math.floor(minutes / 60), "hour");
+  return relative.format(-Math.floor(minutes / 1440), "day");
 }
 
 /**
@@ -432,7 +492,14 @@ export default function HomeRecentActivity({
 
   useHomeRead("activity", { failed, hasResult: Boolean(data), retry });
 
-  const recentCount = data ? Math.min(HOME_PREVIEW_LIMIT, data.events.length) : undefined;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const recent = recentGroups(data?.events ?? []);
+  const recentCount = data ? recent.length : undefined;
   useEffect(() => {
     if (recentCount !== undefined) rememberActivityRows(access, recentCount);
   }, [access, recentCount]);
@@ -440,7 +507,6 @@ export default function HomeRecentActivity({
   if (withdrawn) return null;
 
   const remembered = rememberedActivityRows(access);
-  const recent = data ? data.events.slice(0, HOME_PREVIEW_LIMIT) : [];
   const roster = new Map<string, string>(
     rosterState.kind === "ready" && rosterState.roster.workspaceId === access.workspaceId
       ? rosterState.roster.members.map((member) => [member.memberId, member.displayName])
@@ -469,15 +535,15 @@ export default function HomeRecentActivity({
       ) : (
         <RowGroups>
           {byDay(recent).map((day) => (
-            <RowGroup key={day.key} label={dayLabel(day.key)}>
-              <Rows aria-label={dayLabel(day.key)}>
-                {day.events.map((event) => (
+            <RowGroup key={day.key} label={dayLabel(day.key, now)}>
+              <Rows aria-label={dayLabel(day.key, now)}>
+                {day.groups.map((group) => (
                   <ListRow
-                    key={event.id}
-                    title={<Text><ActivitySentence event={event} access={access} roster={roster} /></Text>}
+                    key={group.event.id}
+                    title={<ActivitySentence group={group} access={access} roster={roster} />}
                     status={(
                       <Text type="supporting" color="secondary" hasTabularNumbers>
-                        <DateText value={event.recordedAt} timeOnly />
+                        <DateText value={group.event.recordedAt} timeOnly /> · {elapsed(group.event.recordedAt, now)}
                       </Text>
                     )}
                   />
