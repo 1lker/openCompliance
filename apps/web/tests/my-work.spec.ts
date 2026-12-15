@@ -563,6 +563,77 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   await expectNoHorizontalOverflow(page);
 });
 
+function assignedPolicy(id: string, acknowledgedAt: string | null) {
+  return {
+    id, policyId: "9", revision: 1, title: `Policy ${id}`, publishedAt: "2026-11-01T09:00:00Z",
+    recipientMemberId: participant.memberId, assignedAt: "2026-11-01T09:05:00Z", active: true, acknowledgedAt,
+    dueOn: null, revisionDigest: "", roundNumber: null, state: acknowledgedAt ? "acknowledged" : "pending",
+  };
+}
+
+function assignedTraining(id: string, state: "complete" | "due" | "overdue" | "excluded") {
+  return {
+    id, title: `Training ${id}`, description: null, materialKind: "link", materialUrl: "https://training.example/course",
+    materialFile: null, renewalMonths: null, state, dueOn: "2026-12-20", completedOn: state === "complete" ? "2026-12-01" : null,
+  };
+}
+
+test("starts a participant on their progress through every assigned policy and training", async ({ page }) => {
+  await routeSession(page, participant, async () => ({
+    status: 200,
+    json: queue(participant, {
+      noDate: group([item({ kind: "policy_acknowledgement", id: "37", parentId: "501", title: "Acceptable use policy" })]),
+    }),
+  }));
+  await page.route("**/api/policy-acknowledgements*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({
+      json: before === null
+        ? { access: participant, assignments: [assignedPolicy("37", null), assignedPolicy("36", "2026-12-01T10:00:00Z")], nextBefore: "36" }
+        : { access: participant, assignments: [assignedPolicy("35", "2026-11-20T10:00:00Z")], nextBefore: null },
+    });
+  });
+  await page.route("**/api/trainings/mine", (route) => route.fulfill({
+    json: {
+      access: participant,
+      trainings: [assignedTraining("5", "overdue"), assignedTraining("4", "complete"), assignedTraining("3", "excluded")],
+    },
+  }));
+  await page.goto("/my-work");
+
+  const progress = page.getByRole("group", { name: "Your progress" });
+  const policies = progress.getByRole("progressbar", { name: "Policies accepted" });
+  await expect(policies).toHaveAttribute("aria-valuenow", "2");
+  await expect(policies).toHaveAttribute("aria-valuemax", "3");
+  const training = progress.getByRole("progressbar", { name: "Training complete" });
+  await expect(training).toHaveAttribute("aria-valuenow", "1");
+  await expect(training).toHaveAttribute("aria-valuemax", "2");
+  await expect(progress.getByRole("link")).toHaveAttribute("href", "/assigned-policies");
+  await expect(page.getByRole("listitem").filter({ hasText: "Acceptable use policy" })).toBeVisible();
+});
+
+test("shows no progress to a participant with nothing assigned", async ({ page }) => {
+  await routeSession(page, participant, async () => ({ status: 200, json: queue(participant) }));
+  await page.route("**/api/trainings/mine", (route) => route.fulfill({ json: { access: participant, trainings: [] } }));
+  await page.goto("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open assigned policies" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Your progress" })).toHaveCount(0);
+});
+
+test("does not read a participant's progress for an operator", async ({ page }) => {
+  let read = false;
+  await routeSession(page, operator, async () => ({ status: 200, json: operatorQueue }));
+  await page.route("**/api/trainings/mine", (route) => {
+    read = true;
+    return route.fulfill({ json: { access: operator, trainings: [] } });
+  });
+  await page.goto("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Your progress" })).toHaveCount(0);
+  expect(read).toBe(false);
+});
+
 test("does not offer Program overview to a reviewer on My work", async ({ page }) => {
   await routeSession(page, reviewer, async () => ({
     status: 200,

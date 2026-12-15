@@ -38,6 +38,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
+import { ParticipantProgress } from "./ParticipantProgress";
 import { myWorkKeys } from "./queries";
 import {
   allWorkKinds,
@@ -965,6 +966,7 @@ export default function MyWork({
     </EmptyState>
   );
 
+  const showsProgress = access.role === "participant" && activeScope === "mine";
   const assignDialog = dialog?.kind === "assign" ? dialog : null;
   const dueDialog = dialog?.kind === "due" ? dialog : null;
   const overlays = (
@@ -1062,6 +1064,7 @@ export default function MyWork({
       overlays={overlays}
       isBusy={isFetching}
     >
+      {showsProgress && <ParticipantProgress access={access} />}
       {!data ? (
         status === "error" ? (
           <PageFailure
