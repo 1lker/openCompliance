@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, text};
+use super::{ControlQuery, PAGE_SIZE, invalid, not_found, policy_templates, positive_id, text};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
@@ -102,6 +102,8 @@ const SUMMARY_SELECT: &str = concat!("SELECT policy.id::text AS id,head.title,he
     person_sql!("policy.workspace_id", "policy.owner_member_id"), " AS owner,",
     person_sql!("policy.workspace_id", "policy.created_by_member_id"), " AS created_by,
     policy.review_interval_months,
+    CASE WHEN policy.template_id IS NULL THEN NULL
+         ELSE json_build_object('id',policy.template_id,'version',policy.template_version) END AS template,
     schedule.in_force_revision,schedule.effective_from,schedule.next_review_on,
     COALESCE(schedule.review_due,false) AS review_due,policy.retired_at
     FROM program_policies policy
@@ -130,6 +132,46 @@ pub struct CreatePolicy {
     /// Plain text, up to 16,000 Unicode characters.
     #[schema(max_length = 16000)]
     content: String,
+    /// The shipped starter template and the version of it the draft was started from. The version
+    /// must be the one this release ships.
+    #[serde(default)]
+    template: Option<TemplateStart>,
+}
+
+/// The starter template a new policy draft is started from.
+#[derive(Deserialize, ToSchema, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TemplateStart {
+    id: String,
+    #[schema(minimum = 1)]
+    version: i32,
+}
+
+/// The starter template a policy was started from, and the version this release ships of it.
+#[derive(Deserialize, Serialize, ToSchema, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyTemplateOrigin {
+    id: String,
+    /// The template version the policy was started from.
+    version: i32,
+    /// The template's title in this release; null when this release no longer ships the template.
+    #[serde(default)]
+    #[schema(required = true)]
+    title: Option<String>,
+    /// The version this release ships; null when this release no longer ships the template. Higher
+    /// than `version` when a newer template text is available to compare.
+    #[serde(default)]
+    #[schema(required = true)]
+    latest_version: Option<i32>,
+}
+
+impl PolicyTemplateOrigin {
+    fn annotate(&mut self) -> Result<(), AppError> {
+        let shipped = policy_templates::find(&self.id)?;
+        self.title = shipped.map(|template| template.title.clone());
+        self.latest_version = shipped.and_then(|template| i32::try_from(template.version).ok());
+        Ok(())
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -290,6 +332,10 @@ struct PolicySummary {
     created_by: PersonRef,
     #[schema(required = true)]
     review_interval_months: Option<i32>,
+    /// The starter template this policy was started from, if any.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    template: Option<PolicyTemplateOrigin>,
     #[schema(required = true)]
     in_force_revision: Option<i32>,
     #[schema(required = true)]
@@ -574,6 +620,7 @@ pub(crate) async fn summaries(
     } else {
         None
     };
+    annotate_templates(&mut policies)?;
     Ok(PolicySummaries {
         policies,
         next_before,
@@ -695,13 +742,21 @@ pub async fn create(
         &input.request_id,
     )?;
     let (title, content) = normalize(&input.title, &input.content)?;
+    if let Some(start) = &input.template {
+        let shipped = policy_templates::find(&start.id)?.ok_or_else(invalid)?;
+        if i32::try_from(shipped.version).ok() != Some(start.version) {
+            return Err(invalid());
+        }
+    }
     let created = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id)
-         VALUES ($1,$2,$3,$2) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
+        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id,template_id,template_version)
+         VALUES ($1,$2,$3,$2,$4,$5) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.request_id)
+    .bind(input.template.as_ref().map(|start| start.id.as_str()))
+    .bind(input.template.as_ref().map(|start| start.version))
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -714,17 +769,24 @@ pub async fn create(
         // Lock the policy row first in its own statement, then read `creation_digest` and
         // revision 1 together from a single post-lock snapshot after any concurrent in-place
         // edit commits (see `access::session_holder`).
-        let id: i64 = sqlx::query_scalar(
-            "SELECT id FROM program_policies
+        let (id, saved_template_id, saved_template_version): (i64, Option<String>, Option<i32>) =
+            sqlx::query_as(
+                "SELECT id,template_id,template_version FROM program_policies
              WHERE workspace_id=$1 AND created_by_member_id=$2 AND request_id=$3
              FOR SHARE",
-        )
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .bind(&input.request_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+            )
+            .bind(&member.workspace_id)
+            .bind(&member.member_id)
+            .bind(&input.request_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        let saved_template = saved_template_id
+            .zip(saved_template_version)
+            .map(|(id, version)| TemplateStart { id, version });
+        if saved_template != input.template {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
         let (saved, saved_creation_digest) =
             revision_with_creation_digest(&mut tx, &member, id, 1).await?;
         let matches = if let Some(saved_digest) = saved_creation_digest {
@@ -1167,7 +1229,7 @@ async fn summary(
     member: &Member,
     id: i64,
 ) -> Result<PolicySummary, AppError> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let mut summary: PolicySummary = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SUMMARY_SELECT} AND policy.id=$2"
     )))
     .bind(&member.workspace_id)
@@ -1175,7 +1237,17 @@ async fn summary(
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)
+    .ok_or_else(not_found)?;
+    annotate_templates(std::slice::from_mut(&mut summary))?;
+    Ok(summary)
+}
+
+/// Names each policy's starter template and the version this release ships of it.
+fn annotate_templates(policies: &mut [PolicySummary]) -> Result<(), AppError> {
+    for origin in policies.iter_mut().filter_map(|policy| policy.template.as_mut()) {
+        origin.annotate()?;
+    }
+    Ok(())
 }
 
 #[derive(FromRow)]
