@@ -415,7 +415,7 @@ test("Search controls reads the register once when typing settles, not once per 
   expect(requests.filter((request) => request.has("q")).map((request) => request.get("q"))).toEqual(["access"]);
 });
 
-test("a control peek stops growing with the window at the wide-panel cap", async ({ page }) => {
+test("a control peek stops growing with the window at the wide-panel cap of 760 px", async ({ page }) => {
   await mockSession(page);
   await mockRegister(page);
   await page.route("**/api/controls/*/revisions*", (route) =>
@@ -431,6 +431,7 @@ test("a control peek stops growing with the window at the wide-panel cap", async
     widths.push((await peek.boundingBox())?.width ?? 0);
   }
   const cap = await widePanelCap(page);
+  expect(cap).toBe(760);
   expect(widths[0]).toBeCloseTo(cap, 0);
   expect(widths[1]).toBeCloseTo(cap, 0);
 });

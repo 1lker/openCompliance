@@ -578,6 +578,17 @@ async function setupEdgeCaseRoutes(page: Page) {
   });
 }
 
+test("a form dialog is 520 px wide on a wide screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setupEdgeCaseRoutes(page);
+  await page.goto("/data-subject-requests");
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export data subject requests" });
+  await expect(dialog).toBeVisible();
+  await waitForFiniteAnimations(page);
+  expect((await dialog.boundingBox())?.width).toBeCloseTo(520, 0);
+});
+
 test(
   "FormDialog resets cleanly after persistent DateField submit, guards searchable MultiSelector edits, and ignores non-editing pagination",
   async ({ page }) => {

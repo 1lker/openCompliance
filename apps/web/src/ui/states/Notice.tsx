@@ -30,7 +30,7 @@ export type NoticeProps = {
 };
 
 /**
- * A lasting condition of this page or record, as one inline message in the content column (notices.md). It is the
+ * A lasting condition of this page or record, as one inline message in the content column. It is the
  * only way a screen shows a `Banner`: it never collapses, never dismisses, never spans past the column, and a screen
  * shows at most one, in the `Page` notice slot above the regions (or inside the form or picker it belongs to). Under 640
  * px its action moves under the text.

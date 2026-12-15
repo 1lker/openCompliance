@@ -167,38 +167,38 @@ const skeletonComponents = {
 const appComponents = { ...progressBarComponents, ...badgeComponents, ...statusDotComponents, ...skeletonComponents };
 
 /**
- * Values measured on claude.ai (12 Dec 2026, oc-claude-ui `references/tokens.md`) that Astryx has no token for. They are
+ * Values measured on claude.ai (12 Dec 2026) that Astryx has no token for. They are
  * defined once, here, for every accent theme, and nothing else in the app carries these numbers. The Astryx controls,
  * menus and dialogs read the radii and paddings through `controlRadiusTokens` and `overlayComponents` below, and the wide
  * side panels read the cap through `overlay/widths.ts`.
  */
 const measuredLocalTokens = {
-  /** Control radius (D2): claude.ai draws buttons, tabs, rail items, menu items, the search field and icon tiles at 8 px. */
+  /** Control radius: claude.ai draws buttons, tabs, rail items, menu items, the search field and icon tiles at 8 px. */
   "--oc-radius-control": "8px",
-  /** Menu and popover radius (D3): claude.ai's row menu, sort menu and filter menu measure 14 px. */
+  /** Menu and popover radius: claude.ai's row menu, sort menu and filter menu measure 14 px. */
   "--oc-radius-menu": "14px",
-  /** Dialog radius (D3): claude.ai's create dialog measures 16 px. */
+  /** Dialog radius: claude.ai's create dialog measures 16 px. */
   "--oc-radius-dialog": "16px",
   /**
-   * Meta text step (D4): claude.ai's row meta line, group labels and tooltips measure 13 px on a 17 px line. Astryx's
+   * Meta text step: claude.ai's row meta line, group labels and tooltips measure 13 px on a 17 px line. Astryx's
    * supporting text is 12 px on 20, so a meta line takes these two tokens and not `Text type="supporting"`. Both are rem,
    * as Astryx's own type steps are, so they follow the reader's text size.
    */
   "--oc-text-meta-size": "0.8125rem",
   "--oc-text-meta-leading": "1.0625rem",
-  /** Wide side panel cap: product owner decision D8, 12 Dec. The wide peek and the wide form drawer never grow past 760 px. */
+  /** Wide side panel cap, set by the product owner on 12 Dec 2026: the wide peek and the wide form drawer never grow past 760 px. */
   "--oc-panel-wide-max": "47.5rem",
   /** Dialog width: claude.ai's create dialog measures 520 px (`max-w 520`). */
   "--oc-dialog-width": "32.5rem",
 } as const;
 
-/** `--radius-element` is the radius every Astryx control reads (buttons, tabs, fields, selectors, rail items); it takes the D2 token. */
+/** `--radius-element` is the radius every Astryx control reads (buttons, tabs, fields, selectors, rail items); it takes the control radius above. */
 const controlRadiusTokens = {
   "--radius-element": "var(--oc-radius-control)",
 } satisfies Record<string, string>;
 
 /**
- * Menus, popovers and dialogs take the D3 radii. A menu's padding is claude.ai's 6 px and its items are 28 px high
+ * Menus, popovers and dialogs take the menu and dialog radii above. A menu's padding is claude.ai's 6 px and its items are 28 px high
  * (4 px above and below a 20 px line); the item corner follows from the menu radius minus its padding, which is the 8 px
  * claude.ai draws. A dialog's padding is claude.ai's 24 px.
  */
