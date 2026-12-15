@@ -868,7 +868,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0262_policy_link_restored_activity.sql");
+        include_str!("../../../../migrations/0263_policy_link_restored_activity.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
