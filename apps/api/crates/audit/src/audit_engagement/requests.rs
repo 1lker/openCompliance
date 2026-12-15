@@ -6,7 +6,7 @@
 //! answer; another operator sends it, or the preparer sends it themselves when they say they are
 //! the only operator. The audit team sees an answer and its attachment only once it is sent, and
 //! accepts it or returns it with a reason. Messages and answers are kept; see migration
-//! `0258_audit_requests.sql`.
+//! `0261_audit_requests.sql`.
 
 use axum::{
     Json,
