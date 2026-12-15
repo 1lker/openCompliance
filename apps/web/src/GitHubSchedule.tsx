@@ -212,19 +212,19 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
       try {
         const session = await loadSession(withRequestTimeout(signal, SESSION_TIMEOUT_MS));
         if (signal.aborted) return true;
-        if (failure.status === 403 && source === "action" && session.role === "operator" && sameAccess(sessionRef.current, session)) {
-          return false;
-        }
-        // A refused save goes through the session's refusal path, which an open drawer holds with what was entered.
-        if (source === "action") {
-          onAccessChange(failure);
-          return true;
-        }
         if (!sameAccess(sessionRef.current, session)) {
           onAccessChange();
           return true;
         }
+        if (failure.status === 403 && source === "action" && session.role === "operator") {
+          return false;
+        }
         if (failure.status === 401) {
+          if (source === "action") {
+            // A refused save goes through the session's refusal path, which an open drawer holds with what was entered.
+            onAccessChange(failure);
+            return true;
+          }
           if (!retriedInitialAuth.current) {
             retriedInitialAuth.current = true;
             setAttempt((current) => current + 1);
