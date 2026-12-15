@@ -5,7 +5,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
-import type { ConnectorProvider } from "../connectors/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -14,10 +13,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { workRowHref } from "./transport";
 import type { OpenItem, QueueRow } from "./WorkTable";
 
-export type FailedGroup = {
-  provider: ConnectorProvider;
-  targetId: string;
-  targetName: string;
+export type FailedGroup = NonNullable<QueueRow["checkAccount"]> & {
   checks: QueueRow[];
 };
 

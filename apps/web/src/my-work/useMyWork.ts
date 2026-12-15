@@ -1,11 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { providerDisplay } from "../connectors/providerDisplay";
-import type { ConnectorProvider } from "../connectors/transport";
-import { sessionScopeKey } from "../shared/access";
-import { readCatalog } from "../test-catalog/transport";
-import { lacksViewCapability } from "../workspace-session/capabilities";
 import { withRequestTimeout } from "../shared/timeouts";
 import { myWorkKeys, myWorkQuery } from "./queries";
 import {
@@ -433,31 +428,4 @@ export function useMyWork({
     retryGroupPage,
     retry: load,
   };
-}
-
-type CheckAccount = {
-  provider: ConnectorProvider;
-  targetId: string;
-  targetName: string;
-};
-
-/** Join by the recorded check, never by a repository label shared by unrelated providers. */
-export function useCheckAccounts(access: WorkspaceAccess, enabled: boolean) {
-  const allowed = enabled && access.role === "operator" && !lacksViewCapability(access, "tests");
-  const catalog = useQuery({
-    queryKey: ["work-check-accounts", ...sessionScopeKey(access)],
-    enabled: allowed,
-    queryFn: async ({ signal }) => {
-      const { entries, unknown } = await readCatalog(access, withRequestTimeout(signal));
-      const accounts = new Map<string, CheckAccount>();
-      for (const { provider, scopes } of [...entries, ...unknown]) {
-        if (!Object.hasOwn(providerDisplay, provider)) continue;
-        for (const { checkId, targetId, targetName } of scopes) {
-          if (checkId && targetId?.trim() && typeof targetName === "string") accounts.set(checkId, { provider, targetId, targetName });
-        }
-      }
-      return accounts;
-    },
-  });
-  return allowed && catalog.isSuccess ? catalog.data : undefined;
 }
