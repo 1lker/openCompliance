@@ -5,11 +5,10 @@ use axum::{
 };
 
 use super::{
-    AnswerTierQuestions, ApproveVendor, Change, ChangeVendorOwner, CreateVendor, DataShared, Draft,
-    EditVendor, OffboardVendor, ProcessingRole, ReopenVendor, StartVendorUse, VendorChange,
-    VendorResponse, VendorStatus, at_revision, due_soon_days, insert_revision,
-    optional_catalog_vendor_id, request_digest, revise, tiering, today, valid_date, vendor_member,
-    writer,
+    AnswerTierQuestions, ApproveVendor, Change, ChangeVendorOwner, CreateVendor, EditVendor,
+    OffboardVendor, ReopenVendor, StartVendorUse, VendorChange, VendorResponse, VendorStatus,
+    at_revision, due_soon_days, insert_revision, optional_catalog_vendor_id, request_digest,
+    revise, tiering, today, valid_date, vendor_member, writer,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -91,39 +90,10 @@ pub async fn create(
         Role::Operator,
     )
     .await?;
-    let mut draft = Draft {
-        name: String::new(),
-        service: String::new(),
-        owner_member_id: String::new(),
-        data_shared: DataShared::None,
-        processing_role: ProcessingRole::None,
-        country: String::new(),
-        contract_reference: None,
-        contract_signed_on: None,
-        dpa_reference: None,
-        dpa_signed_on: None,
-        status: VendorStatus::Proposed,
-        tier: None,
-        tier_answers: None,
-        tier_assessed_on: None,
-        last_reviewed_on: None,
-        next_review_on: None,
-        approved_by_member_id: None,
-        approved_on: None,
-        approval_conditions: None,
-        dpa_exemption_reason: None,
-        ended_on: None,
-        data_disposition: None,
-        disposition_confirmation: None,
-        legal_entity: None,
-        website: None,
-        trust_page_url: None,
-        security_page_url: None,
-        dpa_url: None,
-        subprocessors_url: None,
-    };
-    input.fields.apply(&mut draft);
-    let draft = draft.settle(None, today(&mut tx).await?)?;
+    let draft = input
+        .fields
+        .proposed()
+        .settle(None, today(&mut tx).await?)?;
     insert_revision(
         &mut tx,
         &member,

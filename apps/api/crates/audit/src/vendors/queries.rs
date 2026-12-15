@@ -26,6 +26,7 @@ pub(super) fn vendor_fields(due: &str) -> String {
          v.approval_conditions,v.dpa_exemption_reason,v.ended_on,v.data_disposition,
          v.disposition_confirmation,v.reopen_reason,v.legal_entity,v.website,v.trust_page_url,
          v.security_page_url,v.dpa_url,v.subprocessors_url,created.catalog_vendor_id,
+         v.contacts,v.inherent_risk_score,v.residual_risk_score,
          certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,
          COALESCE(certificate.certificate_documented,false) AS certificate_documented,

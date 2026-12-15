@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::{ReviewState, reviews, tiering};
+use super::{ReviewState, requests::VendorContact, reviews, tiering};
 use crate::{
     AppError, ErrorCode,
     access::Member,
@@ -196,6 +196,10 @@ pub(super) struct Draft {
     pub(super) security_page_url: Option<String>,
     pub(super) dpa_url: Option<String>,
     pub(super) subprocessors_url: Option<String>,
+    #[sqlx(json)]
+    pub(super) contacts: Vec<VendorContact>,
+    pub(super) inherent_risk_score: Option<i16>,
+    pub(super) residual_risk_score: Option<i16>,
 }
 
 impl Draft {
@@ -262,7 +266,8 @@ pub(super) const DRAFT_COLUMNS: &str =
     contract_reference,contract_signed_on,dpa_reference,dpa_signed_on,status,tier,tier_answers,
     tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
     approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation,
-    legal_entity,website,trust_page_url,security_page_url,dpa_url,subprocessors_url";
+    legal_entity,website,trust_page_url,security_page_url,dpa_url,subprocessors_url,
+    contacts,inherent_risk_score,residual_risk_score";
 
 #[derive(Deserialize, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -340,6 +345,12 @@ pub(crate) struct Vendor {
     dpa_url: Option<String>,
     #[schema(required = true)]
     subprocessors_url: Option<String>,
+    #[sqlx(json)]
+    contacts: Vec<VendorContact>,
+    #[schema(required = true, minimum = 0, maximum = 100)]
+    inherent_risk_score: Option<i16>,
+    #[schema(required = true, minimum = 0, maximum = 100)]
+    residual_risk_score: Option<i16>,
     /// The starter catalog vendor ID this record was created from, if any.
     #[schema(required = true)]
     catalog_vendor_id: Option<String>,

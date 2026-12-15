@@ -17,7 +17,7 @@ use crate::{
     errors::{self, invalid, not_found},
     limits::{TEXT_MAX, TITLE_MAX},
     valid_id,
-    validation::{optional_text, text},
+    validation::{optional_text, single_line_text, text, valid_email},
 };
 
 /// The tier filter value for vendors whose tier questions have not been answered yet.
@@ -100,6 +100,53 @@ impl ListFilters {
     }
 }
 
+/// Supply an email address, a phone number, or both.
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct VendorContact {
+    #[schema(max_length = 160)]
+    name: String,
+    #[schema(max_length = 160)]
+    role: Option<String>,
+    #[schema(max_length = 254)]
+    email: Option<String>,
+    #[schema(max_length = 40)]
+    phone: Option<String>,
+    #[serde(default)]
+    primary: bool,
+}
+
+impl VendorContact {
+    fn normalize(&mut self) -> Result<(), AppError> {
+        self.name = single_line_text(&self.name, TITLE_MAX).ok_or_else(invalid)?;
+        if let Some(role) = &mut self.role {
+            *role = single_line_text(role, TITLE_MAX).ok_or_else(invalid)?;
+        }
+        if let Some(email) = &mut self.email {
+            *email = valid_email(email).ok_or_else(invalid)?;
+        }
+        if let Some(phone) = &mut self.phone {
+            *phone = single_line_text(phone, 40).ok_or_else(invalid)?;
+            let number = phone.strip_prefix('+').unwrap_or(phone);
+            if !number
+                .bytes()
+                .all(|b| b.is_ascii_digit() || b" ()-.".contains(&b))
+                || number.bytes().filter(u8::is_ascii_digit).count() < 3
+            {
+                return Err(invalid());
+            }
+        } else if self.email.is_none() {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
+// An omitted score preserves the prior value. Explicit null clears it.
+fn score<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i16>>, D::Error> {
+    Option::<i16>::deserialize(d).map(Some)
+}
+
 /// The fields an operator records on a vendor.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -137,10 +184,46 @@ pub(crate) struct VendorFields {
     pub(super) dpa_url: Option<String>,
     #[serde(default)]
     pub(super) subprocessors_url: Option<String>,
+    /// Replace all contacts, at most one primary. Omit to preserve, send [] to clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(max_items = 50)]
+    contacts: Option<Vec<VendorContact>>,
+    /// Before controls. Omit to preserve or send null to clear.
+    #[serde(
+        default,
+        deserialize_with = "score",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i16>, minimum = 0, maximum = 100)]
+    inherent_risk_score: Option<Option<i16>>,
+    /// After controls. Omit to preserve or send null to clear.
+    #[serde(
+        default,
+        deserialize_with = "score",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<i16>, minimum = 0, maximum = 100)]
+    residual_risk_score: Option<Option<i16>>,
 }
 
 impl VendorFields {
     pub(super) fn normalize(&mut self) -> Result<(), AppError> {
+        if let Some(contacts) = &mut self.contacts {
+            if contacts.len() > 50 || contacts.iter().filter(|c| c.primary).count() > 1 {
+                return Err(invalid());
+            }
+            for contact in contacts {
+                contact.normalize()?;
+            }
+        }
+        for score in [self.inherent_risk_score, self.residual_risk_score] {
+            if score
+                .flatten()
+                .is_some_and(|value| !(0..=100).contains(&value))
+            {
+                return Err(invalid());
+            }
+        }
         self.name = text(&self.name, TITLE_MAX)?;
         self.service = text(&self.service, TEXT_MAX)?;
         self.country = text(&self.country, TITLE_MAX)?;
@@ -173,7 +256,55 @@ impl VendorFields {
         Ok(())
     }
 
+    pub(super) fn proposed(&self) -> Draft {
+        let mut draft = Draft {
+            name: String::new(),
+            service: String::new(),
+            owner_member_id: String::new(),
+            data_shared: DataShared::None,
+            processing_role: ProcessingRole::None,
+            country: String::new(),
+            contract_reference: None,
+            contract_signed_on: None,
+            dpa_reference: None,
+            dpa_signed_on: None,
+            status: VendorStatus::Proposed,
+            tier: None,
+            tier_answers: None,
+            tier_assessed_on: None,
+            last_reviewed_on: None,
+            next_review_on: None,
+            approved_by_member_id: None,
+            approved_on: None,
+            approval_conditions: None,
+            dpa_exemption_reason: None,
+            ended_on: None,
+            data_disposition: None,
+            disposition_confirmation: None,
+            legal_entity: None,
+            website: None,
+            trust_page_url: None,
+            security_page_url: None,
+            dpa_url: None,
+            subprocessors_url: None,
+            contacts: Vec::new(),
+            inherent_risk_score: None,
+            residual_risk_score: None,
+        };
+        self.apply(&mut draft);
+        draft
+    }
+
     pub(super) fn apply(&self, draft: &mut Draft) {
+        if let Some(contacts) = &self.contacts {
+            draft.contacts.clone_from(contacts);
+        }
+        if let Some(score) = self.inherent_risk_score {
+            draft.inherent_risk_score = score;
+        }
+        if let Some(score) = self.residual_risk_score {
+            draft.residual_risk_score = score;
+        }
         draft.name.clone_from(&self.name);
         draft.service.clone_from(&self.service);
         draft.owner_member_id.clone_from(&self.owner_member_id);
@@ -339,4 +470,110 @@ pub(super) fn request_digest(action: &str, request: &impl Serialize) -> Result<[
 
 pub(super) fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<i32> {
     window.map(|Extension(window)| i32::from(window.days()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn edit(extra: Value) -> EditVendor {
+        let mut body = json!({
+            "workspaceId":"example", "memberId":"operator", "requestId":"edit", "expectedRevision":1,
+            "name":"Example", "service":"Hosting", "country":"Canada", "ownerMemberId":"operator",
+            "dataShared":"none", "processingRole":"none"
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(body).unwrap()
+    }
+
+    #[test]
+    fn contacts_and_scores_survive_unrelated_edits_and_can_be_cleared_independently() {
+        let mut fields = edit(json!({
+            "contacts":[
+                {"name":" Alex ", "role":" Support ", "email":" alex@example.invalid ", "primary":true},
+                {"name":"Sam", "phone":" +1 (202) 555-0100 "}
+            ],
+            "inherentRiskScore":100, "residualRiskScore":0
+        })).fields;
+        fields.normalize().unwrap();
+        let original = fields.proposed();
+        let mut next = original.clone();
+        edit(json!({})).fields.apply(&mut next);
+        assert_eq!(
+            serde_json::to_value(&next.contacts).unwrap(),
+            json!([
+                {"name":"Alex","role":"Support","email":"alex@example.invalid","phone":null,"primary":true},
+                {"name":"Sam","role":null,"email":null,"phone":"+1 (202) 555-0100","primary":false}
+            ])
+        );
+        assert_eq!(next.inherent_risk_score, Some(100));
+        assert_eq!(next.residual_risk_score, Some(0));
+
+        edit(json!({"contacts":[], "residualRiskScore":null}))
+            .fields
+            .apply(&mut next);
+        assert!(next.contacts.is_empty());
+        assert_eq!(next.inherent_risk_score, Some(100));
+        assert_eq!(next.residual_risk_score, None);
+        assert_eq!(original.contacts.len(), 2);
+        assert_eq!(original.residual_risk_score, Some(0));
+    }
+
+    #[test]
+    fn omitted_fields_leave_the_legacy_request_unchanged_but_clears_affect_replay() {
+        let legacy = edit(json!({}));
+        let body = serde_json::to_value(&legacy).unwrap();
+        let digest = request_digest("edit", &legacy).unwrap();
+        for key in ["contacts", "inherentRiskScore", "residualRiskScore"] {
+            assert!(body.get(key).is_none());
+            let clear = if key == "contacts" {
+                json!([])
+            } else {
+                Value::Null
+            };
+            assert_ne!(
+                digest,
+                request_digest("edit", &edit(json!({(key): clear}))).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn create_defaults_to_unassessed_and_rejects_fractional_scores() {
+        let mut body = json!({
+            "workspaceId":"example", "memberId":"operator", "requestId":"create",
+            "name":"Example", "service":"Hosting", "country":"Canada", "ownerMemberId":"operator",
+            "dataShared":"none", "processingRole":"none"
+        });
+        let draft = serde_json::from_value::<CreateVendor>(body.clone())
+            .unwrap()
+            .fields
+            .proposed();
+        assert!(draft.contacts.is_empty());
+        assert_eq!(draft.inherent_risk_score, None);
+        assert_eq!(draft.residual_risk_score, None);
+        body["inherentRiskScore"] = json!(0.5);
+        assert!(serde_json::from_value::<CreateVendor>(body).is_err());
+    }
+
+    #[test]
+    fn refuses_invalid_contacts_and_out_of_range_scores() {
+        let primary = json!({"name":"Alex","email":"alex@example.invalid","primary":true});
+        for extra in [
+            json!({"contacts":[{"name":" ", "phone":"123"}]}),
+            json!({"contacts":[{"name":"Alex"}]}),
+            json!({"contacts":[{"name":"Alex","email":"bad address"}]}),
+            json!({"contacts":[{"name":"Alex","phone":"call me"}]}),
+            json!({"contacts":[{"name":"Alex","phone":"123","role":"a\nb"}]}),
+            json!({"contacts":[primary, {"name":"Sam","phone":"123","primary":true}]}),
+            json!({"contacts":vec![json!({"name":"Sam","phone":"123"});51]}),
+            json!({"inherentRiskScore":-1}),
+            json!({"residualRiskScore":101}),
+        ] {
+            assert!(edit(extra).fields.normalize().is_err());
+        }
+    }
 }
