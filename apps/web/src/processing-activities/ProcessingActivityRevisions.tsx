@@ -3,12 +3,11 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, ItemLines, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, CursorPagination, Facts, InlineRow, ItemLines, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -264,8 +263,7 @@ export default function ProcessingActivityRevisions({
       ) : null}
 
       {showPagination && (
-        <Pagination
-          variant="none"
+        <CursorPagination
           label="Revision history pages"
           page={page}
           hasMore={hasMore}

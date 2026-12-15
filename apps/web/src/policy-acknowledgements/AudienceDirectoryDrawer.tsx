@@ -5,7 +5,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -26,6 +25,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   Actions,
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFacts,
   ItemLines,
@@ -998,8 +998,7 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(groupsPage > 1 || groupsNextBefore !== null) && (
-                    <Pagination
-                      variant="none"
+                    <CursorPagination
                       label="Audience group pages"
                       page={groupsPage}
                       hasMore={groupsNextBefore !== null}
@@ -1157,8 +1156,7 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(peoplePage > 1 || peopleNextBefore !== null) && (
-                    <Pagination
-                      variant="none"
+                    <CursorPagination
                       label="Directory people pages"
                       page={peoplePage}
                       hasMore={peopleNextBefore !== null}
@@ -1260,8 +1258,7 @@ export default function AudienceDirectoryDrawer({
                     </Rows>
                   )}
                   {(exclusionsPage > 1 || exclusionsNextBefore !== null) && (
-                    <Pagination
-                      variant="none"
+                    <CursorPagination
                       label="Directory exclusion pages"
                       page={exclusionsPage}
                       hasMore={exclusionsNextBefore !== null}

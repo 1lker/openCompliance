@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -21,14 +20,15 @@ import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineRow,
   ItemLines,
+  NarrowFilters,
   Page,
   PageFailure,
   Region,
   RegisterTable,
-  NarrowFilters,
 } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -683,8 +683,7 @@ export default function WorkspaceActivity({
   const pagingDisabled = !activity.settled;
   const showPagination = page > 1 || activity.hasMore;
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       page={page}
       hasMore={activity.hasMore}
       onChange={goToPage}

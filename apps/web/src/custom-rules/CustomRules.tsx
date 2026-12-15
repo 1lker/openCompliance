@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
@@ -9,6 +8,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
+  CursorPagination,
   InlineFacts,
   InlineRow,
   MachineText,
@@ -221,8 +221,7 @@ export default function CustomRules({
           recentlySavedRowId={recentlySavedRowId ?? null}
           onRecentlySavedEnd={onRecentlySavedEnd}
           pagination={(catalog.page > 1 || catalog.hasMore) ? (
-            <Pagination
-              variant="none"
+            <CursorPagination
               page={catalog.page}
               hasMore={catalog.hasMore}
               onChange={catalog.goTo}
