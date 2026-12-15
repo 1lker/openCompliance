@@ -63,25 +63,25 @@ function Matrix({ assessment, counts, selected, onChange }: {
       header: <Text as="span" hasTabularNumbers>{impact}</Text>,
       align: "center",
       width: proportional(1, { minWidth: 0 }),
-      // An empty cell has nothing to filter by, so only a cell that holds risks is a button.
+      // An empty cell has nothing to filter by: it stays in the grid, muted and out of the tab order.
       renderCell: ({ likelihood }) => {
         const cell = `${assessment}-${likelihood}-${impact}` as const;
         const count = counts.get(cell) ?? 0;
-        if (!count && selected !== cell) return null;
         return (
           <ToggleButton
             label={`${name}: ${likelihoodScores[likelihood]} likelihood, ${impactScores[impact]} impact, ${count} ${count === 1 ? "risk" : "risks"}`}
             isPressed={selected === cell}
+            isDisabled={!count && selected !== cell}
             onPressedChange={(pressed) => onChange(pressed ? cell : null)}
           >
-            <Text as="span" hasTabularNumbers weight="medium">{count}</Text>
+            <Text as="span" hasTabularNumbers color={count ? "primary" : "secondary"} weight={count ? "medium" : undefined}>{count}</Text>
           </ToggleButton>
         );
       },
     })),
   ];
   return (
-    <Table aria-label={`${name} risk matrix, likelihood by impact`} data={rows} idKey="likelihood" columns={columns} dividers="none" density="compact" />
+    <Table aria-label={`${name} risk matrix, likelihood by impact`} data={rows} idKey="likelihood" columns={columns} dividers="none" />
   );
 }
 
