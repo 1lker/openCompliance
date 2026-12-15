@@ -258,12 +258,13 @@ test("the operator adds requests from a starter list, seeing how ready each is, 
   await expect(drawer.getByText("1 request from this list is already on the engagement")).toBeVisible();
   await expect(drawer.getByRole("checkbox", { name: /Organisation chart/ })).toHaveCount(0);
   const reviews = drawer.getByRole("checkbox", { name: /Access reviews/ });
-  await expect(reviews).toBeChecked();
+  await expect(reviews).not.toBeChecked();
+  await expect(drawer.getByText("1 missing evidence")).toBeVisible();
   await expect(drawer.getByText("Evidence missing")).toBeVisible();
   await expect(drawer.getByText("1 of 2 evidence items current")).toBeVisible();
   await expect(drawer.getByText("No control covers it")).toBeVisible();
 
-  await drawer.getByRole("checkbox", { name: /Fraud risk considered/ }).uncheck();
+  await reviews.check();
   await drawer.getByRole("button", { name: "Add 1 request" }).click();
   expect(imported).toEqual([{
     workspaceId: operator.workspaceId,

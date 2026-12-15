@@ -17,7 +17,6 @@ import {
   importRequests,
   listStarterLists,
   readStarterList,
-  type AuditRequestListSummary,
   type ReadyRequest,
 } from "./requestsTransport";
 import type { AuditEngagement } from "./types";
@@ -40,16 +39,21 @@ function itemsFact(request: ReadyRequest) {
   return `${current} of ${plural(adopted.length, "evidence item")} current`;
 }
 
-function countsFacts(list: AuditRequestListSummary) {
-  const { counts } = list;
-  return [
-    counts.ready > 0 && `${counts.ready} ready`,
-    counts.dueSoon > 0 && `${counts.dueSoon} due soon`,
-    counts.stale > 0 && `${counts.stale} stale`,
-    counts.missing > 0 && `${counts.missing} missing evidence`,
-    counts.notSetUp > 0 && `${counts.notSetUp} no control covers`,
-    counts.notApplicable > 0 && `${counts.notApplicable} not applicable`,
-  ];
+const COUNT_LABELS: [ReadyRequest["readiness"], string][] = [
+  ["ready", "ready"],
+  ["due_soon", "due soon"],
+  ["stale", "stale"],
+  ["missing", "missing evidence"],
+  ["not_set_up", "no control covers"],
+  ["not_applicable", "not applicable"],
+];
+
+/** How the requests still on offer stand, so the counts never describe ones already added. */
+function countsFacts(requests: readonly ReadyRequest[]) {
+  return COUNT_LABELS.map(([readiness, label]) => {
+    const count = requests.filter((request) => request.readiness === readiness).length;
+    return count > 0 && `${count} ${label}`;
+  });
 }
 
 /**
@@ -82,9 +86,9 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
     [list.data, existingKeys],
   );
   const [selected, setSelected] = useState<string[] | null>(null);
-  // Every offered request starts selected; a different list starts over.
+  // Nothing starts selected, as with common risks; a different list starts over.
   useEffect(() => setSelected(null), [chosenId]);
-  const chosen = selected ?? offered.map((request) => request.key);
+  const chosen = selected ?? [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const failure = lists.error ?? list.error;
@@ -129,7 +133,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
           Requests an auditor commonly makes, written by this project. Each shows how ready your evidence is, from the
           evidence items your controls list. They are added as open requests, and the audit team can add their own.
         </Text>
-        <InlineFacts items={countsFacts(list.data)} />
+        {offered.length > 0 && <InlineFacts items={countsFacts(offered)} />}
       </TightStack>
       {alreadyAdded > 0 && (
         <Text color="secondary">
