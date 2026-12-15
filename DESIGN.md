@@ -380,7 +380,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Role | Component |
 | --- | --- |
 | Page title; on a record page this is the record's title | `Heading level={1}`, from `PageHeader` only |
-| Region title | `Text type="label"` as an `h2` (`h3` for `level={3}`), medium weight, from `Region` only (decision D6) |
+| Region title | `Text type="label"` as an `h2` (`h3` for `level={3}`), medium weight, from `Region` only (decision D6). A region whose title only repeats the selected tab passes `isTitleHidden`: the heading stays for screen readers and is not drawn; keep it drawn when it is the only thing separating the region from the content above it |
 | Sub-region title | A `Region level={3}` is drawn like a region title, as an `h3`; outside `Region`, `Heading level={3}` |
 | Anything smaller | `Text type="label"`; never a fourth heading size |
 | Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |

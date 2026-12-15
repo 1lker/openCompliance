@@ -1,5 +1,6 @@
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, type ReactNode } from "react";
 import { Actions } from "./layout/Actions";
@@ -12,6 +13,9 @@ import "./ui.css";
  * - Title: claude.ai's section heading, 15 / 20 at weight 520 (`cds:font-size-heading`). Astryx has no 15 px step, so the
  *   title is the `label` step (14 / 20 / medium), the quiet form D6 names. The element is still an `h2` (or `h3` for a
  *   region inside a region); only the size and weight differ from Astryx's `Heading` levels (20 / 28 semibold).
+ * - A title that only repeats the tab right above it (`isTitleHidden`, layouts.md "never sits together") stays the
+ *   region's heading and accessible name in an Astryx `VisuallyHidden`, so the heading outline holds; the count,
+ *   description and actions of the heading row stay where they are, and with none of them the content starts at once.
  * - Heading row → content: `gap={3}` (claude.ai 8 to 12)
  * - Title → description: `gap={1}` ([T:settings:143], [spacing] Rhythm)
  * - Heading row: single stable DOM structure inside `.oc-region-title-row` ([T:work-item-detail:349])
@@ -28,6 +32,7 @@ export function Region({
   mark,
   headingId,
   level = 2,
+  isTitleHidden = false,
   meta,
   description,
   actions,
@@ -38,6 +43,11 @@ export function Region({
   children,
 }: {
   title: string;
+  /**
+   * The title only repeats the tab or page title right above the region: it stays the region's heading for assistive
+   * technology but is not drawn. Its count, description and actions keep their places.
+   */
+  isTitleHidden?: boolean;
   /** The framework or connector the region is about: its mark is drawn before the title, at the title's step. */
   mark?: MarkRef;
   /** A region that other views link to by fragment keeps a stable heading ID. */
@@ -64,18 +74,16 @@ export function Region({
 }) {
   const generatedId = useId();
   const id = headingId ?? generatedId;
-  const heading = (
-    <Text
-      as={level === 2 ? "h2" : "h3"}
-      type="label"
-      display="block"
-      id={id}
-      tabIndex={isFocusTarget ? -1 : undefined}
-    >
+  const headingTag = level === 2 ? "h2" : "h3";
+  const tabIndex = isFocusTarget ? -1 : undefined;
+  const heading = isTitleHidden ? (
+    <VisuallyHidden as={headingTag} id={id} tabIndex={tabIndex}>{title}</VisuallyHidden>
+  ) : (
+    <Text as={headingTag} type="label" display="block" id={id} tabIndex={tabIndex}>
       {title}
     </Text>
   );
-  const markedHeading = mark ? <Mark {...mark} size="md">{heading}</Mark> : heading;
+  const markedHeading = mark && !isTitleHidden ? <Mark {...mark} size="md">{heading}</Mark> : heading;
   const descriptionNode = description ? <Text color="secondary">{description}</Text> : null;
   const metaNode = meta ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
@@ -86,36 +94,49 @@ export function Region({
       {metaNode}
     </HStack>
   ) : markedHeading;
+  const hasHeaderRow = !isTitleHidden
+    || Boolean(metaNode || descriptionNode || actions || menu)
+    || selection !== undefined;
 
   return (
-    <VStack as="section" gap={3} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
-      <div className="oc-region-header">
-        <div className="oc-region-title-row">
-          <div className="oc-region-heading">
-            <div className="oc-region-title" data-has-selection={selection !== undefined ? "true" : undefined}>
-              {selection !== undefined && <span className="oc-region-select">{selection}</span>}
-              {titleGroup}
+    <VStack
+      as="section"
+      gap={3}
+      aria-labelledby={id}
+      aria-busy={ariaBusy}
+      className="oc-region"
+      data-title-hidden={isTitleHidden ? "true" : undefined}
+    >
+      {!hasHeaderRow && heading}
+      {hasHeaderRow && (
+        <div className="oc-region-header">
+          <div className="oc-region-title-row">
+            <div className="oc-region-heading">
+              <div className="oc-region-title" data-has-selection={selection !== undefined ? "true" : undefined}>
+                {selection !== undefined && <span className="oc-region-select">{selection}</span>}
+                {titleGroup}
+              </div>
+              {descriptionNode && (
+                <div className="oc-region-description">{descriptionNode}</div>
+              )}
             </div>
-            {descriptionNode && (
-              <div className="oc-region-description">{descriptionNode}</div>
+            {(actions || menu) && (
+              <div className="oc-region-tools">
+                {actions && (
+                  <div className="oc-region-actions">
+                    <Actions align="start">
+                      {actions}
+                    </Actions>
+                  </div>
+                )}
+                {menu && (
+                  <div className="oc-region-menu">{menu}</div>
+                )}
+              </div>
             )}
           </div>
-          {(actions || menu) && (
-            <div className="oc-region-tools">
-              {actions && (
-                <div className="oc-region-actions">
-                  <Actions align="start">
-                    {actions}
-                  </Actions>
-                </div>
-              )}
-              {menu && (
-                <div className="oc-region-menu">{menu}</div>
-              )}
-            </div>
-          )}
         </div>
-      </div>
+      )}
       {children !== undefined && children !== null && children !== false && (
         <VStack gap={4}>{children}</VStack>
       )}
