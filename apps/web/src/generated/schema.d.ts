@@ -5877,6 +5877,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evidence-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitEvidenceForm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/example/roster": {
         parameters: {
             query?: never;
@@ -11396,6 +11412,15 @@ export interface components {
              */
             canSignOff: boolean;
             review: components["schemas"]["AccessReview"];
+        };
+        /** @enum {string} */
+        AccessReviewDisposition: "keep" | "change" | "revoke";
+        AccessReviewEntry: {
+            account: string;
+            decision: components["schemas"]["AccessReviewDisposition"];
+            permissions: string;
+            role: string;
+            system: string;
         };
         /** @description A page of access reviews, newest first. */
         AccessReviewPage: {
@@ -19627,6 +19652,14 @@ export interface components {
         };
         /** @enum {string} */
         EvidenceDirectoryCheck: "ok" | "not_configured" | "unavailable";
+        /** @enum {string} */
+        EvidenceFormKind: "board_minutes" | "incident_tabletop" | "access_request" | "access_review";
+        EvidenceFormReceipt: {
+            access: components["schemas"]["Member"];
+            documentId: string;
+            /** Format: int32 */
+            version: number;
+        };
         /**
          * @description Calendar-aligned collection intervals: months, quarters, half years and years.
          * @enum {string}
@@ -20655,6 +20688,54 @@ export interface components {
         FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
         /** @enum {string} */
         FollowUpTurnState: "waiting_on_operator" | "waiting_on_reviewer" | "resolved";
+        /** @enum {string} */
+        FormAccessDecision: "approved" | "denied";
+        FormAnswers: {
+            actions: string;
+            agenda: string;
+            attendees: string;
+            decisions: string;
+            /** @enum {string} */
+            kind: "board_minutes";
+        } | {
+            actions: string;
+            findings: string;
+            /** @enum {string} */
+            kind: "incident_tabletop";
+            participants: string;
+            response: string;
+            scenario: string;
+        } | {
+            approver: string;
+            decision: components["schemas"]["FormAccessDecision"];
+            justification: string;
+            /** @enum {string} */
+            kind: "access_request";
+            requester: string;
+            role: string;
+            system: string;
+        } | {
+            /** @enum {string} */
+            kind: "access_review";
+            reviewer: string;
+            rows: components["schemas"]["AccessReviewEntry"][];
+        } | {
+            form: components["schemas"]["EvidenceFormKind"];
+            /** @enum {string} */
+            kind: "not_applicable";
+            reason: string;
+        };
+        FormControl: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        FormEvidence: {
+            answers: components["schemas"]["FormAnswers"];
+            controls: components["schemas"]["FormControl"][];
+            /** Format: date */
+            evidenceOn: string;
+        };
         /** @enum {string} */
         Framework: "soc2" | "iso27001" | "nist_csf" | "cis_controls";
         /** @description A framework pack version recorded in the workspace, named the way the pack routes name it. */
@@ -35357,6 +35438,12 @@ export interface components {
         });
         SubmitChangeRequest: {
             requestId: string;
+        };
+        SubmitEvidenceForm: {
+            evidence: components["schemas"]["FormEvidence"];
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
         };
         SubmitEvidenceRequest: {
             memberId: string;
@@ -67682,6 +67769,129 @@ export interface operations {
             };
             /** @description The domain could not be removed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    submitEvidenceForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitEvidenceForm"];
+            };
+        };
+        responses: {
+            /** @description Original submission for the same request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceFormReceipt"];
+                };
+            };
+            /** @description Private form pinned to all selected controls */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceFormReceipt"];
+                };
+            };
+            /** @description Invalid answers, reason, date or control selection */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, ownership or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Changed or retired control, or conflicting request ID */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Form exceeds the document size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Plain text documents are disabled */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence date is after upload */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Form could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private storage unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

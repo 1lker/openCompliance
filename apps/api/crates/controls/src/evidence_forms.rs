@@ -49,6 +49,7 @@ pub struct EvidenceFormReceipt {
         (status = 409, description = "Changed or retired control, or conflicting request ID", body = ApiError),
         (status = 413, description = "Form exceeds the document size limit", body = ApiError),
         (status = 415, description = "Plain text documents are disabled", body = ApiError),
+        (status = 422, description = "Evidence date is after upload", body = ApiError),
         (status = 500, description = "Form could not be stored", body = ApiError),
         (status = 503, description = "Private storage unavailable", body = ApiError)
     )

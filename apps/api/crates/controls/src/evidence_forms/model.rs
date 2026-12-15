@@ -3,9 +3,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::{
-    AppError,
+    AppError, ErrorCode,
     errors::invalid,
-    validation::{positive_id, text},
+    validation::{multiline_text, positive_id, single_line_text},
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -91,7 +91,6 @@ enum FormAnswers {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum FormAccessDecision {
-    Pending,
     Approved,
     Denied,
 }
@@ -116,7 +115,18 @@ enum AccessReviewDisposition {
 
 fn required(fields: &[&str], max: usize) -> Result<(), AppError> {
     for field in fields {
-        text(field, max)?;
+        // Validation helpers trim their input, but the original bytes go into the file.
+        if field.chars().any(|c| {
+            crate::evidence_documents::unsafe_file_name_char(c)
+                && !(max == 4000 && matches!(c, '\n' | '\r' | '\t'))
+        }) {
+            return Err(invalid());
+        }
+        if max == 200 {
+            single_line_text(field, max).ok_or_else(invalid)?;
+        } else {
+            multiline_text(field, max, ErrorCode::InvalidRequest)?;
+        }
     }
     Ok(())
 }
@@ -272,6 +282,24 @@ mod tests {
             mixed["answers"]["reason"] = json!("Unrelated");
             assert!(validated(mixed).is_none());
         }
+    }
+
+    #[test]
+    fn answers_reject_control_and_direction_overrides_and_unresolved_decisions() {
+        for value in ["x\nx", "x\t", "\u{0085}x", "x\u{202e}y"] {
+            assert!(required(&[value], 200).is_err());
+        }
+        assert!(required(&["one\ntwo\tthree"], 4000).is_ok());
+        assert!(required(&["x\u{2066}"], 4000).is_err());
+        assert!(required(&["x\u{007f}"], 4000).is_err());
+        assert!(
+            validated(evidence(
+                json!({"kind":"access_request","requester":"Example user",
+            "system":"Demo","role":"Reader","justification":"Review",
+            "approver":"Example owner","decision":"pending"})
+            ))
+            .is_none()
+        );
     }
 
     #[test]

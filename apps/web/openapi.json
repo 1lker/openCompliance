@@ -36302,6 +36302,147 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/evidence-forms": {
+      "post": {
+        "tags": [
+          "evidence_forms"
+        ],
+        "operationId": "submitEvidenceForm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitEvidenceForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original submission for the same request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceFormReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Private form pinned to all selected controls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceFormReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid answers, reason, date or control selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, ownership or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed or retired control, or conflicting request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Form exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Plain text documents are disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Evidence date is after upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Form could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/example/roster": {
       "get": {
         "tags": [
@@ -75588,6 +75729,42 @@
           }
         }
       },
+      "AccessReviewDisposition": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "change",
+          "revoke"
+        ]
+      },
+      "AccessReviewEntry": {
+        "type": "object",
+        "required": [
+          "account",
+          "system",
+          "role",
+          "permissions",
+          "decision"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AccessReviewDisposition"
+          },
+          "permissions": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AccessReviewPage": {
         "type": "object",
         "description": "A page of access reviews, newest first.",
@@ -104881,6 +105058,35 @@
           "unavailable"
         ]
       },
+      "EvidenceFormKind": {
+        "type": "string",
+        "enum": [
+          "board_minutes",
+          "incident_tabletop",
+          "access_request",
+          "access_review"
+        ]
+      },
+      "EvidenceFormReceipt": {
+        "type": "object",
+        "required": [
+          "access",
+          "documentId",
+          "version"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "EvidenceInterval": {
         "type": "string",
         "description": "Calendar-aligned collection intervals: months, quarters, half years and years.",
@@ -108105,6 +108311,207 @@
           "waiting_on_reviewer",
           "resolved"
         ]
+      },
+      "FormAccessDecision": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "denied"
+        ]
+      },
+      "FormAnswers": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "attendees",
+              "agenda",
+              "decisions",
+              "actions",
+              "kind"
+            ],
+            "properties": {
+              "actions": {
+                "type": "string"
+              },
+              "agenda": {
+                "type": "string"
+              },
+              "attendees": {
+                "type": "string"
+              },
+              "decisions": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "board_minutes"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "scenario",
+              "participants",
+              "response",
+              "findings",
+              "actions",
+              "kind"
+            ],
+            "properties": {
+              "actions": {
+                "type": "string"
+              },
+              "findings": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "incident_tabletop"
+                ]
+              },
+              "participants": {
+                "type": "string"
+              },
+              "response": {
+                "type": "string"
+              },
+              "scenario": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "requester",
+              "system",
+              "role",
+              "justification",
+              "approver",
+              "decision",
+              "kind"
+            ],
+            "properties": {
+              "approver": {
+                "type": "string"
+              },
+              "decision": {
+                "$ref": "#/components/schemas/FormAccessDecision"
+              },
+              "justification": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "access_request"
+                ]
+              },
+              "requester": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "system": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reviewer",
+              "rows",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "access_review"
+                ]
+              },
+              "reviewer": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AccessReviewEntry"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "form",
+              "reason",
+              "kind"
+            ],
+            "properties": {
+              "form": {
+                "$ref": "#/components/schemas/EvidenceFormKind"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_applicable"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "FormControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FormEvidence": {
+        "type": "object",
+        "required": [
+          "evidenceOn",
+          "controls",
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/FormAnswers"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormControl"
+            }
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
       },
       "Framework": {
         "type": "string",
@@ -160146,6 +160553,30 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SubmitEvidenceForm": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidence"
+        ],
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/FormEvidence"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
