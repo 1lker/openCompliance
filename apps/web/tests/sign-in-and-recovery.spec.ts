@@ -6,6 +6,13 @@ import { formatRetryWait, parseRetryAfterSeconds } from "../src/workspace-sessio
 const workspaceId = "approval-example";
 const operator = { workspaceId, memberId: "example-operator", role: "operator" } as const satisfies WorkspaceAccess;
 const participant = { workspaceId, memberId: "example-participant", role: "participant" } as const satisfies WorkspaceAccess;
+/** An operator of a workspace that is not the example, whose connector screens show the server's own state. */
+const ownOperator = {
+  workspaceId: "acme",
+  memberId: "priya",
+  role: "operator",
+  displayName: "Priya Shah",
+} as const satisfies WorkspaceAccess;
 const roster = {
   workspaceId,
   members: [
@@ -150,17 +157,19 @@ test.describe("a read the server refuses mid-session keeps the session", () => {
 
   for (const ending of ["signs out", "finds the session ended"] as const) {
     test(`a member refused who ${ending} and signs in again with an access code gets the screen on the same address`, async ({ page }) => {
-      const session = await routeWorkspace(page, operator);
+      const session = await routeWorkspace(page, ownOperator);
       let refusing = true;
       await page.route("**/api/connectors/github", (route) => {
-        if (!refusing) return route.fulfill({ json: { workspaceId, memberId: operator.memberId, configured: false } });
+        if (!refusing) {
+          return route.fulfill({ json: { workspaceId: ownOperator.workspaceId, memberId: ownOperator.memberId, configured: false } });
+        }
         if (ending === "finds the session ended") session.access = undefined;
         return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
       });
       await page.route("**/api/session", (route) => {
         const method = route.request().method();
         if (method === "GET") return route.fallback();
-        session.access = method === "POST" ? operator : undefined;
+        session.access = method === "POST" ? ownOperator : undefined;
         return route.fulfill({ status: 204 });
       });
 
@@ -222,7 +231,7 @@ test.describe("screens recover from a dropped connection or a server error", () 
   });
 
   test("a failed read shows its banner at once, and Retry reads again in place", async ({ page }) => {
-    await routeWorkspace(page, operator);
+    await routeWorkspace(page, ownOperator);
     let reads = 0;
     let failing = true;
     await page.route("**/api/connectors/slack", (route) => {
@@ -259,7 +268,7 @@ test.describe("screens recover from a dropped connection or a server error", () 
   });
 
   test("a read whose connection dropped is read once more, and the screen shows with no banner", async ({ page }) => {
-    await routeWorkspace(page, operator);
+    await routeWorkspace(page, ownOperator);
     let reads = 0;
     await page.route("**/api/connectors/slack", (route) => {
       reads += 1;
@@ -273,9 +282,9 @@ test.describe("screens recover from a dropped connection or a server error", () 
   });
 
   test("a cold visit to the GitHub connection reads the session once", async ({ page }) => {
-    const session = await routeWorkspace(page, operator);
+    const session = await routeWorkspace(page, ownOperator);
     await page.route("**/api/connectors/github", (route) => route.fulfill({
-      json: { workspaceId, memberId: operator.memberId, configured: false },
+      json: { workspaceId: ownOperator.workspaceId, memberId: ownOperator.memberId, configured: false },
     }));
 
     await page.goto("/github");

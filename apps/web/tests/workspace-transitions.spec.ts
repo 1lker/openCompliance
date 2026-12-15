@@ -576,6 +576,8 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
   let staleSessionSettled!: () => void;
   const holdStaleSession = new Promise<void>((resolve) => { releaseStaleSession = resolve; });
   const staleCompleted = new Promise<void>((resolve) => { staleSessionSettled = resolve; });
+  let staleSessionHeld!: () => void;
+  const staleSessionArrived = new Promise<void>((resolve) => { staleSessionHeld = resolve; });
   let sessionCallCount = 0;
   let overviewCallCount = 0;
   let checksCallCount = 0;
@@ -595,6 +597,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     sessionCallCount += 1;
     if (sessionCallCount === 1) return route.fulfill({ json: access });
     if (sessionCallCount === 2) {
+      staleSessionHeld();
       await holdStaleSession;
       try {
         await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -620,10 +623,10 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     const spaInstance = await markSpaInstance(page);
     const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
-    // 1. Start an old in-flight GET /api/session monitor check and hold it.
-    const firstSessionStarted = page.waitForRequest("**/api/session");
+    // 1. Start an old in-flight GET /api/session monitor check and hold it. Wait for the route to hold it: the request
+    // event fires before the route handler counts the call.
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await firstSessionStarted;
+    await staleSessionArrived;
     expect(sessionCallCount).toBe(2);
 
     // 2. Start & complete a newer GET /api/check-summaries confirming authorization for the exact same identity.

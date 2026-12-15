@@ -21,7 +21,7 @@ import {
 } from "react";
 import { useIsNarrow } from "./breakpoints";
 import type { OcIconName } from "./icons";
-import { hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
+import { DRAWER_CLOSING_ATTR, hasOpenMenuOrListbox } from "./overlay/OverlayPresence";
 import { PeekPaneProvider } from "./overlay/PeekPane";
 import "./settings-dialog.css";
 
@@ -145,11 +145,16 @@ export type SettingsDialogProps = {
  * that shows the list first and the section after it, with a back row.
  */
 const LAYER_SELECTOR = 'dialog, [role="dialog"], [role="alertdialog"]';
+const CLOSING_LAYER_SELECTOR = `[data-oc-dialog-closing="true"], [${DRAWER_CLOSING_ATTR}="true"]`;
 
-/** A peek, drawer or dialog open over Settings; the still copy of the page behind is inert and does not count. */
+/**
+ * A peek, drawer or dialog open over Settings; the still copy of the page behind is inert and does not count.
+ * A peek or drawer is a popover `<dialog>` without `open`, drawn a moment before it reaches the top layer.
+ */
 function hasOpenLayerOver(): boolean {
-  for (const layer of document.querySelectorAll("dialog[open]")) {
-    if (!layer.closest("[inert]")) return true;
+  for (const layer of document.querySelectorAll("dialog")) {
+    if (layer.closest("[inert]") || layer.matches(CLOSING_LAYER_SELECTOR)) continue;
+    if (layer.hasAttribute("open") || layer.getClientRects().length > 0) return true;
   }
   return false;
 }

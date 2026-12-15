@@ -650,7 +650,7 @@ test("the steps leave out single sign-on once the server uses it, and a connecto
   await expect(steps).not.toContainText("/callback");
 });
 
-test("the example workspace offers no server steps", async ({ page }) => {
+test("the example workspace shows its example connection and offers no server steps", async ({ page }) => {
   const exampleOperator = { workspaceId: "example", memberId: "example-operator", role: "operator" } satisfies WorkspaceAccess;
   await mockOperatorBase(page);
   await page.route("**/api/session", (route) => route.fulfill({ json: exampleOperator }));
@@ -659,6 +659,9 @@ test("the example workspace offers no server steps", async ({ page }) => {
   }));
   await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({
     json: { access: exampleOperator, entries: [], unknown: [] },
+  }));
+  await page.route("**/api/connectors/inventory", (route) => route.fulfill({
+    json: { access: exampleOperator, connectors: [] },
   }));
   const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
   await page.route(aws.apiPath, (route) => route.fulfill({ json: { ...aws.payload, access: exampleOperator } }));
@@ -674,7 +677,12 @@ test("the example workspace offers no server steps", async ({ page }) => {
   await page.goto(aws.path);
   await roster;
 
-  await expect(page.getByRole("group", { name: "AWS", exact: true })).toBeVisible();
+  // The example's server answers every connector as connected to a synthetic account, so the screen shows that
+  // connection and its tests instead of the not-set-up notice.
+  const connection = page.getByRole("region", { name: "Connection", exact: true });
+  await expect(connection).toBeVisible();
+  await expect(connection).toContainText("Example workspace: this connection reads a synthetic account");
+  await expect(page.getByRole("group", { name: "AWS", exact: true })).toHaveCount(0);
   await expect(turnOnSteps(page)).toHaveCount(0);
   expect(stepsShown).toBe(false);
 });
