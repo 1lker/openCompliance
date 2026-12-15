@@ -13,6 +13,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { postOwnerBatch, type OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 
 export type Vendor = components["schemas"]["Vendor"];
 export type VendorOwnerRef = components["schemas"]["PersonRef"];
@@ -1024,6 +1025,26 @@ export async function changeVendor(
   }, signal);
   if (!isRecord(payload)) throw new ApiError(500);
   return { vendor: decodeVendor(payload.vendor) };
+}
+
+/** Moves up to one page of vendors to one owner, each in a new revision; ended vendors and ones already theirs are skipped. */
+export function reassignVendorOwners(
+  access: WorkspaceAccess,
+  ids: readonly string[],
+  ownerMemberId: string,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<OwnerBatchOutcome<"unchanged" | "ended">> {
+  return postOwnerBatch({
+    path: "/api/vendors/reassign-owner",
+    idsField: "vendorIds",
+    reasons: ["unchanged", "ended"],
+    access,
+    ids,
+    ownerMemberId,
+    requestId,
+    signal,
+  });
 }
 
 /** Refusal reasons the review drawer shows on the field they belong to instead of in the banner. */

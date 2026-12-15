@@ -249,6 +249,14 @@ export const sectionRequirements = {
     route: "POST /api/program/risks/reassign-owner",
     requires: "program_management:workspace",
   },
+  reassignVendorOwners: {
+    route: "POST /api/vendors/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignIncidentOwners: {
+    route: "POST /api/incidents/reassign-owner",
+    requires: "program_management:workspace",
+  },
   reassignVulnerabilityOwners: {
     route: "POST /api/vulnerabilities/reassign-owner",
     requires: "program_management:workspace",
