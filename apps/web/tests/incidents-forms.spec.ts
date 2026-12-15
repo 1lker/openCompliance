@@ -1420,6 +1420,8 @@ test("edit incident keeps reporter and reported time required and preserves them
   await reporterInput.fill("Priya");
   await page.getByRole("option", { name: /Priya Shah/ }).click();
   await expect(chosenPerson(drawer, "Reporter")).toHaveText("Priya Shah");
+  // The picker hands focus to the chosen person on the next frame; a field filled before then loses its focus to it.
+  await expect(chosenPerson(drawer, "Reporter")).toBeFocused();
 
   // Clearing Reported date and time refuses submission without sending PUT.
   const reportedDate = drawer.getByLabel("Reported date (UTC)");
