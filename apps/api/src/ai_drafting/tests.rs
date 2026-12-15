@@ -85,8 +85,11 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     .unwrap();
     assert_eq!(count, 3);
     sqlx::query(
-        "INSERT INTO ai_drafting_library_answers(workspace_id,id,title,answer,approved)
-        VALUES ($1,'1','Pending','Private',false),($2,'2','Other','Private',true)",
+        "INSERT INTO questionnaire_answers
+            (workspace_id,request_id,question,answer,created_by_member_id,updated_by_member_id,archived_at)
+         VALUES ($1,'archived','Archived','Private backup','alex','alex',now()),
+                ($2,'foreign','Other','Private backup','alex','alex',NULL),
+                ($1,'unrelated','Unrelated','Other topic','alex','alex',NULL)",
     )
     .bind(&workspace)
     .bind(&other)
@@ -200,9 +203,48 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         let body = to_bytes(response.into_body(), 4096).await.unwrap();
         assert_eq!(missing.get_or_insert(body.clone()), &body);
     }
-    sqlx::query("INSERT INTO ai_drafting_library_answers(workspace_id,id,title,answer,approved)
-        VALUES ($1,'3','Recovery','Synthetic backup procedure',true), ($1,'4','Unrelated','Other topic',true)")
-        .bind(&workspace).execute(&pool).await.unwrap();
+    // Drafting must use the current revision saved through the operator's answer library.
+    let create = app
+        .clone()
+        .oneshot(
+            Request::post("/api/questionnaire-answers")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId":workspace,"memberId":"alex","requestId":"add-recovery",
+                        "question":"Recovery","answer":"Original procedure"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(create.status(), StatusCode::CREATED);
+    let entry: Value =
+        serde_json::from_slice(&to_bytes(create.into_body(), 8192).await.unwrap()).unwrap();
+    let id = entry["answer"]["id"].as_str().unwrap();
+    let edit = app
+        .clone()
+        .oneshot(
+            Request::put(format!("/api/questionnaire-answers/{id}"))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "workspaceId":workspace,"memberId":"alex","revision":1,
+                        "question":"Recovery","answer":"Synthetic backup procedure"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(edit.status(), StatusCode::OK);
     let response = app
         .oneshot(
             Request::post("/api/ai-drafting/answer")
@@ -221,7 +263,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     assert_eq!(answer["text"], "Sample answer");
     assert_eq!(
         answer["sources"],
-        json!([{"kind":"answer","id":"3","title":"Recovery","revision":null}])
+        json!([{"kind":"answer","id":id,"title":"Recovery","revision":2}])
     );
     let events: Vec<String>=sqlx::query_scalar("SELECT row_to_json(e)::text FROM access_events e WHERE workspace_id=$1 AND kind='ai_answer_requested'")
         .bind(&workspace).fetch_all(&pool).await.unwrap();

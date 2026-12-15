@@ -92,26 +92,34 @@ pub(super) async fn answers(
     question: &str,
 ) -> Result<Vec<Record>, AppError> {
     // Rank within each collection, so one cannot crowd the other out. Never
-    // search drafts, retired policies, future publications or unapproved answers.
-    type Candidate = (bool, String, String, Option<i64>, String);
+    // search drafts, retired policies, future publications or archived library entries.
+    type Candidate = (bool, String, String, i64, String);
     let rows = sqlx::query_as::<_, Candidate>(
         "WITH candidates AS (
-            SELECT true AS policy, r.policy_id::text AS id, r.title, r.revision::bigint AS revision,r.content
+            SELECT true AS policy, r.policy_id AS id, r.title, r.revision::bigint AS revision,
+                   r.content, to_tsvector('english',r.title || ' ' || r.content) AS search
             FROM program_policy_revisions r
             JOIN program_policy_revision_lifecycle l USING(workspace_id,policy_id,revision)
             JOIN program_policies p ON p.workspace_id=r.workspace_id AND p.id=r.policy_id
             WHERE r.workspace_id=$1 AND l.state='in_force' AND p.retired_at IS NULL
             UNION ALL
-            SELECT false,id,title,NULL,answer FROM ai_drafting_library_answers
-            WHERE workspace_id=$1 AND approved
+            SELECT false, id, question, revision::bigint, answer, search
+            FROM questionnaire_answers
+            WHERE workspace_id=$1 AND archived_at IS NULL
         ), ranked AS (
-            SELECT *,row_number() OVER (PARTITION BY policy ORDER BY
-              ts_rank(to_tsvector('english',title || ' ' || content),
-                      plainto_tsquery('english',$2)) DESC,CASE WHEN policy THEN id::bigint END,id) AS position
-            FROM candidates WHERE to_tsvector('english',title || ' ' || content) @@ plainto_tsquery('english',$2)
+            SELECT *, row_number() OVER (PARTITION BY policy ORDER BY
+              ts_rank(search, plainto_tsquery('english',$2)) DESC, id) AS position
+            FROM candidates WHERE search @@ plainto_tsquery('english',$2)
         )
-        SELECT policy,id,title,revision,content FROM ranked WHERE position <= $3 ORDER BY position,policy")
-        .bind(workspace).bind(question).bind(limits::DRAFT_MATCHES_PER_COLLECTION).fetch_all(db).await.map_err(database_unavailable)?;
+        SELECT policy,id::text,title,revision,content FROM ranked
+        WHERE position <= $3 ORDER BY position,policy",
+    )
+    .bind(workspace)
+    .bind(question)
+    .bind(limits::DRAFT_MATCHES_PER_COLLECTION)
+    .fetch_all(db)
+    .await
+    .map_err(database_unavailable)?;
     if rows.is_empty() {
         return Err(not_found());
     }
@@ -122,7 +130,7 @@ pub(super) async fn answers(
                 if policy { "policy" } else { "answer" },
                 id,
                 title,
-                revision,
+                Some(revision),
                 content,
             )
         })

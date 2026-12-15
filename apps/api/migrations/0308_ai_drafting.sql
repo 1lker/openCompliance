@@ -8,16 +8,6 @@ CREATE TABLE ai_drafting_settings (
     version bigint NOT NULL DEFAULT 1
 );
 
--- Read boundary for the answer library. Only approved answers are eligible.
-CREATE TABLE ai_drafting_library_answers (
-    workspace_id text NOT NULL REFERENCES workspaces(id),
-    id text NOT NULL CHECK (length(id) BETWEEN 1 AND 160),
-    title text NOT NULL CHECK (length(title) BETWEEN 1 AND 500),
-    answer text NOT NULL CHECK (length(answer) BETWEEN 1 AND 16000),
-    approved boolean NOT NULL DEFAULT false,
-    PRIMARY KEY (workspace_id, id)
-);
-
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
