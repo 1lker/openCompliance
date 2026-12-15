@@ -401,7 +401,7 @@ fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
     }
 }
 
-/// Whether `check_id` is currently readable by `member` under [`check_scope`].
+/// Whether `check_id` is currently readable by `member` under `check_scope`.
 pub async fn in_scope(
     connection: &mut PgConnection,
     member: &Member,
