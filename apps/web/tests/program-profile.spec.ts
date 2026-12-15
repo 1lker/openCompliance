@@ -13,8 +13,16 @@ const pack = (framework: string, name: string): Pack => ({
 });
 const packs = [pack("iso-iec-27001", "ISO/IEC 27001"), pack("aicpa-soc2-security", "SOC 2 Security"), pack("eu-gdpr", "GDPR"), pack("pci-dss", "PCI DSS")];
 
+/** A tab coming back to the foreground, as the browser announces it: the page reads its queries again. */
+async function returnToTab(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  });
+}
+
 async function mockProfile(page: Page, start: Profile | null = null) {
-  const state = { profile: start, saves: [] as Array<{ expectedRevision: number; step: string; answers: Answers }>, stale: false, activated: [] as string[] };
+  const state = { profile: start, saves: [] as Array<{ expectedRevision: number; step: string; answers: Answers }>, reads: 0, failReads: false, activated: [] as string[] };
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
@@ -41,6 +49,8 @@ async function mockProfile(page: Page, start: Profile | null = null) {
         updatedAt: "2026-12-15T18:00:00Z",
       };
     }
+    state.reads += 1;
+    if (state.failReads) return route.fulfill({ status: 503, json: { error: "unavailable" } });
     return route.fulfill({ json: { access: operator, profile: state.profile } });
   });
   return state;
@@ -76,6 +86,7 @@ test("the company profile saves each step, activates the suggested frameworks af
   await expect.poll(() => state.saves.length).toBe(3);
   expect(state.saves[2]).toMatchObject({ step: "systems", answers: { cloudProviders: ["aws"], codeHosts: ["github"] } });
 
+  await expect(page.getByRole("heading", { name: "Next steps" })).toBeFocused();
   await expect(page.getByRole("link", { name: "Set up AWS" })).toHaveAttribute("href", "/aws");
   await expect(page.getByRole("list").getByText("Ask an administrator to set this up")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Set up GitHub" })).toBeVisible();
@@ -112,14 +123,40 @@ test("a save over someone else's newer answers is refused, and the page shows th
   });
   await page.goto("/settings/company");
   await expect(page.getByRole("radio", { name: "1–10" })).toBeChecked();
-  // Someone else saves the company step while this page is open.
+  // Someone else saves the company step while this page is open, and the page reads the profile again on focus.
   state.profile = { ...state.profile!, revision: 2, answers: { ...state.profile!.answers, headcount: "up_to_200" } };
+  const readsBefore = state.reads;
+  await returnToTab(page);
+  await expect.poll(() => state.reads).toBeGreaterThan(readsBefore);
   await page.getByRole("radio", { name: "11–50" }).check();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("alert")).toContainText("Someone else saved the profile while you were answering");
   await expect(page.getByRole("radio", { name: "51–200" })).toBeChecked();
   expect(state.saves).toHaveLength(1);
+  expect(state.saves[0]?.expectedRevision).toBe(1);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect.poll(() => state.saves.length).toBe(2);
   expect(state.saves[1]).toMatchObject({ expectedRevision: 2, step: "company", answers: { headcount: "up_to_200" } });
+});
+
+test("when the saved answers cannot be read after a refused save, the page keeps the member's answers and asks for a reload", async ({ page }) => {
+  const state = await mockProfile(page, {
+    revision: 1,
+    answers: {
+      headcount: "up_to_10", workModel: null, markets: [], dataKinds: [], identityProviders: [], cloudProviders: [],
+      codeHosts: [], hrSystems: [], deviceManagement: [],
+    },
+    completedSteps: [],
+    updatedBy: { id: operator.memberId, displayName: "Priya Shah" },
+    updatedAt: "2026-12-15T18:00:00Z",
+  });
+  await page.goto("/settings/company");
+  await expect(page.getByRole("radio", { name: "1–10" })).toBeChecked();
+  state.profile = { ...state.profile!, revision: 2 };
+  state.failReads = true;
+  await page.getByRole("radio", { name: "11–50" }).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("alert")).toContainText("the saved answers could not be read. Reload the page");
+  await expect(page.getByRole("alert")).not.toContainText("These are the saved answers now");
+  await expect(page.getByRole("radio", { name: "11–50" })).toBeChecked();
 });

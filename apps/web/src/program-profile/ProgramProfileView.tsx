@@ -38,6 +38,7 @@ import {
 
 const STEP_LABELS = ["Company", "Frameworks", "Systems", "Next steps"] as const;
 const NEXT_STEPS_INDEX = PROFILE_STEPS.length;
+const NEXT_STEPS_HEADING_ID = "program-profile-next";
 
 function stepIndex(profile: ProgramProfile | null) {
   const open = firstOpenStep(profile);
@@ -95,8 +96,10 @@ export default function ProgramProfileView({ access, onAccessChange }: {
       profile={query.data ?? null}
       reloaded={reloads > 0}
       onStale={async () => {
-        await query.refetch();
+        const read = await query.refetch();
+        if (read.isError) return false;
         setReloads((count) => count + 1);
+        return true;
       }}
       packs={packs.data}
       packsFailed={packs.isError}
@@ -110,7 +113,8 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   profile: ProgramProfile | null;
   /** The answers were read again because someone else saved the profile first. */
   reloaded: boolean;
-  onStale: () => Promise<void>;
+  /** Reads the profile again after a stale save; `false` when that read failed and the page kept its answers. */
+  onStale: () => Promise<boolean>;
   packs: PackSummary[] | undefined;
   packsFailed: boolean;
   onRetryPacks: () => void;
@@ -126,6 +130,11 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const [failure, setFailure] = useState<string | undefined>(
     reloaded ? "Someone else saved the profile while you were answering. These are the saved answers now." : undefined,
   );
+  /**
+   * The revision these answers were read at, kept apart from the query: a refetch while the page is open (such as on
+   * window focus) must not move it, or a save would overwrite answers someone else saved meanwhile.
+   */
+  const [revision, setRevision] = useState(profile?.revision ?? 0);
   const requestIds = useRef(new Map<string, string>());
   const reached = Math.max(active, stepIndex(profile));
 
@@ -133,7 +142,8 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   useEffect(() => {
     if (shownStep.current === active) return;
     shownStep.current = active;
-    headingRef.current?.focus();
+    if (active === NEXT_STEPS_INDEX) document.getElementById(NEXT_STEPS_HEADING_ID)?.focus();
+    else headingRef.current?.focus();
   }, [active]);
 
   const suggestions = suggestedFrameworks(answers);
@@ -145,8 +155,9 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
 
   const save = useMutation({
     mutationFn: ({ step, signal }: { step: ProfileStep; signal: AbortSignal }) =>
-      saveProgramProfile(access, profile?.revision ?? 0, step, answers, signal),
+      saveProgramProfile(access, revision, step, answers, signal),
     onSuccess: (saved) => {
+      setRevision(saved.revision);
       queryClient.setQueryData(programProfileKeys.read(access), saved);
     },
   });
@@ -170,7 +181,9 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
     } catch (error) {
       if (isAuthError(error)) return;
       if (apiErrorCode(error) === "revision_changed") {
-        await onStale();
+        if (!(await onStale())) {
+          setFailure("Someone else saved the profile, and the saved answers could not be read. Reload the page to see them.");
+        }
         return;
       }
       setFailure("Could not save this step. Your answers are still here; try again.");
@@ -325,9 +338,9 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
           </ContentStack>
         </form>
       ) : (
-        <Region title="Next steps" headingId="program-profile-next">
+        <Region title="Next steps" headingId={NEXT_STEPS_HEADING_ID} isFocusTarget>
           <ContentStack>
-            <DividerRows as="ol" aria-labelledby="program-profile-next">
+            <DividerRows as="ol" aria-labelledby={NEXT_STEPS_HEADING_ID}>
               {connectors.map((provider) => (
                 <ConnectorRow key={provider} access={access} provider={provider} fallback={askAdministrator} />
               ))}
