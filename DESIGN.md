@@ -1125,21 +1125,21 @@ Use for downloads of evidence, handoff packages and restricted exports.
 
 Use to show a framework's requirements, the controls mapped to them, and requirements with no control.
 
-- Components: `TreeList`, `SegmentedControl` (`All` / `No control` / `Mapped`), `TextInput`, `Text`, `Icon`, `Link`, `MetadataList`, `Table`, `Button`, `EmptyState`.
+- Components: `TreeList`, a quiet `Selector` named `Status` (`No control` / `Mapped`; cleared, every requirement shows), `TextInput`, `Text`, `Icon`, `Link`, `ProgressBar`, `MetadataList`, `Table`, `Button`, `EmptyState`.
 - Each requirement node shows its reference (`CC6.1`), title and mapped-control count; requirements without a control show `No control` as warning text with icon; a mapped requirement shows its readiness (`Met`, `Met, due soon`, `Not met`, `Not applicable`) per pattern 7.
-- Under the facts strip, a `Readiness` region states the one rule it counts by and shows the framework's figure (`77% ready · 24 of 31 requirements met · 5 due soon`), how the other requirements stand (`7 not met · 2 not applicable, not counted`) and four parts as counts in a `MetadataList`, horizontal from 768 px and stacked below it: controls with current evidence, checks passing, policies in force, evidence documents collected. Each part links to the list of exactly what it is missing, which replaces the Requirements section until `Show requirements`; the open list's link is marked current. Below 768 px a list row keeps three layers: its title, one supporting line, then its status with the requirements it holds back. The `Requirements` section that follows holds its heading row, the search and filters, and the tree.
+- Under the facts strip, a `Readiness` region states the one rule it counts by and shows the framework's figure as the bar Home's framework tile draws (`ProgressFigure`: `Requirements met`, the bar, `77% · 24 of 31`), how the other requirements stand (`5 due soon · 2 not applicable · Requirements not met (7)`) and four parts as counts in a `MetadataList`, horizontal from 768 px and stacked below it: controls with current evidence, checks passing, policies in force, evidence documents collected. Each part links to the list of exactly what it is missing, which replaces the Requirements section until `Show requirements`; the open list's link is marked current. Below 768 px a list row keeps three layers: its title, one supporting line, then its status with the requirements it holds back. The `Requirements` section that follows holds its heading row, the search and filters, and the tree.
 - The mapped controls table adds each control's owner and its evidence today: freshness, then its pinned checks with a badge only on Failed and Insufficient evidence.
 
 | Region | 1440 px | 360 px |
 | --- | --- | --- |
 | Header | Framework name, one supporting line under it (what the pack is adapted from, its edition and licence, and a `Licence note` link that opens the full licence and source notes in an `InfoDrawer`), version, `Map control` primary | Same, action full width |
-| Filter row | `SegmentedControl` + search, one row | Stacked |
+| Filter row | Search + `Status` menu, one row | Stacked |
 | Tree | Left column, about two fifths | Full width |
 | Requirement detail | Right column: text, the levels the pack's source gives the requirement (a horizontal `MetadataList`, only when it gives any), mapped controls `Table`, cross-mapped requirements | Replaces the tree; `Back to requirements` |
 
 ```text
 1440: [Header .................................... Map control]
-      [All | No control | Mapped]  [Search requirements      ]
+      [Search requirements      ]  [Status v]
       [Tree: CC6 > CC6.1 (2) ...  ] [CC6.1 Logical access    ]
       [      CC6.2  No control    ] [Mapped controls table   ]
 360:  [Header] [Filter] [Tree]  -> select -> [Back] [Detail]

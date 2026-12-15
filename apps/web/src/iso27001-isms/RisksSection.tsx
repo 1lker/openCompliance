@@ -2,10 +2,12 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -18,7 +20,6 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
 import {
-  Actions,
   Facts,
   InlineFact,
   InlineFacts,
@@ -27,6 +28,7 @@ import {
   ProseMeasure,
   Region,
   RegisterTable,
+  RowHoverActions,
   TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -334,26 +336,20 @@ export default function RisksSection({
     },
     {
       key: "actions",
-      header: "Actions",
-      width: proportional(1.3, { minWidth: 0 }),
+      header: <VisuallyHidden>Actions</VisuallyHidden>,
+      width: pixel(56),
+      align: "end",
       renderCell: (snap) => (
-        <Actions>
-          <Button
-            label="Inspect"
-            variant="ghost"
-            onClick={(event) => {
-              event.currentTarget.focus();
-              snapshotFocusFallbackRef.current = event.currentTarget;
-              onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null });
-            }}
+        <RowHoverActions>
+          <MoreMenu
+            label={`Actions for ${snap.title}`}
+            alignment="end"
+            items={[
+              { label: "Inspect", onClick: () => onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null }) },
+              { label: "Export JSON", isDisabled: exportingId !== null, onClick: () => void handleExportSnapshot(snap.id) },
+            ]}
           />
-          <Button
-            label="Export JSON"
-            variant="ghost"
-            isLoading={exportingId === snap.id}
-            onClick={() => void handleExportSnapshot(snap.id)}
-          />
-        </Actions>
+        </RowHoverActions>
       ),
     },
   ];

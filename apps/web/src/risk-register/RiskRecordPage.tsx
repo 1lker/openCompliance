@@ -16,11 +16,11 @@ import {
   ContentStack,
   Facts,
   InlineFacts,
-  MachineText,
   Page,
   PageFailure,
   PageHeaderMenu,
   Region,
+  RequirementCode,
   useTabPanelIds,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -314,7 +314,7 @@ export default function RiskRecordPage({
             >
               <InlineFacts
                 tone="body"
-                items={annexACodes.map((code) => <MachineText key={code} as="span">{code}</MachineText>)}
+                items={annexACodes.map((code) => <RequirementCode key={code}>{code}</RequirementCode>)}
               />
             </Region>
           )}

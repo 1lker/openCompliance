@@ -273,6 +273,7 @@ export default function GapsSection({
         idKey="id"
         columns={columns}
         narrowColumns={narrowColumns}
+        isOneColumnList
         emptyState={hasFilters ? (
           <EmptyState
             isCompact
