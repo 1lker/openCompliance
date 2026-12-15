@@ -123,8 +123,8 @@ function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
 }
 
 /** Without a result filter the list is grouped by result, worst first, in the Status filter's order: a test whose
- * source is not connected and that has no result to show goes last, under Disabled. Each test is in one group. The
- * groups that need action start open; the others start folded. */
+ * source is not connected and that has no result to show goes last, under Disabled. Each test is in one group, and the
+ * groups that need action start open. */
 const OPEN_SECTIONS: readonly TestStatusFilter[] = ["failed", "insufficient_evidence"];
 
 function resultSection(entry: TestCatalogEntry, reviewer: boolean): TestStatusFilter {
@@ -360,13 +360,19 @@ function CatalogList({
   const hasMore = pageStart + CATALOG_PAGE_SIZE < filtered.length;
   const showPagination = filtered.length > CATALOG_PAGE_SIZE || filters.page > 1;
 
-  // Without a result filter, every test the other filters match, in its result's group; the groups replace the pages.
+  // Without a result filter, every test the list shows, in its result's group; the groups replace the pages. The groups
+  // that need action open; when there is none, the first group opens, so the list never starts with every group folded.
   const sections = useMemo(() => {
-    if (filters.status.length > 0 || onlyWaitingTests || filtered.length === 0) return null;
-    return TEST_STATUS_VALUES
-      .map((section) => ({ section, rows: scoped.filter((entry) => resultSection(entry, reviewer) === section) }))
+    if (filters.status.length > 0 || filtered.length === 0) return null;
+    const groups = TEST_STATUS_VALUES
+      .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
       .filter(({ rows }) => rows.length > 0);
-  }, [filtered.length, filters.status.length, onlyWaitingTests, reviewer, scoped]);
+    const needsAction = groups.some(({ section }) => OPEN_SECTIONS.includes(section));
+    return groups.map((group, index) => ({
+      ...group,
+      isOpen: needsAction ? OPEN_SECTIONS.includes(group.section) : index === 0,
+    }));
+  }, [filtered, filters.status.length, reviewer]);
   // The rows the peek steps through: the page shown, or each group's shown rows in order.
   const shownRows = useMemo(
     () => (sections ? sections.flatMap(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE)) : pageRows),
@@ -593,13 +599,8 @@ function CatalogList({
     if (sections) {
       return (
         <ContentStack>
-          {sections.map(({ section, rows }) => (
-            <RowSection
-              key={section}
-              label={sectionLabel(section)}
-              count={rows.length}
-              defaultIsOpen={OPEN_SECTIONS.includes(section)}
-            >
+          {sections.map(({ section, rows, isOpen }) => (
+            <RowSection key={section} label={sectionLabel(section)} count={rows.length} defaultIsOpen={isOpen}>
               <RegisterTable
                 kind="records"
                 aria-label={section === "disabled" ? "Disabled" : CHECK_RESULT_FORMS[section].label}
@@ -707,7 +708,7 @@ function CatalogList({
     : undefined;
 
   const countText = sections
-    ? `${scoped.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`
+    ? `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`
     : showPagination && pageRows.length > 0
     ? `Showing ${pageStart + 1}–${pageStart + pageRows.length} of ${filtered.length} ${filtered.length === 1 ? "test" : "tests"}`
     : `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`;
