@@ -50,6 +50,7 @@ export {
   MachineText,
   NavigationRoot,
   ProseMeasure,
+  RequirementCode,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   SettingCode,

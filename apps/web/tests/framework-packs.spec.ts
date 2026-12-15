@@ -2068,8 +2068,11 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(page).toHaveURL(/q=oversight/);
   await expect(parentDetail).toBeVisible();
 
+  // A framework without sections names itself once in the breadcrumb, and that name leads back to its requirements.
+  await expect(page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true })).toHaveCount(0);
+
   // Opening DORA-ART-6 from child DORA-ART-6(4)'s breadcrumb under the same search keeps it open too.
-  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA and Level 2 technical standards", exact: true }).click();
   await expect(page).toHaveURL(/q=oversight/);
   await expect(page).not.toHaveURL(/requirement=/);
   await childTreeItem.click();
@@ -2104,7 +2107,7 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(parentDetail).toContainText(control.title);
 
   // Mapped parent DORA-ART-6 can still be opened from the filtered tree under No control while child DORA-ART-6(4) stays unmapped.
-  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA and Level 2 technical standards", exact: true }).click();
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(parentTreeItem).toBeVisible();
@@ -2115,7 +2118,7 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(parentDetail).toBeVisible();
 
   // Mapped parent DORA-ART-6 also opens from child DORA-ART-6(4)'s breadcrumb under No control.
-  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA and Level 2 technical standards", exact: true }).click();
   await childTreeItem.click();
   await expect(childDetail).toBeVisible();
   await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA-ART-6", exact: true }).click();
@@ -2347,7 +2350,7 @@ test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserv
   await expect(levels).toContainText("Baselines");
   await expect(levels).toContainText("Moderate, High");
   const crumbs = page.getByRole("navigation", { name: "Framework navigation" });
-  await expect(crumbs.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("href", /baseline=moderate/);
+  await expect(crumbs.getByRole("link", { name: "NIST SP 800-53 Rev. 5", exact: true })).toHaveAttribute("href", /baseline=moderate/);
   await expect(crumbs.getByRole("link", { name: "AC-2", exact: true })).toHaveAttribute("href", /baseline=moderate/);
 
   await page.reload();

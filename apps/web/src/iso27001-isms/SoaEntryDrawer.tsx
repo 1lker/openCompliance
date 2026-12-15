@@ -18,7 +18,7 @@ import {
   DividerRows,
   Facts,
   ItemLines,
-  MachineText,
+  RequirementCode,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -94,7 +94,7 @@ export default function SoaEntryDrawer({
         <PeekBlock title="Control applicability">
           <Facts placement="stack">
             <MetadataListItem label="Annex A code">
-              <MachineText>{entry.annexACode}</MachineText>
+              <Text><RequirementCode>{entry.annexACode}</RequirementCode></Text>
             </MetadataListItem>
             <MetadataListItem label="Domain">{domainLabel(entry.domain)}</MetadataListItem>
             <MetadataListItem label="Applicability">
@@ -358,7 +358,7 @@ function DraftEntryFormDrawer({
 
       <Facts placement="stack">
         <MetadataListItem label="Annex A code">
-          <MachineText>{openedEntry.annexACode}</MachineText>
+          <Text><RequirementCode>{openedEntry.annexACode}</RequirementCode></Text>
         </MetadataListItem>
         <MetadataListItem label="Domain">{domainLabel(openedEntry.domain)}</MetadataListItem>
         <MetadataListItem label="Current linked controls">

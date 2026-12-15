@@ -55,11 +55,11 @@ import {
   Facts,
   FilterBar,
   InlineFacts,
-  MachineText,
   Page,
   PageFailure,
   Region,
   RegisterTable,
+  RequirementCode,
   RowHoverActions,
   RowWithAction,
   SplitView,
@@ -200,11 +200,11 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
       id: requirement.identifier,
       label: status ? (
         <TightStack>
-          <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>
+          <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
           {status}
         </TightStack>
       ) : (
-        <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>
+        <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
       ),
       isSelected: requirement.identifier === selected,
       isExpanded: true,
@@ -686,11 +686,18 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const requirementsHref = buildRequirementHref(undefined, undefined, period, filters);
   const overviewHref = packOverviewHref ?? packHref(pack);
+  // A framework with sections names its overview and its requirements section; one without sections lists its
+  // requirements on its own page, so its name leads back to them.
+  const packCrumbs = sectionTitle ? [
+    <BreadcrumbItem key="pack" href={overviewHref}>{view.pack.name}</BreadcrumbItem>,
+    <BreadcrumbItem key="section" href={requirementsHref}>{sectionTitle}</BreadcrumbItem>,
+  ] : [
+    <BreadcrumbItem key="pack" href={requirementsHref}>{view.pack.name}</BreadcrumbItem>,
+  ];
   const breadcrumbs = selected && !missingList ? (
     <Breadcrumbs label="Framework navigation">
       <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-      <BreadcrumbItem href={overviewHref}>{view.pack.name}</BreadcrumbItem>
-      <BreadcrumbItem href={requirementsHref}>{sectionTitle ?? "Requirements"}</BreadcrumbItem>
+      {packCrumbs}
       {ancestors.map((ancestor) => (
         <BreadcrumbItem key={ancestor.identifier} href={buildRequirementHref(ancestor.identifier, undefined, period, filters)}>
           {ancestor.identifier}
@@ -788,7 +795,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             key: "referenceCode", header: "Citation",
             renderCell: (citation) => (
               <TightStack>
-                <MachineText>{citation.referenceCode}</MachineText>
+                <Text><RequirementCode>{citation.referenceCode}</RequirementCode></Text>
                 <InlineFacts
                   items={[
                     `${citation.edition} edition`,
@@ -822,7 +829,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <Text>{citation.controlTitle}</Text>
                 <InlineFacts
                   items={[
-                    <MachineText key="code" as="span" type="supporting">{citation.referenceCode}</MachineText>,
+                    <RequirementCode key="code">{citation.referenceCode}</RequirementCode>,
                     `${citation.edition} edition`,
                     !citation.requirementIdentifier && "No matching requirement",
                   ]}
@@ -854,7 +861,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <ContentStack as="section" aria-labelledby="framework-requirement-heading">
       <TightStack>
         <Heading id="framework-requirement-heading" level={2} ref={detailHeading} tabIndex={-1}>
-          <MachineText as="span" type="inherit">{selected.identifier}</MachineText> {selected.title}
+          <RequirementCode>{selected.identifier}</RequirementCode> {selected.title}
         </Heading>
         {selected.readiness && <ReadinessText state={selected.readiness} />}
         {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}

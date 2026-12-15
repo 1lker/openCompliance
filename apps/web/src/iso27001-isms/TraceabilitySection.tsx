@@ -23,9 +23,9 @@ import {
   InlineFact,
   InlineFacts,
   ItemLines,
-  MachineText,
   Region,
   RegisterTable,
+  RequirementCode,
   TightStack,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -486,11 +486,11 @@ export default function TraceabilitySection({
                                   items={[
                                     ref.edition === "2022" ? (
                                       <Link key="code" href={packHref(ISO27001_PACK_KEY, ref.code)} color="inherit">
-                                        <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
+                                        <RequirementCode>{ref.code}</RequirementCode> (ISO 27001:{ref.edition})
                                       </Link>
                                     ) : (
                                       <Text key="code" as="span">
-                                        <MachineText as="span">{ref.code}</MachineText> (ISO 27001:{ref.edition})
+                                        <RequirementCode>{ref.code}</RequirementCode> (ISO 27001:{ref.edition})
                                       </Text>
                                     ),
                                     <Text key="source" as="span" type="supporting" color="secondary">
