@@ -171,7 +171,7 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Audit", "Create an engagement", "/audits/engagements"],
 ];
 
-test("Home previews the next two unfinished actions and remembers all stages in the URL", { tag: "@matrix" }, async ({ page }) => {
+test("Home previews the next two unfinished actions and remembers all stages in the URL", async ({ page }) => {
   await routeHome(page, operator, adopted);
   await page.goto("/");
   const rows = region(page).getByRole("listitem");
