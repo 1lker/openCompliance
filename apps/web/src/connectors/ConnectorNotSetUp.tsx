@@ -5,6 +5,7 @@ import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, FoldedRows } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { ConnectorConnect } from "./ConnectorConnect";
 import { ConnectorTurnOnSteps } from "./ConnectorTurnOnSteps";
 import { ExampleConnectorSummary } from "./ExampleConnectorSummary";
 import { providerDisplay } from "./providerDisplay";
@@ -13,18 +14,21 @@ import type { ConnectorProvider } from "./transport";
 /** The plain trigger over what a connector's credentials must be allowed to read (scopes, roles, policies). */
 export const CONNECTOR_PERMISSIONS_LABEL = "Permissions it needs";
 
-/** Where a connector is turned on, and why there: the steps follow under the state. */
+/** How a connector is connected: from this page, or on the server, which the folded steps describe. */
 const SERVER_ADVICE =
-  "Your server administrator turns it on on the server, not on this page, so its credentials never pass through the browser.";
+  "An administrator connects it here. Its keys are encrypted on the server and never shown again.";
+
+/** The trigger over the steps that set a connector up on the server instead of here. */
+export const SERVER_STEPS_LABEL = "Set it up on the server instead";
 
 /** Why the example workspace offers no steps: its server signs in with the example roster, which no connector accepts. */
 const EXAMPLE_ADVICE =
-  "The example workspace cannot connect a real account. Turn it on in your own workspace, on a server that uses single sign-on.";
+  "The example workspace cannot connect a real account. Connect it in your own workspace.";
 
 /**
  * The one state of a connection page whose connector the server is not set up for (DESIGN.md pattern 18,
  * 4.5): the plain `Not connected` status under the page title, what cannot run yet, and, for an operator,
- * the connector's own section of the setup guide and the steps that turn it on on the server (none in the example
+ * the Connect action, with the steps that set it up on the server folded under it (none in the example
  * workspace, whose server signs in with the example roster, which no connector accepts). What the credentials must
  * be allowed to read (scopes, roles, policies) stays on the page, folded behind one plain trigger, because
  * the server administrator needs it only while following the guide.
@@ -60,7 +64,14 @@ export function ConnectorNotSetUp({
         setupGuideHref={setupGuideHref(provider)}
         guideAdvice={isExampleWorkspace ? EXAMPLE_ADVICE : SERVER_ADVICE}
       />
-      {isOperator && settled && !isExampleWorkspace && <ConnectorTurnOnSteps provider={provider} access={access} />}
+      {isOperator && settled && !isExampleWorkspace && (
+        <>
+          <ConnectorConnect provider={provider} access={access} />
+          <FoldedRows label={SERVER_STEPS_LABEL}>
+            <ConnectorTurnOnSteps provider={provider} access={access} />
+          </FoldedRows>
+        </>
+      )}
       {permissions && (
         <FoldedRows label={CONNECTOR_PERMISSIONS_LABEL}>
           <ContentStack>{permissions}</ContentStack>

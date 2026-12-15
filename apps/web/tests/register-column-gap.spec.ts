@@ -473,6 +473,7 @@ test("outside wide stackable registers, long URLs and baseline titles wrap witho
       json: {
         access: actor, configured: false, tests: [], scopeKind: null, scope: [], serviceAccount: null,
         credentialSource: null, schedule: null, health: "not_configured", lastRun: null, projects: [],
+        disconnected: false,
       },
     }),
   );

@@ -10,6 +10,7 @@ use std::{
     io::{self, Write},
 };
 
+use open_compliance_connectors::saved_settings;
 use open_compliance_core::release;
 use sqlx::PgPool;
 
@@ -151,11 +152,15 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         return run_access_command(&pool, command).await;
     }
 
-    server::serve(
-        pool,
-        startup.expect("server startup configuration was validated before startup"),
-    )
-    .await
+    let mut startup = startup.expect("server startup configuration was validated before startup");
+    let encryption_secret = open_compliance_core::server_secret::configure()?;
+    loop {
+        saved_settings::apply(&pool, encryption_secret.as_ref()).await?;
+        match server::serve(pool.clone(), startup).await? {
+            server::Ended::Stopped => return Ok(()),
+            server::Ended::Reload => startup = server::StartupConfig::load()?,
+        }
+    }
 }
 
 /// Applies this build's migrations and records that this release has served the database. A

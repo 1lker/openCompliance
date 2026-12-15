@@ -54,12 +54,14 @@ pub enum Purpose {
     NotificationDestinationUrl,
     /// The workspace custom webhook signing secrets.
     NotificationWebhookSecret,
+    /// The connector secrets (tokens, keys, passwords) an administrator saved in the app.
+    ConnectorSetting,
 }
 
 impl Purpose {
     /// Every AEAD sealing purpose.
     #[cfg(test)]
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::HandoffSigningKey,
         Self::GoogleRefreshToken,
         Self::SlackUserToken,
@@ -74,6 +76,7 @@ impl Purpose {
         Self::NotificationSmtpPassword,
         Self::NotificationDestinationUrl,
         Self::NotificationWebhookSecret,
+        Self::ConnectorSetting,
     ];
 
     /// The HKDF info string that binds a derived AES-256-GCM key to this use.
@@ -93,6 +96,7 @@ impl Purpose {
             Self::NotificationSmtpPassword => b"open-compliance/notification-smtp-password/v1",
             Self::NotificationDestinationUrl => b"open-compliance/notification-destination-url/v1",
             Self::NotificationWebhookSecret => b"open-compliance/notification-webhook-secret/v1",
+            Self::ConnectorSetting => b"open-compliance/connector-setting/v1",
         }
     }
 }
@@ -174,7 +178,8 @@ impl EncryptionSecret {
             | Purpose::GitlabToken
             | Purpose::NotificationSmtpPassword
             | Purpose::NotificationDestinationUrl
-            | Purpose::NotificationWebhookSecret => (!plain.is_empty()).then_some(()),
+            | Purpose::NotificationWebhookSecret
+            | Purpose::ConnectorSetting => (!plain.is_empty()).then_some(()),
         })
         .is_some()
     }

@@ -1431,7 +1431,7 @@ fn a_refused_scm_connector_leaves_the_scope_incomplete_so_neither_check_passes()
         assert_eq!(refused.sla.outcome, Outcome::InsufficientEvidence);
         for reason in [&refused.monitored.reason, &refused.sla.reason] {
             assert!(
-                reason.contains("gitlab") && reason.contains("refused"),
+                reason.contains("GitLab") && reason.contains("refused"),
                 "{reason}"
             );
         }
@@ -1472,6 +1472,40 @@ fn a_refused_scm_connector_leaves_the_scope_incomplete_so_neither_check_passes()
         Receipt::new(never_scanned).monitored.outcome,
         Outcome::Failed
     );
+
+    // A known overdue finding fails the remediation check, whatever connector was refused.
+    for refused in [&["github"][..], &["azure_devops", "bitbucket"][..]] {
+        let mut overdue = inputs(true, refused);
+        overdue.issues = vec![minimal_issue(
+            "overdue-critical",
+            "critical",
+            Some("package_vulnerability"),
+            false,
+            None,
+            now - ChronoDuration::days(45),
+            PROJECT_PAYMENTS_NPM_ID,
+        )];
+        let overdue = Receipt::new(overdue);
+        assert_eq!(overdue.sla.outcome, Outcome::Failed, "{refused:?}");
+        assert_eq!(
+            overdue.monitored.outcome,
+            Outcome::InsufficientEvidence,
+            "{refused:?}"
+        );
+    }
+
+    // The reason names every refused connector as a person knows it, never by its id.
+    let all = Receipt::new(inputs(
+        true,
+        &["github", "azure_devops", "bitbucket", "gitlab"],
+    ));
+    for reason in [&all.monitored.reason, &all.sla.reason] {
+        assert!(
+            reason.contains("GitHub, Azure DevOps, Bitbucket Cloud, GitLab"),
+            "{reason}"
+        );
+        assert!(!reason.contains("azure_devops"), "{reason}");
+    }
 
     // The operator's own repository list does not depend on the connectors.
     let override_settings = configured_settings(
@@ -3035,4 +3069,30 @@ fn self_managed_gitlab_url_override_isolates_provider_and_preserves_subpath() {
         gitlab_matched.monitored.repositories[0].target_ids,
         vec![TARGET_WEB_ID]
     );
+}
+
+#[test]
+fn the_receipt_records_every_refused_source_control_connector_of_the_workspace() {
+    use crate::{
+        connector_contract::Provider,
+        repository_scope::{ActiveScmConfig, ScmDeploymentScope},
+    };
+    let scope = ScmDeploymentScope {
+        refused: vec![
+            (Provider::Github, Some("northwind".to_owned())),
+            (Provider::AzureDevops, None),
+            (Provider::Bitbucket, Some("acme".to_owned())),
+            (Provider::Gitlab, Some("northwind".to_owned())),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        super::schedule::refused_scms(&scope.for_workspace("northwind")),
+        vec!["github", "azure_devops", "gitlab"]
+    );
+    assert_eq!(
+        super::schedule::refused_scms(&scope.for_workspace("acme")),
+        vec!["azure_devops", "bitbucket"]
+    );
+    assert!(super::schedule::refused_scms(&ActiveScmConfig::default()).is_empty());
 }

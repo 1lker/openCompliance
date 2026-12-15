@@ -748,8 +748,24 @@ fn every_connector_page_names_an_overlay_that_exists() {
 
     let server_setup = read_repo_file("apps/web/src/connectors/serverSetup.ts");
     assert!(
-        server_setup.contains("`deploy/compose/${provider.replaceAll(\"_\", \"-\")}.yaml`"),
+        server_setup.contains("overlay: provider.replaceAll(\"_\", \"-\")")
+            && server_setup.contains("`-f deploy/compose/${overlay}.yaml`"),
         "apps/web/src/connectors/serverSetup.ts changed how it names a connector's overlay; update this test"
+    );
+    // Connectors with more than one kind of credentials name each overlay by hand: each must exist.
+    let mut missing_choices = Vec::new();
+    for named in server_setup.split("overlay: \"").skip(1) {
+        let overlay = format!(
+            "deploy/compose/{}.yaml",
+            named.split('"').next().unwrap_or_default()
+        );
+        if !repo_root().join(&overlay).is_file() {
+            missing_choices.push(overlay);
+        }
+    }
+    assert!(
+        missing_choices.is_empty(),
+        "apps/web/src/connectors/serverSetup.ts names overlays that do not exist: {missing_choices:?}"
     );
 
     let guide = read_repo_file("docs/connector-setup.md");

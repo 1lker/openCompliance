@@ -123,6 +123,8 @@ When `in_scope_repositories` is unset or confirmed empty, Open Compliance automa
 1. **Connected code-host connectors:** Reads active, selected, non-archived repositories from every connected (non-disconnected) **GitHub**, **Azure DevOps**, **Bitbucket Cloud**, and **GitLab** connector in the same workspace, normalizing URLs and slugs across hosts (including Azure DevOps `/_git/` paths) to match Snyk targets.
 2. **Standalone Snyk fallback:** If no connected code-host connector has selected repositories, scope defaults to all discovered Snyk targets across accessible organizations.
 
+A code-host connector whose settings the server refused at startup (a missing or wrong setting turns off only that connector) cannot list its repositories, so neither step above knows them. While one is refused for this workspace, both checks record `insufficient_evidence` and name the connector, in step 1 and in the standalone fallback alike; fix its setting and restart the server, or list the repositories in `in_scope_repositories`. A refused connector whose settings name no valid workspace counts for every workspace, because it may hold any workspace's repositories.
+
 The resolved `expected_repositories` snapshot is stored in `snyk_runs.receipt` at collection time so offline replay never queries the database.
 
 ## What the checks decide
@@ -133,7 +135,7 @@ For each in-scope repository, Open Compliance matches discovered Snyk SCM target
 
 - **Pass:** Organization, target, and project listings completed with zero errors, at least one repository is in scope, `scan_window_days` is set, and every in-scope repository has a matching Snyk target where **every** active project was scanned within `scan_window_days`.
 - **Fail:** Complete organization and target listings prove an in-scope repository has no matching Snyk target, or a matching target with complete project listings has zero projects or only `inactive` projects (`never_scanned`).
-- **Insufficient evidence:** The token file is unreadable, Snyk returned `400`/`401`/`403`/`429`/`404`/`5xx` or a pagination gap, `scan_window_days` is unset, zero repositories or accessible organizations are in scope, or **any** active project on an in-scope repository has a missing scan timestamp or a scan older than `scan_window_days` (`stale_scan`; stale projects are named on the repository row and in the check observation).
+- **Insufficient evidence:** The token file is unreadable, Snyk returned `400`/`401`/`403`/`429`/`404`/`5xx` or a pagination gap, `scan_window_days` is unset, zero repositories or accessible organizations are in scope, a code-host connector's settings were refused at startup (above), or **any** active project on an in-scope repository has a missing scan timestamp or a scan older than `scan_window_days` (`stale_scan`; stale projects are named on the repository row and in the check observation).
 
 ### `snyk.critical-high-within-sla@1`
 
@@ -143,7 +145,7 @@ Evaluates open vulnerability issues filtered client-side to project-scoped activ
 - **Why ignore reason, actor, and expiry are not read:** `GET /orgs/{org_id}/issues` under the three read-only permissions returns only `attributes.ignored` and `relationships.ignore.data.id`. Reading ignore reason, actor, and expiry requires an additional Snyk permission (`org.project.ignore.read`), which Open Compliance intentionally does not request.
 - **Pass:** All organization, target, project, and issue listings completed cleanly, every in-scope repository has every active project scanned within `scan_window_days`, and zero SLA-counted open `critical` or `high` findings exceed `critical_days` or `high_days`.
 - **Fail:** At least one SLA-counted open `critical` or `high` finding (not accepted or marked false positive in Open Compliance) on an active project of an in-scope repository has been open longer than `critical_days` or `high_days`. Confirmed overdue findings always fail even when another organization had partial coverage.
-- **Insufficient evidence:** Any auth, permission (`org.project.snapshot.read`), rate-limit, pagination, or orphan-project error occurred; any in-scope repository is never scanned or has a stale active project (an empty issue list never passes without complete recent scanning); `scan_window_days` is unset on this rule; or an SLA-counted open critical/high finding exists while its deadline parameter (`critical_days` / `high_days`) is unset.
+- **Insufficient evidence:** Any auth, permission (`org.project.snapshot.read`), rate-limit, pagination, or orphan-project error occurred; any in-scope repository is never scanned or has a stale active project (an empty issue list never passes without complete recent scanning); `scan_window_days` is unset on this rule; a code-host connector's settings were refused at startup (above), unless a confirmed overdue finding already fails the check; or an SLA-counted open critical/high finding exists while its deadline parameter (`critical_days` / `high_days`) is unset.
 
 ## Vulnerabilities register integration
 
