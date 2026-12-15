@@ -73,8 +73,17 @@ function isActive(request: AuditRequest) {
  * The auditor's date. It always reads "Needed by"; only a missed date becomes a badge, and today
  * reads "Due today".
  */
-function NeededBy({ date, state, size }: { date: string; state: TimeState; size?: StatusTextSize }) {
-  return <DueText date={date} state={state === "due_soon" ? "none" : state} prefix="Needed by" size={size} />;
+function NeededBy({ date, state, size, hasLabel = true }: {
+  date: string;
+  state: TimeState;
+  size?: StatusTextSize;
+  /** False where a "Needed by" label already names the value. */
+  hasLabel?: boolean;
+}) {
+  return (
+    <DueText date={date} state={state === "due_soon" ? "none" : state}
+      prefix={hasLabel ? "Needed by" : undefined} size={size} />
+  );
 }
 
 function requestLabel(request: AuditRequest) {
@@ -460,7 +469,7 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
           <>Prepared by <PersonNameText name={personName(answer.preparedBy)} /></>,
           answer.sentAt
             ? (answer.singleOperator || !answer.sentBy
-              ? <>Sent <DateText value={answer.sentAt} withTime /> by the preparer, the only operator</>
+              ? <>Sent <DateText value={answer.sentAt} withTime /> by the only operator</>
               : <>Sent by <PersonNameText name={personName(answer.sentBy)} /> <DateText value={answer.sentAt} withTime /></>)
             : answer.discardedAt ? "Discarded" : "Not sent yet",
         ]} />
@@ -567,7 +576,11 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
   const waiting = WAITING_ON_ORGANIZATION.has(current.state);
   const canAnswer = operator && !locked && (current.state === "open" || current.state === "returned");
   const canDecide = !operator && !locked && current.state === "submitted" && lastSent !== undefined;
-  const canWithdraw = !operator && !locked && current.state !== "accepted" && current.state !== "withdrawn";
+  // While an answer waits for its decision the audit team accepts or returns it; withdrawing sits
+  // apart from those two choices.
+  const canWithdraw = !operator && !locked && isActive(current) && current.state !== "submitted";
+  const canSend = operator && !locked && pending !== undefined;
+  const hasActions = (operator && !locked && waiting) || canAnswer || canSend || canWithdraw || canDecide;
   const ownPending = pending !== undefined && pending.preparedBy.id === access.memberId;
 
   return (
@@ -578,7 +591,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
         isOpen
         onClose={onClose}
         isBusy={write.busy}
-        footer={(
+        footer={hasActions ? (
           <>
             {operator && !locked && waiting && <Button label="Assign" variant="secondary" onClick={() => setDrawer("assign")} />}
             {canAnswer && <Button label="Prepare answer" variant="primary" onClick={() => setDrawer("answer")} />}
@@ -607,7 +620,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
               </>
             )}
           </>
-        )}
+        ) : undefined}
       >
         <PeekBlock>
           <Facts
@@ -615,7 +628,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
             items={[
               { label: "State", value: <AuditRequestStateText state={current.state} /> },
               { label: "Needed by", value: current.auditorDueOn
-                ? <NeededBy date={current.auditorDueOn} state={current.dueState} /> : undefined },
+                ? <NeededBy date={current.auditorDueOn} state={current.dueState} hasLabel={false} /> : undefined },
               ...(operator ? [
                 { label: "Owner", value: current.owner
                   ? <Person person={current.owner} inline /> : isActive(current) ? "Nobody yet" : undefined },
@@ -741,7 +754,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
         />
       ) : (
         <ContentStack>
-          <InlineRow>
+          <InlineRow vAlign={narrow ? "end" : "center"}>
             {/* Four counted choices do not fit side by side on a phone, so they become a dropdown there. */}
             {narrow ? (
               <Selector label="Show requests" options={filterOptions} value={filter} onChange={chooseFilter} />
