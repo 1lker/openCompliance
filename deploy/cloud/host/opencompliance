@@ -53,6 +53,11 @@ cmd_status() {
     printf 'Last backup: %s\n' "$(find "$DATA/backups" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort | tail -1 | xargs -r basename || true)"
     printf 'Automatic updates: %s\n' "$OC_AUTO_UPDATE"
     printf 'Public demo: %s\n' "$OC_DEMO"
+    if [ -n "$CONNECTORS_ERROR" ]; then
+        printf 'Connectors: %s (fix %s, then run update)\n' "$CONNECTORS_ERROR" "$SETTINGS"
+    else
+        printf 'Connectors: %s\n' "${OC_CONNECTORS:-none}"
+    fi
 }
 
 cmd_setup_link() {
