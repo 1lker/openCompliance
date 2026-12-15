@@ -23,7 +23,7 @@ described at the top of [`deploy/cloud/test/upgrade-e2e.sh`](../deploy/cloud/tes
 | --- | --- |
 | Type | Technical restore |
 | Owner | ilker |
-| Where | A build VM (Docker 29) and a GitHub-hosted runner, same result |
+| Where | A build VM (Docker 29), four runs, and a GitHub-hosted runner, same result |
 | Versions | 0.1.0 (`d0346dc`) → 0.1.1 (`5f41de4`) → main (`66be0cb`) |
 | Data | The approval example (Open Compliance's own program): 396 tables at 0.1.0, 1,365 rows outside sign-in state and migration bookkeeping, with private evidence files |
 
@@ -39,15 +39,15 @@ server.
 
 1. The example's backup from 0.1.0 restored onto a fresh 0.1.0 server with every row.
 2. Each update took a backup with the old version's tools, moved the checkout to the image's commit
-   and restarted: 34 s each, backup included. No table lost a row; the database password and the
+   and restarted: 34 to 40 s each, backup included. No table lost a row; the database password and the
    encryption secret were kept. 0.1.1 added 11 tables (migrations 0252 to 0256).
 3. The last backup restored onto a new server with the kept encryption secret. `verify-recovery`
    reported `database: current`, `transientSignIn: absent`, `privateEvidence: verified` and
-   `encryptionSecret: not_referenced`. The new server was ready **69 s** after the rebuild started,
+   `encryptionSecret: not_referenced`. The new server was ready **69 to 73 s** after the rebuild started,
    images already pulled, with every row of the backup and collection paused until an administrator
    confirms it as production or drill.
 
-**Results.** Recovery point met (no change after the last backup was lost). Recovery time met: 69 s of
+**Results.** Recovery point met (no change after the last backup was lost). Recovery time met: about 70 s of
 the 30-minute target, plus the time to create a server and pull the image.
 
 **Findings and changes.**
@@ -58,8 +58,8 @@ the 30-minute target, plus the time to create a server and pull the image.
   `opencompliance update --verify` and `OC_VERIFY_IMAGE`.
 - The upgrade path between releases had never been tested end to end. The weekly Upgrade and restore
   workflow now runs it.
-- 0.1.1 and main have the same migrations, so going back from main to 0.1.1 works and is not a
-  downgrade of the schema; the test checks the refusal against the newest older version with other
-  migrations.
+- Going back is refused: 0.1.0 started on main's database stops with `Error: VersionMissing(252)`
+  (0.1.1 and main share their migrations, so main to 0.1.1 is not a schema downgrade). The message
+  does not yet say which versions are involved or what to do; it should.
 
 **Approval.** Pending a second person's review.
