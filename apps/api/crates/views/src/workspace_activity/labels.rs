@@ -48,6 +48,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("finding_template_created", "Message template created"),
+    ("finding_template_updated", "Message template updated"),
+    ("finding_template_deleted", "Message template deleted"),
     ("workspace_name_changed", "Workspace name changed"),
     ("api_token_created", "API token created"),
     ("api_token_revoked", "API token revoked"),
@@ -693,6 +696,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("isms_register_recorded", "ISMS register recorded"),
     (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
@@ -904,7 +908,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0289_ai_drafting.sql");
+        include_str!("../../../../migrations/0308_ai_drafting.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

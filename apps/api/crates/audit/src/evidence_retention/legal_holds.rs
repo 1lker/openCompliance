@@ -182,7 +182,7 @@ fn hold_matches_request(
     post,
     path = "/api/retention/legal-holds",
     operation_id = "placeLegalHold",
-    description = "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+    description = "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
     request_body = PlaceLegalHoldRequest,
     responses(
         (status = 201, description = "Legal hold placed, overriding retention until released", body = LegalHoldResponse),

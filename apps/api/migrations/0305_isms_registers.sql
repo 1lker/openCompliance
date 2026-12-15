@@ -1,23 +1,37 @@
--- An absent row is disabled. Changing the endpoint never carries a key forward.
-CREATE TABLE ai_drafting_settings (
-    workspace_id text PRIMARY KEY REFERENCES workspaces(id),
-    enabled boolean NOT NULL DEFAULT false,
-    base_url text NOT NULL CHECK (length(base_url) BETWEEN 1 AND 2048),
-    model text NOT NULL CHECK (length(model) BETWEEN 1 AND 200),
-    sealed_key bytea,
-    version bigint NOT NULL DEFAULT 1
-);
+-- Each write appends a complete snapshot. A competing writer cannot claim the same revision.
+CREATE SEQUENCE isms_register_record_ids;
 
--- Read boundary for the answer library. Only approved answers are eligible.
-CREATE TABLE ai_drafting_library_answers (
+CREATE TABLE isms_register_revisions (
     workspace_id text NOT NULL REFERENCES workspaces(id),
-    id text NOT NULL CHECK (length(id) BETWEEN 1 AND 160),
-    title text NOT NULL CHECK (length(title) BETWEEN 1 AND 500),
-    answer text NOT NULL CHECK (length(answer) BETWEEN 1 AND 16000),
-    approved boolean NOT NULL DEFAULT false,
-    PRIMARY KEY (workspace_id, id)
+    record_id bigint NOT NULL DEFAULT nextval('isms_register_record_ids'),
+    revision integer NOT NULL CHECK (revision > 0),
+    kind text NOT NULL CHECK (kind IN ('context','parties','roles','metrics')),
+    title text NOT NULL CHECK (length(title) BETWEEN 1 AND 160),
+    details text NOT NULL CHECK (length(details) BETWEEN 1 AND 2000),
+    response text NOT NULL CHECK (length(response) BETWEEN 1 AND 2000),
+    owner_member_id text NOT NULL,
+    review_on date NOT NULL,
+    status text NOT NULL CHECK (status IN ('draft','active','retired')),
+    -- Keep the control names as they were when this revision was recorded.
+    controls jsonb NOT NULL CHECK (jsonb_array_length(controls) <= 30),
+    review_note text CHECK (revision > 1 AND length(review_note) BETWEEN 1 AND 2000 OR review_note IS NULL),
+    actor_member_id text NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    request_id text NOT NULL,
+    request_digest bytea NOT NULL,
+    PRIMARY KEY (workspace_id, record_id, revision),
+    UNIQUE (workspace_id, actor_member_id, request_id)
 );
 
+ALTER SEQUENCE isms_register_record_ids OWNED BY isms_register_revisions.record_id;
+CREATE INDEX isms_register_latest ON isms_register_revisions
+    (workspace_id, kind, record_id, revision DESC);
+
+-- Keep all event kinds through 0303 and identify register changes by record ID.
+ALTER TABLE access_events ADD CONSTRAINT isms_register_target_check CHECK (
+    kind <> 'isms_register_recorded' OR
+    (audit_engagement_id IS NULL AND audit_item_id IS NOT NULL AND audit_item_id ~ '^[1-9][0-9]*$')
+);
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -143,7 +157,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_request_message_posted', 'audit_request_answer_prepared', 'audit_request_answer_sent',
     'audit_request_accepted', 'audit_request_returned', 'audit_request_withdrawn',
     'audit_request_attachment_read', 'fleet_collected', 'fleet_schedule_configured',
-    'program_profile_updated',
-    'ai_drafting_settings_read', 'ai_drafting_settings_saved',
-    'ai_drafting_test_requested', 'ai_policy_draft_requested', 'ai_answer_requested'
+    'program_profile_updated', 'finding_template_created', 'finding_template_updated',
+    'finding_template_deleted', 'isms_register_recorded'
 ));

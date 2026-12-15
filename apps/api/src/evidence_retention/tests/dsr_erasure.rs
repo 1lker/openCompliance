@@ -1670,3 +1670,224 @@ async fn privacy_only_compliance_manager_cannot_erase_unreadable_activity_or_peo
     assert_eq!(st, StatusCode::OK, "{admin_ok}");
     assert_eq!(admin_ok["tombstones"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_contacts_are_erased_across_history_and_retained_individually() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+    let mut body = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"vendor-new",
+        "name":"Hosting","service":"Hosting","country":"Canada","ownerMemberId":"operator",
+        "dataShared":"none","processingRole":"none",
+        "contacts":[{"name":"Alex","email":"alex@example.invalid"},{"name":"Sam","phone":"123"}]
+    });
+    let (status, created) = send_json(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        &operator,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let vendor = &created["vendor"];
+    let id = vendor["id"].as_str().unwrap();
+    let path = format!("/api/vendors/{id}");
+    let target = &vendor["contacts"][0]["recordId"];
+    let other = &vendor["contacts"][1]["recordId"];
+    assert_ne!(target, other);
+    body["requestId"] = json!("vendor-reorder");
+    body["expectedRevision"] = json!(1);
+    body["contacts"].as_array_mut().unwrap().reverse();
+    let (status, edited) = send_json(
+        &app,
+        Method::POST,
+        &format!("{path}/revisions"),
+        &operator,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert_eq!(&edited["vendor"]["contacts"][1]["recordId"], target);
+
+    let (status, dsr) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,"memberId":"operator","requestId":"vendor-dsr",
+            "receivedOn":"2026-03-10","intakeChannel":"email","processingRole":"controller",
+            "requesterType":"employee","requestTypes":["erasure"],"summary":"Erase vendor contact",
+            "ownerMemberId":"operator"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dsr}");
+    let dsr_id = dsr["request"]["id"].as_str().unwrap();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"erase-contact",
+            "targets":[{"evidenceClass":"people_records","recordId":target}]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(&erased["tombstones"][0]["recordId"], target);
+    for url in [
+        "/api/vendors".to_owned(),
+        path.clone(),
+        format!("{path}/revisions"),
+    ] {
+        let (status, result) = send_json(&app, Method::GET, &url, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{result}");
+        assert!(!result.to_string().contains("alex@example.invalid"));
+        assert!(result.to_string().contains("Sam"));
+    }
+
+    // A live contact that predates the rule by more than its entire window stays live.
+    sqlx::query(
+        "UPDATE vendor_contacts SET recorded_at = statement_timestamp() - interval '120 days'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rule = |days: i32| {
+        json!({
+            "workspaceId":workspace,"memberId":"operator","retentionDays":days
+        })
+    };
+    let rules_path = "/api/retention/rules/people_records";
+    let (status, result) =
+        send_json(&app, Method::PUT, rules_path, &operator, Some(rule(90))).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    let run = |request: &str| {
+        json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":request,
+            "evidenceClass":"people_records"
+        })
+    };
+    let (status, result) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(run("live-contact")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    assert_eq!(result["deletedCount"], 0);
+    assert_contact_clock(&pool, &workspace, None).await;
+
+    // Offboarding starts the clock at the transition, even with a backdated end date.
+    let (status, ended) = send_json(
+        &app,
+        Method::POST,
+        &format!("{path}/offboarding"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId":"operator", "requestId":"end-contact",
+            "expectedRevision":2, "endedOn":"2025-01-01","dataDisposition":"deleted",
+            "confirmation":"Deletion confirmed"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ended}");
+    assert_contact_clock(&pool, &workspace, Some(90)).await;
+    let (status, reopened) = send_json(
+        &app,
+        Method::POST,
+        &format!("{path}/reopen"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId":"operator","requestId":"reopen-contact",
+            "expectedRevision":3,"reason":"Renewed contract"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reopened}");
+    assert_eq!(&reopened["vendor"]["contacts"][0]["recordId"], other);
+    assert_contact_clock(&pool, &workspace, None).await;
+
+    let revisions = format!("{path}/revisions");
+    for (revision, contacts, days) in [
+        (4, json!([]), Some(90)),
+        (5, json!([{"name":"Sam","phone":"123"}]), None),
+        (6, json!([]), Some(90)),
+    ] {
+        body["requestId"] = json!(format!("contact-list-{revision}"));
+        body["expectedRevision"] = json!(revision);
+        body["contacts"] = contacts;
+        let (status, result) = send_json(
+            &app,
+            Method::POST,
+            &revisions,
+            &operator,
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{result}");
+        if days.is_none() {
+            assert_eq!(&result["vendor"]["contacts"][0]["recordId"], other);
+        }
+        assert_contact_clock(&pool, &workspace, days).await;
+    }
+
+    // Shortening the rule makes a contact removed 60 days ago eligible.
+    sqlx::query(
+        "UPDATE vendor_contacts SET inactive_at = statement_timestamp() - interval '60 days'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, result) =
+        send_json(&app, Method::PUT, rules_path, &operator, Some(rule(30))).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    let (status, result) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(run("expire-contact")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    assert_eq!(&result["tombstones"][0]["recordId"], other);
+    let (status, detail) = send_json(&app, Method::GET, &path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["vendor"]["contacts"], json!([]));
+    let history = detail["revisions"].as_array().unwrap();
+    assert_eq!(history.len(), 7);
+    assert!(
+        history
+            .iter()
+            .all(|revision| revision["contacts"] == json!([]))
+    );
+}
+
+async fn assert_contact_clock(pool: &PgPool, workspace: &str, days: Option<i32>) {
+    let valid: bool = sqlx::query_scalar(
+        "SELECT CASE WHEN $2::integer IS NULL THEN inactive_at IS NULL AND retention_due_at IS NULL
+                ELSE inactive_at > statement_timestamp() - interval '1 day'
+                    AND retention_due_at = inactive_at + make_interval(days => $2)
+                END FROM vendor_contacts WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .bind(days)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert!(valid, "expected contact retention window {days:?}");
+}

@@ -93,7 +93,7 @@ test("pages older signing keys with Pagination across pages and back", async ({ 
     return route.fulfill({ json: { access: operator, configured: true, keys: [keyNewest, keySecond], nextAfter: "3" } });
   });
 
-  await page.goto("/setup-check");
+  await page.goto("/settings/workspace?section=audits");
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const list = signing.getByRole("list", { name: "Signing keys" });
   const pager = signing.getByRole("navigation", { name: "Signing key pages" });
@@ -152,7 +152,7 @@ test("keeps already-shown signing keys when a later page fails and retries that 
     return route.fulfill({ json: { access: operator, configured: false, keys: [keySecond], nextAfter: "3" } });
   });
 
-  await page.goto("/setup-check");
+  await page.goto("/settings/workspace?section=audits");
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const list = signing.getByRole("list", { name: "Signing keys" });
   const pager = signing.getByRole("navigation", { name: "Signing key pages" });
@@ -190,7 +190,7 @@ test("retries an initial signing keys load failure from a titled error banner", 
     return route.fulfill({ json: { access: operator, configured: true, keys: [keyNewest], nextAfter: null } });
   });
 
-  await page.goto("/setup-check");
+  await page.goto("/settings/workspace?section=audits");
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const alertBanner = page.getByRole("main").getByRole("alert").filter({ hasText: "Signing keys could not be loaded" });
   await expect(alertBanner).toBeVisible();
@@ -225,7 +225,7 @@ test("keeps Pagination when a later page is empty and returns to page 1 after ro
     });
   });
 
-  await page.goto("/setup-check");
+  await page.goto("/settings/workspace?section=audits");
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const pager = signing.getByRole("navigation", { name: "Signing key pages" });
 
@@ -268,7 +268,7 @@ const outOfScopeSigningKeyReplies: ReadonlyArray<{
 ];
 
 for (const { kind, reply } of outOfScopeSigningKeyReplies) {
-  test(`a signing keys reply with ${kind} hides the signing keys section without wiping out setup check probes or looping session checks`, async ({ page }) => {
+  test(`a signing keys reply with ${kind} hides the signing keys section without running setup probes or looping session checks`, async ({ page }) => {
     await page.clock.install();
     let sessionReads = 0;
     let setupCheckReads = 0;
@@ -299,10 +299,7 @@ for (const { kind, reply } of outOfScopeSigningKeyReplies) {
       return route.fulfill(reply);
     });
 
-    await page.goto("/setup-check");
-    await page.getByRole("region", { name: "Setup check", exact: true }).getByRole("button", { name: "Show full check", exact: true }).click();
-    const signInProbes = page.getByRole("list", { name: "Sign-in items" });
-    await expect(signInProbes.getByText("Identity provider")).toBeVisible();
+    await page.goto("/settings/workspace?section=audits");
     await expect.poll(() => signingKeyReads).toBeGreaterThanOrEqual(1);
     const signing = page.getByRole("region", { name: "Audit handoff signing" });
     await expect(signing).toHaveCount(0);
@@ -310,9 +307,9 @@ for (const { kind, reply } of outOfScopeSigningKeyReplies) {
     await page.clock.fastForward(300);
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     expect(sessionReads).toBe(1);
-    expect(setupCheckReads).toBe(1);
+    expect(setupCheckReads).toBe(0);
     expect(signingKeyReads).toBe(1);
-    await expect(signInProbes.getByText("Identity provider")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Audits", level: 1 })).toBeVisible();
     await expect(signing).toHaveCount(0);
   });
 }

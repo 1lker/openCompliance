@@ -287,3 +287,190 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
     assert_eq!(refused["error"], "vendor_ended");
     assert_eq!(s.reader.reads.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signals_showed() {
+    let s = signals_fixture().await;
+    let vendor =
+        s.fx.create("signals-review", "Litware Mail", "none", "none")
+            .await;
+    let vendor = s.fx.tier(&vendor, "no", "no").await;
+    let (status, approved) = s.fx.approve(&vendor, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let vendor = approved["vendor"].clone();
+    for domain in ["fresh.example", "stale.example"] {
+        let (status, body) = s.add(&vendor, domain).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    sqlx::query(
+        "UPDATE vendor_signal_domains
+         SET read_at = read_at - interval '2 minutes',
+             signals = jsonb_set(signals, '{readAt}', to_jsonb(to_char((read_at - interval '2 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')))
+         WHERE workspace_id = $1 AND domain = 'stale.example'",
+    )
+    .bind(&s.fx.workspace)
+    .execute(&s.fx.pool)
+    .await
+    .unwrap();
+    s.reader.domains.lock().unwrap().clear();
+
+    let review = |request: &str| {
+        json!({
+            "workspaceId":s.fx.workspace,"memberId":"priya","requestId":request,
+            "expectedRevision":vendor["revision"],"reviewedOn":s.fx.today.to_string(),
+            "decision":"continue"
+        })
+    };
+    let path = format!("{VENDORS}/{}/reviews", vendor["id"].as_str().unwrap());
+    let (status, recorded) = call(
+        &s.app,
+        &path,
+        Some(&s.fx.operator),
+        Some(review("signals-review-record")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(*s.reader.domains.lock().unwrap(), ["stale.example"]);
+    let kept = &recorded["review"]["publicSignals"];
+    assert_eq!(
+        (kept["met"].clone(), kept["total"].clone()),
+        (json!(2), json!(4)),
+        "{kept}"
+    );
+    let (status, signals) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{signals}");
+    let time = |value: &Value| {
+        value
+            .as_str()
+            .unwrap()
+            .parse::<chrono::DateTime<Utc>>()
+            .unwrap()
+    };
+    let oldest = signals["domains"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|domain| time(&domain["signals"]["readAt"]))
+        .min()
+        .unwrap();
+    // The column keeps microseconds; the stored signals keep the reader's own clock.
+    assert!(
+        (time(&kept["readAt"]) - oldest).abs() < chrono::TimeDelta::milliseconds(1),
+        "the review keeps the oldest read: {kept} {oldest}"
+    );
+    assert!(
+        Utc::now() - oldest < chrono::TimeDelta::seconds(60),
+        "the stale domain was read again, so the oldest read is fresh"
+    );
+
+    // The same request again is the same review: nothing is read, nothing changes.
+    let (status, replayed) = call(
+        &s.app,
+        &path,
+        Some(&s.fx.operator),
+        Some(review("signals-review-record")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["review"]["publicSignals"], *kept);
+    assert_eq!(s.reader.domains.lock().unwrap().len(), 1);
+
+    // A vendor that lists no domain keeps no signals with its review.
+    let bare =
+        s.fx.create("signals-review-bare", "Litware Files", "none", "none")
+            .await;
+    let bare = s.fx.tier(&bare, "no", "no").await;
+    let (status, approved) = s.fx.approve(&bare, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let (status, recorded) =
+        s.fx.review(&approved["vendor"], "signals-review-bare-record", json!({}))
+            .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(recorded["review"]["publicSignals"], Value::Null);
+}
+
+/// Never answers: a vendor host that drops the connection.
+struct Silent;
+
+impl PublicSignalReader for Silent {
+    fn read<'a>(&'a self, _domain: &'a str) -> BoxFuture<'a, DomainSignals> {
+        Box::pin(futures_util::future::pending())
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_review_is_recorded_with_the_stored_read_when_a_domain_does_not_answer_and_a_refused_one_reads_nothing()
+ {
+    let s = signals_fixture().await;
+    let vendor =
+        s.fx.create("signals-silent", "Litware Chat", "none", "none")
+            .await;
+    let vendor = s.fx.tier(&vendor, "no", "no").await;
+    let (status, approved) = s.fx.approve(&vendor, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let vendor = approved["vendor"].clone();
+    let (status, body) = s.add(&vendor, "silent.example").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "UPDATE vendor_signal_domains SET read_at = read_at - interval '2 minutes'
+         WHERE workspace_id = $1 AND domain = 'silent.example'",
+    )
+    .bind(&s.fx.workspace)
+    .execute(&s.fx.pool)
+    .await
+    .unwrap();
+    let stored: chrono::DateTime<Utc> = sqlx::query_scalar(
+        "SELECT read_at FROM vendor_signal_domains WHERE workspace_id = $1 AND domain = 'silent.example'",
+    )
+    .bind(&s.fx.workspace)
+    .fetch_one(&s.fx.pool)
+    .await
+    .unwrap();
+    let path = format!("{VENDORS}/{}/reviews", vendor["id"].as_str().unwrap());
+    let review = |request: &str, reviewed_on: String| {
+        json!({
+            "workspaceId":s.fx.workspace,"memberId":"priya","requestId":request,
+            "expectedRevision":vendor["revision"],"reviewedOn":reviewed_on,"decision":"continue"
+        })
+    };
+
+    // A review refused before anything is read reads nothing.
+    s.reader.domains.lock().unwrap().clear();
+    let tomorrow = (s.fx.today + Days::new(1)).to_string();
+    let (status, refused) = call(
+        &s.app,
+        &path,
+        Some(&s.fx.operator),
+        Some(review("signals-silent-tomorrow", tomorrow)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["error"], "review_date_in_future");
+    assert!(s.reader.domains.lock().unwrap().is_empty());
+
+    let silent: Arc<dyn PublicSignalReader> = Arc::new(Silent);
+    let app = s.fx.app.clone().layer(Extension(silent));
+    let started = std::time::Instant::now();
+    let (status, recorded) = call(
+        &app,
+        &path,
+        Some(&s.fx.operator),
+        Some(review("signals-silent-record", s.fx.today.to_string())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(8),
+        "{:?}",
+        started.elapsed()
+    );
+    let kept = &recorded["review"]["publicSignals"];
+    let read_at = kept["readAt"]
+        .as_str()
+        .unwrap()
+        .parse::<chrono::DateTime<Utc>>()
+        .unwrap();
+    assert_eq!(read_at, stored, "the review keeps the stored read: {kept}");
+}

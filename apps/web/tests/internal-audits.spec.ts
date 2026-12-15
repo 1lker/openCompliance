@@ -1280,7 +1280,7 @@ test("overdue management reviews and corrective actions appear in Overview and M
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
     json: { access: operator, scope: "mine", asOf: "2026-12-06", totalOverdue: 0, requests: [], nextAfter: null },
   }));
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       access: operator,
       asOf: "2026-12-06T12:00:00Z",
@@ -2685,7 +2685,7 @@ test("assigned owner saves edits to a corrective action that already has a due r
   })]);
 });
 
-test("Audits inner sidebar lists all six sections and switches governance sections without a stacked switcher", async ({ page }) => {
+test("Audits inner sidebar lists all seven sections and switches governance sections without a stacked switcher", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
@@ -2701,7 +2701,7 @@ test("Audits inner sidebar lists all six sections and switches governance sectio
   await expect(auditsNav).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "Internal audit sections" })).toHaveCount(0);
-  await expect(auditsNav.getByRole("link")).toHaveCount(6);
+  await expect(auditsNav.getByRole("link")).toHaveCount(7);
   await expect(auditsNav.getByRole("link", { name: "Audit engagements", exact: true })).toHaveAttribute(
     "href",
     "/audits/engagements",
@@ -2725,6 +2725,10 @@ test("Audits inner sidebar lists all six sections and switches governance sectio
   await expect(auditsNav.getByRole("link", { name: "Access reviews", exact: true })).toHaveAttribute(
     "href",
     "/audits/access-reviews",
+  );
+  await expect(auditsNav.getByRole("link", { name: "Questionnaires", exact: true })).toHaveAttribute(
+    "href",
+    "/audits/questionnaires",
   );
   await expect(auditsNav.getByRole("link", { name: "External findings", exact: true })).toHaveAttribute(
     "href",

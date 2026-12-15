@@ -31,6 +31,7 @@ import {
   reviewDocumentUploadTitles,
   type ReviewDocumentKind,
 } from "./DocumentField";
+import { publicSignalsKey } from "./publicSignals";
 import { vendorKeys, vendorQuestionnaireDraftQuery, vendorReviewQuestionsQuery } from "./queries";
 import {
   canReadReviewQuestions,
@@ -764,6 +765,8 @@ export function ReviewDrawer({
         queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendor.id),
         exact: true,
       });
+      // Recording reads the vendor's stale domains again.
+      void queryClient.invalidateQueries({ queryKey: publicSignalsKey(access, vendor.id), exact: true });
       onSaved(`Review of ${vendor.name} recorded.`);
     });
   }

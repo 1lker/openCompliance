@@ -107,9 +107,11 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/retention/records/{evidence_class}/{record_id}/status": "active holders blocking one evidence record's deletion are bounded by that single record's pins, open engagements, publications and holds",
 };
 
-/** Lists that page by a 1-based page number of a fixed size, with the total, instead of a cursor. */
+/** Lists that use fixed-size numbered pages and report a total or whether more rows remain. */
 const PAGED_BY_NUMBER: Record<string, string> = {
+  "/api/iso-27001/registers": "30 current records or revisions per zero-based page, with hasMore for the next page",
   "/api/program/people": "50 people a page, by name",
+  "/api/program/people/org-chart": "50 active people a page, by manager and department",
   "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",
 };
 

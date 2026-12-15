@@ -260,7 +260,7 @@ async function parseErrorResponse(response: Response): Promise<ApiError | Indepe
   return new ApiError(response.status, code, payload);
 }
 
-async function requestScopedJson(
+export async function requestScopedJson(
   path: string,
   access: WorkspaceAccess,
   init: RequestInit,

@@ -153,6 +153,9 @@ function createTrustCenterHarness() {
       subprocessors: liveSubprocessors,
       frameworks: [],
       ndaRequired: false,
+      contactEmail: null,
+      privacyUrl: null,
+      links: [],
     };
   }
 

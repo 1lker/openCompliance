@@ -253,9 +253,18 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
     || (canMoveDueDate !== undefined && typeof canMoveDueDate !== "boolean")) {
     throw new MyWorkScopeError();
   }
+  // Older queues and standalone checks have no account. Never infer one from the subject.
+  const account = value.checkAccount;
+  const checkAccount = (kind === "failed_check" || kind === "insufficient_evidence")
+    && checkId && !selfReported
+    && isRecord(account) && isText(account.provider) && Object.hasOwn(connectionViews, account.provider)
+    && isText(account.targetId) && typeof account.targetName === "string" && !account.targetName.includes("\0")
+    ? { provider: account.provider as ConnectorProvider, targetId: account.targetId, targetName: account.targetName }
+    : undefined;
   const decodedOwner = decodeOwner(owner);
   return {
     kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince, count,
+    ...(checkAccount ? { checkAccount } : {}),
     ...(selfReported ? { selfReported } : {}),
     ...(decodedOwner !== undefined ? { owner: decodedOwner } : {}),
     ...(typeof ownerActive === "boolean" ? { ownerActive } : {}),

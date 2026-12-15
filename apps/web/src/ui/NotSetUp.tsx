@@ -6,13 +6,13 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import { viewForPath } from "../routes/paths";
-import { views } from "../workspace-nav";
+import { serverHealthHref } from "../settings/links";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
 
 /** Who can set a capability up, and where an operator sees what is missing. */
-const OPERATOR_ADVICE = "Your server administrator sets this up. Workspace settings lists what is missing.";
+const OPERATOR_ADVICE = "Your server administrator sets this up. Server health lists what is missing.";
 const OPERATOR_ON_SETUP_CHECK_ADVICE = "Your server administrator sets this up.";
 const MEMBER_ADVICE = "Ask an operator of this workspace to have the server administrator set it up.";
 const DEMO_ADVICE = "Your server administrator sets this up in a private workspace.";
@@ -41,7 +41,7 @@ export type NotSetUpProps = {
    * Set `false` for capabilities Setup check does NOT probe (Slack, Scheduled collection,
    * Audit handoff signing, Email/webhook notifications, Follow-up drafting): suppresses the
    * `Open Workspace settings` link and uses plain server-administrator advice instead of
-   * `"Workspace settings lists what is missing."`.
+   * `"Server health lists what is missing."`.
    */
   inSetupCheck?: boolean;
   /**
@@ -134,7 +134,7 @@ export function NotSetUp({
       <Text color="secondary">{consequence}</Text>
       <Text color="secondary">{advice}</Text>
       {offerGuide && <HStack><Link href={setupGuideHref} isExternalLink hasUnderline>Open setup guide</Link></HStack>}
-      {offerSetupCheck && <HStack><Link href={views["setup-check"].href} hasUnderline>Open Workspace settings</Link></HStack>}
+      {offerSetupCheck && <HStack><Link href={serverHealthHref} hasUnderline>Open Workspace settings</Link></HStack>}
     </VStack>
   );
 }

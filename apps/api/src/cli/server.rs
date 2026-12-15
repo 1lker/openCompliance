@@ -15,7 +15,7 @@ use crate::{
     evidence_store::EvidenceStore,
     first_setup, github_inventory, github_routes, handoff_package, installation_identity, my_work,
     notifications, oidc_routes, ops_metrics, platform_migration,
-    route_guard_app::{app, trust_center_site},
+    route_guard_app::{app, trust_center_site, with_mailer},
     runtime_config::{
         DEFAULT_BIND, RuntimeAccess, environment_evidence_store, runtime_access_configuration,
     },
@@ -215,11 +215,15 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
         eprintln!("{}", first_setup::announcement(&link));
     }
 
-    let router = app(state.clone(), Path::new(&web_dist));
+    let mailer = notifications::mailer::mailer(&notifications::config::configure_runtime(
+        state.access.origin(),
+    )?);
+    let router = with_mailer(app(state.clone(), Path::new(&web_dist)), mailer.as_ref());
     let (stop, _) = watch::channel(false);
     let trust_center_server = match (
         trust_center_listener,
-        trust_center_site(state.clone(), Path::new(&web_dist)),
+        trust_center_site(state.clone(), Path::new(&web_dist))
+            .map(|site| with_mailer(site, mailer.as_ref())),
     ) {
         (Some(listener), Some(site)) => Some(serve_site(listener, site, &stop)),
         _ => None,

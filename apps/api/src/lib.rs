@@ -98,6 +98,7 @@ mod qualys_vmdr;
 mod remediation_tasks;
 mod render_connector;
 mod rippling;
+mod security_questionnaires;
 mod setup_checklist;
 mod signin_throttle;
 mod slack_connector;

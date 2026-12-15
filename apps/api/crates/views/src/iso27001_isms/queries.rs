@@ -45,6 +45,10 @@ pub(super) struct TreatmentItemSummaryRow {
 
 #[derive(FromRow)]
 pub(super) struct ClauseRegisterCounts {
+    pub(super) context_count: i64,
+    pub(super) parties_count: i64,
+    pub(super) roles_count: i64,
+    pub(super) metrics_count: i64,
     pub(super) scope_entries_active: i64,
     pub(super) active_scope_periods: i64,
     pub(super) policies_total: i64,
@@ -91,7 +95,15 @@ pub(super) async fn read_clause_register_counts(
     workspace_id: &str,
 ) -> Result<ClauseRegisterCounts, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT
+        "WITH registers AS (
+            SELECT kind, count(*) AS total FROM isms_register_revisions
+            WHERE workspace_id = $1 AND revision = 1 GROUP BY kind
+         )
+         SELECT
+            COALESCE((SELECT total FROM registers WHERE kind = 'context'), 0) AS context_count,
+            COALESCE((SELECT total FROM registers WHERE kind = 'parties'), 0) AS parties_count,
+            COALESCE((SELECT total FROM registers WHERE kind = 'roles'), 0) AS roles_count,
+            COALESCE((SELECT total FROM registers WHERE kind = 'metrics'), 0) AS metrics_count,
             (SELECT count(*)::bigint FROM program_scope_entries e
              WHERE e.workspace_id = $1 AND program_scope_entry_active(e.workspace_id, e.id))
                 AS scope_entries_active,

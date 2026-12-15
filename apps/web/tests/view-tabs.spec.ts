@@ -106,7 +106,7 @@ test("the queue's views are link tabs with the filters and count on the same row
 
   // Filters and count: one row with the tabs, at its right end.
   const filters = page.getByRole("search", { name: "Filter work queue" });
-  const count = page.getByText(/^1 item · As of /);
+  const count = page.getByRole("button", { name: "Overdue 1" });
   const tabsBox = (await tabs.boundingBox())!;
   const filtersBox = (await filters.boundingBox())!;
   const countBox = (await count.boundingBox())!;

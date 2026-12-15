@@ -1,0 +1,72 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { sameMemberScope } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { isNonBlankString, isNonNegativeSafeInteger, isRecord } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
+import { peopleKeys } from "./queries";
+import type { components } from "../generated/schema";
+
+export type ChartPerson = components["schemas"]["OrgChartPerson"];
+
+function isDirectoryId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
+}
+
+function isChartPerson(value: unknown): value is ChartPerson {
+  return isRecord(value) && isDirectoryId(value.id) && isNonBlankString(value.displayName)
+    && (value.managerId === null ? value.managerName === null && value.managerEmail === null
+      : isDirectoryId(value.managerId) && isNonBlankString(value.managerName)
+        && (value.managerEmail === null || isNonBlankString(value.managerEmail)))
+    && (value.department === null || isNonBlankString(value.department))
+    && (value.email === null || isNonBlankString(value.email))
+    && isNonNegativeSafeInteger(value.page) && value.page > 0;
+}
+
+async function readChart(access: WorkspaceAccess, q: string, page: number, signal: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (q) params.set("q", q);
+  const response = await fetch(`/api/program/people/org-chart?${params}`, { signal, cache: "no-store" });
+  const data: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiError(response.status, errorCodeFromPayload(data), data);
+  if (!isRecord(data) || !isRecord(data.access)
+    || !sameMemberScope(data.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)) {
+    throw new ControlScopeError();
+  }
+  if (typeof data.hasMore !== "boolean" || !Array.isArray(data.people) || !data.people.every(isChartPerson)) throw new Error("Invalid organisation chart");
+  return { groups: chartTeams(data.people), count: data.people.length, hasMore: data.hasMore };
+}
+
+export function orgChartQuery(access: WorkspaceAccess, q: string, page: number) {
+  return queryOptions({
+    queryKey: [...peopleKeys.all(access), "org-chart", q, page] as const,
+    queryFn: ({ signal }) => readChart(access, q, page, withRequestTimeout(signal)),
+  });
+}
+
+type Team = {
+  manager: { id: string; displayName: string; email: string | null } | null;
+  departments: Map<string | null, ChartPerson[]>;
+  count: number;
+};
+
+function chartTeams(people: ChartPerson[]) {
+  const teams = new Map<string | null, Team>();
+  for (const person of people) {
+    const key = person.managerId;
+    let team = teams.get(key);
+    if (!team) {
+      const manager = key && person.managerName
+        ? { id: key, displayName: person.managerName, email: person.managerEmail } : null;
+      team = { manager, departments: new Map(), count: 0 };
+      teams.set(key, team);
+    }
+    const department = person.department?.trim() || null;
+    const reports = team.departments.get(department) ?? [];
+    reports.push(person);
+    team.departments.set(department, reports);
+    team.count++;
+  }
+  return Array.from(teams.values());
+}
