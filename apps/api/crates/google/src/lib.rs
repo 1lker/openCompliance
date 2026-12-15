@@ -6,7 +6,8 @@ pub mod google_schedule;
 mod routes;
 
 use open_compliance_connectors::{
-    admin_roster, connector_contract, connector_inventory, hr_roster, test_settings,
+    admin_roster, asset_inventory, connector_contract, connector_inventory, hr_roster,
+    test_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, oidc_store, people,

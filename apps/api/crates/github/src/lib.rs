@@ -15,7 +15,8 @@ pub mod portable_bundle;
 mod routes;
 
 use open_compliance_connectors::{
-    checks, collection_catch_up, connector_contract, connector_inventory, hr_roster, test_settings,
+    asset_inventory, checks, collection_catch_up, connector_contract, connector_inventory,
+    hr_roster, test_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, evidence_store, oidc_store,

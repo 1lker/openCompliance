@@ -1326,6 +1326,412 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/assets": {
+      "get": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "listAssets",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetKind"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetState"
+            }
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "A list of assets that need a decision.",
+              "enum": [
+                "unowned",
+                "unscoped",
+                "review_due"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the name, any case.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Where the page starts, from the previous page's `nextOffset`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of the asset inventory, how many assets need each decision, and the last sync of every source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter is not one the list knows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "recordAsset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The manual asset this member already recorded for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The manual asset, recorded once for its request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is empty, too long or malformed, or a tag is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The owner is not an internal member, or the scope entry is not an active entry of this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request ID was used for a different asset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/{id}": {
+      "get": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "readAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The asset and its history, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "updateAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The asset with its owner, scope entry and classification as sent; each change is in its history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is too long or malformed, a tag is not allowed, a provider asset was given a description or review date, or a manual one none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset, or an owner or scope entry the request changes to is not an internal member or not an active entry of this workspace; an owner who left or a scope entry that ended stays until the request changes it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The asset is retired, or a GitHub repository was sent a scope entry other than the one its decision on the GitHub repositories screen gives it (`connector_scope_set_by_repository_selection`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/{id}/retire": {
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "retireAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The asset, retired: the program no longer covers it and no sync brings it back; retiring a retired asset changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
     "/api/audit-engagements": {
       "get": {
         "tags": [
@@ -33299,7 +33705,7 @@
         "tags": [
           "data_subject_requests"
         ],
-        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "executeDataSubjectRequestErasure",
         "parameters": [
           {
@@ -66630,7 +67036,7 @@
         "tags": [
           "evidence_retention::legal_holds"
         ],
-        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "placeLegalHold",
         "requestBody": {
           "content": {
@@ -66982,7 +67388,7 @@
           {
             "name": "record_id",
             "in": "path",
-            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
+            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
             "required": true,
             "schema": {
               "type": "string"
@@ -80261,6 +80667,472 @@
           "risk_mitigated",
           "disproportionate_effort_public_notice"
         ]
+      },
+      "Asset": {
+        "type": "object",
+        "description": "One asset.",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "state",
+          "classification",
+          "details",
+          "firstSeenAt",
+          "lastSeenAt",
+          "changedAt"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "classification": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "connectorScope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetConnectorScope",
+                "description": "A GitHub repository's decision on the GitHub repositories screen, where its scope is\ndecided; absent until that screen decides it, and for every other asset."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "object",
+            "description": "What the provider reports about it, such as an account's two-step verification state."
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssetKind"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connector that lists it; absent for a manual asset."
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's immutable ID for it; absent for a manual asset."
+          },
+          "reviewDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When a member reviews a manual asset next."
+          },
+          "scopeEntry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetScopeEntry",
+                "description": "The scope entry it sits in. A GitHub repository's comes from its decision on the GitHub\nrepositories screen."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssetState"
+          }
+        }
+      },
+      "AssetConnectorDecision": {
+        "type": "string",
+        "description": "What the GitHub repositories screen decided for a repository.",
+        "enum": [
+          "selected",
+          "out_of_scope"
+        ]
+      },
+      "AssetConnectorScope": {
+        "type": "object",
+        "description": "A GitHub repository's scope decision on the GitHub repositories screen. The inventory shows it\nand never makes a second one.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/AssetConnectorDecision"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the repository is out of scope."
+          }
+        }
+      },
+      "AssetCounts": {
+        "type": "object",
+        "description": "How many assets need each decision, across the inventory.",
+        "required": [
+          "total",
+          "repositories",
+          "accounts",
+          "devices",
+          "systems",
+          "notSeen",
+          "unowned",
+          "unscoped",
+          "reviewDue"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "devices": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notSeen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "repositories": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reviewDue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "systems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unowned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unscoped": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AssetDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "asset",
+          "history"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetEvent"
+            }
+          }
+        }
+      },
+      "AssetEvent": {
+        "type": "object",
+        "description": "One entry of an asset's history.",
+        "required": [
+          "id",
+          "at",
+          "event"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "event": {
+            "type": "string",
+            "description": "appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,\nscope_assigned, classified, described, review_scheduled or retired."
+          },
+          "id": {
+            "type": "string"
+          },
+          "member": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who decided it; absent for what a sync observed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AssetKind": {
+        "type": "string",
+        "description": "What an asset is.",
+        "enum": [
+          "repository",
+          "account",
+          "device",
+          "system"
+        ]
+      },
+      "AssetList": {
+        "type": "object",
+        "required": [
+          "access",
+          "assets",
+          "matching",
+          "counts",
+          "syncs"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AssetCounts"
+          },
+          "matching": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many assets match the filters."
+          },
+          "nextOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The offset of the next page, when there is one."
+          },
+          "syncs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetSync"
+            }
+          }
+        }
+      },
+      "AssetRecordRequest": {
+        "type": "object",
+        "description": "A system with no connector, recorded by a member.",
+        "required": [
+          "requestId",
+          "name",
+          "reviewDueOn"
+        ],
+        "properties": {
+          "classification": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry record the asset once."
+          },
+          "reviewDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "scopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssetScopeEntry": {
+        "type": "object",
+        "description": "A scope entry an asset sits in.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetState": {
+        "type": "string",
+        "description": "Where an asset stands: listed by its source, missing from the last complete listing, missing\nfor 30 days or more, or retired by a member.",
+        "enum": [
+          "active",
+          "not_seen",
+          "removed",
+          "retired"
+        ]
+      },
+      "AssetSync": {
+        "type": "object",
+        "description": "The last sync of one source.",
+        "required": [
+          "provider",
+          "source",
+          "kind",
+          "attemptedAt",
+          "complete"
+        ],
+        "properties": {
+          "attemptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether the last attempt read the whole listing. An incomplete one changed no asset."
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "The installation, customer or account inside the provider; empty when it has none."
+          }
+        }
+      },
+      "AssetUpdateRequest": {
+        "type": "object",
+        "description": "The decisions on an asset, each as it should stand after the change.",
+        "required": [
+          "classification"
+        ],
+        "properties": {
+          "classification": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manual assets only."
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Manual assets only, and required for them."
+          },
+          "scopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A GitHub repository keeps the scope entry its decision on the GitHub repositories screen\ngives it: send that one, or none when it has none."
+          }
+        },
+        "additionalProperties": false
       },
       "AssignAuditRequest": {
         "type": "object",
@@ -105783,7 +106655,7 @@
           },
           "recordId": {
             "type": "string",
-            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` (with\ndeterministic `:sha256:<64-hex>` compact form when a code-host key exceeds 256 characters\nor starts with `sha256:`).",
+            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or\n`account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
             "maxLength": 256,
             "minLength": 1
           }
@@ -108592,7 +109464,7 @@
       },
       "EvidenceRetentionClass": {
         "type": "string",
-        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion\n  snapshots (`training_snapshot:<provider>`), and people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
+        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
         "enum": [
           "connector_receipts",
           "uploaded_documents",
@@ -140085,7 +140957,7 @@
               "string",
               "null"
             ],
-            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, and `people_joins_training_import:<id>` (using\n`:sha256:<64-hex>` for long code-host keys).",
+            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and\n`account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).",
             "maxLength": 256,
             "minLength": 1
           },

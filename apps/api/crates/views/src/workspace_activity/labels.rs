@@ -554,6 +554,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("fleet_collected", "Fleet check run"),
     ("fleet_schedule_configured", "Fleet schedule updated"),
+    ("asset_recorded", "Asset recorded"),
+    ("asset_updated", "Asset updated"),
+    ("asset_retired", "Asset retired"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -896,7 +899,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0305_isms_registers.sql");
+        include_str!("../../../../migrations/0306_asset_inventory.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

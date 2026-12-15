@@ -51,6 +51,13 @@ export const EXTERNAL_PEOPLE_RECORD_SOURCES: readonly ExternalSourceSpec[] = [
     firstInputMode: "numeric",
   },
   {
+    prefix: "account_asset",
+    label: "Asset inventory account",
+    firstLabel: "Asset ID",
+    firstPlaceholder: "12",
+    firstInputMode: "numeric",
+  },
+  {
     prefix: "azure_devops_identity",
     label: "Azure DevOps user",
     firstLabel: "User key",
