@@ -1,5 +1,5 @@
 /*
- * Form fields as claude.ai draws them (product owner decision D7, 12 Dec 2026): filled and borderless, one gap between
+ * Form fields as claude.ai draws them (chosen by the product owner, 12 Dec 2026): filled and borderless, one gap between
  * fields and one between a label and its field.
  *
  * Every value is an Astryx token. The measurements Astryx has no token for (fill, field gap, label gap, field radius,

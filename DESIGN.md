@@ -127,7 +127,7 @@ One component, `FormDrawer`, for every create and edit.
 
 | Size | `width` | Used for |
 | --- | --- | --- |
-| `wide` | `WIDE_DRAWER_WIDTH` = `clamp(40rem, 50%, var(--oc-panel-wide-max))`: half the viewport, pattern 9's "about half the viewport", never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM`) and never wider than the cap of 760 px (47.5rem, `--oc-panel-wide-max` in `appearance.tsx`, product owner decision D8, 12 Dec 2026), both in `src/ui/overlay/widths.ts` | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
+| `wide` | `WIDE_DRAWER_WIDTH` = `clamp(40rem, 50%, var(--oc-panel-wide-max))`: half the viewport, pattern 9's "about half the viewport", never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM`) and never wider than the cap of 760 px (47.5rem, `--oc-panel-wide-max` in `appearance.tsx`, set by the product owner on 12 Dec 2026), both in `src/ui/overlay/widths.ts` | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
 | `default` | prop omitted, so Astryx's default (`400`) applies and follows upgrades | `FormDrawer`s with only a few short fields (defaults to `default`) |
 
 In short:
@@ -381,7 +381,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Role | Component |
 | --- | --- |
 | Page title; on a record page this is the record's title | `Heading level={1}`, from `PageHeader` only |
-| Region title | `Text type="label"` as an `h2` (`h3` for `level={3}`), medium weight, from `Region` only (decision D6). A region whose title only repeats the selected tab passes `isTitleHidden`: the heading stays for screen readers and is not drawn; keep it drawn when it is the only thing separating the region from the content above it |
+| Region title | `Text type="label"` as an `h2` (`h3` for `level={3}`), medium weight, from `Region` only. A region whose title only repeats the selected tab passes `isTitleHidden`: the heading stays for screen readers and is not drawn; keep it drawn when it is the only thing separating the region from the content above it |
 | Sub-region title | A `Region level={3}` is drawn like a region title, as an `h3`; outside `Region`, `Heading level={3}` |
 | Anything smaller | `Text type="label"`; never a fourth heading size |
 | Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |
@@ -779,7 +779,7 @@ Open Compliance uses one motion language and one corner-radius scale, driven dir
   | --- | --- |
   | `--radius-none` | `0px` |
   | `--radius-inner` | `6px` |
-  | `--radius-element` | `12px` |
+  | `--radius-element` | `8px` (the scale gives 12px; `appearance.tsx` sets it to `--oc-radius-control`, the 8px claude.ai draws on controls) |
   | `--radius-container` | `18px` |
   | `--radius-page` | `42px` |
   | `--radius-full` | `9999px` |

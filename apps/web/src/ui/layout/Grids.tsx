@@ -38,7 +38,7 @@ type TileLink =
 
 /**
  * One KPI / count tile inside `TileGrid` — one of the three allowed `Card` uses (LAYOUT-SPEC Q2). Card padding
- * `padding={4}` (claude.ai's project card, tokens.md "Card (project)"). With `href` the whole tile is the link.
+ * `padding={4}` (claude.ai's project card measures 16 px). With `href` the whole tile is the link.
  */
 export function Tile(props: TileLink & { children?: ReactNode }) {
   const content = <VStack gap={1}>{props.children}</VStack>;
