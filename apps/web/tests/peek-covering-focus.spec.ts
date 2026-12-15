@@ -108,6 +108,8 @@ test("a covering peek's own menu takes Tab and arrow keys, and closing it return
   // Tab from an open menu closes it and leaves focus inside the peek while the peek covers the list.
   await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
+  // The reopened menu takes focus before Tab is pressed, so Tab acts on the menu and not on its button.
+  await expect.poll(() => menu.evaluate((node) => node.contains(document.activeElement))).toBe(true);
   await page.keyboard.press("Tab");
   await expect(menu).toBeHidden();
   await expect(peek).toBeVisible();
