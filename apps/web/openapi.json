@@ -43451,7 +43451,7 @@
             }
           },
           "404": {
-            "description": "Owner or control unavailable",
+            "description": "Owner, control or suggested vendor unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -43461,7 +43461,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused",
+            "description": "Request ID reused or suggestion already accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -43472,6 +43472,158 @@
           },
           "500": {
             "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/registers/suggestions": {
+      "get": {
+        "tags": [
+          "isms_suggestions"
+        ],
+        "operationId": "listIsmsRegisterSuggestions",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IsmsRegisterKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suggestions this register has not taken yet, dismissed ones included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid register",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Suggestions unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/registers/suggestions/dismissals": {
+      "put": {
+        "tags": [
+          "isms_suggestions"
+        ],
+        "operationId": "setIsmsRegisterSuggestionDismissed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSuggestionDismissed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Suggestion set aside or restored; repeating it changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionDismissal"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid suggestion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Suggestions unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -121728,7 +121880,9 @@
           "context",
           "parties",
           "roles",
-          "metrics"
+          "metrics",
+          "software",
+          "continuity"
         ]
       },
       "IsmsRegisterPage": {
@@ -121787,6 +121941,7 @@
           "status",
           "controls",
           "overdue",
+          "source",
           "reviewNote",
           "actor",
           "recordedAt"
@@ -121837,6 +121992,13 @@
             "type": "integer",
             "format": "int32"
           },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The suggestion the record was created from, kept on every revision of the record."
+          },
           "status": {
             "$ref": "#/components/schemas/IsmsRegisterStatus"
           },
@@ -121852,6 +122014,81 @@
           "active",
           "retired"
         ]
+      },
+      "IsmsRegisterSuggestion": {
+        "type": "object",
+        "required": [
+          "source",
+          "title",
+          "details",
+          "response",
+          "vendor",
+          "owner",
+          "dismissed"
+        ],
+        "properties": {
+          "details": {
+            "type": "string"
+          },
+          "dismissed": {
+            "type": "boolean"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The vendor's owner, when they are an operator who can own the record."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "response": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "`profile:<answer>` or `vendor:<id>`; send it as `source` when creating the record."
+          },
+          "title": {
+            "type": "string"
+          },
+          "vendor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SuggestedVendor",
+                "description": "The vendor the suggestion comes from."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IsmsRegisterSuggestions": {
+        "type": "object",
+        "required": [
+          "access",
+          "profileStarted",
+          "suggestions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "profileStarted": {
+            "type": "boolean",
+            "description": "Whether the company profile has been started; profile suggestions need it."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsRegisterSuggestion"
+            }
+          }
+        }
       },
       "IsmsReviewerDisposition": {
         "type": "object",
@@ -161644,6 +161881,35 @@
         },
         "additionalProperties": false
       },
+      "SetSuggestionDismissed": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "kind",
+          "source",
+          "dismissed"
+        ],
+        "properties": {
+          "dismissed": {
+            "type": "boolean",
+            "description": "`true` sets the suggestion aside, `false` restores it."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetupCheck": {
         "type": "object",
         "required": [
@@ -165438,6 +165704,40 @@
             "type": "string"
           },
           "starterControlTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "SuggestedVendor": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SuggestionDismissal": {
+        "type": "object",
+        "required": [
+          "access",
+          "source",
+          "dismissed"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "dismissed": {
+            "type": "boolean"
+          },
+          "source": {
             "type": "string"
           }
         }
@@ -175555,6 +175855,13 @@
           "reviewOn": {
             "type": "string",
             "format": "date"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only on a new record accepted from a suggestion: `profile:<answer>` or `vendor:<id>`."
           },
           "status": {
             "$ref": "#/components/schemas/IsmsRegisterStatus"

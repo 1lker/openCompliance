@@ -3408,7 +3408,8 @@ test("register suggestions start a prefilled record and can be set aside and res
 
   await page.goto("/iso-27001?section=clauses&tab=software");
   const region = page.getByRole("region", { name: "Suggestions" });
-  await region.getByText("Mailer", { exact: true }).click();
+  const mailer = region.getByRole("button", { name: "Mailer — add to the register" });
+  await mailer.click();
   const form = page.getByRole("dialog", { name: "Add software" });
   await expect(form.getByLabel("Software or service", { exact: true })).toHaveValue("Mailer");
   await expect(form.getByLabel("What it is used for")).toHaveValue("Email delivery");
@@ -3418,7 +3419,7 @@ test("register suggestions start a prefilled record and can be set aside and res
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ kind: "software", source: "vendor:7", title: "Mailer", status: "draft" });
   await page.keyboard.press("Escape");
-  await expect(region.getByText("Mailer", { exact: true })).toHaveCount(0);
+  await expect(mailer).toHaveCount(0);
 
   await region.getByRole("button", { name: "Dismiss Hosting" }).click();
   await expect(region.getByRole("button", { name: "1 dismissed" })).toBeVisible();
