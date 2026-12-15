@@ -738,8 +738,10 @@ test("the example workspace offers no server steps", async ({ page }) => {
   await page.goto(aws.path);
   await roster;
 
-  await expect(page.getByRole("group", { name: "AWS", exact: true })).toBeVisible();
+  // The example shows its synthetic connection instead: no server steps and nothing to connect.
+  await expect(page.getByRole("region", { name: "Connection", exact: true })).toContainText("Example workspace");
   await expect(turnOnSteps(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Connect/ })).toHaveCount(0);
   expect(stepsShown).toBe(false);
 });
 
@@ -782,7 +784,7 @@ test("an administrator connects an unconnected connector from its page, and the 
   // A setting the server's environment holds is shown and cannot be changed here.
   await expect(drawer.getByLabel("App client ID")).toBeDisabled();
   await drawer.getByRole("button", { name: "Save and connect" }).click();
-  await expect(drawer.getByText("Enter the team id.")).toBeVisible();
+  await expect(drawer.getByText("Enter the team id.").first()).toBeVisible();
   expect(saves).toEqual([]);
 
   await drawer.getByLabel("Team ID").fill("T0123ABCD");

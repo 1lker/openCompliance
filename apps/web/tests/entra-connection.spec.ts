@@ -1478,7 +1478,9 @@ test("withdraws the connection screen when the test catalog returns 403 or 401",
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
+  // One refusal, whichever reads the 403 first: the screen's own banner, or the workspace's "View unavailable" state.
+  const viewUnavailable = page.getByRole("main").getByRole("heading", { name: "View unavailable", level: 2 });
+  await expect(banners(page).or(viewUnavailable)).toHaveCount(1);
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockSession(page, operator);
