@@ -133,7 +133,7 @@ test("changing one decision sends the asset's other decisions as they stand, and
   await page.getByRole("button", { name: "More actions for northwind/payments-api" }).click();
   await page.getByRole("menuitem", { name: "Change classification" }).click();
   const dialog = page.getByRole("dialog", { name: "Change classification" });
-  await dialog.getByRole("combobox", { name: /Classification/ }).click();
+  await dialog.getByRole("button", { name: /^Classification/ }).first().click();
   await page.getByRole("option", { name: "customer data" }).click();
   await page.keyboard.press("Escape");
   await dialog.getByRole("button", { name: "Save" }).click();
