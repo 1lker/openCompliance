@@ -744,7 +744,7 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 39] = [
+const SEEDED_TABLES: [&str; 43] = [
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",
@@ -784,6 +784,10 @@ const SEEDED_TABLES: [&str; 39] = [
     "audit_engagement_internal_audits",
     "audit_engagement_management_reviews",
     "audit_engagement_nonconformities",
+    "policy_directory_people",
+    "audit_engagement_populations",
+    "audit_engagement_population_rows",
+    "audit_engagement_population_draws",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
@@ -818,6 +822,9 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     super::seed(&pool, None).await.unwrap();
     content::seed(&state).await.unwrap();
     assert_eq!(seeded_counts(&pool).await, first);
+    // The audit team has shared populations to sample, and has drawn from one.
+    assert!(workspace_count(&pool, "audit_engagement_populations").await >= 2);
+    assert!(workspace_count(&pool, "audit_engagement_population_draws").await >= 1);
 
     let app = crate::app(state, Path::new("unused"));
     let operator = operator(&app).await;
