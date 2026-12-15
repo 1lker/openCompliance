@@ -904,7 +904,7 @@ test("with text at 200%, a policy record keeps its header actions, facts and sta
   await expect.poll(() => splitWords(facts)).toEqual([]);
 });
 
-test("the policy text editor previews Markdown and moves to a chosen section in either view", async ({ page }) => {
+test("the policy text editor previews Markdown and moves to a chosen section in either view", { tag: ["@webkit"] }, async ({ page }) => {
   const { revisions } = await fixture(page);
   await open(page);
   await page.getByRole("button", { name: "More policy actions" }).press("Enter");

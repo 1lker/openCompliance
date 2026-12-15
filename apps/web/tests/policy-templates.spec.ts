@@ -677,7 +677,7 @@ test("a policy started from an older template version offers the newer text as a
   expect(writes).toEqual([]);
 });
 
-test("the policy text editor finds each placeholder left, marks them in the preview and keeps the text as typed", async ({ page }) => {
+test("the policy text editor finds each placeholder left, marks them in the preview and keeps the text as typed", { tag: ["@webkit"] }, async ({ page }) => {
   await fixture(page);
   await startIncidentDraft(page);
   // The record shows the draft as it reads, with the placeholders still in it marked.
