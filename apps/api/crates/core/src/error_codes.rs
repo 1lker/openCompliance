@@ -507,6 +507,8 @@ define_error_codes! {
     OriginalReportRequired => "original_report_required",
     OutOfScopeReasonRequired => "out_of_scope_reason_required",
     OutOfScopeReasonTooLong => "out_of_scope_reason_too_long",
+    PackSuperseded => "pack_superseded",
+    FrameworkIdTaken => "framework_id_taken",
     PackEditionExists => "pack_edition_exists",
     PackInactive => "pack_inactive",
     PagerdutyRunInProgress => "pagerduty_run_in_progress",

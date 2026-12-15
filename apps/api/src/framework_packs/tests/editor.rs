@@ -54,6 +54,12 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         call(&app, EDITOR, Some(&foreign), Some(cross)).await,
         missing
     );
+    let mut too_long = input.clone();
+    too_long["document"]["items"][0]["title"] = json!("x".repeat(161));
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(too_long)).await.0,
+        StatusCode::BAD_REQUEST
+    );
     let (status, saved) = call(&app, EDITOR, Some(&operator), Some(input.clone())).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(call(&app, SOURCE, Some(&foreign), None).await, missing);
@@ -71,6 +77,12 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             .0,
         StatusCode::CONFLICT
     );
+    let mut taken = input.clone();
+    taken["requestId"] = json!("taken");
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(taken)).await.1["error"],
+        "framework_id_taken"
+    );
     input["revision"] = saved["revision"].clone();
     let mut invalid = input.clone();
     invalid["document"]["items"][0]["controlIds"] = json!([control]);
@@ -80,6 +92,16 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     );
     let (status, published) = call(&app, EDITOR, Some(&operator), Some(input.clone())).await;
     assert_eq!(status, StatusCode::OK, "{published}");
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(input.clone())).await,
+        (StatusCode::OK, published)
+    );
+    let mut changed = input.clone();
+    changed["document"]["name"] = json!("Changed");
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(changed)).await.1["error"],
+        "request_id_reused"
+    );
     let (_, copy) = call(&app, SOURCE, Some(&operator), None).await;
     assert_eq!(copy["baseEdition"], "v1");
     assert_eq!(copy["document"]["items"][1]["controlIds"][0], *control);
@@ -104,8 +126,66 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     let (_, second) = call(&app, &FIRST.replace("/v1/", "/v2/"), Some(&operator), None).await;
     assert_eq!(second["counts"]["mapped"], 0);
     assert_eq!(requirement(&second, "A.1")["title"], "Weekly check");
-    let (status,_)=call(&app,"/api/framework-packs/custom/sample/v1/mappings",Some(&operator),Some(json!({
+    let (status,error)=call(&app,"/api/framework-packs/custom/sample/v1/mappings",Some(&operator),Some(json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"late-map","requirementIdentifier":"A.1","controlId":control
     }))).await;
     assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "pack_superseded");
+    let (_, linked) = call(
+        &app,
+        &format!(
+            "/api/framework-packs/controls/{}/requirements",
+            control.as_str().unwrap()
+        ),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(linked["requirements"][0]["superseded"], true);
+
+    let mut scratch = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"typo","revision":0,"publish":false,
+        "document":{"framework":"sampel","name":"Example","edition":"","sourceNote":"","licenceNote":"","items":[]}
+    });
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(scratch.clone()))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    scratch["requestId"] = json!("discard");
+    scratch["discard"] = json!(true);
+    scratch["revision"] = json!(1);
+    let mut foreign_discard = scratch.clone();
+    foreign_discard["workspaceId"] = json!(other);
+    assert_eq!(
+        call(&app, EDITOR, Some(&foreign), Some(foreign_discard)).await,
+        missing
+    );
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(scratch)).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            &app,
+            "/api/framework-packs/editor?framework=sampel",
+            Some(&operator),
+            None
+        )
+        .await,
+        missing
+    );
+    let events = sqlx::query_scalar::<_,String>("SELECT kind FROM access_events WHERE workspace_id=$1 AND kind IN ('framework_draft_saved','framework_draft_discarded','framework_edition_published') ORDER BY id")
+        .bind(&workspace).fetch_all(&pool).await.unwrap();
+    assert_eq!(
+        events,
+        [
+            "framework_draft_saved",
+            "framework_edition_published",
+            "framework_edition_published",
+            "framework_draft_saved",
+            "framework_draft_discarded"
+        ]
+    );
 }

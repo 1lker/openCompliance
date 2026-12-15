@@ -7,8 +7,9 @@ use axum::{
     },
     http::HeaderMap,
 };
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, types::Json as DbJson};
+use sqlx::types::Json as DbJson;
 use std::collections::BTreeSet;
 use utoipa::ToSchema;
 
@@ -167,7 +168,7 @@ pub async fn read(
     Ok(Json(view))
 }
 
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EditorWrite {
     #[serde(flatten)]
@@ -175,6 +176,9 @@ pub struct EditorWrite {
     revision: i32,
     base_edition: Option<String>,
     publish: bool,
+    /// Discard the saved draft at this revision. Mutually exclusive with publish.
+    #[serde(default)]
+    discard: bool,
     document: EditorDocument,
 }
 
@@ -184,29 +188,16 @@ pub struct EditorSaved {
     revision: i32,
 }
 
-pub(super) async fn superseded(
-    db: &mut PgConnection,
-    member: &Member,
-    id: i64,
-) -> Result<bool, AppError> {
-    sqlx::query_scalar("SELECT superseded FROM framework_packs WHERE workspace_id=$1 AND id=$2")
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_one(db)
-        .await
-        .map_err(database_unavailable)
-}
-
 #[utoipa::path(
     post, path = "/api/framework-packs/editor", operation_id = "saveFrameworkEditor",
     request_body = EditorWrite,
     responses(
-        (status = 200, description = "Draft saved or new edition activated", body = EditorSaved),
+        (status = 200, description = "Draft saved, discarded or new edition activated", body = EditorSaved),
         (status = 400, description = "Invalid editor data", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or session binding refused", body = ApiError),
         (status = 404, description = "Framework or control not found", body = ApiError),
-        (status = 409, description = "Stale revision, duplicate edition or retired control", body = ApiError),
+        (status = 409, description = "Stale revision, ID taken, request ID reused, duplicate edition or retired control", body = ApiError),
         (status = 500, description = "Database unavailable", body = ApiError)
     )
 )]
@@ -215,36 +206,62 @@ pub async fn write(
     headers: HeaderMap,
     payload: Result<Json<EditorWrite>, JsonRejection>,
 ) -> Result<Json<EditorSaved>, AppError> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let (mut tx, member) = crate::access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
     let doc = &input.document;
     let ws = &member.workspace_id;
-    if !format::slug(&doc.framework, format::IDENTIFIER_MAX)
+    // The workspace lock also serializes imports and platform migration planning.
+    let request = &input.binding.request_id;
+    let digest = sha256_hex(&serde_json::to_vec(&input).map_err(|_| invalid())?);
+    if let Some((previous, revision)) = sqlx::query_as::<_, (String, i32)>(
+        "SELECT digest, revision FROM framework_editor_requests
+         WHERE workspace_id = $1 AND member_id = $2 AND request_id = $3",
+    )
+    .bind(ws)
+    .bind(&member.member_id)
+    .bind(request)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    {
+        if previous != digest {
+            return Err(conflict(ErrorCode::RequestIdReused));
+        }
+        tx.commit().await.map_err(database_unavailable)?;
+        return Ok(Json(EditorSaved {
+            access: member,
+            revision,
+        }));
+    }
+    if input.discard && input.publish
+        || !format::slug(&doc.framework, format::IDENTIFIER_MAX)
         || format::text(&doc.name, format::TITLE_MAX).is_none()
     {
         return Err(invalid());
     }
-    // Compare and advance in one statement, including the first save race.
-    let revision = sqlx::query_scalar::<_, i32>(
-        "INSERT INTO framework_pack_editors (workspace_id, framework, revision, draft, edited_by_member_id)
-         VALUES ($1, $2, 1, $3, $4)
-         ON CONFLICT (workspace_id, framework) DO UPDATE SET revision = framework_pack_editors.revision+1,
-         draft = excluded.draft, edited_by_member_id = excluded.edited_by_member_id, edited_at = statement_timestamp()
-         WHERE framework_pack_editors.revision = $5 RETURNING revision",
+    let existing = sqlx::query_as::<_, (i32, bool)>(
+        "SELECT revision, draft IS NOT NULL FROM framework_pack_editors
+         WHERE workspace_id = $1 AND framework = $2 FOR UPDATE",
     )
     .bind(ws)
     .bind(&doc.framework)
-    .bind((!input.publish).then_some(DbJson(doc)))
-    .bind(&member.member_id)
-    .bind(input.revision)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(database_input)?
-    .ok_or_else(|| conflict(ErrorCode::StaleRevision))?;
-    if revision.checked_sub(1) != Some(input.revision) {
+    .map_err(database_unavailable)?;
+    if input.discard && !existing.is_some_and(|(_, draft)| draft) {
+        return Err(not_found());
+    }
+    let (current, has_draft) = existing.unwrap_or_default();
+    let creating = input.revision == 0 && input.base_edition.is_none();
+    if creating && has_draft {
+        return Err(conflict(ErrorCode::FrameworkIdTaken));
+    }
+    // Keep advancing after discard, even when a new draft reuses the same slug.
+    if !creating && (current != input.revision || (input.base_edition.is_none() && !has_draft)) {
         return Err(conflict(ErrorCode::StaleRevision));
     }
+    let revision = current.checked_add(1).ok_or_else(invalid)?;
     // Lock editions before controls, in the same order as the mapping routes.
     let editions = sqlx::query_scalar::<_, String>(
         "SELECT edition FROM framework_packs
@@ -256,13 +273,19 @@ pub async fn write(
     .fetch_all(&mut *tx)
     .await
     .map_err(database_unavailable)?;
+    if creating && !editions.is_empty() {
+        return Err(conflict(ErrorCode::FrameworkIdTaken));
+    }
     if editions.first() != input.base_edition.as_ref() {
         return Err(conflict(ErrorCode::StaleRevision));
+    }
+    if !input.discard && !doc.within_limits() {
+        return Err(invalid());
     }
     let mut controls = BTreeSet::new();
     let mut identifiers = vec![];
     let mut ids = vec![];
-    for item in &doc.items {
+    for item in doc.items.iter().filter(|_| !input.discard) {
         let mut unique = BTreeSet::new();
         for value in &item.control_ids {
             let id = positive_id(value)?;
@@ -298,7 +321,8 @@ pub async fn write(
             framework: doc.framework.clone(),
             edition: doc.edition.clone(),
         };
-        let request = &input.binding.request_id;
+        // Separate internal pack/activation keys from user-supplied import keys.
+        let request = &format!("editor:{digest}");
         if !packs::insert_pack(&mut tx, &member, &path, &pack, request).await? {
             return Err(conflict(ErrorCode::PackEditionExists));
         }
@@ -323,7 +347,7 @@ pub async fn write(
              SELECT $1, r.id, pair.control_id,
                  COALESCE((SELECT max(revision) FROM program_control_revisions
                            WHERE workspace_id = $1 AND control_id = pair.control_id), 1),
-             $3, 'editor-'||r.id||'-'||pair.control_id
+             $3, 'editor:'||r.id||':'||pair.control_id
              FROM unnest($4::text[], $5::bigint[]) AS pair(identifier, control_id)
              JOIN framework_pack_requirements r ON r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = pair.identifier
              RETURNING control_id, control_revision)
@@ -339,6 +363,34 @@ pub async fn write(
         .await
         .map_err(database_input)?;
     }
+    sqlx::query(
+        "INSERT INTO framework_pack_editors (workspace_id, framework, revision, draft, edited_by_member_id)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (workspace_id, framework) DO UPDATE SET revision = excluded.revision,
+         draft = excluded.draft, edited_by_member_id = excluded.edited_by_member_id, edited_at = statement_timestamp()",
+    )
+    .bind(ws).bind(&doc.framework).bind(revision)
+    .bind((!input.publish && !input.discard).then_some(DbJson(doc)))
+    .bind(&member.member_id).execute(&mut *tx).await.map_err(database_input)?;
+    sqlx::query(
+        "INSERT INTO framework_editor_requests (workspace_id, member_id, request_id, digest, revision)
+         VALUES ($1, $2, $3, $4, $5)",
+    ).bind(ws).bind(&member.member_id).bind(request).bind(digest).bind(revision)
+    .execute(&mut *tx).await.map_err(database_input)?;
+    let kind = if input.publish {
+        "framework_edition_published"
+    } else if input.discard {
+        "framework_draft_discarded"
+    } else {
+        "framework_draft_saved"
+    };
+    sqlx::query("INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, $2, $3)")
+        .bind(ws)
+        .bind(&member.member_id)
+        .bind(kind)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(EditorSaved {
         access: member,
@@ -347,6 +399,32 @@ pub async fn write(
 }
 
 impl EditorDocument {
+    // A draft may be incomplete, but every field must fit the published format.
+    fn within_limits(&self) -> bool {
+        let fits = |value: &str, limit| value.chars().count() <= limit;
+        let note = |value: &str| fits(value, crate::limits::TEXT_MAX);
+        fits(&self.name, format::TITLE_MAX)
+            && fits(&self.edition, format::EDITION_MAX)
+            && note(&self.source_note)
+            && note(&self.licence_note)
+            && self.items.iter().all(|item| {
+                let mut details = item.details.clone();
+                fits(&item.identifier, format::IDENTIFIER_MAX)
+                    && item
+                        .parent
+                        .as_deref()
+                        .is_none_or(|id| fits(id, format::IDENTIFIER_MAX))
+                    && fits(&item.title, format::TITLE_MAX)
+                    && item.description.as_deref().is_none_or(note)
+                    && details.texts().into_iter().all(|(_, value)| {
+                        value.as_deref().is_none_or(|s| fits(s, format::TITLE_MAX))
+                    })
+                    && details.lists().into_iter().all(|(_, values)| {
+                        values.iter().flatten().all(|s| fits(s, format::TITLE_MAX))
+                    })
+            })
+    }
+
     fn validated(&self) -> Result<format::ValidPack, AppError> {
         if !format::slug(&self.edition, format::EDITION_MAX)
             || !self.items.iter().any(|item| !item.section)

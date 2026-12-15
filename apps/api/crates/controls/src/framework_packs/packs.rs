@@ -33,7 +33,7 @@ use crate::{
 /// are over requirements, never sections, so they agree with the gap view's `counts`.
 fn summary_select() -> String {
     format!(
-        "SELECT p.id, p.origin, p.framework, p.edition, p.source_edition, p.name, p.source_note,
+        "SELECT p.id, p.superseded, p.origin, p.framework, p.edition, p.source_edition, p.name, p.source_note,
            p.licence_note, p.recorded_by_member_id, p.recorded_at,
            (SELECT count(*) FROM framework_pack_requirements r
             WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
@@ -62,6 +62,7 @@ fn summary_select() -> String {
 
 #[derive(FromRow)]
 struct SummaryRow {
+    superseded: bool,
     id: i64,
     origin: Origin,
     framework: String,
@@ -81,6 +82,7 @@ struct SummaryRow {
 
 #[derive(FromRow)]
 struct ActiveSummaryRow {
+    superseded: bool,
     id: i64,
     origin: Origin,
     framework: String,
@@ -123,6 +125,9 @@ pub(crate) struct Recorded {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PackSummary {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(super) superseded: bool,
     /// The workspace's row of the pack, when it recorded one.
     #[serde(skip)]
     id: Option<i64>,
@@ -232,6 +237,7 @@ impl From<SummaryRow> for PackSummary {
             row.origin == Origin::Shipped && catalogue::assigns_identifiers(&row.framework);
         Self {
             id: Some(row.id),
+            superseded: row.superseded,
             origin: row.origin,
             framework: row.framework,
             edition: row.edition,
@@ -265,6 +271,7 @@ pub(super) enum PackTargetBase {
 pub(super) fn unrecorded(pack: &ValidPack) -> PackSummary {
     PackSummary {
         id: None,
+        superseded: false,
         origin: Origin::Shipped,
         framework: pack.file.framework.clone(),
         edition: pack.file.edition.clone(),
@@ -305,7 +312,7 @@ pub(super) async fn requirements_target(
     allow_preview: bool,
 ) -> Result<PackTargetBase, AppError> {
     let row = sqlx::query_as::<_, ActiveSummaryRow>(
-        "SELECT p.id, p.origin, p.framework, p.edition, p.source_edition, p.name, p.source_note,
+        "SELECT p.id, p.superseded, p.origin, p.framework, p.edition, p.source_edition, p.name, p.source_note,
                 p.licence_note, p.recorded_by_member_id, p.recorded_at,
                 p.legacy_framework IS NOT NULL AS has_legacy_framework,
                 latest.active AS activation_active,
@@ -359,6 +366,7 @@ pub(super) async fn requirements_target(
 
 fn summary_from_active_row(row: ActiveSummaryRow) -> PackSummary {
     PackSummary::from(SummaryRow {
+        superseded: row.superseded,
         id: row.id,
         origin: row.origin,
         framework: row.framework,
@@ -685,7 +693,7 @@ pub async fn import(
     payload: Result<Json<ImportPack>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PackResponse>), AppError> {
     let window = window.map(|Extension(window)| window);
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let (mut tx, member) = crate::access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.binding.authorize(&member)?;
     let request_id = input.binding.request_id;

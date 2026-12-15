@@ -33,8 +33,22 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn writers() -> [Writer; 175] {
     [
+        Writer {
+            name: "save a custom framework draft",
+            method: Method::POST,
+            path: "/api/framework-packs/editor",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "save-draft",
+                    "revision": 0, "publish": false,
+                    "document": {"framework":"sample", "name":"Sample", "edition":"",
+                        "sourceNote":"", "licenceNote":"", "items":[]}
+                })
+            },
+            event: Some("framework_draft_saved"),
+        },
         Writer {
             name: "record a remediation fix",
             method: Method::POST,

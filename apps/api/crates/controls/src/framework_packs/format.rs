@@ -235,7 +235,7 @@ impl RequirementDetails {
     }
 
     /// The text values with their field names.
-    fn texts(&mut self) -> [(&'static str, &mut Option<String>); 9] {
+    pub(super) fn texts(&mut self) -> [(&'static str, &mut Option<String>); 9] {
         [
             ("amendedBy", &mut self.amended_by),
             ("role", &mut self.role),
@@ -250,7 +250,7 @@ impl RequirementDetails {
     }
 
     /// The list values with their field names.
-    fn lists(&mut self) -> [(&'static str, &mut Option<Vec<String>>); 2] {
+    pub(super) fn lists(&mut self) -> [(&'static str, &mut Option<Vec<String>>); 2] {
         [
             ("maturityLevels", &mut self.maturity_levels),
             ("baselines", &mut self.baselines),
