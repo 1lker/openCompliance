@@ -272,3 +272,95 @@ pub async fn change(
         owner,
     }))
 }
+
+impl TestOwner {
+    /// The owning member's ID.
+    pub fn member_id(&self) -> &str {
+        &self.person.id
+    }
+}
+
+/// How often the job looks for failing tests without a task: a run records its result at most
+/// this long before the owner's task opens.
+const FAILING_TESTS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Opens a remediation task for the owner of each failing test, every few minutes.
+pub async fn run(pool: sqlx::PgPool) {
+    let mut tick = tokio::time::interval(FAILING_TESTS_INTERVAL);
+    loop {
+        tick.tick().await;
+        if let Err(error) = open_tasks_for_failing_tests(&pool).await {
+            tracing::warn!(%error, "Remediation tasks for failing tests could not be opened");
+        }
+    }
+}
+
+/// Opens a remediation task for the owner of every test whose latest result on a target failed
+/// and that has no open task, in every workspace; returns how many it opened or found. A test
+/// without an owner gets none, and an open task keeps the owner it has. GitHub's checks are left
+/// to its own scheduled-check tasks. A later complete pass closes the task, as for any connector
+/// task.
+pub async fn open_tasks_for_failing_tests(pool: &sqlx::PgPool) -> Result<usize, sqlx::Error> {
+    let workspaces: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT r.workspace_id FROM connector_check_records r
+         JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
+         WHERE r.provider <> 'github' AND c.status = 'failed' AND c.tombstoned_at IS NULL
+         ORDER BY r.workspace_id",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut opened = 0;
+    for workspace in workspaces {
+        opened += open_for_workspace(pool, &workspace).await?;
+    }
+    Ok(opened)
+}
+
+/// [`open_tasks_for_failing_tests`] for one workspace.
+pub async fn open_for_workspace(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+) -> Result<usize, sqlx::Error> {
+    let mut connection = pool.acquire().await?;
+    let owners = owners(&mut connection, workspace, test_catalog::SHIPPED).await?;
+    let failing: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT latest.rule_id, latest.check_id FROM (
+             SELECT DISTINCT ON (r.provider, r.rule_id, r.target_id)
+                    r.rule_id, c.id AS check_id, c.status
+             FROM connector_check_records r
+             JOIN checks c ON (c.workspace_id, c.id) = (r.workspace_id, r.check_id)
+             WHERE r.workspace_id = $1 AND r.provider <> 'github' AND c.tombstoned_at IS NULL
+             ORDER BY r.provider, r.rule_id, r.target_id, c.checked_at DESC, c.id DESC
+         ) latest
+         WHERE latest.status = 'failed'
+           AND NOT EXISTS (
+               SELECT 1 FROM remediation_tasks task
+               WHERE task.workspace_id = $1 AND {follows} AND {TASK_OPEN}
+           )
+         ORDER BY latest.rule_id, latest.check_id",
+        follows = crate::checks::follows_check("latest.check_id"),
+        TASK_OPEN = crate::checks::TASK_OPEN,
+    )))
+    .bind(workspace)
+    .fetch_all(&mut *connection)
+    .await?;
+    drop(connection);
+    let mut opened = 0;
+    for (rule_id, check_id) in failing {
+        let Some(owner) = owners.get(rule_id.as_str()) else {
+            continue;
+        };
+        if crate::remediation_tasks::store::open_for_failed_check(
+            pool,
+            workspace,
+            owner.member_id(),
+            &check_id,
+        )
+        .await?
+        .is_some()
+        {
+            opened += 1;
+        }
+    }
+    Ok(opened)
+}

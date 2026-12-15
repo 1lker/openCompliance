@@ -97,6 +97,8 @@ export type RemediationTask = {
   fixedBy: PersonRecord | null;
   /** The member who recorded the fix also verified it, as only a workspace with no other program management allows. */
   selfVerified: boolean;
+  /** Opened for the failing test's owner by the job that follows failing tests, not by a person. */
+  openedAutomatically?: boolean;
   /** The member who recorded the fix may verify it: no other member holds program management. */
   fixerMayVerify: boolean;
   closureNote: string | null;
@@ -231,6 +233,7 @@ function decodeTask(value: unknown): RemediationTask {
     fixedAt: text(value.fixedAt),
     fixedBy: value.fixedBy ?? null,
     selfVerified: value.selfVerified === true,
+    openedAutomatically: value.openedAutomatically === true,
     fixerMayVerify: value.fixerMayVerify === true,
     closureNote: text(value.closureNote),
     vendor: isVendorSource(value.vendor) ? value.vendor : null,
