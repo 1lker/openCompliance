@@ -1394,7 +1394,24 @@ a:has(.oc-break-at-separators) {
   .oc-wrap-button {
     min-block-size: var(--spacing-11);
   }
+}
 
+/*
+ * A tab strip's scroll arrows are a mouse-only aid (Astryx hides them without hover, and they are aria-hidden;
+ * touch scrolls the strip, the keyboard moves through the tabs). Under the narrow touch rule they grew to 44px,
+ * wider than the 32px edge fade and the inset that keeps the selected tab clear, so an arrow covered a tab.
+ * With a fine pointer they keep Astryx's own size, centred on the taller narrow tabs.
+ */
+@media (width < 40rem) and (pointer: fine) {
+  .astryx-tab-list > .astryx-tab-scroll-button {
+    min-block-size: 0;
+    min-inline-size: 0;
+    inset-block: 0;
+    margin-block: auto;
+  }
+}
+
+@media (width < 40rem), (pointer: coarse) {
   a[href]:not(:is(p, span) a):has(.oc-break-at-separators) {
     min-inline-size: var(--spacing-11);
   }
