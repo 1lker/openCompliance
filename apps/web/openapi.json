@@ -40072,6 +40072,1008 @@
         "x-required-capability": "public"
       }
     },
+    "/api/hipaa-sra/assessments": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "listHipaaSraAssessments",
+        "responses": {
+          "200": {
+            "description": "Every assessment with its newest version, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HipaaSraAssessmentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assessments unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "createHipaaSraAssessment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHipaaSraAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed: the assessment it created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Assessment created with version 1 open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for another title (request_id_reused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assessment could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "readHipaaSraAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The newest version of the assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/complete": {
+      "post": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "completeHipaaSraAssessmentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteHipaaSraVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The newest version completed and frozen, gaps and all",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID or body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is already completed (assessment_version_completed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Version could not be completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/safeguards/{safeguardId}": {
+      "put": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "answerHipaaSraSafeguard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "safeguardId",
+            "in": "path",
+            "description": "Safeguard reference, such as 164.312(a)(2)(iv)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerHipaaSafeguard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Answer recorded on the open version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SafeguardAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment or safeguard unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is completed (assessment_version_completed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Answer could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/threats/{threatKey}": {
+      "put": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "rateHipaaSraThreat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threatKey",
+            "in": "path",
+            "description": "Threat key from the catalogue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateHipaaThreat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rating recorded on the open version; a linked risk stays linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatRating"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid rating, or an applicable threat without likelihood and impact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment or threat unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is completed (assessment_version_completed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Rating could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/threats/{threatKey}/risk": {
+      "put": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "linkHipaaSraThreatRisk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threatKey",
+            "in": "path",
+            "description": "Threat key from the catalogue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkHipaaThreatRisk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The threat's rating with the linked risk",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatRating"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment, threat or risk unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Link could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/versions": {
+      "post": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "startHipaaSraAssessmentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartHipaaSraVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed: the version it started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "A new open version with every answer and rating of the completed one copied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is still open (assessment_version_open), or the request ID was used for another assessment (request_id_reused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Version could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/versions/{version}": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "readHipaaSraAssessmentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "That version of the assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment or version unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/versions/{version}/export": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "exportHipaaSraAssessmentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every safeguard, then every threat, of that version as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment or version unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Export could not be made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/catalogue": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "readHipaaSraCatalogue",
+        "responses": {
+          "200": {
+            "description": "The Security Rule safeguards and the threats weighed against them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HipaaSraCatalogue"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Catalogue unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/incidents": {
       "get": {
         "tags": [
@@ -80089,6 +81091,23 @@
           }
         }
       },
+      "AnswerHipaaSafeguard": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming; may be empty.",
+            "maxLength": 2000
+          },
+          "status": {
+            "$ref": "#/components/schemas/SafeguardStatus"
+          }
+        },
+        "additionalProperties": false
+      },
       "AnswerSecurityQuestion": {
         "type": "object",
         "description": "Saves one answer: new text, a library entry's text, or no answer.",
@@ -81031,6 +82050,97 @@
           "encryption_unintelligible",
           "risk_mitigated",
           "disproportionate_effort_public_notice"
+        ]
+      },
+      "Assessment": {
+        "type": "object",
+        "description": "One version of an assessment with its answers and ratings, and every version's summary.",
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "createdBy",
+          "versions",
+          "version",
+          "safeguards",
+          "threats"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "string"
+          },
+          "safeguards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SafeguardAnswer"
+            },
+            "description": "Answered safeguards only, in catalogue order."
+          },
+          "threats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreatRating"
+            },
+            "description": "Rated threats only, in catalogue order."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionSummary",
+            "description": "The version the answers and ratings below belong to."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionSummary"
+            },
+            "description": "Every version, newest first."
+          }
+        }
+      },
+      "AssessmentSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "createdBy",
+          "currentVersion"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "currentVersion": {
+            "$ref": "#/components/schemas/VersionSummary",
+            "description": "The newest version."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AssessmentVersionState": {
+        "type": "string",
+        "description": "An open version takes answers; a completed one is frozen.",
+        "enum": [
+          "open",
+          "completed"
         ]
       },
       "Asset": {
@@ -84679,6 +85789,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -84712,6 +85829,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -86297,6 +87421,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -91185,6 +92316,10 @@
         },
         "additionalProperties": false
       },
+      "CompleteHipaaSraVersion": {
+        "type": "object",
+        "additionalProperties": false
+      },
       "CompleteManagementReview": {
         "type": "object",
         "required": [
@@ -95240,6 +96375,27 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateHipaaSraAssessment": {
+        "type": "object",
+        "required": [
+          "title",
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 160 characters after trimming.",
+            "maxLength": 160
           }
         },
         "additionalProperties": false
@@ -107148,6 +108304,8 @@
           "archive_empty",
           "archive_invalid",
           "archive_too_large",
+          "assessment_version_completed",
+          "assessment_version_open",
           "assurance_type_dates_mismatch",
           "audit_completion_fields_required",
           "audit_handoff_too_large",
@@ -107759,6 +108917,7 @@
           "tenable_vm_run_in_progress",
           "tenant_and_client_required",
           "text_required",
+          "threat_not_applicable",
           "tier_required",
           "token_seal_failed",
           "token_unavailable",
@@ -117510,6 +118669,43 @@
             "type": "string"
           }
         }
+      },
+      "HipaaSraAssessmentList": {
+        "type": "object",
+        "required": [
+          "assessments"
+        ],
+        "properties": {
+          "assessments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentSummary"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
+      "HipaaSraCatalogue": {
+        "type": "object",
+        "required": [
+          "safeguards",
+          "threats"
+        ],
+        "properties": {
+          "safeguards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Safeguard"
+            }
+          },
+          "threats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Threat"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "HistoryEntry": {
         "type": "object",
@@ -127512,6 +128708,19 @@
           "approver_identity_missing",
           "setting_not_set"
         ]
+      },
+      "LinkHipaaThreatRisk": {
+        "type": "object",
+        "required": [
+          "riskId"
+        ],
+        "properties": {
+          "riskId": {
+            "type": "string",
+            "description": "A risk of this workspace's register."
+          }
+        },
+        "additionalProperties": false
       },
       "LinkItemCheck": {
         "allOf": [
@@ -149046,6 +150255,43 @@
         ],
         "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
       },
+      "RateHipaaThreat": {
+        "type": "object",
+        "required": [
+          "applicable"
+        ],
+        "properties": {
+          "applicable": {
+            "type": "boolean"
+          },
+          "impact": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 5; required when applicable.",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "likelihood": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 5; required when applicable.",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "note": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming; may be empty.",
+            "maxLength": 2000
+          }
+        },
+        "additionalProperties": false
+      },
       "Reach": {
         "type": "string",
         "description": "How far a capability reaches. A wider reach admits every route a narrower one does.",
@@ -158796,6 +160042,93 @@
         },
         "additionalProperties": false
       },
+      "Safeguard": {
+        "type": "object",
+        "description": "A standard or implementation specification of the Security Rule.",
+        "required": [
+          "id",
+          "family",
+          "standard",
+          "specification",
+          "required",
+          "summary"
+        ],
+        "properties": {
+          "family": {
+            "$ref": "#/components/schemas/SafeguardFamily"
+          },
+          "id": {
+            "type": "string",
+            "description": "The regulation reference, such as `164.312(a)(2)(iv)`."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Required by the rule; false for an addressable implementation specification."
+          },
+          "specification": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The implementation specification; null for the standard itself."
+          },
+          "standard": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SafeguardAnswer": {
+        "type": "object",
+        "required": [
+          "safeguardId",
+          "status",
+          "note",
+          "answeredAt",
+          "answeredBy"
+        ],
+        "properties": {
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answeredBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "note": {
+            "type": "string"
+          },
+          "safeguardId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SafeguardStatus"
+          }
+        }
+      },
+      "SafeguardFamily": {
+        "type": "string",
+        "enum": [
+          "administrative",
+          "physical",
+          "technical",
+          "organizational",
+          "documentation"
+        ]
+      },
+      "SafeguardStatus": {
+        "type": "string",
+        "description": "What a safeguard's answer says about it.",
+        "enum": [
+          "implemented",
+          "partial",
+          "not_implemented",
+          "not_applicable"
+        ]
+      },
       "SampleEvidence": {
         "type": "string",
         "description": "Whether the product holds the evidence for a sampled row.",
@@ -164729,6 +166062,21 @@
         },
         "additionalProperties": false
       },
+      "StartHipaaSraVersion": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
       "StartLogin": {
         "type": "object",
         "properties": {
@@ -168089,6 +169437,141 @@
           }
         },
         "additionalProperties": false
+      },
+      "Threat": {
+        "type": "object",
+        "description": "A threat to electronic protected health information and the safeguards that answer it.",
+        "required": [
+          "key",
+          "title",
+          "description",
+          "source",
+          "safeguards",
+          "suggestedLikelihood",
+          "suggestedImpact",
+          "riskTemplate"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "riskTemplate": {
+            "$ref": "#/components/schemas/ThreatRiskTemplate"
+          },
+          "safeguards": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Safeguard references from the same catalogue."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ThreatSource"
+          },
+          "suggestedImpact": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "suggestedLikelihood": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThreatRating": {
+        "type": "object",
+        "required": [
+          "threatKey",
+          "applicable",
+          "likelihood",
+          "impact",
+          "note",
+          "riskId",
+          "ratedAt",
+          "ratedBy"
+        ],
+        "properties": {
+          "applicable": {
+            "type": "boolean"
+          },
+          "impact": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 5; set whenever the threat is applicable.",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "likelihood": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 5; set whenever the threat is applicable.",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "note": {
+            "type": "string"
+          },
+          "ratedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ratedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The register risk that treats this threat."
+          },
+          "threatKey": {
+            "type": "string"
+          }
+        }
+      },
+      "ThreatRiskTemplate": {
+        "type": "object",
+        "description": "The risk the web app proposes for the register when a threat is rated as applicable.",
+        "required": [
+          "title",
+          "treatment"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "treatment": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThreatSource": {
+        "type": "string",
+        "enum": [
+          "human-intentional",
+          "human-unintentional",
+          "environmental",
+          "technical"
+        ]
       },
       "Tier": {
         "type": "string",
@@ -173522,6 +175005,87 @@
               "$ref": "#/components/schemas/VersionHolder"
             },
             "description": "Controls that pin the version and engagements that selected it, up to 30."
+          }
+        }
+      },
+      "VersionSummary": {
+        "type": "object",
+        "required": [
+          "version",
+          "state",
+          "openedAt",
+          "openedBy",
+          "completedAt",
+          "completedBy",
+          "safeguardsAnswered",
+          "safeguardsTotal",
+          "threatsTotal",
+          "threatsRated",
+          "threatsApplicable",
+          "highRisks",
+          "linkedRisks"
+        ],
+        "properties": {
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "highRisks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Applicable threats whose likelihood times impact is 15 or more."
+          },
+          "linkedRisks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rated threats linked to a risk of the register."
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "safeguardsAnswered": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "safeguardsTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssessmentVersionState"
+          },
+          "threatsApplicable": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "threatsRated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "threatsTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
