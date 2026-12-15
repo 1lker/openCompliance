@@ -1026,12 +1026,13 @@ test("a requirement lists what the publishers' crosswalks link it to in other fr
       { publisher: "ENISA", title: "NIS2 mapping table", sourceUrl: "https://www.enisa.europa.eu/example",
         licence: "© ENISA.", note: "Advisory." },
     ], linked: [
+      // An inactive framework the API lists first still comes after the active ones.
+      { framework: "eu-nis2", edition: "2022-2555-2024-2690", name: "NIS2", identifier: "CIR-11.1", title: "Access control policy",
+        active: false, controls: [], sources: [1] },
       { framework: "nist-sp-800-53", edition: "r5-5.2.0", name: "NIST SP 800-53 Rev. 5", identifier: "AC-2", title: "Account Management",
         active: true, controls: [{ controlId: inventory.id, title: inventory.title }], sources: [0] },
       { framework: "nist-sp-800-53", edition: "r5-5.2.0", name: "NIST SP 800-53 Rev. 5", identifier: "AC-3", title: "Access Enforcement",
         active: true, controls: [], sources: [0] },
-      { framework: "eu-nis2", edition: "2022-2555-2024-2690", name: "NIS2", identifier: "CIR-11.1", title: "Access control policy",
-        active: false, controls: [], sources: [1] },
     ] } });
   });
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&requirement=A.5.15");
@@ -1045,9 +1046,13 @@ test("a requirement lists what the publishers' crosswalks link it to in other fr
   await expect(rows.nth(0).getByRole("link", { name: inventory.title })).toHaveAttribute("href", `/controls/${inventory.id}`);
   await expect(rows.nth(0)).toContainText("No control mapped");
   await expect(rows.nth(1)).toContainText("Not active in this workspace");
-  await expect(rows.nth(1)).toContainText("CIR-11.1 Access control policy");
+  // The inactive framework's requirements stay folded and are not links.
+  await expect(rows.nth(1).getByText("CIR-11.1 Access control policy")).toBeHidden();
+  await rows.nth(1).getByRole("button", { name: "Show 1 requirement" }).click();
+  await expect(rows.nth(1).getByText("CIR-11.1 Access control policy")).toBeVisible();
   await expect(rows.nth(1).getByRole("link")).toHaveCount(0);
-  await expect(region.getByRole("link", { name: "NIS2 mapping table" })).toHaveAttribute("href", "https://www.enisa.europa.eu/example");
+  await expect(region.getByRole("link", { name: "Source: NIS2 mapping table" })).toHaveAttribute("href", "https://www.enisa.europa.eu/example");
+  await expect(region).toContainText("ENISA, NIS2 mapping table. Advisory. © ENISA.");
   // The link never maps a control here.
   await expect(page.getByRole("region", { name: "Mapped controls" }).getByText("No control mapped")).toBeVisible();
 

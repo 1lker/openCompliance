@@ -1,3 +1,4 @@
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +15,10 @@ import { readCrosswalks, type PackKey, type RequirementCrosswalks as Crosswalks 
 
 type Linked = Crosswalks["linked"][number];
 
-/** Linked requirements grouped by framework, keeping the order the API gives. */
+/**
+ * Linked requirements grouped by framework: frameworks active in this workspace first, each part keeping the order
+ * the API gives.
+ */
 function byFramework(linked: Linked[]) {
   const groups: { key: string; framework: string; name: string; active: boolean; items: Linked[] }[] = [];
   for (const item of linked) {
@@ -23,7 +27,11 @@ function byFramework(linked: Linked[]) {
     if (group) group.items.push(item);
     else groups.push({ key, framework: item.framework, name: item.name, active: item.active, items: [item] });
   }
-  return groups;
+  return [...groups.filter((group) => group.active), ...groups.filter((group) => !group.active)];
+}
+
+function plural(count: number) {
+  return count === 1 ? "1 requirement" : `${count} requirements`;
 }
 
 /**
@@ -65,18 +73,25 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
                 <Mark kind="framework" id={group.framework}>
                   <Text weight="semibold">{group.name}</Text>
                 </Mark>
-                {!group.active && <Text type="supporting" color="secondary">Not active in this workspace</Text>}
-                {group.items.map((item) => (
+                {!group.active && (
+                  <>
+                    <Text type="supporting" color="secondary">Not active in this workspace</Text>
+                    {/* An inactive framework can link dozens of requirements; they stay folded below the active ones. */}
+                    <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show {plural(group.items.length)}</Text>}>
+                      <TightStack>
+                        {group.items.map((item) => <Text key={item.identifier}>{item.identifier} {item.title}</Text>)}
+                      </TightStack>
+                    </Collapsible>
+                  </>
+                )}
+                {group.active && group.items.map((item) => (
                   <TightStack key={item.identifier}>
                     <Text>
-                      {group.active
-                        ? <Link href={packHref({ origin: "shipped", framework: item.framework, edition: item.edition }, item.identifier)}>
-                          {item.identifier} {item.title}
-                        </Link>
-                        : `${item.identifier} ${item.title}`}
+                      <Link href={packHref({ origin: "shipped", framework: item.framework, edition: item.edition }, item.identifier)}>
+                        {item.identifier} {item.title}
+                      </Link>
                     </Text>
-                    {group.active && (
-                      <Text type="supporting" color="secondary">
+                    <Text type="supporting" color="secondary">
                         {item.controls.length === 0 ? "No control mapped" : (
                           <>
                             Mapped:{" "}
@@ -89,7 +104,6 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
                           </>
                         )}
                       </Text>
-                    )}
                   </TightStack>
                 ))}
               </TightStack>
@@ -98,7 +112,10 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
           <TightStack>
             {data.sources.map((source) => (
               <Text key={source.sourceUrl + source.title} type="supporting" color="secondary">
-                {source.publisher}, <Link href={source.sourceUrl} type="inherit" color="inherit" isExternalLink>{source.title}</Link>. {source.note} {source.licence}
+                {/* The link names no title: a long title wrapped inside an external link breaks the line apart. */}
+                {source.publisher}, {source.title}. {source.note} {source.licence}{" "}
+                <Link href={source.sourceUrl} type="inherit" color="inherit" isExternalLink
+                  aria-label={`Source: ${source.title}`}>Source</Link>
               </Text>
             ))}
           </TightStack>
