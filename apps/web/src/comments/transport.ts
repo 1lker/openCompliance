@@ -220,18 +220,27 @@ export function mentionToken(memberId: string): string {
 /**
  * Turns the composer's draft into what is sent: each mention token becomes `@Name` in the text, and
  * the mentioned members are listed once each, in the order named. A token of someone who is not in `people`
- * (who left the list after being picked) is dropped: a member ID is never text.
+ * (who left the list after being picked) is dropped, because a member ID is never text, and counted in
+ * `droppedMentions`, so the composer can keep the draft and say so instead of sending it without the name.
  */
-export function draftToComment(draft: string, people: readonly CommentPerson[]): { body: string; mentionMemberIds: string[] } {
+export function draftToComment(draft: string, people: readonly CommentPerson[]): {
+  body: string;
+  mentionMemberIds: string[];
+  droppedMentions: number;
+} {
   const byId = new Map(people.map((person) => [person.id, person]));
   const mentioned: string[] = [];
+  let droppedMentions = 0;
   const body = draft.replace(MENTION_TOKEN, (_, id: string) => {
     const person = byId.get(id);
-    if (!person) return "";
+    if (!person) {
+      droppedMentions += 1;
+      return "";
+    }
     if (!mentioned.includes(id)) mentioned.push(id);
     return `@${person.displayName || "member"}`;
   }).trim();
-  return { body, mentionMemberIds: mentioned };
+  return { body, mentionMemberIds: mentioned, droppedMentions };
 }
 
 /**
