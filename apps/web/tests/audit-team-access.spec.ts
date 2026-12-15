@@ -414,7 +414,7 @@ test("the create form groups the audit team's access and refuses an access end i
   const access = drawer.getByRole("region", { name: "Audit team access" });
   await expect(access.getByLabel("Access starts")).toBeVisible();
   await expect(access.getByRole("combobox", { name: /Lead reviewer/ })).toBeVisible();
-  await expect(access.getByRole("group", { name: /Restrict export/ })).toContainText("For the chosen record types");
+  await expect(access.getByRole("group", { name: /Restrict export/ })).toHaveAccessibleDescription(/For the chosen record types/);
 
   await drawer.getByLabel("Access starts").fill("2020-01-01");
   await drawer.getByLabel("Access ends").fill("2020-01-31");
