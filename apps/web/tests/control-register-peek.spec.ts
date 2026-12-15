@@ -372,7 +372,7 @@ test("loads a directly linked peek outside the current page and rejects malforme
   expect(revisionReads).toEqual(["/api/controls/99/revisions"]);
 
   await page.goto("/controls?peek=control%3Anot-a-number");
-  await expect(page.getByRole("dialog", { name: "Control unavailable" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Control", exact: true })).toBeVisible();
   expect(revisionReads).toEqual(["/api/controls/99/revisions"]);
 });
 

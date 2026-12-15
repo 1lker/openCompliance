@@ -1,9 +1,8 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { ContentStack, Facts, InlineRow, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { ASTRYX_CREDIT, OPEN_COMPLIANCE_LICENSE } from "./credits";
 import { releaseLabel, releaseQuery } from "./release";
@@ -61,7 +60,7 @@ export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boole
               label: "Packages",
               value: (
                 <InlineRow>
-                  {ASTRYX_CREDIT.packages.map((name) => <Code key={name}>{name}</Code>)}
+                  {ASTRYX_CREDIT.packages.map((name) => <MachineText key={name}>{name}</MachineText>)}
                 </InlineRow>
               ),
             },

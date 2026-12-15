@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,7 +9,7 @@ import { observationDetail } from "../evidence/observationDetail";
 import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, DividerRows, Facts, InlineRow, PageFailure, Region, TimelineEntry } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineRow, MachineText, PageFailure, Region, TimelineEntry } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -26,7 +25,7 @@ function SnapshotSource({ evidence }: { evidence: Check }) {
   return (
     <MetadataListItem label={noun.label}>
       {noun.identifier
-        ? <Code size="inherit">{evidence.repository}</Code>
+        ? <MachineText as="span">{evidence.repository}</MachineText>
         : <Text>{evidence.source?.targetName ?? evidence.repository}</Text>}
     </MetadataListItem>
   );

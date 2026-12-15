@@ -1,11 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { views } from "../workspace-nav";
 import { providerDisplay } from "./providerDisplay";
 import type { Connector } from "./transport";
+import { MachineText } from "../ui/layout";
 
 export const collectionRefusals = new Map([
   ["connector_disconnected", "This connector is disconnected. Reconnect it on Connectors to collect."],
@@ -57,7 +57,7 @@ export function CollectionNotice({ connector }: { connector: Connector }) {
       title="The configured repository is not selected"
       description={(
         <>
-          <Code size="inherit">{connector.collectedResource?.resource}</Code> is left out of the
+          <MachineText as="span">{connector.collectedResource?.resource}</MachineText> is left out of the
           selection on Connectors. No run is scheduled and manual collection is refused. {connectorsLink}
         </>
       )}

@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { restrictedExportClassLabel } from "../audit-engagements/helpers";
+import { OPINION_NOTICE } from "../audit-engagements/opinionNotice";
 import type { MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
@@ -220,6 +221,7 @@ export function HandoffExportPanel({
         />
       )}
       <PeekBlock title="What the package holds">
+        <Text color="secondary">{OPINION_NOTICE}</Text>
         {previewStatus === "loading" && !preview && (
           <RegionSkeleton label="Loading package contents" rows={3} />
         )}

@@ -609,7 +609,10 @@ button.oc-list-row-trigger {
   flex: 1 1 auto;
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow: hidden;
+  /* Clip only the inline axis, with the room the facts line leaves for a focus ring, so a link's outline is drawn whole. */
+  overflow-x: clip;
+  overflow-y: visible;
+  overflow-clip-margin: 3px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
