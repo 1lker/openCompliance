@@ -138,7 +138,7 @@ OC_IMAGE='$image'
 OC_VERSION='$version'
 CFG
     printf 'OPEN_COMPLIANCE_HTTPS_BIND=127.0.0.1\nOPEN_COMPLIANCE_HTTPS_PORT=%s\n' "$port" >"$dir/data/settings.env"
-    git clone --quiet "$root/origin.git" "$dir/src"
+    git -c advice.detachedHead=false clone --quiet "$root/origin.git" "$dir/src"
     git -C "$dir/src" -c advice.detachedHead=false checkout --quiet --detach "$(revision_of "$version")"
 }
 
@@ -195,7 +195,7 @@ started=1
 # --- 1. The example program on the oldest version, and a backup of it.
 first=${versions[0]}
 log "1. the approval example on $first"
-git clone --quiet "$root/origin.git" "$root/example"
+git -c advice.detachedHead=false clone --quiet "$root/origin.git" "$root/example"
 git -C "$root/example" -c advice.detachedHead=false checkout --quiet --detach "$(revision_of "$first")"
 example() {
     (cd "$root/example" && OPEN_COMPLIANCE_IMAGE=$image OPEN_COMPLIANCE_VERSION=$first OPEN_COMPLIANCE_PORT=$example_port \
@@ -205,9 +205,6 @@ example_files=(-p "$example_project" -f compose.yaml -f compose.image.yaml -f de
 example docker compose "${example_files[@]}" up -d --wait --wait-timeout 600
 check "the example is ready on $first" \
     curl -fsS --noproxy "*" --max-time 10 "http://127.0.0.1:$example_port/api/health/ready" -o /dev/null
-count_rows example docker compose "${example_files[@]}" >"$root/counts-example"
-printf '     %s tables, %s rows\n' "$(wc -l <"$root/counts-example")" "$(awk '{s += $2} END {print s}' "$root/counts-example")"
-check "the example holds evidence files" grep -qE '^github_change_captures [1-9]' "$root/counts-example"
 # A check's verification bundle, as the example's operator downloads it.
 example_url=http://127.0.0.1:$example_port
 example_api() {
@@ -222,6 +219,10 @@ check "the operator exports the verification bundle of $bundle_check" \
     example_api -o "$root/bundle.tar" -X POST -d '{"workspaceId":"approval-example"}' "$example_url/api/checks/$bundle_check/bundle"
 chmod 0644 "$root/bundle.tar"
 check "$first verifies the bundle offline" verify_bundle "$first"
+# Counted after the export, which records access events, as the backup sees the database.
+count_rows example docker compose "${example_files[@]}" >"$root/counts-example"
+printf '     %s tables, %s rows\n' "$(wc -l <"$root/counts-example")" "$(awk '{s += $2} END {print s}' "$root/counts-example")"
+check "the example holds evidence files" grep -qE '^github_change_captures [1-9]' "$root/counts-example"
 example scripts/workspace-recovery.sh backup "$root/example-backup" "${example_files[@]}"
 check "the example backup holds the database and the evidence" \
     sh -c "test -s '$root/example-backup/database.dump' && test -s '$root/example-backup/evidence.tar'"
