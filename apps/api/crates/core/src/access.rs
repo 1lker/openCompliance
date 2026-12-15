@@ -425,7 +425,9 @@ pub(crate) async fn admit(
 /// request then goes on to its route, which answers it as it always does.
 pub async fn session_owner(state: &AppState, headers: &HeaderMap) -> Option<(String, String)> {
     let mut connection = state.pool.acquire().await.ok()?;
-    let member = session_member(&mut connection, &state.access, headers).await.ok()??;
+    let member = session_member(&mut connection, &state.access, headers)
+        .await
+        .ok()??;
     Some((member.workspace_id, member.member_id))
 }
 
