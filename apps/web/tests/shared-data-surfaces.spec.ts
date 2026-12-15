@@ -238,7 +238,7 @@ async function mockChangeRegister(page: Page) {
   }));
 }
 
-test("a record's facts stay on one row when a value stacks a supporting line under it", async ({ page }) => {
+test("a record's facts line up in even columns when a value stacks a supporting line under it", async ({ page }) => {
   await mockControlRecord(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/controls/12");
@@ -247,12 +247,22 @@ test("a record's facts stay on one row when a value stacks a supporting line und
   await expect(facts.locator("dt").first()).toBeVisible();
   expect(await facts.locator("dt").count()).toBeGreaterThan(1);
 
-  const labelTops = async () => Promise.all((await facts.locator("dt").all()).map(async (term) => Math.round((await term.boundingBox())!.y)));
-  expect(new Set(await labelTops()).size, "at 1440 the facts share one row").toBe(1);
+  // Every fact starts at one of the first row's columns, its label over its value: a status over its own supporting
+  // line keeps its column instead of turning the facts into one label and value pair per line.
+  const misaligned = async () => {
+    const pairs = await Promise.all((await facts.locator("dt").all()).map(async (term) => ({
+      term: (await term.boundingBox())!,
+      value: (await term.locator("xpath=following-sibling::dd[1]").boundingBox())!,
+    })));
+    const firstTop = Math.min(...pairs.map(({ term }) => term.y));
+    const columns = pairs.filter(({ term }) => Math.abs(term.y - firstTop) <= 1).map(({ term }) => term.x);
+    return pairs.filter(({ term, value }) =>
+      columns.length < 2 || !columns.some((x) => Math.abs(x - term.x) <= 1) || value.y < term.y + term.height - 1).length;
+  };
+  expect(await misaligned(), "at 1440 the facts line up in columns").toBe(0);
 
-  // A status over its own supporting line is two blocks, not one value crushed onto two lines.
   await page.setViewportSize({ width: 1024, height: 768 });
-  await expect.poll(async () => new Set(await labelTops()).size).toBe(1);
+  await expect.poll(misaligned).toBe(0);
 });
 
 test("a drawer's facts keep a long value on one line by turning into label and value pairs when the row does not fit", async ({ page }) => {
