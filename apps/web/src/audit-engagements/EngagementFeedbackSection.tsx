@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
 import { formatDateTime } from "../ui/format";
-import { Actions, ContentStack, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, ListRow, PageFailure, ProseMeasure, Rows, TightStack } from "../ui/layout";
 import { Person, personName, UNKNOWN_MEMBER_LABEL, UnknownPerson, type PersonRecord, type PersonSecondary } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -125,18 +125,20 @@ export function EngagementFeedbackSection({
                   )}
                   metaTitle={metaTitle}
                   body={hasBody ? (
-                    <TightStack>
-                      {entry.message && <WrittenText>{entry.message}</WrittenText>}
-                      <FeedbackAttachments engagementId={engagementId} entry={entry} />
-                      {isException && linkedNonconformityId && (
-                        <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">
-                          View nonconformity
-                        </Link>
-                      )}
-                      {isException && !linkedNonconformityId && operator && onRaiseNonconformity && (
-                        <Text type="supporting" color="secondary">No corrective action yet</Text>
-                      )}
-                    </TightStack>
+                    <ProseMeasure>
+                      <TightStack>
+                        {entry.message && <WrittenText>{entry.message}</WrittenText>}
+                        <FeedbackAttachments engagementId={engagementId} entry={entry} />
+                        {isException && linkedNonconformityId && (
+                          <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">
+                            View nonconformity
+                          </Link>
+                        )}
+                        {isException && !linkedNonconformityId && operator && onRaiseNonconformity && (
+                          <Text type="supporting" color="secondary">No corrective action yet</Text>
+                        )}
+                      </TightStack>
+                    </ProseMeasure>
                   ) : undefined}
                 />
               );

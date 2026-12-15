@@ -19,7 +19,7 @@ use crate::{
     aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
     connector_contract::{Provider, health},
     connector_inventory::{
-        Bootstrap, Connector, SecretProblem, SecretReference, describe, lock_provider,
+        self, Bootstrap, Connector, SecretProblem, SecretReference, describe, lock_provider,
         secret_reference::{self, ReferenceError},
         store,
     },
@@ -1088,6 +1088,25 @@ pub async fn list(
         )
         .await?;
         connectors.push(connector);
+    }
+    // The approval example holds no credentials: every provider the server leaves unconfigured
+    // reads as connected to its synthetic account, with what the example's seed recorded.
+    if state.access.approval_example {
+        for provider in connector_inventory::example::PROVIDERS {
+            if connector_inventory::example::in_inventory(provider)
+                && !connectors.iter().any(|known| known.provider() == provider)
+            {
+                connectors.push(
+                    connector_inventory::example::connector(
+                        &mut tx,
+                        &member.workspace_id,
+                        provider,
+                    )
+                    .await
+                    .map_err(errors::database_unavailable)?,
+                );
+            }
+        }
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(Inventory {

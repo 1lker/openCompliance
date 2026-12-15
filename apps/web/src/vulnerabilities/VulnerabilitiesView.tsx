@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -41,6 +40,7 @@ import {
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   useBulkSelection,
+  NarrowFilters,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -598,19 +598,10 @@ export default function VulnerabilitiesView({
       endContent={sortControl}
     >
       {searchInput}
-      <Collapsible
-        defaultIsOpen={secondaryFilterCount > 0}
-        trigger={(
-          <Text as="span" type="label">
-            {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
-          </Text>
-        )}
-      >
-        <ContentStack>
-          <FilterBar>{facetSelectors}</FilterBar>
-          <InlineRow vAlign="end">{foundDateFields}</InlineRow>
-        </ContentStack>
-      </Collapsible>
+      <NarrowFilters activeCount={secondaryFilterCount}>
+        {facetSelectors}
+        {foundDateFields}
+      </NarrowFilters>
       {clearFiltersButton}
     </FilterBar>
   ) : (

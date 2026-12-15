@@ -623,6 +623,34 @@ test("an operator sees how to turn an unconnected connector on, with the server'
   await expect(steps).not.toContainText("OC_CONNECTORS");
 });
 
+test("the redirect address and the Compose files wrap inside the steps on a narrow screen, with nothing to scroll sideways", { tag: "@narrow" }, async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = await openTurnOnSteps(page);
+  const width = page.viewportSize()!.width;
+  for (const value of ["https://compliance.example.com/api/connectors/slack/callback", "-f deploy/compose/slack.yaml"]) {
+    const code = steps.getByText(value).first();
+    await expect(code).toBeVisible();
+    const fit = await code.evaluate((element, stepsBox) => {
+      // The value's own box and every box around it up to the steps: none scrolls or reaches past the steps.
+      const boxes: string[] = [];
+      for (let box: Element | null = element; box && box !== stepsBox; box = box.parentElement) {
+        const drawn = box.getBoundingClientRect();
+        const outer = stepsBox!.getBoundingClientRect();
+        if (box.scrollWidth > box.clientWidth + 1) boxes.push(`${box.tagName.toLowerCase()} scrolls ${box.scrollWidth - box.clientWidth} px sideways`);
+        if (drawn.right > outer.right + 1) boxes.push(`${box.tagName.toLowerCase()} reaches ${Math.round(drawn.right - outer.right)} px past the steps`);
+      }
+      return boxes;
+    }, await steps.elementHandle());
+    expect(fit, `"${value}" at ${width} px`).toEqual([]);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), "the page does not scroll sideways").toBeLessThanOrEqual(width);
+});
+
 test("on a server that answers on HTTP, Slack's steps offer only the token and no redirect address", async ({ page }) => {
   await mockOperatorBase(page);
   await mockServerSetup(page, { origin: "http://compliance.internal", hostInstall: false });
@@ -658,13 +686,10 @@ test("a server the one-step install set up gets its settings file, the OC_CONNEC
 
 test("a connector without sign-in approval has no redirect address, and AWS needs no secret file", async ({ page }) => {
   await mockOperatorBase(page);
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
   await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
   const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
   await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
-  const authenticated = page.waitForResponse("**/api/authentication");
   await page.goto(aws.path);
-  await authenticated;
 
   const steps = await openTurnOnSteps(page);
   const list = steps.getByRole("list", { name: "Steps to turn on AWS" });

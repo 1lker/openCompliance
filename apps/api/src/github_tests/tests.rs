@@ -3386,7 +3386,8 @@ async fn only_operators_of_the_workspace_read_run_and_convert() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(test.state.access.origin(), ORIGIN);
+    // The manifest route serves the shipped manifest as is: the browser names it and points it at
+    // its own origin (`apps/web/src/github-connection/appManifest.ts`), so no origin to check here.
     let (status, manifest) = call(
         &test.router,
         &test.operator,

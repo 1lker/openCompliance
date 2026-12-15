@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -24,6 +23,7 @@ import {
   PageHeaderMenu,
   RegisterTable,
   RowSummary,
+  NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -604,19 +604,10 @@ export default function ChangeRegisterView({
         endContent={toolbarEndContent}
       >
         {searchInput}
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={(
-            <Text as="span" type="label">
-              {activeSecondaryFilterCount > 0 ? `Filters (${activeSecondaryFilterCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {periodFilters(false)}
+        <NarrowFilters activeCount={activeSecondaryFilterCount}>
+{periodFilters(false)}
             {facetSelectors}
-          </FilterBar>
-        </Collapsible>
+</NarrowFilters>
       </FilterBar>
     ) : (
       <FilterBar label="Filter changes" count={countText} endContent={toolbarEndContent}>

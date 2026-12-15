@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError, isNotFoundError } from "../shared/apiError";
-import { ContentStack, Facts, FilterBar, InlineFacts, MachineText, PageFailure, TightStack } from "../ui/layout";
+import { ContentStack, Facts, FilterBar, InlineFacts, PageFailure, RequirementCode, TightStack } from "../ui/layout";
 import { DateText } from "../ui/DateText";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -64,7 +64,7 @@ function buildPreviewTreeItems(requirements: readonly Requirement[], query: stri
     const nested = children.get(item.identifier);
     return {
       id: item.identifier,
-      label: <Text><MachineText as="span">{item.identifier}</MachineText> {item.title}</Text>,
+      label: <Text><RequirementCode>{item.identifier}</RequirementCode> {item.title}</Text>,
       isExpanded: true,
       ...(nested ? { children: nested.map(toNode) } : {}),
     };

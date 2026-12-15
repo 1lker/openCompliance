@@ -623,6 +623,14 @@ export function areaBreadcrumbsForView(
     ];
   }
 
+  if (view === "people") {
+    // People opens from the Policies tabs and keeps Policies selected in the rail, so the way back reads above its title.
+    return [
+      { label: "Program" },
+      { label: viewLabel("policies", access), href: workspaceHref("policies") },
+      { label: viewLabel("people", access), href: workspaceHref("people") },
+    ];
+  }
   if (PROGRAM_AREA_VIEWS.has(view)) {
     const key = view as ViewKey;
     return [{ label: "Program" }, { label: viewLabel(key, access), href: workspaceHref(key) }];

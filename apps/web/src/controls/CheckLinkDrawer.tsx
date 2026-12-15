@@ -76,9 +76,9 @@ export function CheckLinkDrawer({
       size="wide"
       onClose={onClose}
       cancelLabel="Cancel"
-      secondaryActions={stage === "confirm" ? (
-        <Button label="Back" variant="ghost" isDisabled={isWorking} onClick={onBack} />
-      ) : undefined}
+      stepKey={stage}
+      onBack={stage === "confirm" ? onBack : undefined}
+      isBackDisabled={stage === "confirm" ? isWorking : undefined}
       onSubmit={stage === "confirm" && preview ? onConfirm : undefined}
       submitLabel={stage === "confirm" ? "Link check" : undefined}
       isSubmitting={stage === "confirm" && busy}

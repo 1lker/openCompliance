@@ -2,6 +2,7 @@ import {
   DropdownMenu,
   DropdownMenuDivider,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
@@ -12,6 +13,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { flushSync } from "react-dom";
 import { isPublicTrustCenterPath } from "./routes/paths";
 import { APPEARANCE_MENU_MAX_HEIGHT, AppearanceAccentGrid } from "./ui/AppearanceAccentGrid";
+import {
+  AppearanceDialog,
+  openAppearanceDialog,
+  useAppearanceDialogOpen,
+} from "./ui/AppearancePicker";
 import type { ShellCommand } from "./ui/CommandMenu";
 import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeTransition";
 import { AppearanceGlyph } from "./ui/nav-icons";
@@ -559,9 +565,12 @@ function ensureMenuItemVisible(menu: HTMLElement, item: HTMLElement) {
 export function AppearanceMenuItems({
   appearance,
   onChange,
+  showPreviews = false,
 }: {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
+  /** Adds `Show previews…`, which opens the Appearance dialog (the signed-in account menu only). */
+  showPreviews?: boolean;
 }) {
   return (
     <>
@@ -593,7 +602,38 @@ export function AppearanceMenuItems({
           if (isAccent(accent)) onChange({ ...appearance, accent });
         }}
       />
+      {showPreviews && (
+        <>
+          <DropdownMenuDivider />
+          <DropdownMenuItem label="Show previews…" onClick={openAppearanceDialog} />
+        </>
+      )}
     </>
+  );
+}
+
+/** The Appearance dialog, opened from the account menu's Appearance. Mounted once by the workspace shell. */
+export function AppearanceDialogHost() {
+  const [isOpen, close] = useAppearanceDialogOpen();
+  const { appearance, setAppearance } = useAppearance();
+  return (
+    <AppearanceDialog
+      isOpen={isOpen}
+      onClose={close}
+      modes={(Object.entries(modeLabels) as [Mode, string][]).map(([value, label]) => ({ value, label }))}
+      mode={appearance.mode}
+      onModeChange={(mode) => {
+        if (isMode(mode)) setAppearance((current) => ({ ...current, mode }));
+      }}
+      accents={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+        const [lightColor, darkColor] = accentColors(value);
+        return { value, label, color: `light-dark(${lightColor}, ${darkColor})` };
+      })}
+      accent={appearance.accent}
+      onAccentChange={(accent) => {
+        if (isAccent(accent)) setAppearance((current) => ({ ...current, accent }));
+      }}
+    />
   );
 }
 

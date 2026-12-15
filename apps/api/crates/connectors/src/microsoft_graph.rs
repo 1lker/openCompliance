@@ -77,7 +77,7 @@ fn retry_after_saturating(value: &str, now: DateTime<Utc>) -> Option<Duration> {
         .then_some(Duration::MAX)
 }
 
-/// Reads and parses the `Retry-After` header from `headers` using [`retry_after_saturating`],
+/// Reads and parses the `Retry-After` header from `headers` using `retry_after_saturating`,
 /// returning `None` when absent, non-UTF-8, or unreadable.
 pub fn retry_after_header_saturating(headers: &HeaderMap, now: DateTime<Utc>) -> Option<Duration> {
     let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?;

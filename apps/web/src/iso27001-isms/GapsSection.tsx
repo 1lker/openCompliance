@@ -26,8 +26,8 @@ import {
   InlineFact,
   InlineFacts,
   ItemLines,
-  MachineText,
   RegisterTable,
+  RequirementCode,
   RowHoverActions,
 } from "../ui/layout";
 import { GAP_KIND_LABELS } from "./labels";
@@ -132,7 +132,7 @@ export default function GapsSection({
       header: "Reference",
       width: pixel(120),
       renderCell: (gap) => (
-        gap.referenceCode ? <MachineText>{gap.referenceCode}</MachineText> : <Text color="secondary">—</Text>
+        gap.referenceCode ? <Text><RequirementCode>{gap.referenceCode}</RequirementCode></Text> : <Text color="secondary">—</Text>
       ),
     },
     {
@@ -181,7 +181,7 @@ export default function GapsSection({
           supporting={(
             <InlineFacts>
               <InlineFact>{GAP_KIND_LABELS[gap.kind]}</InlineFact>
-              {gap.referenceCode && <InlineFact><MachineText as="span">{gap.referenceCode}</MachineText></InlineFact>}
+              {gap.referenceCode && <InlineFact><RequirementCode>{gap.referenceCode}</RequirementCode></InlineFact>}
             </InlineFacts>
           )}
           body={gap.detail}

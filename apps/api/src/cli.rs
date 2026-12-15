@@ -145,7 +145,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         .connect_with(options)
         .await
         .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
-    open_compliance_migrations::MIGRATOR.run(&pool).await?;
+    migrate(&pool).await?;
 
     if let Some(command) = command {
         return run_access_command(&pool, command).await;
@@ -160,6 +160,32 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
             server::Ended::Reload => startup = server::StartupConfig::load()?,
         }
     }
+}
+
+/// Applies this build's migrations. A database that a newer build has migrated is refused before
+/// anything is served or written: this build cannot know what the newer tables mean.
+async fn migrate(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+    match open_compliance_migrations::MIGRATOR.run(pool).await {
+        Err(sqlx::migrate::MigrateError::VersionMissing(version)) => {
+            eprintln!("{}", newer_database_message(version));
+            std::process::exit(1);
+        }
+        result => Ok(result?),
+    }
+}
+
+fn newer_database_message(version: i64) -> String {
+    let known = open_compliance_migrations::MIGRATOR
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap_or(0);
+    format!(
+        "This database was updated by a newer version of Open Compliance: it has migration {version}, \
+         and this version knows migrations up to {known}. Start the newer version again, or restore \
+         the backup taken before the update into a new install (docs/workspace-recovery.md). \
+         Nothing was changed."
+    )
 }
 
 async fn run_access_command(

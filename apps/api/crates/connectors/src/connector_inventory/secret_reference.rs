@@ -5,7 +5,7 @@
 //!
 //! The file is opened once, relative to the opened directory, without following a link at
 //! any step, and only the opened handle is checked and read: a regular file with one link,
-//! no larger than [`MAX_SECRET_BYTES`]. Opening is non-blocking, so a FIFO cannot hold a
+//! no larger than `MAX_SECRET_BYTES`. Opening is non-blocking, so a FIFO cannot hold a
 //! thread, and reads run on the blocking pool.
 
 use std::{
@@ -145,7 +145,7 @@ pub async fn read(directory: &Path, reference: &str) -> Result<Vec<u8>, Referenc
 
 /// Reads an operator-configured secret file path without following a trailing symlink, refusing
 /// non-regular files (directories, FIFOs, devices, symlinks) and files larger than
-/// [`MAX_SECRET_BYTES`]. Trailing `\r` and `\n` bytes are dropped. Blocking; use [`read_path`]
+/// `MAX_SECRET_BYTES`. Trailing `\r` and `\n` bytes are dropped. Blocking; use [`read_path`]
 /// from async code.
 pub fn read_path_blocking(path: &Path) -> Result<String, ReferenceError> {
     let raw_bytes = path.as_os_str().as_encoded_bytes();

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -22,7 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { ContentStack, FilterBar, Page, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
+import { ContentStack, FilterBar, Page, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs, NarrowFilters } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { SortMenu } from "../ui/SortMenu";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -311,13 +310,13 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   });
 
   const detailError = detailQuery.error;
-  const { withdrawScope } = records;
+  const { withdrawRead } = records;
   useEffect(() => {
     if (!detailError) return;
     if (detailError instanceof ControlScopeError || isAuthError(detailError)) {
-      withdrawScope(detailError);
+      withdrawRead(detailError);
     }
-  }, [detailError, withdrawScope]);
+  }, [detailError, withdrawRead]);
 
   const detailMissing = detailError instanceof ApiError && detailError.status === 404;
   const detailData = detailQuery.data?.id === activeId ? detailQuery.data : undefined;
@@ -696,18 +695,9 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         onKeyDown={searchBox.onKeyDown}
       />
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={(
-            <Text as="span" type="label">
-              {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {secondaryFilterControls}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={secondaryFilterCount}>
+{secondaryFilterControls}
+</NarrowFilters>
       ) : secondaryFilterControls}
       {(isFiltered || hasNonDefaultSort) && items.length > 0 && (
         <Button label="Clear filters" variant="ghost" onClick={handleClearFilters} />

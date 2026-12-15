@@ -136,6 +136,13 @@ export function useRiskRegister(
     return true;
   }, [withdraw]);
 
+  /** A refused read, such as the detail of a risk not on the page: it withdraws the register, also behind an open drawer. */
+  const withdrawRead = useCallback((failure: unknown) => {
+    if (!isScopeFailure(failure)) return false;
+    withdraw(failure);
+    return true;
+  }, [withdraw]);
+
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
     if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, () => withdraw(failure));
@@ -199,6 +206,7 @@ export function useRiskRegister(
       readByHand(() => (next === null ? query.refetch() : query.fetchNextPage()));
     },
     withdrawScope,
+    withdrawRead,
     rejectScope,
     reinstate: () => { if (outOfScope) setReinstated((count) => count + 1); },
     mutationSignal: () => (listBusy ? undefined : lifetime.current?.signal),
@@ -235,7 +243,7 @@ export function useRiskRegister(
       });
     },
   }), [fetchNextPage, isDefaultList, listBusy, loadedAt, outOfScope, page, pageFailed, query, queryClient, queryKey, readByHand,
-    rejectScope, shownIndex, status, withdrawScope]);
+    rejectScope, shownIndex, status, withdrawRead, withdrawScope]);
 
   const invalidateLists = useCallback(() => {
     if (isDefaultList) {

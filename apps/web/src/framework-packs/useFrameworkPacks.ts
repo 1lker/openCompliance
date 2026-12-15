@@ -22,18 +22,27 @@ export function useFrameworkResource<T>(
   const [failureCode, setFailureCode] = useState<string>();
   const lifetime = useRef<AbortController | null>(null);
 
+  const withdraw = useCallback(() => {
+    lifetime.current?.abort();
+    setData(undefined);
+    setStatus("unavailable");
+  }, []);
+
+  /** For a save: a refused save in an open drawer, such as Map control, holds the refusal and what was chosen; the page stays. */
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    const withdraw = () => {
-      lifetime.current?.abort();
-      setData(undefined);
-      setStatus("unavailable");
-    };
-    // A refused save in an open drawer, such as Map control: it holds the refusal and what was chosen; the page stays.
     if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, withdraw);
     else withdraw();
     return true;
-  }, [onAccessChange]);
+  }, [onAccessChange, withdraw]);
+
+  /** For a read: a refused read withdraws the page, also behind an open drawer, so it never stays on loading. */
+  const rejectRead = useCallback((failure: unknown) => {
+    if (!isScopeFailure(failure)) return false;
+    if (isAuthError(failure)) onAccessChange(failure);
+    withdraw();
+    return true;
+  }, [onAccessChange, withdraw]);
 
   const load = useCallback(async () => {
     const signal = lifetime.current?.signal;
@@ -46,11 +55,11 @@ export function useFrameworkResource<T>(
       setFailureCode(undefined);
       setStatus("ready");
     } catch (failure) {
-      if (signal.aborted || rejectScope(failure)) return;
+      if (signal.aborted || rejectRead(failure)) return;
       setFailureCode(apiErrorCode(failure));
       setStatus("error");
     }
-  }, [read, rejectScope]);
+  }, [read, rejectRead]);
 
   useLayoutEffect(() => {
     const controller = new AbortController();

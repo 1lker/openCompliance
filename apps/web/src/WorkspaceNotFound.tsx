@@ -1,9 +1,8 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { WorkspaceAccess } from "./api";
 import { Page } from "./ui/layout";
+import { FullPageState } from "./ui/states";
 import { viewLabel, views } from "./workspace-nav";
 import { roleStartView } from "./workspace-session/selectors";
-import { ActionLink } from "./ui/layout/ActionLink";
 
 export default function WorkspaceNotFound({ access }: { access?: WorkspaceAccess }) {
   const start = access ? roleStartView(access) : undefined;
@@ -12,12 +11,7 @@ export default function WorkspaceNotFound({ access }: { access?: WorkspaceAccess
 
   return (
     <Page type="form" hideHeader>
-      <EmptyState
-        headingLevel={1}
-        title="Page not found"
-        description="Choose a screen from the navigation."
-        actions={<ActionLink href={startHref} label={`Go to ${startLabel}`} />}
-      />
+      <FullPageState kind="not-found" home={{ href: startHref, label: `Go to ${startLabel}` }} />
     </Page>
   );
 }

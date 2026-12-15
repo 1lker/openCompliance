@@ -38,7 +38,7 @@ jobs:
         run: |
           shellcheck -x deploy/cloud/host/install.sh deploy/cloud/host/opencompliance \
             deploy/cloud/host/certificate-deployed.sh deploy/cloud/gcp/deploy.sh deploy/cloud/test/host-config.sh \
-            deploy/cloud/test/host-e2e.sh
+            deploy/cloud/test/host-e2e.sh deploy/cloud/test/upgrade-e2e.sh
       - name: Check the Compose settings the host script writes
         run: deploy/cloud/test/host-config.sh
       - name: Lint the CloudFormation template

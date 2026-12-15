@@ -10,7 +10,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Region, StatTile, TileGrid } from "../ui/layout";
+import { ContentStack, EmptyState, Region, RingStatCard, StatTile, TileGrid, WideTile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -130,7 +130,10 @@ function FrameworkTile({ pack }: { pack: PackSummary }) {
   );
 }
 
-/** The next date of an open audit engagement as a stat tile; the tile opens the engagement when the member may. */
+/**
+ * The next date of an open audit engagement as one tile across the readiness row, under the framework tiles, so it
+ * never sits alone beside empty cells; the tile opens the engagement when the member may.
+ */
 function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
   const title = milestone.engagementTitle.trim();
   const when = milestoneDate(milestone);
@@ -139,12 +142,34 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
     value: <Text>{title}</Text>,
     facts: [<Text key="when" type="supporting" color="secondary">{when}</Text>] as const,
   };
-  if (isRoleRestricted(access, "engagements")) return <StatTile {...tile} />;
+  if (isRoleRestricted(access, "engagements")) return <WideTile {...tile} />;
   return (
-    <StatTile
+    <WideTile
       {...tile}
       href={workspaceHref("engagements", { engagement: milestone.engagementId })}
       linkLabel={`Next audit: ${title}, ${when}`}
+    />
+  );
+}
+
+/** Checks passing of all checks as a ring, with the other results named beside it. */
+function ChecksPassingCard({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
+  const { total, passed, failed, insufficientEvidence } = overview;
+  const rest = [
+    failed > 0 && `${failed} failed`,
+    insufficientEvidence > 0 && `${insufficientEvidence} insufficient evidence`,
+  ].filter((fact): fact is string => Boolean(fact));
+  const link = isRoleRestricted(access, "evidence")
+    ? {}
+    : { href: workspaceHref("evidence", { result: "passed" }), linkLabel: `Checks passing: ${passed} of ${total}` };
+  return (
+    <RingStatCard
+      {...link}
+      label={<Text color="secondary">Checks passing</Text>}
+      ring={{ value: passed, max: total, centre: `${passed} of ${total}`, caption: "passing", label: `Checks passing: ${passed} of ${total}` }}
+      context={rest.length > 0
+        ? rest.map((fact) => <Text key={fact} color="secondary">{fact}</Text>)
+        : <Text color="secondary">Every check passes</Text>}
     />
   );
 }
@@ -203,6 +228,11 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
       ])}
     >
       <ContentStack>
+        {overview && hasChecks && (
+          <TileGrid maxColumns={3} aria-label="Readiness at a glance">
+            <ChecksPassingCard access={access} overview={overview} />
+          </TileGrid>
+        )}
         {overview && hasChecks ? <CheckCounts access={access} overview={overview} /> : <NoChecks access={access} />}
         {showsFrameworks ? (
           <FrameworkCounts access={access} active={active} failed={failed} loaded={loaded} extra={nextAudit} />

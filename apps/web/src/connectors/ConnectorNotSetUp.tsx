@@ -7,6 +7,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { ConnectorConnect } from "./ConnectorConnect";
 import { ConnectorTurnOnSteps } from "./ConnectorTurnOnSteps";
+import { ExampleConnectorSummary } from "./ExampleConnectorSummary";
 import { providerDisplay } from "./providerDisplay";
 import type { ConnectorProvider } from "./transport";
 
@@ -49,6 +50,9 @@ export function ConnectorNotSetUp({
   permissions?: ReactNode;
 }) {
   const { isExampleWorkspace, settled } = useExampleIdentity(access);
+  // The example workspace's server answers every connector as connected to a synthetic account: show that
+  // connection and its tests, not the steps that turn the connector on.
+  if (isExampleWorkspace && access) return <ExampleConnectorSummary provider={provider} access={access} />;
   const isOperator = access !== undefined && access.workspaceId !== "demo" && !isRoleRestricted(access, "setup-check");
   return (
     <>

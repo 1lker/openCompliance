@@ -125,7 +125,7 @@ async fn view(
     member: Member,
     connection: &'static saved_settings::Connection,
 ) -> Result<Settings, AppError> {
-    let fields = saved_settings::current(&mut *tx, connection)
+    let fields = saved_settings::current(&mut tx, connection)
         .await
         .map_err(errors::database_unavailable)?
         .into_iter()
@@ -143,7 +143,7 @@ async fn view(
             value: current.value,
         })
         .collect();
-    let turned_off = saved_settings::turned_off(&mut *tx, connection.provider)
+    let turned_off = saved_settings::turned_off(&mut tx, connection.provider)
         .await
         .map_err(errors::database_unavailable)?;
     let unreadable = saved_settings::unreadable()
@@ -246,7 +246,7 @@ pub async fn save(
     .await
     .map_err(errors::database_input)?;
     access::event(
-        &mut *tx,
+        &mut tx,
         &member.workspace_id,
         &member.member_id,
         "connector_settings_saved",
@@ -298,7 +298,7 @@ pub async fn switch(
             "connector_turned_off"
         };
         access::event(
-            &mut *tx,
+            &mut tx,
             &member.workspace_id,
             &member.member_id,
             kind,

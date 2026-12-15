@@ -109,6 +109,7 @@ export default function AccessReviewList({
       toolbar={(
         <ViewTabs
           label="Review status"
+          level="secondary"
           tabs={TABS.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id }) }))}
           currentId={route.status}
           onSelect={(id) => onNavigateSearch(

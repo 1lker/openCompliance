@@ -456,6 +456,38 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     assert_eq!(ledger(&pool).await, applied);
     assert_eq!(schema(&pool).await, applied_schema);
 
+    // A newer version migrated the database: this one refuses to start, says what to do and
+    // changes nothing.
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, installed_on, success, checksum, execution_time)
+         SELECT 9001, 'from a newer version', now(), true, checksum, 0 FROM _sqlx_migrations WHERE version = 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let newer = ledger(&pool).await;
+    let (exit, stdout, stderr) = run(&["setup-link"], Some(&url), &[]);
+    assert_eq!(exit, 1, "{stdout}{stderr}");
+    let known = migrations
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap();
+    assert!(
+        stderr.contains(&format!(
+            "newer version of Open Compliance: it has migration 9001, and this version knows migrations up to {known}"
+        )),
+        "{stderr}"
+    );
+    assert!(stderr.contains("restore"), "{stderr}");
+    assert_eq!(ledger(&pool).await, newer);
+    assert_eq!(schema(&pool).await, applied_schema);
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = 9001")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ledger(&pool).await, applied);
+
     sqlx::query("ALTER TABLE _sqlx_migrations RENAME TO saved_migrations")
         .execute(&pool)
         .await
@@ -1325,7 +1357,7 @@ fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets()
         (exit, serde_json::from_str::<Value>(&stdout).unwrap())
     };
 
-    // Without shared OIDC sign-in, both fail offline and live with shared_sign_in_required.
+    // Without shared OIDC sign-in, both still check their own settings: connectors no longer need it.
     let (exit, stdout, stderr) = run(
         &["check-deployment", "--live"],
         None,
@@ -1341,11 +1373,11 @@ fn intune_and_jamf_pro_deployment_checks_report_states_without_leaking_secrets()
     assert_eq!(no_oidc["jamfPro"], "invalid");
     assert_eq!(
         probe(&no_oidc, "intune_connection")["code"],
-        "shared_sign_in_required"
+        "tenant_id_missing"
     );
     assert_eq!(
         probe(&no_oidc, "jamf_pro_connection")["code"],
-        "shared_sign_in_required"
+        "server_url_missing"
     );
 
     // Missing named settings fail offline and name the missing variable in live probes.

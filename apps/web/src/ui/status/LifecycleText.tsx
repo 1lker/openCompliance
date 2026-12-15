@@ -166,7 +166,7 @@ export const LIFECYCLES = {
     removed: done("Removed"),
   },
   repository: {
-    selected: done("Selected"),
+    selected: on("Selected"),
     out_of_scope: plain("Out of scope"),
     undecided: attention("Not decided"),
   },

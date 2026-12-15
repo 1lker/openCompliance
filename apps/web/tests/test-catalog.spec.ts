@@ -659,6 +659,11 @@ test("with no source connected the list leads to Connectors, and every test is o
   await expect(page).toHaveURL(/\/tests\?status=disabled$/);
   await expect(testsTable.getByRole("row")).toHaveCount(3);
   await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
+  // Tests that can run, chosen while Status is Disabled, drops Disabled: nothing can run, so the list leads to Connectors.
+  await chooseTestsShown(page, "Tests that can run");
+  await expect(page).toHaveURL(/\/tests$/);
+  await expect(testsTable).toHaveCount(0);
+  await expect(main.locator('a[href="/connectors"]')).toBeVisible();
 
   await page.goto("/tests");
   await expect(main.locator('a[href="/connectors"]')).toBeVisible();

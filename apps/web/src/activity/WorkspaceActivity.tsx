@@ -1,6 +1,5 @@
 import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -29,6 +28,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  NarrowFilters,
 } from "../ui/layout";
 import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -588,19 +588,10 @@ export default function WorkspaceActivity({
     >
       {searchInput}
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={(
-            <Text as="span" type="label">
-              {narrowFilterCount > 0 ? `Filters (${narrowFilterCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {readsControl}
+        <NarrowFilters activeCount={narrowFilterCount}>
+{readsControl}
             {secondaryFilterControls}
-          </FilterBar>
-        </Collapsible>
+</NarrowFilters>
       ) : (
         <>
           {secondaryFilterControls}

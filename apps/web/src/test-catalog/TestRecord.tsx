@@ -38,6 +38,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  RequirementCode,
   TechnicalDetails,
   useTabPanelIds,
   TightStack,
@@ -222,12 +223,13 @@ function Runs({
   loadingPage: boolean;
   onPage: (target: number) => void;
 }) {
+  // A pull-request run's check title ("Change approval #712") only repeats the test and the pull request, so the
+  // meta line leaves it out.
   const runCell = (run: TestRun, result?: ReactNode) => (
     <ItemLines
       lead={<RunLink run={run} href={runHref(run.checkId)} />}
       supporting={(
         <InlineFacts>
-          {run.pullRequest != null && <InlineFact>{run.title}</InlineFact>}
           <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
           {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
           <InlineFact>{runVersion(run)}</InlineFact>
@@ -251,6 +253,7 @@ function Runs({
     <RegisterTable
       kind="log"
       aria-label="Runs"
+      verticalAlign="top"
       data={runs}
       idKey="checkId"
       emptyState={<NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />}
@@ -372,14 +375,15 @@ function Mappings({
     key: "title",
     header: "Control",
     renderCell: (control) => {
+      // A reviewer reads both answers: which test version the control names, and whether it pins a revision.
       const named = [
-        control.ruleVersion ? versionLabel(control.ruleVersion) : null,
-        control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : null,
-      ].filter((fact): fact is string => fact !== null);
+        control.ruleVersion ? versionLabel(control.ruleVersion) : "Test version not named",
+        control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : "Not pinned",
+      ];
       return (
         <ItemLines
           lead={<Link href={control.href}>{control.title}</Link>}
-          supporting={named.length > 0 ? <InlineFacts items={named} /> : undefined}
+          supporting={<InlineFacts items={named} />}
         />
       );
     },
@@ -393,7 +397,7 @@ function Mappings({
         lead={<Text>{requirement.title}</Text>}
         supporting={(
           <InlineFacts>
-            <InlineFact><MachineText as="span" type="supporting">{requirement.identifier}</MachineText></InlineFact>
+            <InlineFact><RequirementCode>{requirement.identifier}</RequirementCode></InlineFact>
             <InlineFact>
               <Mark kind="framework" id={requirement.framework}>
                 <Text as="span" type="supporting" color="secondary">{requirement.frameworkName}</Text>
@@ -423,6 +427,7 @@ function Mappings({
         <RegisterTable
           kind="records"
           aria-labelledby="test-requirements-heading"
+          verticalAlign="top"
           data={requirements}
           idKey="key"
           narrowColumns={requirementNarrowColumns}
@@ -432,7 +437,7 @@ function Mappings({
               header: "Requirement",
               renderCell: (requirement) => (
                 <TightStack>
-                  <MachineText>{requirement.identifier}</MachineText>
+                  <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>
                   <Mark kind="framework" id={requirement.framework}>
                     <Text color="secondary">{requirement.frameworkName}</Text>
                   </Mark>

@@ -998,7 +998,7 @@ test(
     );
     await expectNoHorizontalOverflow();
 
-    await openEngagementSection("Reviewer feedback");
+    await openEngagementSection("Feedback");
     const feedbackRegion = page.getByRole("region", { name: "Reviewer feedback" });
     await expect(feedbackRegion).toBeVisible();
     const feedbackRow = feedbackRegion.getByRole("listitem").first();

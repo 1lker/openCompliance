@@ -116,6 +116,11 @@ const labels = new Map<string, string>([
   ["audit_risk_snapshot_selected", "Risk assessment snapshot selected for audit"],
   ["audit_risk_snapshot_removed", "Risk assessment snapshot removed from audit"],
   ["audit_risk_snapshot_read", "Selected risk assessment snapshot viewed"],
+  ["audit_population_generated", "Audit population generated"],
+  ["audit_population_released", "Audit population shared with the audit team"],
+  ["audit_population_read", "Audit population viewed"],
+  ["audit_population_exported", "Audit population exported"],
+  ["audit_population_sample_drawn", "Audit samples drawn"],
   ["evidence_exported", "Evidence exported"],
   ["evidence_read", "Evidence viewed"],
   ["external_finding_created", "External finding created"],
@@ -378,6 +383,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_nonconformity_read",
   "audit_iso27001_soa_read",
   "audit_risk_snapshot_read",
+  "audit_population_read",
 ]);
 
 /** Event type choices for the Activity filter bar, sorted alphabetically by plain-English label. */

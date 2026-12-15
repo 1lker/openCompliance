@@ -219,6 +219,49 @@ check "a connector this version has no overlay for is refused" \
 make_case pattern "$base" "OC_CONNECTORS=*"
 check "a file pattern in OC_CONNECTORS is not expanded" write_refused pattern "without .yaml: *"
 
+# An update moves the checkout to the image's commit. A file edited by hand there is saved as a patch
+# and put back as released, instead of stopping the update. docker is stubbed to name that commit.
+updater="$work/updater"
+mkdir -p "$updater/data"
+git init --quiet "$updater/origin"
+git -C "$updater/origin" config uploadpack.allowAnySHA1InWant true
+printf 'server {}\n' >"$updater/origin/proxy.conf"
+git -C "$updater/origin" add proxy.conf
+git -C "$updater/origin" -c user.name=t -c user.email=t@example.com commit --quiet -m one
+git clone --quiet "$updater/origin" "$updater/src"
+printf 'server { listen 443; }\n' >"$updater/origin/proxy.conf"
+git -C "$updater/origin" -c user.name=t -c user.email=t@example.com commit --quiet -am two
+released=$(git -C "$updater/origin" rev-parse HEAD)
+printf 'server { hand edit; }\n' >"$updater/src/proxy.conf"
+align_output=$(OC_SRC="$updater/src" OC_DATA="$updater/data" REVISION="$released" bash -c '
+    . "$1/deploy/cloud/host/install.sh"
+    docker() { printf "%s\n" "$REVISION"; }
+    OC_IMAGE=example OC_VERSION=1.2.3 align_checkout' _ "$repo" 2>&1) || true
+check "an update with a hand-edited file moves the checkout to the image's commit" \
+    test "$(git -C "$updater/src" rev-parse HEAD)" = "$released"
+check "the hand-edited file is put back as released" test "$(cat "$updater/src/proxy.conf")" = "server { listen 443; }"
+saved=$(find "$updater/data/local-changes" -name '*.patch' 2>/dev/null | head -1)
+check "the hand edit is saved as a patch on the data disk" grep -qF 'hand edit' "${saved:-/dev/null}"
+names_edit() { grep -qF "  proxy.conf" <<<"$align_output" && grep -qF "${saved:-no patch}" <<<"$align_output"; }
+check "the update names the edited file and the patch" names_edit
+
+# `update --verify` refuses an image whose provenance does not verify. gh and docker are stubbed.
+verify() {
+    OC_ATTESTED=$1 bash -c '
+        . "$1/deploy/cloud/host/install.sh"
+        docker() { printf "example.org/oc@sha256:%064d\n" 0; }
+        gh() { printf "%s\n" "$*" >&2; [ "$OC_ATTESTED" = yes ]; }
+        OC_IMAGE=example.org/oc OC_VERIFY_REPOSITORY=owner/repo verify_image 1.2.3' _ "$repo" 2>&1
+}
+verified=$(verify yes) || verified="refused: $verified"
+check "a verified image passes, checked by its digest against the project's image workflow" \
+    grep -qF "oci://example.org/oc@sha256:$(printf '%064d' 0) --bundle-from-oci --repo owner/repo --signer-workflow owner/repo/.github/workflows/image.yml" <<<"$verified"
+refused_image() { ! verify no >/dev/null; }
+check "an image whose provenance does not verify is refused" refused_image
+check "a malformed verification repository is refused" refused "OC_DOMAIN='compliance.example.com'
+OC_ADMIN_EMAIL='admin@example.com'
+OC_VERIFY_REPOSITORY='owner/repo; rm -rf /'"
+
 for script in install.sh opencompliance certificate-deployed.sh; do
     check "host/$script is executable" test -x "$repo/deploy/cloud/host/$script"
 done

@@ -19,7 +19,6 @@ import {
   InlineFact,
   InlineFacts,
   ItemLines,
-  MachineText,
   PageFailure,
   TightStack,
 } from "../ui/layout";
@@ -177,7 +176,7 @@ export default function RiskSnapshotDrawer({
                       )}
                       {risk.annexACodes.length > 0 && (
                         <MetadataListItem label="Annex A codes">
-                          <MachineText>{risk.annexACodes.join(", ")}</MachineText>
+                          <Text>{risk.annexACodes.join(", ")}</Text>
                         </MetadataListItem>
                       )}
                       {risk.linkedControls.length > 0 && (

@@ -83,7 +83,8 @@ type ReadyState = {
 };
 
 type State =
-  | { kind: "loading" | "error" | "unavailable" }
+  | { kind: "loading" | "unavailable" }
+  | { kind: "error"; reference?: string }
   | ReadyState;
 
 /** A control at one revision: a revision written after the list was read has not been listed. */
@@ -261,7 +262,7 @@ export function useControlRegister(
           setStaleSince(readAt.current);
           return;
         }
-        setState({ kind: "error" });
+        setState({ kind: "error", reference: failure instanceof ApiError ? failure.requestId : undefined });
       },
     );
     return () => controller.abort();

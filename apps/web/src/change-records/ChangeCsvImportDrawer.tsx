@@ -433,6 +433,7 @@ function ChangeCsvImportDrawerContent({
       title="Import changes from CSV"
       subtitle={preview ? "Step 2 of 2 · Review rows" : "Step 1 of 2 · Source and file"}
       size="wide"
+      stepKey={preview ? "preview" : "upload"}
       onClose={onClose}
       onSubmit={() => {
         if (preview) void runImport();
@@ -446,19 +447,12 @@ function ChangeCsvImportDrawerContent({
       error={serverError.shown || undefined}
       onFormChange={serverError.edited}
       formRef={formRef}
-      secondaryActions={preview ? (
-        <Button
-          type="button"
-          label="Back"
-          variant="ghost"
-          isDisabled={busy}
-          onClick={() => {
-            setPreview(null);
-            setErrorText("");
-            requestIdRef.current = createRequestId();
-          }}
-        />
-      ) : undefined}
+      onBack={preview ? () => {
+        setPreview(null);
+        setErrorText("");
+        requestIdRef.current = createRequestId();
+      } : undefined}
+      isBackDisabled={preview ? busy : undefined}
     >
       {!preview ? (
         <>

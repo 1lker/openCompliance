@@ -4,8 +4,8 @@ export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
 export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
-export { FilterBar, FilterSelector, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
-export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid } from "./Grids";
+export { FilterBar, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
+export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { Page, type PageProps, type PageType } from "./Page";
@@ -50,6 +50,7 @@ export {
   MachineText,
   NavigationRoot,
   ProseMeasure,
+  RequirementCode,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   SettingCode,
@@ -72,3 +73,4 @@ export {
   usePageHeadingId,
   type PageHeaderProps,
 } from "../PageHeader";
+export { ProgressRing, RingStatCard } from "./RingStatCard";

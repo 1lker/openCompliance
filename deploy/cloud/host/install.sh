@@ -18,6 +18,7 @@ DATA=${OC_DATA:-/var/lib/opencompliance}
 SETTINGS=${OC_SETTINGS:-$DATA/settings.env}
 PROJECT=opencompliance
 DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+GITHUB_CLI_SIGNER=2C6106201985B60E6C7AC87323F3D4EA75716059
 # Docker's default address pools: only the bundled proxy reaches the app on these networks.
 TRUSTED_PROXY_IPS=172.16.0.0/12,192.168.0.0/16
 
@@ -47,6 +48,8 @@ load_config() {
     OC_ACME_STAGING=${OC_ACME_STAGING:-false}
     OC_DEMO=${OC_DEMO:-false}
     OC_ALLOW_METADATA=${OC_ALLOW_METADATA:-false}
+    OC_VERIFY_IMAGE=${OC_VERIFY_IMAGE:-false}
+    OC_VERIFY_REPOSITORY=${OC_VERIFY_REPOSITORY:-1lker/openCompliance}
     OC_CONNECTORS=${OC_CONNECTORS:-}
     # settings.env is on the data disk and outlives a replaced server, so the connectors go there.
     # Like every other setting in it, its value wins over one in deploy.env.
@@ -67,6 +70,8 @@ load_config() {
     [[ "$OC_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || fail "OC_VERSION is not an image tag: $OC_VERSION"
     case "$OC_AUTO_UPDATE" in true|false) ;; *) fail "OC_AUTO_UPDATE must be true or false" ;; esac
     case "$OC_DEMO" in true|false) ;; *) fail "OC_DEMO must be true or false" ;; esac
+    case "$OC_VERIFY_IMAGE" in true|false) ;; *) fail "OC_VERIFY_IMAGE must be true or false" ;; esac
+    [[ "$OC_VERIFY_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "OC_VERIFY_REPOSITORY is not owner/repository: $OC_VERIFY_REPOSITORY"
     case "$OC_CLOUD" in gcp|aws|oracle|generic) ;; *) fail "OC_CLOUD must be gcp, aws, oracle or generic" ;; esac
     # A wrong connector name stops only what changes the stack (install, update): the backup timer,
     # status and logs keep working with the .env the server already runs.
@@ -470,6 +475,48 @@ pull_image() {
     fail "could not pull $OC_IMAGE:$OC_VERSION. Is the package public on GitHub?"
 }
 
+# GitHub's CLI checks the image's build provenance (OC_VERIFY_IMAGE, `opencompliance update --verify`).
+install_gh() {
+    command -v gh >/dev/null 2>&1 && return 0
+    log "installing the GitHub CLI from cli.github.com"
+    local keyring=/etc/apt/keyrings/githubcli-archive-keyring.gpg arch
+    install -d -m 0755 /etc/apt/keyrings
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$keyring.new"
+    gpg --show-keys --with-colons "$keyring.new" | grep -q "^fpr:::::::::$GITHUB_CLI_SIGNER:" \
+        || fail "the GitHub CLI's signing key does not have the expected fingerprint"
+    mv "$keyring.new" "$keyring"
+    chmod 0644 "$keyring"
+    arch=$(dpkg --print-architecture)
+    printf 'deb [arch=%s signed-by=%s] https://cli.github.com/packages stable main\n' "$arch" "$keyring" \
+        >/etc/apt/sources.list.d/github-cli.list
+    apt-get update -q
+    apt_install gh
+}
+
+# The digest the registry gave for the pulled tag: it names exactly the bytes on this server.
+image_digest() {
+    docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$OC_IMAGE:$1" 2>/dev/null \
+        | grep -m 1 -E "^${OC_IMAGE//./\\.}@sha256:[0-9a-f]{64}$"
+}
+
+# Refuses a pulled image unless GitHub's build provenance shows OC_VERIFY_REPOSITORY's image workflow
+# built it. The attestation is read from the registry next to the image.
+verify_image() {
+    local version=$1 digest
+    install_gh
+    digest=$(image_digest "$version") || fail "the image $OC_IMAGE:$version has no registry digest to verify"
+    log "checking the build provenance of $digest"
+    # The attestation comes from the registry, so no GitHub account is needed; gh still refuses to run
+    # without a token, and reads none with --bundle-from-oci.
+    if ! GH_TOKEN=${GH_TOKEN:-unused} gh attestation verify "oci://$digest" --bundle-from-oci --repo "$OC_VERIFY_REPOSITORY" \
+        --signer-workflow "$OC_VERIFY_REPOSITORY/.github/workflows/image.yml" >/dev/null; then
+        fail "$OC_IMAGE:$version was not built by $OC_VERIFY_REPOSITORY's image workflow; nothing was changed"
+    fi
+    log "verified: $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow"
+}
+
+wants_verification() { [ "$OC_VERIFY_IMAGE" = true ] || [ "${OC_VERIFY_ONCE:-}" = 1 ]; }
+
 # Compose files, the nginx templates and the backup script come from the checkout, so it must match
 # the commit the image was built from.
 align_checkout() {
@@ -481,8 +528,26 @@ align_checkout() {
     [ "$revision" != "$current" ] || return 1
     log "moving the checkout from ${current:0:12} to the image's revision ${revision:0:12}"
     git -C "$SRC" fetch --quiet --depth 1 origin "$revision" || fail "could not fetch commit $revision"
+    set_aside_local_changes "$current"
     git -C "$SRC" -c advice.detachedHead=false checkout --quiet --detach "$revision" || fail "could not check out $revision"
     return 0
+}
+
+# The checkout must match the image, so a file edited by hand there would stop the update. Save the
+# edits as a patch on the data disk, name the files, and put them back as released.
+set_aside_local_changes() {
+    local current=$1 changed patch
+    changed=$(git -C "$SRC" diff --name-only HEAD --) || fail "could not read the checkout's state"
+    [ -n "$changed" ] || return 0
+    install -d -m 0700 "$DATA/local-changes"
+    patch="$DATA/local-changes/$(date -u +%Y%m%dT%H%M%SZ)-${current:0:12}.patch"
+    git -C "$SRC" diff --binary HEAD -- >"$patch" || fail "could not save the hand edits in the checkout"
+    chmod 0600 "$patch"
+    log "these files in $SRC were edited by hand and are put back as released:"
+    while IFS= read -r file; do log "  $file"; done <<<"$changed"
+    log "the edits are saved in $patch"
+    log "put your own settings in $SETTINGS, which updates keep; the checkout is replaced on every update"
+    git -C "$SRC" reset --quiet --hard HEAD || fail "could not put the edited files back"
 }
 
 install_units() {
@@ -566,6 +631,7 @@ main() {
     install_docker
     resolve_domain
     pull_image
+    if wants_verification; then verify_image "$OC_VERSION"; fi
     if align_checkout && [ -z "${OC_REEXEC:-}" ]; then
         flock -u 9
         OC_REEXEC=1 exec "$SRC/deploy/cloud/host/install.sh"

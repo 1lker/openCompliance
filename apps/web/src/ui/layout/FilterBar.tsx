@@ -238,6 +238,51 @@ function filterSignature(items: readonly ReactNode[]): string {
   }).join("|");
 }
 
+/**
+ * A narrow register's secondary filters (below 40rem): the same quiet "Filters" button the wide row shows when filters
+ * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
+ * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list.
+ */
+export function NarrowFilters({ activeCount, label = "More filters", children }: {
+  activeCount: number;
+  label?: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover
+      label={label}
+      isOpen={open}
+      onOpenChange={setOpen}
+      isModal={false}
+      placement="below"
+      alignment="end"
+      padding={4}
+      content={(
+        <div className="oc-filter-popover">
+          <InsideFilterBarContext.Provider value={true}>
+            <VStack gap={3}>
+              {flattenChildren(children).map((filter, index) => (
+                <Fragment key={isValidElement(filter) && filter.key != null ? filter.key : `narrow-${index}`}>
+                  {enhancePopoverFilter(filter)}
+                </Fragment>
+              ))}
+            </VStack>
+          </InsideFilterBarContext.Provider>
+        </div>
+      )}
+    >
+      <Button
+        label={activeCount > 0 ? `Filters (${activeCount})` : "Filters"}
+        variant="ghost"
+        className="oc-filter-overflow-trigger"
+        data-active={activeCount > 0 ? "true" : undefined}
+        endContent={<Icon icon="chevronDown" size="sm" />}
+      />
+    </Popover>
+  );
+}
+
 export type FilterBarProps = {
   /** Accessible name for `role="search"`. */
   label?: string;
@@ -493,6 +538,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
         aria-label={label}
         className="oc-filter-bar"
         data-overflow-managed={manageOverflow ? "true" : undefined}
+        data-narrow-row={narrow && !insideFilterBar ? "true" : undefined}
       >
         <div ref={controlsRef} className="oc-filter-bar-controls">
           {leadingItems.map((item, index) => (
