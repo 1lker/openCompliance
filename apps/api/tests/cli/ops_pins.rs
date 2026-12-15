@@ -180,23 +180,257 @@ fn pnpm_version_and_hash_have_a_single_source_of_truth() {
         "Dockerfile must not duplicate a second pnpm version or hash alongside apps/web/package.json"
     );
 
-    let checks = fs::read_to_string(root.join(".github/workflows/checks.yml"))
-        .expect("read .github/workflows/checks.yml");
-    let expected_ci_pin = format!("pnpm@{version}");
-    let ci_pins = extract_pnpm_pins(&checks);
-    // pnpm/action-setup may read the version and hash from apps/web/package.json itself, which
-    // keeps the pin in one place; otherwise checks.yml must name the same version.
+    // `pnpm/action-setup` prefers `devEngines.packageManager` over `packageManager`, so a second
+    // declaration there could make CI install another pnpm than the Dockerfile activates.
     assert!(
-        !ci_pins.is_empty() || checks.contains("package_json_file: apps/web/package.json"),
-        ".github/workflows/checks.yml must pin pnpm ({expected_ci_pin}) or read it from apps/web/package.json"
+        pkg.pointer("/devEngines/packageManager").is_none(),
+        "apps/web/package.json must not declare devEngines.packageManager: pnpm/action-setup would \
+         prefer it over packageManager ({pm})"
     );
-    let ci_mismatches: Vec<&str> = ci_pins
+
+    // Every workflow and composite action installs pnpm only through `pnpm/action-setup` reading
+    // apps/web/package.json. That action takes the version from there but drops the `+sha512`
+    // digest, so only the Dockerfile's `corepack prepare --activate` verifies the hash.
+    let files = pnpm_ci_files(&root);
+    assert!(
+        files
+            .iter()
+            .any(|(rel, _)| rel == ".github/workflows/checks.yml"),
+        "expected to scan .github/workflows/checks.yml, scanned: {:?}",
+        files.iter().map(|(rel, _)| rel).collect::<Vec<_>>()
+    );
+    let mut problems = Vec::new();
+    for (rel, content) in &files {
+        problems.extend(
+            pnpm_setup_problems(content)
+                .into_iter()
+                .map(|problem| format!("{rel}: {problem}")),
+        );
+    }
+    assert!(
+        problems.is_empty(),
+        "pnpm must come from apps/web/package.json through pnpm/action-setup only:\n{}",
+        problems.join("\n")
+    );
+    let checks = &files
         .iter()
-        .map(String::as_str)
-        .filter(|pin| *pin != expected_ci_pin)
-        .collect();
+        .find(|(rel, _)| rel == ".github/workflows/checks.yml")
+        .unwrap()
+        .1;
     assert!(
-        ci_mismatches.is_empty(),
-        ".github/workflows/checks.yml pnpm pins disagree with apps/web/package.json ({expected_ci_pin}): {ci_mismatches:?}"
+        checks.contains("pnpm/action-setup@"),
+        ".github/workflows/checks.yml must install pnpm with pnpm/action-setup"
     );
+}
+
+/// Workflows (`.yml` and `.yaml`) and composite actions under `.github/actions/`, as
+/// (path relative to the repository root, content).
+fn pnpm_ci_files(root: &Path) -> Vec<(String, String)> {
+    let mut paths = Vec::new();
+    collect_files(root, &root.join(".github/workflows"), &mut paths);
+    collect_files(root, &root.join(".github/actions"), &mut paths);
+    let mut files: Vec<(String, String)> = paths
+        .into_iter()
+        .filter(|path| {
+            path.extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext == "yml" || ext == "yaml")
+        })
+        .map(|path| {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            let content =
+                fs::read_to_string(&path).unwrap_or_else(|err| panic!("read {rel}: {err}"));
+            (rel, content)
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+/// Splits a workflow or composite action into its `steps:` lists, one per job (or action), each
+/// step as its lines. Line based, which is enough for the flat step lists GitHub workflows use.
+fn step_lists(content: &str) -> Vec<Vec<Vec<&str>>> {
+    let lines: Vec<&str> = content.lines().collect();
+    let mut lists = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        if line.trim() != "steps:" {
+            i += 1;
+            continue;
+        }
+        let steps_indent = indent_of(line);
+        let mut steps: Vec<Vec<&str>> = Vec::new();
+        let mut step_indent = None;
+        i += 1;
+        while i < lines.len() {
+            let line = lines[i];
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                i += 1;
+                continue;
+            }
+            let indent = indent_of(line);
+            if indent < steps_indent || (indent == steps_indent && !trimmed.starts_with("- ")) {
+                break;
+            }
+            if trimmed.starts_with("- ") && step_indent.is_none_or(|step| indent <= step) {
+                step_indent = Some(indent);
+                steps.push(vec![line]);
+            } else if let Some(step) = steps.last_mut() {
+                step.push(line);
+            }
+            i += 1;
+        }
+        lists.push(steps);
+    }
+    lists
+}
+
+/// Whether `text` runs pnpm as a command: the word `pnpm` on its own, not `pnpm-lock.yaml`,
+/// `pnpm/action-setup` or `@pnpm/...`.
+fn runs_pnpm(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    text.match_indices("pnpm").any(|(at, _)| {
+        let before = at.checked_sub(1).map(|i| bytes[i]);
+        let after = bytes.get(at + 4).copied();
+        before.is_none_or(|b| b.is_ascii_whitespace() || matches!(b, b'(' | b';' | b'&' | b'|'))
+            && after.is_none_or(|b| b.is_ascii_whitespace() || b == b';')
+    })
+}
+
+/// Everything in one workflow or composite action that could install a pnpm other than the one
+/// apps/web/package.json declares, or run pnpm before it is installed.
+fn pnpm_setup_problems(content: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed.contains("pnpm@") {
+            problems.push(format!("names a pnpm version itself: `{trimmed}`"));
+        }
+        if trimmed.contains("corepack") {
+            problems.push(format!("installs pnpm through corepack: `{trimmed}`"));
+        }
+        let words: Vec<&str> = trimmed.split_whitespace().collect();
+        let names_pnpm = words
+            .iter()
+            .any(|word| *word == "pnpm" || word.starts_with("pnpm@"));
+        if names_pnpm
+            && words
+                .iter()
+                .any(|word| *word == "npx" || *word == "dlx" || *word == "pnpx")
+        {
+            problems.push(format!("runs pnpm through npx: `{trimmed}`"));
+        }
+        if names_pnpm
+            && words.contains(&"npm")
+            && words
+                .iter()
+                .any(|word| matches!(*word, "-g" | "--global" | "--location=global"))
+        {
+            problems.push(format!("installs pnpm globally with npm: `{trimmed}`"));
+        }
+    }
+    for steps in step_lists(content) {
+        let mut set_up = false;
+        for step in steps {
+            let uses_setup = step.iter().any(|line| {
+                line.trim()
+                    .trim_start_matches("- ")
+                    .starts_with("uses: pnpm/action-setup@")
+            });
+            if uses_setup {
+                if !step
+                    .iter()
+                    .any(|line| line.trim() == "package_json_file: apps/web/package.json")
+                {
+                    problems.push(format!(
+                        "a pnpm/action-setup step does not read package_json_file: apps/web/package.json: `{}`",
+                        step[0].trim()
+                    ));
+                }
+                if step.iter().any(|line| line.trim().starts_with("version:")) {
+                    problems.push(format!(
+                        "a pnpm/action-setup step sets its own version: `{}`",
+                        step[0].trim()
+                    ));
+                }
+                set_up = true;
+                continue;
+            }
+            let runs = step.iter().any(|line| {
+                let trimmed = line.trim().trim_start_matches("- ");
+                !trimmed.starts_with('#') && !trimmed.starts_with("name:") && runs_pnpm(trimmed)
+            });
+            if runs && !set_up {
+                problems.push(format!(
+                    "runs pnpm before any pnpm/action-setup step in its job: `{}`",
+                    step[0].trim()
+                ));
+            }
+        }
+    }
+    problems
+}
+
+#[test]
+fn pnpm_setup_scan_catches_every_second_route() {
+    let good = "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@x\n      - uses: pnpm/action-setup@abc # v6\n        with:\n          package_json_file: apps/web/package.json\n      - run: pnpm --dir apps/web install\n      - name: lock\n        run: osv -L apps/web/pnpm-lock.yaml\n";
+    assert_eq!(pnpm_setup_problems(good), Vec::<String>::new());
+
+    let cases = [
+        (
+            "version input",
+            "jobs:\n  a:\n    steps:\n      - uses: pnpm/action-setup@abc\n        with:\n          package_json_file: apps/web/package.json\n          version: 10\n",
+        ),
+        (
+            "no package_json_file",
+            "jobs:\n  a:\n    steps:\n      - uses: pnpm/action-setup@abc\n",
+        ),
+        (
+            "npm global",
+            "jobs:\n  a:\n    steps:\n      - run: npm install --global pnpm\n",
+        ),
+        (
+            "corepack",
+            "jobs:\n  a:\n    steps:\n      - run: corepack enable\n",
+        ),
+        (
+            "npx",
+            "jobs:\n  a:\n    steps:\n      - run: npx pnpm install\n",
+        ),
+        (
+            "pinned version",
+            "jobs:\n  a:\n    steps:\n      - run: npm i -g pnpm@9\n",
+        ),
+        (
+            "pnpm before setup",
+            "jobs:\n  a:\n    steps:\n      - run: pnpm install\n      - uses: pnpm/action-setup@abc\n        with:\n          package_json_file: apps/web/package.json\n",
+        ),
+        (
+            "second job without setup",
+            "jobs:\n  a:\n    steps:\n      - uses: pnpm/action-setup@abc\n        with:\n          package_json_file: apps/web/package.json\n      - run: pnpm lint\n  b:\n    steps:\n      - run: |\n          cd apps/web\n          pnpm build\n",
+        ),
+        (
+            "composite action",
+            "runs:\n  using: composite\n  steps:\n    - shell: bash\n      run: pnpm install\n",
+        ),
+    ];
+    for (name, workflow) in cases {
+        assert!(
+            !pnpm_setup_problems(workflow).is_empty(),
+            "the scan missed: {name}\n{workflow}"
+        );
+    }
 }
