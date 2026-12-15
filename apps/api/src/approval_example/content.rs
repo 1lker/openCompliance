@@ -1,6 +1,8 @@
 //! Role content for the approval example (the Open Compliance project's own workspace), created
 //! through the product's own API routes so every invariant and activity event applies.
 
+mod operations;
+
 use std::{error::Error, io, path::Path};
 
 use axum::{
@@ -49,6 +51,7 @@ pub(super) struct Pending {
     pub(super) templates: bool,
     pub(super) requests: bool,
     pub(super) test_owner: bool,
+    pub(super) operations: bool,
     pub(super) signals: bool,
 }
 
@@ -67,6 +70,7 @@ impl Pending {
             templates: !templates::seeded(&state.pool).await?,
             requests: !audit_requests::seeded(&state.pool).await?,
             test_owner: !test_owner::seeded(&state.pool).await?,
+            operations: !operations::seeded(&state.pool).await?,
             signals: !public_signals::seeded(&state.pool).await?,
         })
     }
@@ -82,6 +86,7 @@ impl Pending {
             || self.privacy
             || self.templates
             || self.test_owner
+            || self.operations
             || self.signals)
     }
 }
@@ -142,6 +147,9 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the program, which creates the vendors the domains belong to.
         if pending.signals {
             public_signals::seed(&state.pool).await?;
+        }
+        if pending.operations {
+            operations::seed(&app, &state.pool, &operator).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -15,7 +14,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, InlineFacts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
+import { ContentStack, EmptyState, InlineFacts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -171,14 +170,19 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
           />
         )}
         {links.data && current.length === 0 && (
-          <EmptyState title="Not linked to a control" headingLevel={3} isCompact
-            description={
+          <EmptyState
+            variant="first-use"
+            placement="region"
+            hint={
               retired
                 ? "This policy is retired."
                 : canManage
                   ? "Link the controls this policy supports. It then counts for the requirements they are mapped to."
                   : "No controls are linked to this policy yet."
-            } />
+            }
+          >
+            Not linked to a control
+          </EmptyState>
         )}
         {current.length > 0 && (
           <OriginScope origin={canOpenControls ? policy.title : undefined}>

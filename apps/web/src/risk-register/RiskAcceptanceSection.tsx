@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
@@ -7,7 +6,7 @@ import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, Region, TightStack } from "../ui/layout";
+import { ContentStack, EmptyState, Facts, Region, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { WrittenText } from "../ui/WrittenText";
@@ -174,13 +173,14 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
             <AcceptanceRecord acceptance={acceptance} />
           ) : (
             <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No acceptance proposed"
-              description={combinedOwnerAndProposal
+              variant="first-use"
+              placement="region"
+              hint={combinedOwnerAndProposal
                 ? "Record your owner sign-off and propose an acceptance for an independent approver."
                 : "An independent approver must approve this risk, with a review date."}
-            />
+            >
+              No acceptance proposed
+            </EmptyState>
           )}
           <ConfirmDialog
             isOpen={vm.withdrawConfirmOpen}

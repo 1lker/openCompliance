@@ -20,6 +20,7 @@ import {
   type PolicyRosterCounts,
 } from "../policies/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -1794,6 +1795,8 @@ export default function PolicyAcknowledgements({
                         label="Recipient pages"
                         page={recipientPage}
                         hasMore={Boolean(matchingRoundDetail.nextBefore)}
+                        pageSize={REGISTER_PAGE_SIZE}
+                        itemCount={matchingRoundDetail.recipients.length}
                         isDisabled={!canPageRecipients}
                         onChange={goToRecipientsPage}
                         failure={
@@ -1835,6 +1838,8 @@ export default function PolicyAcknowledgements({
                     label="Direct assignment pages"
                     page={legacyPage}
                     hasMore={legacyNextBefore !== null}
+                    pageSize={REGISTER_PAGE_SIZE}
+                    itemCount={legacyAssignments.length}
                     isDisabled={pagingMore}
                     onChange={goToLegacyPage}
                     failure={
@@ -1879,6 +1884,8 @@ export default function PolicyAcknowledgements({
                 label="Round history pages"
                 page={historyPage}
                 hasMore={Boolean(matchingRoundDetail.nextHistoryBefore)}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={matchingRoundDetail.snapshotHistory.length}
                 isDisabled={!canPageHistory}
                 onChange={goToHistoryPage}
                 failure={

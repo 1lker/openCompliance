@@ -14,12 +14,12 @@ import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
 import { myWorkKeys } from "../my-work/queries";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
-  CursorPagination,
   FilterBar,
   InlineFacts,
   MachineText,
@@ -37,6 +37,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
+import { Pager } from "../ui/states";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
@@ -770,9 +771,11 @@ export default function IncidentsRegister({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(pastFirstPage || hasMore) ? (
-              <CursorPagination
+              <Pager
                 label="Incident pages"
                 page={currentPageNumber}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={incidents.length}
                 hasMore={hasMore}
                 isDisabled={list.isFetching}
                 onChange={goToPage}

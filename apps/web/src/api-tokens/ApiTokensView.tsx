@@ -6,12 +6,11 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   FilterBar,
   InlineFacts,
   InlineRow,
@@ -25,6 +24,7 @@ import {
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -398,8 +398,10 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     />
   ) : undefined;
   const pagination = (vm.page > 1 || vm.hasMore) ? (
-    <CursorPagination
+    <Pager
       page={vm.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={count}
       hasMore={vm.hasMore}
       onChange={vm.goTo}
       isDisabled={!vm.settled}

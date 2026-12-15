@@ -1,11 +1,10 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { packHref } from "../framework-packs/pack-display";
 import { packKey } from "../framework-packs/transport";
 import { workspaceHref } from "../routes/paths";
-import { InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
+import { EmptyState, InlineFacts, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { COMPLETE_RUN_COUNT_LABEL, COUNTING_RULE, NO_AUTOMATED_TEST } from "./counting";
 import { countOf } from "./display";
@@ -78,9 +77,14 @@ export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFr
         </>
       ) : undefined}>
       {frameworks.length === 0 ? (
-        <EmptyState title="No framework is active" isCompact headingLevel={3}
-          description="Activate a framework to see which of its requirements the connectors can test."
-          actions={<ActionLink href={workspaceHref("frameworks")} label="Open Frameworks" />} />
+        <EmptyState
+          variant="first-use"
+          placement="region"
+          hint="Activate a framework to see which of its requirements the connectors can test."
+          action={<ActionLink href={workspaceHref("frameworks")} label="Open Frameworks" />}
+        >
+          No framework is active
+        </EmptyState>
       ) : (
         <RegisterTable
           kind="records"
