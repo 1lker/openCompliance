@@ -52,6 +52,7 @@ fn base_report() -> Report {
         snowflake: OptionalConfiguration::Disabled,
         tenable_vm: OptionalConfiguration::Disabled,
         qualys_vmdr: OptionalConfiguration::Disabled,
+        version: "dev",
     }
 }
 

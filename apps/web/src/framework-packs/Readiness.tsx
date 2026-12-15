@@ -173,9 +173,10 @@ function PeriodSelector({ periods, period, onReadOn }: {
 }
 
 /**
- * The framework page's readiness: the one figure, how the rest of the requirements stand, and the four parts, each
- * linked to what it is missing. The rule it counts by is written under the heading. A framework with closed audit
- * periods reads the figure as of one of their last days, labelled with that date; nothing recorded after it counts.
+ * The framework page's readiness: the one figure (the bar Home's framework tile draws), how the rest of the requirements
+ * stand, and the four parts, each linked to what it is missing. The rule it counts by is written under the heading. A
+ * framework with closed audit periods reads the figure as of one of their last days, labelled with that date; nothing
+ * recorded after it counts.
  */
 export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn }: {
   pack: PackKey;
@@ -250,18 +251,21 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           {figure.percent === null || figure.percent === undefined ? (
             <Text weight="semibold">No requirement applies</Text>
           ) : (
-            <InlineFacts
-              tone="body"
-              items={[
-                <Text key="pct" as="span" weight="semibold" hasTabularNumbers>{figure.percent}% ready</Text>,
-                <Text key="met" as="span" weight="semibold" hasTabularNumbers>{figure.met} of {figure.applicable} requirements met</Text>,
-                figure.dueSoon > 0 && <Text key="due" as="span" weight="semibold" hasTabularNumbers>{figure.dueSoon} due soon</Text>,
-              ]}
+            <ProgressFigure
+              label="Requirements met"
+              value={figure.met}
+              max={Math.max(figure.applicable, 1)}
+              facts={readinessFigureFacts(figure)}
             />
           )}
-          {(unmet > 0 || figure.notApplicable > 0) && (
+          {(figure.dueSoon > 0 || unmet > 0 || figure.notApplicable > 0) && (
             <InlineFacts
               items={[
+                figure.dueSoon > 0 && (
+                  <Text key="due" as="span" type="supporting" color="secondary" hasTabularNumbers>
+                    {figure.dueSoon} due soon
+                  </Text>
+                ),
                 figure.notApplicable > 0 && (
                   <Text key="na" as="span" type="supporting" color="secondary" hasTabularNumbers>
                     {figure.notApplicable} not applicable
@@ -607,6 +611,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }
@@ -665,6 +670,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }
@@ -729,6 +735,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }
@@ -818,6 +825,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }
@@ -860,6 +868,7 @@ export function MissingList({
             emptyState={empty}
             columns={wideColumns(cols)}
             narrowColumns={narrowColumns(cols)}
+            isOneColumnList
           />
         );
       }

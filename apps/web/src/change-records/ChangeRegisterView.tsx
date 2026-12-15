@@ -169,11 +169,10 @@ export default function ChangeRegisterView({
       }),
       { replace: true, settled: true },
     );
-  });
+  }, { discardOn: `${route.after}|${route.page}|${route.peekId}` });
 
-  function updateFilters(patch: Partial<ChangeRegisterRoute>) {
-    const q = "q" in patch ? (patch.q ?? "") : searchBox.takeCommittedDraft();
-    if ("q" in patch) searchBox.reset(q);
+  function updateFilters(patch: Partial<Omit<ChangeRegisterRoute, "q">>) {
+    const q = searchBox.takeCommittedDraft();
     onNavigateSearch(
       buildChangeRegisterSearch({
         ...route,
@@ -208,7 +207,6 @@ export default function ChangeRegisterView({
   }
 
   function openPeek(changeId: string, replace = route.peekId !== null) {
-    searchBox.discardPending();
     onNavigateSearch(buildChangeRegisterSearch({ ...route, peekId: changeId }), { replace, settled: true });
   }
 
@@ -231,7 +229,6 @@ export default function ChangeRegisterView({
   }
 
   function goToPage(targetPage: number) {
-    searchBox.discardPending();
     if (!sorted && targetPage > route.page && list.nextAfter) {
       const nextStack = [...pageCursorsRef.current.cursors.slice(0, route.page), list.nextAfter];
       pageCursorsRef.current = { filterSig, cursors: nextStack };

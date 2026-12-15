@@ -15,7 +15,7 @@ import { SELECTION_LIST_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, DividerRows, Facts, InlineFacts, MachineText, PageFailure, Region, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, PageFailure, Region, RequirementCode, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -324,7 +324,7 @@ function IsoSoaInspectorDrawer({
               {entries.map((entry) => (
                 <TightStack key={entry.annexACode}>
                   <Text weight="semibold">
-                    <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
+                    <RequirementCode>{entry.annexACode}</RequirementCode> {entry.annexATitle}
                   </Text>
                   <InlineFacts
                     items={[

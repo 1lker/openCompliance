@@ -19,6 +19,7 @@ import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
+import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { retentionHolderHref } from "../evidence-documents/holderLinks";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../evidence-retention/formFocus";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
@@ -30,7 +31,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -68,7 +69,8 @@ function CheckRedactionsRegion({
   onView: (redaction: RedactionRecord) => void;
   onDownload: (redaction: RedactionRecord) => void;
 }) {
-  const redactions = query.data?.pages.flatMap((page) => page.redactions) ?? [];
+  const pages = useInfinitePageNumber(query);
+  const redactions = pages.shown?.redactions ?? [];
 
   return (
     <Region
@@ -143,24 +145,11 @@ function CheckRedactionsRegion({
               );
             })}
           </Rows>
-          {query.isFetchNextPageError && (
-            <PageFailure
-              kind="load"
-              title="Could not load more redacted copies"
-              description="Try loading older redacted copies again."
-              onRetry={() => void query.fetchNextPage()}
-            />
-          )}
-          {query.hasNextPage && (
-            <Actions stretchBelow="narrow">
-              <Button
-                label="Load more redacted copies"
-                variant="secondary"
-                isLoading={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              />
-            </Actions>
-          )}
+          <RecordPages label="Redacted copy pages" page={pages.page} hasMore={pages.hasMore} isDisabled={query.isFetching}
+            onChange={pages.goTo}
+            failure={pages.pageFailed
+              ? { title: "Could not load this page of redacted copies.", onRetry: pages.retry, isRetrying: query.isFetching }
+              : undefined} />
         </ContentStack>
       ) : (
         <Text color="secondary">No redacted copies for this revision yet.</Text>
@@ -458,6 +447,7 @@ export function CheckDetail({
             factsPlacement="peek"
             revalidateSession={review.revalidateSession}
             onCheckUnavailable={onAccessChange}
+            onSaveRefused={onAccessChange}
             reloadEvidence={() => review.reloadReview(false)}
           />
         )}

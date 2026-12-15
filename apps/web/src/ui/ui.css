@@ -1059,11 +1059,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   font-family: var(--font-family-code);
 }
 
-/* A requirement code people read aloud: the line's own face, size and ink, kept whole across lines. */
-.oc-requirement-code {
-  white-space: nowrap;
-}
-
 .oc-setting-code {
   display: inline-block;
   max-inline-size: 100%;
@@ -1326,12 +1321,20 @@ a:has(.oc-break-at-separators) {
 /*
  * A page strip's facts share one row with each column as wide as its fact needs, and the room left over is shared
  * between them. Equal columns crushed a long value onto three lines beside a short one; `Facts` turns a row that
- * still wraps a value into label and value pairs.
+ * still wraps a value into label and value pairs. A record's strip above its tabs tries equal columns first (`Facts`).
  */
 .oc-facts[data-oc-facts-row="true"] > dl {
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: auto;
+}
+
+/*
+ * Below 640 px the facts sit two by two in Astryx's even columns; a fact whose value does not fit its column (`Facts`
+ * measures it) takes the whole row, so no word or status breaks and nothing is cut.
+ */
+.oc-facts[data-oc-facts-narrow-grid="true"] > dl > [data-oc-fact-wide="true"] {
+  grid-column: 1 / -1;
 }
 
 /*
@@ -1346,8 +1349,8 @@ a:has(.oc-break-at-separators) {
 
 /*
  * The pairs: one fact per line, the label column as wide as the longest label so the values share one edge, the
- * same rhythm as the facts below 640 px. The facts keep their elements (each a label over its value), so changing
- * between row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
+ * same rhythm as a peek's facts. The facts keep their elements (each a label over its value), so changing between
+ * row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
  */
 .oc-facts[data-oc-facts-pairs="true"] > dl {
   grid-template-columns: max-content minmax(0, 1fr);
@@ -1399,7 +1402,25 @@ a:has(.oc-break-at-separators) {
   .oc-wrap-button {
     min-block-size: var(--spacing-11);
   }
+}
 
+/*
+ * A tab strip's scroll arrows are a mouse-only aid (Astryx hides them without hover, and they are aria-hidden;
+ * touch scrolls the strip, the keyboard moves through the tabs). Under the narrow touch rule they grew to 44px,
+ * wider than the 32px edge fade and the inset that keeps the selected tab clear, so an arrow covered a tab.
+ * With a fine pointer they keep Astryx's own size, centred on the taller narrow tabs. Matched by role and attributes
+ * (the arrows are the hidden buttons beside a tablist), as DESIGN.md 4.8 keeps Astryx's class names out of ui.css.
+ */
+@media (width < 40rem) and (pointer: fine) {
+  :where([role="tablist"]) ~ button[aria-hidden="true"] {
+    min-block-size: 0;
+    min-inline-size: 0;
+    inset-block: 0;
+    margin-block: auto;
+  }
+}
+
+@media (width < 40rem), (pointer: coarse) {
   a[href]:not(:is(p, span) a):has(.oc-break-at-separators) {
     min-inline-size: var(--spacing-11);
   }
@@ -1690,6 +1711,15 @@ a:has(.oc-break-at-separators) {
 .oc-drawer-content {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/*
+ * DESIGN.md 1.6: a wide form drawer keeps its width for tables, pickers and long text, but a field stops at the
+ * 40rem field width, so a name or email box never stretches across a 760 px drawer. The theme's `field` style in
+ * `appearance.tsx` reads the variable.
+ */
+.oc-form-drawer-content {
+  --oc-field-max: 40rem;
 }
 
 .oc-peek-header-stacked {

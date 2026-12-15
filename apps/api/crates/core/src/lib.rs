@@ -21,6 +21,7 @@ pub mod oidc_provider;
 pub mod oidc_store;
 pub mod page_cursor;
 pub mod people;
+pub mod release;
 pub mod request_id;
 pub mod route_guard;
 #[cfg(any(test, feature = "test-support"))]

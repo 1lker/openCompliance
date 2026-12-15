@@ -234,15 +234,7 @@ CARGO_HOME="$TOOLS_DIR/fuzz-cargo" \
 
 # Pre-populate $TOOLS_DIR/fuzz-cargo so Area 6 builds completely offline (--offline)
 mkdir -p "$TOOLS_DIR/fuzz-run/fuzz_targets"
-python3 - scripts/security-scan/fuzz/Cargo.toml.in "$TOOLS_DIR/fuzz-run/Cargo.toml" "$(pwd)" <<'PY'
-import sys
-tmpl, out, src = sys.argv[1:4]
-with open(tmpl, "r", encoding="utf-8") as fh:
-    content = fh.read()
-with open(out, "w", encoding="utf-8") as fh:
-    fh.write(content.replace("@SRC_DIR@", src.replace("\\", "\\\\").replace('"', '\\"')))
-PY
-cp scripts/security-scan/fuzz/fuzz_targets/*.rs "$TOOLS_DIR/fuzz-run/fuzz_targets/"
+python3 scripts/security-scan/fuzz/prepare.py "$(pwd)" "$TOOLS_DIR/fuzz-run"
 (
   cd "$TOOLS_DIR/fuzz-run"
   RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" \
@@ -319,16 +311,8 @@ pnpm --dir "$TOOLS_DIR/web-check" install --frozen-lockfile --ignore-scripts --s
 
 # 9. Refresh Area 6 fuzz harness and offline crate cache against the current checkout
 mkdir -p "$TOOLS_DIR/fuzz-run/fuzz_targets"
-python3 - scripts/security-scan/fuzz/Cargo.toml.in "$TOOLS_DIR/fuzz-run/Cargo.toml" "$(pwd)" <<'PY'
-import sys
-tmpl, out, src = sys.argv[1:4]
-with open(tmpl, "r", encoding="utf-8") as fh:
-    content = fh.read()
-with open(out, "w", encoding="utf-8") as fh:
-    fh.write(content.replace("@SRC_DIR@", src.replace("\\", "\\\\").replace('"', '\\"')))
-PY
-rm -f "$TOOLS_DIR/fuzz-run/fuzz_targets/"*.rs "$TOOLS_DIR/fuzz-run/Cargo.lock"
-cp scripts/security-scan/fuzz/fuzz_targets/*.rs "$TOOLS_DIR/fuzz-run/fuzz_targets/"
+rm -f "$TOOLS_DIR/fuzz-run/Cargo.lock"
+python3 scripts/security-scan/fuzz/prepare.py "$(pwd)" "$TOOLS_DIR/fuzz-run"
 (
   cd "$TOOLS_DIR/fuzz-run"
   RUSTUP_HOME="$TOOLS_DIR/fuzz-rustup" \

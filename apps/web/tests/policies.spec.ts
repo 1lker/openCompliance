@@ -5,7 +5,7 @@ import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
 import { refusedSave } from "./support/refusedSave";
 import { expectSelectedTabPanel } from "./support/tabs";
-import { clippedButtons, clippedStatuses, doubleTextSize, horizontalOverflow, splitWords } from "./support/textZoom";
+import { clippedButtons, clippedStatuses, clippedText, doubleTextSize, horizontalOverflow, splitWords } from "./support/textZoom";
 import { expectOneToastOnly } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
@@ -862,6 +862,21 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
   await page.goto("/policies/888");
   await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies");
+});
+
+test("with text at 200%, the policy filters show their chosen value whole on a phone", { tag: "@narrow" }, async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1440) >= 640, "The filters stack one to a line only on a phone");
+  await fixture(page);
+  await page.goto("/policies");
+  await expect(page.getByRole("heading", { name: "Policies", level: 1 })).toBeVisible();
+  await doubleTextSize(page);
+
+  const nextReview = page.getByRole("combobox", { name: "Next review", exact: true });
+  await expect(nextReview).toHaveText(/Any review date/);
+  await expect.poll(() => horizontalOverflow(page)).toBe(0);
+  for (const name of ["State", "Owner", "Next review"]) {
+    await expect.poll(() => clippedText(page.getByRole("combobox", { name, exact: true }))).toEqual([]);
+  }
 });
 
 test("with text at 200%, a policy record keeps its header actions, facts and status whole inside the screen", { tag: "@narrow" }, async ({ page }) => {

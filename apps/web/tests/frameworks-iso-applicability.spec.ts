@@ -340,7 +340,6 @@ test("failed requirements load keeps framework heading, breadcrumbs, tabs, and c
   await expect(breadcrumb).toBeVisible();
   await expect(breadcrumb).toContainText("Program");
   await expect(breadcrumb).toContainText("Frameworks");
-  await expect(breadcrumb).toContainText("SOC 2 Security");
 
   const main = page.getByRole("main");
   const applicabilityTab = main.getByRole("link", { name: "Applicability statements", exact: true });

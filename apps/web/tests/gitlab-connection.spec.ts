@@ -10,6 +10,7 @@ import type {
 } from "../src/gitlab-connection/transport";
 import type { ParameterValue, TestSetting } from "../src/test-catalog/settings";
 import { expectNotSetUp } from "./support/notSetUp";
+import { refusedSave } from "./support/refusedSave";
 import { notifications } from "./support/toast";
 
 const MERGED_MR_RULE_ID = "gitlab-merged-mr-approved";
@@ -782,6 +783,45 @@ test("runs collection, updates schedule and token expiry warning, shows expiry w
   await expect(confirmDialog).toBeHidden();
   expect(disconnects).toBe(1);
   await expect(page.getByRole("button", { name: "Reconnect GitLab" })).toBeVisible();
+});
+
+test("a refused retrospective approval keeps the drawer with what was typed, and the retry after signing in again records it", async ({ page }) => {
+  await mockSession(page, adminWithSettings);
+  await mockCatalogAndRules(page, adminWithSettings);
+  await page.route(gitlabPath, (route) => route.fulfill({ json: statusPayload(adminWithSettings) }));
+  const refusal = await refusedSave(page, adminWithSettings);
+  await page.route(`${gitlabPath}/retrospective-approvals`, (route) => refusal.answer(route, () => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const receipt: GitlabRetrospectiveApprovalReceipt = {
+      approvedAt: "2026-12-07T16:45:00Z",
+      approverEmail: "bob@northwind.example",
+      approverGitlabUsername: String(body.approverGitlabUsername),
+      approverMemberId: "priya-shah",
+      reason: String(body.reason),
+    };
+    return route.fulfill({ json: receipt });
+  }));
+
+  await page.goto("/gitlab");
+  await page.getByRole("button", { name: "Record retrospective approval" }).click();
+  const drawer = page.getByRole("dialog", { name: "Record retrospective approval" });
+  await drawer.getByLabel("Merge request IID").fill("42");
+  await drawer.getByLabel("GitLab username").fill("bob-reviewer");
+  const reason = drawer.getByLabel("Reason");
+  await reason.fill("Incident SEV-1 rollback reviewed in postmortem.");
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Record approval" }).click(),
+    expectKept: () => expect(reason).toHaveValue("Incident SEV-1 rollback reviewed in postmortem."),
+  });
+  expect(refusal.bodies.at(-1)).toEqual({
+    projectId: 101,
+    mergeRequestIid: 42,
+    approverGitlabUsername: "bob-reviewer",
+    reason: "Incident SEV-1 rollback reviewed in postmortem.",
+  });
+  await expect(page.getByRole("table", { name: "Recorded retrospective approvals" })).toContainText("@bob-reviewer");
 });
 
 test("handles 401 session expiry, 403 refusal, 404 load failure with Retry, and 409 run conflict", async ({ page }) => {

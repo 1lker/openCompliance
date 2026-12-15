@@ -4,6 +4,13 @@ import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
 export type UseDebouncedSearchOptions = {
   /** Optional character limit applied to the sanitized draft and committed value. */
   maxLength?: number;
+  /**
+   * Where the list is besides its search, such as its page, cursor or open peek, as one string. When it changes and the
+   * committed search did not, the list moved on its own (Next, Previous, a peek, Back), so a search still waiting to
+   * commit is dropped and the box shows the committed text again. A search that commits moves the list to its first page
+   * in the same step, so what is typed after it keeps waiting.
+   */
+  discardOn?: string;
 };
 
 export type DebouncedSearch = {
@@ -13,12 +20,6 @@ export type DebouncedSearch = {
   onChange: (value: string) => void;
   /** Pass to `TextInput` `onKeyDown`: pressing Enter cancels the timer and commits immediately. */
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-  /** Cancels any pending debounce timer without changing `draft` or calling `onCommit`. */
-  cancel: () => void;
-  /** If a debounce timer is pending, cancels it and restores `draft` to the committed URL value. */
-  discardPending: () => void;
-  /** Cancels any pending debounce timer and immediately commits the current draft if it changed. */
-  flush: () => void;
   /**
    * Cancels any pending debounce timer, updates committed tracking, and returns the trimmed draft
    * so a sibling filter or tab change can write both updates in one route transition.
@@ -49,6 +50,7 @@ export function useDebouncedSearch(
   options?: UseDebouncedSearchOptions,
 ): DebouncedSearch {
   const maxLength = options?.maxLength;
+  const discardOn = options?.discardOn;
   const [draft, setDraft] = useState(committedValue);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -81,6 +83,13 @@ export function useDebouncedSearch(
   useEffect(() => () => {
     cancel();
   }, [cancel]);
+
+  const shownRef = useRef({ place: discardOn, committed: committedValue });
+  useEffect(() => {
+    const previous = shownRef.current;
+    shownRef.current = { place: discardOn, committed: committedValue };
+    if (previous.place !== discardOn && previous.committed === committedValue) discardPending();
+  }, [committedValue, discardOn, discardPending]);
 
   useEffect(() => {
     const normalized = normalizeCommitted(committedValue, maxLengthRef.current);
@@ -149,9 +158,6 @@ export function useDebouncedSearch(
     draft,
     onChange,
     onKeyDown,
-    cancel,
-    discardPending,
-    flush,
     takeCommittedDraft,
     reset,
   };

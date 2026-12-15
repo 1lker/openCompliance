@@ -97,7 +97,7 @@ export default function StatementControlList({
       <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
         {pageStart !== undefined && (pageStart > 0 || entries.length < total)
           ? `Showing ${entries.length > 0 ? pageStart + 1 : 0}–${pageStart + entries.length} of ${total} ${total === 1 ? "control" : "controls"}`
-          : `Showing ${entries.length} of ${total} ${total === 1 ? "control" : "controls"}`}
+          : `${entries.length} of ${total} ${total === 1 ? "control" : "controls"}`}
       </Text>
       {rows}
     </TightStack>
