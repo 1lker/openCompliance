@@ -54,12 +54,13 @@ const CELL_PADDING: Record<RegisterTableKind, string> = {
  * The one header cell of a stacked list keeps naming its column for screen readers but takes no
  * height: its text renders at zero size and the cell drops its block padding and borders.
  */
+/**
+ * A header cell that takes no height. Its name moves into an Astryx `VisuallyHidden` (the clip pattern screen readers,
+ * VoiceOver in Safari included, read), not into zero-size text, which some screen readers skip.
+ */
 const ZERO_HEIGHT_HEADER_CELL_STYLE: CSSProperties = {
-  fontSize: 0,
-  lineHeight: 0,
   paddingBlock: 0,
   borderBlockWidth: 0,
-  overflow: "hidden",
 };
 
 /** The visible "Select all" beside a one-column list's header checkbox toggles that checkbox. */
@@ -484,6 +485,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const columnKeys = columns.map((column) => column.key).join("\n");
   const columnKeysRef = useRef(columnKeys);
   const relayoutRef = useRef<() => void>(() => {});
+  // Set when a web font finished loading: the text was measured in the fallback font, so the register checks again.
+  const fontsChangedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(false);
   const seenSavedIdRef = useRef<string | number | null>(null);
@@ -516,14 +519,19 @@ export function RegisterTable<T extends Record<string, unknown>>({
         // A try renders the wide columns in place of the stacked ones, so the control that holds focus
         // unmounts with its row. A content change made from inside the register, such as a new owner
         // picked in a row, is tried once focus is elsewhere; until then the rows stay as they are.
-        const contentChanged = stackedText !== stackedContentRef.current;
+        const contentChanged = fontsChangedRef.current || stackedText !== stackedContentRef.current;
         const holdsFocus = container.contains(document.activeElement);
         if (width >= NARROW_BREAKPOINT_PX && (width > stackedAt || (contentChanged && !holdsFocus))) {
+          fontsChangedRef.current = false;
           retryWidthRef.current = Math.max(width, stackedAt);
           stackedContentRef.current = null;
           setStackedAt(null);
         }
         return;
+      }
+      if (fontsChangedRef.current) {
+        fontsChangedRef.current = false;
+        checkedRef.current = "";
       }
       const shown = [width, container.offsetHeight, table?.tHead?.rows[0]?.cells.length, table?.textContent].join("\n");
       if (shown === checkedRef.current) return;
@@ -563,9 +571,17 @@ export function RegisterTable<T extends Record<string, unknown>>({
       queueMicrotask(() => relayoutRef.current());
     };
     container.addEventListener("focusout", onFocusOut);
+    // A web font that loads after the first measure changes every cell's width without resizing the box.
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    const onFontsLoaded = () => {
+      fontsChangedRef.current = true;
+      relayoutRef.current();
+    };
+    fonts?.addEventListener("loadingdone", onFontsLoaded);
     return () => {
       observer.disconnect();
       container.removeEventListener("focusout", onFocusOut);
+      fonts?.removeEventListener("loadingdone", onFontsLoaded);
       if (containerRef.current === container) containerRef.current = null;
     };
   }, [canStack]);
@@ -741,6 +757,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         rowModel: "flat",
         transformHeaderCell: (props) => ({
           ...props,
+          content: <VisuallyHidden>{props.content}</VisuallyHidden>,
           htmlProps: { ...props.htmlProps, style: { ...props.htmlProps.style, ...ZERO_HEIGHT_HEADER_CELL_STYLE } },
         }),
       };
