@@ -166,6 +166,9 @@ fn full_e8_settings() -> EssentialEightSettings {
             "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security",
         ])
         .with_log_alert_policies(&["Suspicious sudo"])
+        .with_log_buckets(&["_Default"])
+        .with_min_log_retention_days(30)
+        .with_approved_log_admins(&["group:log-admins@northwind.example"])
 }
 
 /// A project where every test passes at `reference`.
@@ -495,6 +498,15 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
         }] })),
     );
     source.set(
+        format!("{LOGGING}/projects/{PROJECT}/locations/-/buckets"),
+        Ok(json!({ "buckets": [{
+            "name": format!("projects/{PROJECT}/locations/global/buckets/_Default"),
+            "lifecycleState": "ACTIVE",
+            "locked": true,
+            "retentionDays": 400
+        }] })),
+    );
+    source.set(
         format!("{MONITORING}/projects/{PROJECT}/alertPolicies"),
         Ok(json!({ "alertPolicies": [{
             "name": format!("projects/{PROJECT}/alertPolicies/41"),
@@ -757,6 +769,7 @@ fn unreadable(source: &mut Recorded, id: &str) {
         ),
         format!("{LOGGING}/projects/{id}/sinks"),
         format!("{MONITORING}/projects/{id}/alertPolicies"),
+        format!("{LOGGING}/projects/{id}/locations/-/buckets"),
         format!("{CLOUD_FUNCTIONS}/projects/{id}/locations/-/functions"),
         format!("{CLOUD_FUNCTIONS_V1}/projects/{id}/locations/-/functions"),
         format!("{CLOUD_RUN_V1}/projects/{id}/locations"),
@@ -849,7 +862,7 @@ async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
         assert_eq!(result.collection().target.id, PROJECT);
         assert_eq!(result.collection().target.name, "Northwind production");
     }
-    // Under default (unset) Essential Eight test settings, the 10 non-EOL parameterized rules read
+    // Under default (unset) Essential Eight test settings, the 11 non-EOL parameterized rules read
     // insufficient evidence rather than inventing defaults, while the 2 EOL rules evaluate against
     // the shipped lifecycle catalog by default.
     let defaults = run(&compliant(), &Parameters::default()).await;
@@ -864,6 +877,7 @@ async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
         rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
         rules::SCC_THREAT_FINDINGS_TRIAGED,
         rules::LOGGING_SINKS_AND_ALERTS,
+        rules::LOGGING_BUCKET_AND_SINK_IMMUTABILITY,
     ] {
         assert_eq!(
             outcome_of(&defaults, rule).0,
@@ -1742,6 +1756,7 @@ fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'st
             "securitycentermanagement.securityCenterServices.list",
             "compute.instances.list",
             "monitoring.alertPolicies.list",
+            "logging.buckets.list",
         ],
         "roles/osconfig.viewer" => &[
             "osconfig.vulnerabilityReports.list",

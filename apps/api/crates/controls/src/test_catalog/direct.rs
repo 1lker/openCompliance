@@ -806,7 +806,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 199);
+        assert_eq!(count, 200);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -2138,6 +2138,10 @@ mod tests {
                 "google-cloud.logging-sinks-and-alerts",
                 &["ISM-1906", "ISM-1907"],
             ),
+            (
+                "google-cloud.logging-bucket-and-sink-immutability",
+                &["ISM-1815"],
+            ),
         ];
 
         let mut aws_gcp_e8 = BTreeSet::new();
@@ -2173,6 +2177,7 @@ mod tests {
         for log_protection_rule in [
             "aws-cloudtrail-log-protection",
             "aws-cloudwatch-log-group-protection",
+            "google-cloud.logging-bucket-and-sink-immutability",
         ] {
             assert_eq!(
                 codes_in(log_protection_rule, "aicpa-soc2-security"),

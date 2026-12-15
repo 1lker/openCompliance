@@ -139,6 +139,12 @@ pub(crate) const GAP_LABELS: &[&str] = &[
     "Log alert policy not read",
     "Log alert policy state unknown",
     "Log analysis setting unset",
+    // Log bucket locks and log administrators (`essential_eight/log_storage_protection.rs`)
+    "Log bucket lock unreadable",
+    "Log bucket not read",
+    "Sink bucket outside the project",
+    "Sink bucket retention unreadable",
+    "Log protection setting unset",
 ];
 
 /// Closed list of passing, exempt, and informational observation labels trimmed first.
@@ -167,6 +173,8 @@ pub(crate) const PASSING_OR_INFO_LABELS: &[&str] = &[
     "Open threat findings",
     "Central log sink",
     "Log alert policy",
+    "Locked log bucket",
+    "Locked sink bucket",
 ];
 
 pub(crate) fn priority(obs: &Observation) -> Priority {

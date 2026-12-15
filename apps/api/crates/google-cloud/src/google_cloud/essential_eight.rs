@@ -1,4 +1,4 @@
-//! Essential Eight tests on Google Cloud (16 rules, ranked by ISM controls covered).
+//! Essential Eight tests on Google Cloud (18 rules, ranked by ISM controls covered).
 //!
 //! Each rule evaluates a project's [`Snapshot`] against ISM-sourced constants from
 //! [`super::essential_eight_constants`], per-workspace [`test_settings::Settings`], and (for OS
@@ -53,11 +53,17 @@ use crate::{
 };
 
 mod log_sinks_and_alerts;
+mod log_storage_protection;
 mod threat_triage;
 
 pub use log_sinks_and_alerts::{
     CATALOG_LOGGING_SINKS_AND_ALERTS, LOG_ALERT_POLICIES, LOGGING_SINKS_AND_ALERTS,
     SIEM_SINK_DESTINATIONS,
+};
+
+pub use log_storage_protection::{
+    APPROVED_LOG_ADMIN_PRINCIPALS, CATALOG_LOGGING_BUCKET_AND_SINK_IMMUTABILITY, LOG_BUCKETS,
+    LOGGING_BUCKET_AND_SINK_IMMUTABILITY, MIN_LOG_RETENTION_DAYS,
 };
 
 pub use threat_triage::{
@@ -693,6 +699,7 @@ pub const ESSENTIAL_EIGHT_RULES: &[RuleIdentity] = &[
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     SCC_THREAT_FINDINGS_TRIAGED,
     LOGGING_SINKS_AND_ALERTS,
+    LOGGING_BUCKET_AND_SINK_IMMUTABILITY,
 ];
 
 pub const ESSENTIAL_EIGHT_CATALOG: &[CatalogRule] = &[
@@ -713,6 +720,7 @@ pub const ESSENTIAL_EIGHT_CATALOG: &[CatalogRule] = &[
     CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     CATALOG_SCC_THREAT_FINDINGS_TRIAGED,
     CATALOG_LOGGING_SINKS_AND_ALERTS,
+    CATALOG_LOGGING_BUCKET_AND_SINK_IMMUTABILITY,
 ];
 
 // =========================================================================
@@ -881,7 +889,7 @@ pub const RUNTIME_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
 /// The position of `google-cloud.scc-threat-findings-triaged` in [`PARAMETERS`].
 const SCC_THREAT_TRIAGE_PARAMETERS_INDEX: usize = 11;
 
-pub const PARAMETERS: [RuleParameters; 13] = [
+pub const PARAMETERS: [RuleParameters; 14] = [
     RuleParameters {
         rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
         parameters: &[APPROVED_BACKUP_ADMIN_PRINCIPALS],
@@ -939,6 +947,14 @@ pub const PARAMETERS: [RuleParameters; 13] = [
     RuleParameters {
         rule_id: LOGGING_SINKS_AND_ALERTS.id,
         parameters: &[SIEM_SINK_DESTINATIONS, LOG_ALERT_POLICIES],
+    },
+    RuleParameters {
+        rule_id: LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+        parameters: &[
+            LOG_BUCKETS,
+            MIN_LOG_RETENTION_DAYS,
+            APPROVED_LOG_ADMIN_PRINCIPALS,
+        ],
     },
 ];
 
@@ -1030,6 +1046,18 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
         },
     },
     RuleParameterInput {
+        rule_id: LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+        key: MIN_LOG_RETENTION_DAYS.key,
+        input: ParameterInput {
+            control: Control::Days,
+            bounds: Some(Bounds {
+                min: 1,
+                max: Some(3650),
+            }),
+            options: &[],
+        },
+    },
+    RuleParameterInput {
         rule_id: UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id,
         key: RUNTIME_SUPPORT_DATE_OVERRIDES.key,
         input: ParameterInput {
@@ -1085,7 +1113,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     },
 ];
 
-pub const JUDGES: [Judge; 13] = [
+pub const JUDGES: [Judge; 14] = [
     Judge {
         rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
         rule_version: BACKUPDR_VAULT_IAM_CONTROLS.version,
@@ -1151,9 +1179,14 @@ pub const JUDGES: [Judge; 13] = [
         rule_version: LOGGING_SINKS_AND_ALERTS.version,
         judge: log_sinks_and_alerts::judge_logging_sinks_and_alerts,
     },
+    Judge {
+        rule_id: LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id,
+        rule_version: LOGGING_BUCKET_AND_SINK_IMMUTABILITY.version,
+        judge: log_storage_protection::judge_logging_bucket_and_sink_immutability,
+    },
 ];
 
-/// Resolved per-workspace operator settings for the 13 parameterized Google Cloud Essential Eight
+/// Resolved per-workspace operator settings for the 14 parameterized Google Cloud Essential Eight
 /// rules during one run.
 #[derive(Clone, Debug)]
 pub struct EssentialEightSettings {
@@ -1170,6 +1203,7 @@ pub struct EssentialEightSettings {
     pub unsupported_online_service_runtimes: Settings,
     pub scc_threat_triage: Settings,
     pub logging_sinks_and_alerts: Settings,
+    pub log_storage_protection: Settings,
 }
 
 impl EssentialEightSettings {
@@ -1193,10 +1227,13 @@ impl EssentialEightSettings {
             logging_sinks_and_alerts: Settings::defaults(
                 PARAMETERS[log_sinks_and_alerts::PARAMETERS_INDEX].parameters,
             ),
+            log_storage_protection: Settings::defaults(
+                PARAMETERS[log_storage_protection::PARAMETERS_INDEX].parameters,
+            ),
         }
     }
 
-    /// Loads current stored test settings for all 13 parameterized Google Cloud Essential Eight
+    /// Loads current stored test settings for all 14 parameterized Google Cloud Essential Eight
     /// rules once at the start of a run.
     pub async fn resolve(
         connection: &mut PgConnection,
@@ -1277,6 +1314,12 @@ impl EssentialEightSettings {
                 &PARAMETERS[log_sinks_and_alerts::PARAMETERS_INDEX],
             )
             .await?,
+            log_storage_protection: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[log_storage_protection::PARAMETERS_INDEX],
+            )
+            .await?,
         })
     }
 
@@ -1322,6 +1365,9 @@ impl EssentialEightSettings {
             }
             id if id == SCC_THREAT_FINDINGS_TRIAGED.id => Some(&self.scc_threat_triage),
             id if id == LOGGING_SINKS_AND_ALERTS.id => Some(&self.logging_sinks_and_alerts),
+            id if id == LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id => {
+                Some(&self.log_storage_protection)
+            }
             _ => None,
         }
     }
@@ -1555,6 +1601,39 @@ impl EssentialEightSettings {
     pub fn with_log_alert_policies(self, policies: &[&str]) -> Self {
         self.with_log_analysis_names(LOG_ALERT_POLICIES.key, policies)
     }
+
+    fn with_log_protection(mut self, key: &str, value: SettingValue) -> Self {
+        self.log_storage_protection = self.log_storage_protection.with_for(
+            PARAMETERS[log_storage_protection::PARAMETERS_INDEX].parameters,
+            key,
+            value,
+        );
+        self
+    }
+
+    /// Cloud Logging bucket IDs that must be locked; an empty list confirms none.
+    pub fn with_log_buckets(self, buckets: &[&str]) -> Self {
+        self.with_log_protection(
+            LOG_BUCKETS.key,
+            SettingValue::Names {
+                names: buckets.iter().map(|bucket| (*bucket).to_owned()).collect(),
+            },
+        )
+    }
+
+    pub fn with_min_log_retention_days(self, days: u16) -> Self {
+        self.with_log_protection(MIN_LOG_RETENTION_DAYS.key, SettingValue::Days { days })
+    }
+
+    /// Principals approved to hold log administration roles; an empty list confirms none.
+    pub fn with_approved_log_admins(self, principals: &[&str]) -> Self {
+        self.with_log_protection(
+            APPROVED_LOG_ADMIN_PRINCIPALS.key,
+            SettingValue::Names {
+                names: principals.iter().map(|p| (*p).to_owned()).collect(),
+            },
+        )
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -1659,6 +1738,9 @@ fn unread_source(rule_id: &str) -> &'static str {
         id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => RUNTIMES_SOURCE,
         id if id == SCC_THREAT_FINDINGS_TRIAGED.id => threat_triage::SCC_THREAT_SOURCE,
         id if id == LOGGING_SINKS_AND_ALERTS.id => log_sinks_and_alerts::LOG_ANALYSIS_SOURCE,
+        id if id == LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id => {
+            log_storage_protection::LOG_PROTECTION_SOURCE
+        }
         _ => "Google Cloud",
     }
 }
@@ -7008,6 +7090,12 @@ pub(crate) fn evaluate(
             snapshot,
             &settings.logging_sinks_and_alerts,
         ),
+        id if id == LOGGING_BUCKET_AND_SINK_IMMUTABILITY.id => {
+            log_storage_protection::logging_bucket_and_sink_immutability(
+                snapshot,
+                &settings.log_storage_protection,
+            )
+        }
         _ => return None,
     })
 }
