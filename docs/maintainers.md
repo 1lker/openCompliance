@@ -38,7 +38,7 @@ Set these under **Settings** once the repository is public:
 
 ## Make a release
 
-1. Pick the version from the commits since the last release (`v0.y.z` while the API may still change).
+1. Pick the version from the commits since the last release (`v0.y.z` while the API may still change). Rename `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md) to the version and date, check that its upgrade notes list every new migration (`git diff --name-only <last tag> -- apps/api/migrations`) and any setting an operator must change, and merge that first.
 2. Create an annotated tag on a commit of `main` and push it. Only repository admins can create `v*` tags. Sign it (`git tag -s`) if you have a signing key on your GitHub account.
 
    ```sh
