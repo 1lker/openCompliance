@@ -1,11 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../ui/breakpoints";
-import { DateText } from "../ui/DateText";
+import { formatDateTime } from "../ui/format";
 import { FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
 import {
   allWorkKinds,
+  groupRecords,
   workGroupKeys,
   type WorkGroupKey,
   type WorkGroups,
@@ -141,7 +141,7 @@ export function MyWorkFilterBar({
   onUrgenciesChange,
   onClearFilters,
   total,
-  visibleTotal,
+  dueSoonDays,
   asOf,
   isLoaded,
   hasFilters,
@@ -160,7 +160,7 @@ export function MyWorkFilterBar({
   onUrgenciesChange: (next: WorkGroupKey[]) => void;
   onClearFilters: () => void;
   total: number;
-  visibleTotal: number;
+  dueSoonDays?: number | null;
   asOf?: string;
   isLoaded: boolean;
   hasFilters: boolean;
@@ -174,12 +174,28 @@ export function MyWorkFilterBar({
     urgencyOptions.length > 1
     || selectedUrgencies.length > 0
     || (canManageTeam && urgencyOptions.length > 0);
-  const showCount = visibleTotal > 0 || scope !== "mine" || hasFilters;
-  const countNode = isLoaded && asOf && showCount ? (
-    <Text type="supporting" color="secondary" hasTabularNumbers>
-      {visibleTotal} {visibleTotal === 1 ? "item" : "items"} · As of <DateText value={asOf} withTime />
-    </Text>
-  ) : undefined;
+  const showCount = total > 0 || scope !== "mine" || hasFilters;
+  // Use the server's urgency window, including when it differs from the usual seven days.
+  const chips: { label: string; keys: WorkGroupKey[] }[] = [
+    { label: "Overdue", keys: ["overdue"] },
+    { label: dueSoonDays === 7 ? "This week" : dueSoonDays == null ? "Today" : "Due soon", keys: ["dueToday", "dueSoon"] },
+    { label: "Waiting", keys: ["waiting"] },
+    { label: "Later", keys: ["upcoming", "noDate"] },
+  ];
+  const countNode = groups && asOf && showCount ? chips.map(({ label, keys }) => {
+    const count = keys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
+    const active = selectedUrgencies.length === keys.length && keys.every((key) => selectedUrgencies.includes(key));
+    return (
+      <Button
+        key={label}
+        label={`${label} ${count}`}
+        tooltip={`As of ${formatDateTime(asOf)}`}
+        variant={active ? "secondary" : "ghost"}
+        aria-pressed={active}
+        onClick={() => onUrgenciesChange(active ? [] : keys)}
+      />
+    );
+  }) : undefined;
 
   const hasSecondaryControls = showKindFilter || showUrgencyFilter;
   const secondaryCount = (selectedKinds.length > 0 ? 1 : 0) + (selectedUrgencies.length > 0 ? 1 : 0);

@@ -240,7 +240,10 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   const headings = page.getByRole("heading", { level: 2 });
   await expect(headings).toHaveText(["Overdue", "Due soon", "Upcoming", "No due date"]);
   await expect(page.getByRole("region", { name: "Due soon" }).getByText("Within 7 days", { exact: true })).toBeVisible();
-  await expect(page.getByText(/^5 items · As of /)).toContainText("As of 3 Dec 2026, 09:15 UTC");
+  const overdueChip = page.getByRole("button", { name: "Overdue 2", exact: true });
+  await expect(overdueChip).toBeVisible();
+  await overdueChip.hover();
+  await expect(page.getByRole("tooltip")).toContainText("As of 3 Dec 2026, 09:15 UTC");
 
   const overdue = page.getByRole("region", { name: "Overdue" });
   const requestRow = overdue.getByRole("listitem").filter({ hasText: "Production change approval" });
@@ -299,6 +302,28 @@ test("shows the member's own work in groups, most urgent first, with a link to w
   await expectNoHorizontalOverflow(page);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("queue counts filter the corresponding groups and restore the selection from the URL", { tag: "@matrix" }, async ({ page }) => {
+  await routeSession(page, operator, async () => ({ status: 200, json: operatorQueue }));
+  await page.goto("/my-work");
+  const later = page.getByRole("button", { name: "Later 2" });
+  const headings = page.getByRole("heading", { level: 2 });
+  await later.press("Enter");
+  await expect(headings).toHaveText(["Upcoming", "No due date"]);
+  await expect.poll(() => new URL(page.url()).searchParams.get("urgency")).toBe("no_date,upcoming");
+  await page.reload();
+  await expect(later).toHaveAttribute("aria-pressed", "true");
+  await expect(headings).toHaveText(["Upcoming", "No due date"]);
+  await page.getByRole("button", { name: "This week 1" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("urgency")).toBe("due_soon,due_today");
+  await expect(headings).toHaveText(["Due soon"]);
+  const waiting = page.getByRole("button", { name: "Waiting 0" });
+  await waiting.click();
+  await expect(headings).toHaveCount(0);
+  await waiting.click();
+  await expect(page).toHaveURL(/\/my-work$/);
+  await expect(headings).toHaveCount(4);
 });
 
 test("lists decisions that wait on an approver by how long they have waited, never as overdue", async ({ page }) => {
@@ -1401,14 +1426,15 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
   await expect(overdue.getByRole("listitem")).toHaveCount(2);
-  await expect(page.getByText(/^2 items · As of /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Overdue 2", pressed: true })).toBeVisible();
 
   // Switch to No owner and clear filters: lists exactly open unowned items with count.
   await scopeGroup.getByRole("link", { name: "No owner", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner&kind=evidence_request");
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect.poll(() => queries.at(-1)).toBe("/api/my-work?scope=no_owner");
-  await expect(page.getByText(/^4 items · As of /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Overdue 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Later 1" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue", "No due date"]);
   // Work whose owner the queue cannot set cannot be chosen for bulk assignment, and opens the
   // record where one is named: the exception's renewal on its live check, and the risk.

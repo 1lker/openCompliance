@@ -839,7 +839,6 @@ export default function MyWork({
   }
 
   const total = data ? workRecordTotal(data.groups) : 0;
-  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + groupRecords(data.groups[key]), 0) : 0;
   const showOwner = activeScope !== "mine";
   const presentKinds = allVisibleRows.map((row) => row.kind);
   const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
@@ -937,7 +936,7 @@ export default function MyWork({
           onUrgenciesChange={changeUrgencies}
           onClearFilters={clearFilters}
           total={total}
-          visibleTotal={visibleTotal}
+          dueSoonDays={data?.dueSoonDays}
           asOf={data?.asOf}
           isLoaded={Boolean(data)}
           hasFilters={hasFilters}
