@@ -111105,6 +111105,13 @@
               "$ref": "#/components/schemas/HandoffReport"
             }
           },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffAuditRequest"
+            },
+            "description": "The audit team's request list as the audit team sees it: each request with its sent\nanswers and decisions, and the shared thread. Internal owners, dates and notes stay out."
+          },
           "restrictedExportClasses": {
             "type": "array",
             "items": {
@@ -111135,6 +111142,35 @@
             "maxItems": 1000
           }
         }
+      },
+      "HandoffAuditRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AuditRequest"
+          },
+          {
+            "type": "object",
+            "required": [
+              "answers",
+              "messages"
+            ],
+            "properties": {
+              "answers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AuditRequestAnswer"
+                }
+              },
+              "messages": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AuditRequestMessage"
+                }
+              }
+            }
+          }
+        ],
+        "description": "One request as the audit team sees it, for the handoff package: its sent answers with their\ndecisions, and the shared thread. Owners, internal dates, unsent answers and the internal\nthread stay out."
       },
       "HandoffCheck": {
         "oneOf": [
@@ -111496,7 +111532,8 @@
           "feedback",
           "auditTeam",
           "populations",
-          "populationSamples"
+          "populationSamples",
+          "requests"
         ],
         "properties": {
           "applicabilityStatement": {
@@ -111594,6 +111631,12 @@
           "reports": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Requests on the audit team's request list.",
             "minimum": 0
           },
           "riskSnapshots": {

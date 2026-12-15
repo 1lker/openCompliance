@@ -49,6 +49,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
   const controls = value.controls === undefined ? 0 : value.controls;
   const populations = value.populations === undefined ? 0 : value.populations;
   const populationSamples = value.populationSamples === undefined ? 0 : value.populationSamples;
+  const requests = value.requests === undefined ? 0 : value.requests;
   if (
     !isNonNegativeSafeInteger(value.checks)
     || !isNonNegativeSafeInteger(value.reports)
@@ -72,6 +73,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     || !isNonNegativeSafeInteger(value.auditTeam)
     || !isNonNegativeSafeInteger(populations)
     || !isNonNegativeSafeInteger(populationSamples)
+    || !isNonNegativeSafeInteger(requests)
   ) {
     return null;
   }
@@ -98,6 +100,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     auditTeam: value.auditTeam,
     populations,
     populationSamples,
+    requests,
   };
 }
 
