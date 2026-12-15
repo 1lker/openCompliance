@@ -1519,6 +1519,7 @@ test("the public demo operator opens Connectors, sees every connector as not ena
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
   const links = page.getByRole("table", { name: "Connectors" }).getByRole("row").getByRole("link");
   await expect(links).toHaveCount(contractProviders.length - screenlessProviders.size);
+  await expect(connectorRow(page, "GitHub")).not.toContainText("Not available");
   await expect(page.getByRole("table", { name: "Connectors" }).getByText(notEnabled, { exact: true })).toHaveCount(contractProviders.length);
   await expect(page.getByRole("button", { name: /^Actions for|^Validate/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
@@ -1895,12 +1896,13 @@ test("searches connectors via URL ?q=, restores the filter across reload, and re
   await search.fill("zzzz-no-match");
   await expect(page).toHaveURL(/\/connectors\?q=zzzz-no-match$/);
   await expect(page.getByRole("heading", { name: "No connectors match" })).toBeVisible();
-  expect(await table.getByRole("columnheader").allInnerTexts()).toEqual(initialHeaders);
+  await expect(table.getByRole("columnheader")).toHaveCount(0);
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
 
   await expect(page).toHaveURL(/\/connectors$/);
   await expect(search).toHaveValue("");
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
+  expect(await table.getByRole("columnheader").allInnerTexts()).toEqual(initialHeaders);
 });
 
 test("pins active and zero-setup connectors first, filters by status and category, and inspects coverage in place", async ({ page }) => {
@@ -1921,6 +1923,8 @@ test("pins active and zero-setup connectors first, filters by status and categor
   const coversLink = githubRow.getByRole("link", { name: /^View tests for GitHub/ });
   await expect(coversLink).toHaveAttribute("href", "/connectors/coverage?peek=connector%3Agithub");
   await expect(githubRow).toContainText("1 test");
+  await expect(githubRow).toContainText("3 requirements");
+  await expect(connectorRow(page, "Email domains")).toContainText("No credentials required");
   // The active frameworks' requirement counts are named with the test count; the peek lists each one.
   await expect(coversLink).toHaveAccessibleName(/2 SOC 2/);
   await coversLink.click();
@@ -2112,8 +2116,8 @@ test("invalidates connector coverage after connector actions and framework chang
   const rail = await openNavigation(page);
   await rail.getByRole("link", { name: "Frameworks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Frameworks", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
-  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+  await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
@@ -2144,4 +2148,29 @@ test("invalidates connector coverage after connector actions and framework chang
   failBoth = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(connectorRow(page, "GitHub").getByRole("link", { name: /^View tests for GitHub/ })).toBeVisible();
+});
+
+test("only a failed coverage read reports unavailable tests", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/connector-coverage(?:\?|$)/, async (route) => {
+    await pending;
+    await route.fulfill({ status: 500, json: { error: "internal" } });
+  });
+  await openInventory(page, [github]);
+  const row = connectorRow(page, "GitHub");
+  await expect(row).toContainText("Private key");
+  await expect(row).not.toContainText("Not available");
+  release();
+  await expect(row).toContainText("Tests: Not available");
+  const view = sampleCoverage();
+  await mockConnectorCoverage(page, {
+    ...view, frameworks: [], connectors: view.connectors.map((item) => ({
+      ...item, manualWithout: [], tests: item.tests.map((entry) => ({ ...entry, requirements: [] })),
+    })),
+  });
+  await page.reload();
+  await expect(row).toContainText("1 test");
+  await expect(row).not.toContainText("Not available");
+  await expect(row).not.toContainText("0 requirements");
 });

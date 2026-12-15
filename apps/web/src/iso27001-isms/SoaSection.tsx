@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -18,6 +18,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   Actions,
+  EmptyState,
   Facts,
   FilterBar,
   FilterSelector,
@@ -694,7 +695,7 @@ export default function SoaSection({
   return (
     <>
       {isVersionNotFound ? (
-        <EmptyState
+        <AstryxEmptyState
           headingLevel={2}
           title="Statement of Applicability version not found"
           description="The requested Statement of Applicability version is unavailable in this workspace."
@@ -719,12 +720,14 @@ export default function SoaSection({
       ) : versions.length === 0 && !detail && !detailQuery.isError ? (
         <EmptyState
           headingLevel={2}
-          title="No ISO 27001 Statement of Applicability yet"
-          description="Create a 93-control Annex A draft, or seed your first draft from adopted ISO 27001 starter controls."
-          actions={canManageSoa && soaSummary.canSeedFromAdopted ? (
+          variant="first-use"
+          hint="Create a 93-control Annex A draft, or seed your first draft from adopted ISO 27001 starter controls."
+          action={canManageSoa && soaSummary.canSeedFromAdopted ? (
             <Button label="New draft" variant="secondary" onClick={() => setNewDraftOpen(true)} />
           ) : undefined}
-        />
+        >
+          No ISO 27001 Statement of Applicability yet
+        </EmptyState>
       ) : (
         <>
           <Region
@@ -884,11 +887,9 @@ export default function SoaSection({
                 narrowColumns={narrowEntryColumns}
                 emptyState={(
                   <EmptyState
-                    isCompact
-                    headingLevel={3}
-                    title="No Annex A controls match"
-                    description="Change or clear the filters to view all 93 Annex A controls."
-                    actions={(
+                    variant="no-results"
+                    placement="region"
+                    action={(
                       <Button
                         label="Clear filters"
                         variant="secondary"
@@ -899,7 +900,9 @@ export default function SoaSection({
                         }}
                       />
                     )}
-                  />
+                  >
+                    No Annex A controls match
+                  </EmptyState>
                 )}
               />
             )}

@@ -5,9 +5,11 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { REGISTER_PAGE_SIZE } from "../../shared/limits";
 import { formatDateTime } from "../../ui/format";
-import { CursorPagination, PageFailure, TightStack } from "../../ui/layout";
+import { PageFailure, TightStack } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { Pager } from "../../ui/states";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { CSF_FUNCTION_LABELS, TIMELINE_KIND_LABELS } from "../display";
 import { useIncidentCacheSync, useIncidentTimelinePage } from "../queries";
@@ -315,9 +317,11 @@ export function TimelineEntryDrawer({
             />
           )}
           {(correctionPageNumber > 1 || correctionNextBefore !== null) && (
-            <CursorPagination
+            <Pager
               label="Timeline entry pages"
               page={correctionPageNumber}
+              pageSize={REGISTER_PAGE_SIZE}
+              itemCount={pageEntries.length}
               hasMore={correctionNextBefore !== null}
               isDisabled={write.busy || pagedTimeline.isFetching}
               onChange={goToCorrectionPage}

@@ -16,6 +16,7 @@ import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { workspaceHref } from "../routes/paths";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -27,6 +28,7 @@ import { useActionToast } from "../ui/feedback";
 import { Facts, ListRow, Page, PageFailure, PageHeaderMenu, Region, Rows, TightStack } from "../ui/layout";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
+import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from "./EvidenceRequestFacts";
@@ -132,7 +134,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   onAccessChange: (failure?: ApiError) => void;
 }) {
   const [record, setRecord] = useState<Loaded>();
-  const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error" | "not_found" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
@@ -154,7 +156,8 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const ready = focus !== null && status === "ready" && record !== undefined;
 
   useOwnPageHeader(ready);
-  useRecordTitle(ready ? record.control.title : undefined);
+  const missing = !focus || status === "not_found";
+  useRecordTitle(missing ? "Evidence request not found" : ready ? record.control.title : undefined);
 
   /** Withdraws the page on auth or scope loss; reads also pass 404 (and 400 on initial load) when the control or request itself is unavailable. */
   const rejectScope = useCallback((failure: unknown, unavailableStatuses: readonly number[] = []) => {
@@ -169,7 +172,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     setAction(undefined);
     setReviewSubject(undefined);
     setRecord(undefined);
-    setStatus("unavailable");
+    setStatus(failure instanceof ApiError && (failure.status === 400 || failure.status === 404) ? "not_found" : "unavailable");
     if (isAuthFailure) onAccessChange(failure);
     return true;
   }, [onAccessChange]);
@@ -180,7 +183,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   useLayoutEffect(() => {
     if (!controlId || !requestId) {
       setRecord(undefined);
-      setStatus("unavailable");
+      setStatus("not_found");
       return;
     }
     const controller = new AbortController();
@@ -519,16 +522,17 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
     </Breadcrumbs>
   );
 
-  if (!focus || status === "unavailable") {
+  if (missing) {
     return (
       <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
-        <PageFailure
-          kind="refresh"
-          announcement="alert"
-          headingLevel={2}
-          title="Evidence request unavailable."
-          description="This evidence request could not be found in the current workspace."
-        />
+        <RecordNotFound title="Evidence request not found" back={{ href: workspaceHref("controls"), label: "Back to controls" }} />
+      </Page>
+    );
+  }
+  if (status === "unavailable") {
+    return (
+      <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
+        <PageUnavailable back={{ href: workspaceHref("controls"), label: "Back to controls" }} />
       </Page>
     );
   }

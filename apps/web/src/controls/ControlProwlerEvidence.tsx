@@ -12,13 +12,13 @@ import type { WorkspaceAccess } from "../api";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import {
   Actions,
   ContentStack,
-  CursorPagination,
   DividerRows,
   Facts,
   FilterBar,
@@ -36,6 +36,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { Pager } from "../ui/states";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CoverageText } from "../ui/status/CoverageText";
@@ -516,9 +517,11 @@ export default function ControlProwlerEvidence({
               )}
 
               {showFindingsPagination && (
-                <CursorPagination
+                <Pager
                   label="Prowler scan findings pagination"
                   page={vm.findingsPageNumber}
+                  pageSize={REGISTER_PAGE_SIZE}
+                  itemCount={findingsData.findings.length}
                   hasMore={vm.findingsHasMore}
                   isDisabled={findingsBusy}
                   onChange={vm.goToFindingsPage}

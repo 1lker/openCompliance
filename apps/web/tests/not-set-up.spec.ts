@@ -466,17 +466,17 @@ const notSetUpConnectors: ReadonlyArray<{
   },
 ];
 
-test("Setup check never links back to itself from a not-set-up capability", async ({ page }) => {
+test("Audits never links back to Workspace from a not-set-up capability", async ({ page }) => {
   await mockSetupCheckWithUnsignedHandoff(page);
 
-  await page.goto(viewPaths["setup-check"]);
-  await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
+  await page.goto("/settings/workspace?section=audits");
+  await expect(page.getByRole("heading", { name: "Audits", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const group = signing.getByRole("group", { name: "Audit handoff signing" });
   await expectNotSetUp(group, { isOperator: true, onSetupCheck: true });
-  await expect(group.locator('a[href="/settings/workspace"]')).toHaveCount(0);
+  await expect(group.locator('a[href="/settings/workspace?section=server-health"]')).toHaveCount(0);
   await expect(group.getByRole("link", { name: /Workspace settings|Setup check/i })).toHaveCount(0);
   await expect(group.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/offline-verification\.md#[a-z0-9-]+$/);
   await expect(group).not.toContainText("OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE");
@@ -857,4 +857,100 @@ test("an administrator turns a connector off and on again", async ({ page }) => 
   await page.getByRole("button", { name: "Turn on Slack" }).click();
   await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
   expect(switches).toEqual([{ on: false }, { on: true }]);
+});
+
+test("server setup retries a failed lookup before offering installation commands", async ({ page }) => {
+  await mockOperatorBase(page);
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: true });
+  await page.route("**/api/connectors/server-setup", (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  await expect(steps.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(steps.getByRole("list")).toHaveCount(0);
+  await steps.getByRole("button", { name: "Retry" }).click();
+  await expect(steps).toContainText("sudo opencompliance update");
+});
+
+test("setup moves focus and lets an operator retry a failed verification", { tag: "@matrix" }, async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  const reply = {
+    access: operator, accountId: "123456789012", regions: ["us-east-1"], missing: [], notChecked: [],
+    permissions: [{ action: "iam:GetAccountSummary", granted: true }],
+  };
+  await page.route("**/api/connectors/aws/verify", (route) => route.fulfill({ json: { ...reply, health: "verified" } }));
+  await page.route("**/api/connectors/aws/verify", (route) => route.fulfill({ json: reply }), { times: 1 });
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  const next = steps.getByRole("button", { name: "Continue" });
+  const current = steps.locator('[aria-current="step"]');
+  await next.press("Enter");
+  await expect(current).toBeFocused();
+  await steps.getByRole("button", { name: "Back" }).click();
+  await expect(current).toContainText("Step 1 of 4");
+  for (let i = 0; i < 3; i++) await next.click();
+  const probe = steps.getByRole("button", { name: "Test connection" });
+  await probe.click();
+  await expect(steps.getByRole("alert")).toBeVisible();
+  await expect(steps.getByRole("button", { name: "Reload AWS connection" })).toHaveCount(0);
+  await probe.click();
+  await expect(steps).toContainText("Connection verified");
+  await steps.getByRole("button", { name: "Reload AWS connection" }).click();
+  await page.waitForLoadState();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 1 of 4");
+});
+
+test("server settings alone do not verify an account", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  let configured = false;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: { ...slack.payload, configured } }));
+  await page.goto(slack.path);
+  const steps = await openTurnOnSteps(page);
+  for (let i = 0; i < 4; i++) await steps.getByRole("button", { name: "Continue" }).click();
+  configured = true;
+  await steps.getByRole("button", { name: "Test connection" }).click();
+  await expect(steps).toContainText("Server settings found");
+  await expect(steps.getByText("Connected", { exact: true })).toHaveCount(0);
+  await expect(steps.getByRole("button", { name: "Reload Slack connection" })).toBeVisible();
+});
+
+test("setup resumes from the current workspace settings, and starts over when turned off", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  let turnedOff = false;
+  let source = "unset";
+  await page.route("**/api/connectors/aws/settings", (route) => route.fulfill({
+    json: {
+      access: operator, provider: "aws", turnedOff, canSaveSecrets: true, singleSignOn: false, unreadable: [],
+      fields: [
+        { key: "OPEN_COMPLIANCE_AWS_ACCOUNT_ID", label: "Account ID", hint: "", optional: false, secret: false, source },
+        { key: "OPEN_COMPLIANCE_AWS_REGIONS", label: "Regions", hint: "", optional: true, secret: false, source: "app" },
+      ],
+    },
+  }));
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  const current = steps.locator('[aria-current="step"]');
+  await expect(current).toContainText("Step 2 of 4");
+  await steps.getByRole("button", { name: "Continue" }).click();
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 2 of 4");
+  source = "environment";
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(steps.getByRole("button", { name: "Test connection" })).toBeVisible();
+  turnedOff = true;
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 1 of 4");
 });

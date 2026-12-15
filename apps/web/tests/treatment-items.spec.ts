@@ -80,8 +80,8 @@ test("treatment plan items page by number, count the risk's active items, and pa
   const count = section.locator(".oc-region-title-group").first();
   const earlier = section.getByRole("list", { name: "Cancelled treatment items" });
   const pager = section.getByRole("navigation", { name: "Treatment item pages" });
-  const next = section.getByRole("button", { name: "Go to next page" });
-  const previous = section.getByRole("button", { name: "Go to previous page" });
+  const next = section.getByRole("button", { name: "Next page" });
+  const previous = section.getByRole("button", { name: "Previous page" });
   await expect(section.getByText(first.title, { exact: true })).toBeVisible();
   await expect(section.getByText(second.title, { exact: true })).toBeVisible();
   await expect(earlier).toContainText(droppedA.title);
@@ -129,7 +129,7 @@ test("a treatment plan items page that fails offers Retry where the pager is, wi
 
   const section = await openTreatmentItems(page);
   await expect(section.getByText(first.title, { exact: true })).toBeVisible();
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   const retry = section.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
   await expect(section.getByText(first.title, { exact: true })).toBeVisible();
@@ -138,7 +138,7 @@ test("a treatment plan items page that fails offers Retry where the pager is, wi
   await expect(section.getByText(first.title, { exact: true })).toHaveCount(0);
   await expect(retry).toHaveCount(0);
 
-  await section.getByRole("button", { name: "Go to previous page" }).click();
+  await section.getByRole("button", { name: "Previous page" }).click();
   await expect(section.getByText(first.title, { exact: true })).toBeVisible();
   expect(reads.filter((cursor) => cursor !== null)).toEqual(["2027-01-05:12"]);
 });
@@ -164,7 +164,7 @@ test("an item added to a list of several pages shows once, on the page that hold
 
   const section = await openTreatmentItems(page);
   await expect(section.getByText(first.title, { exact: true })).toBeVisible();
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(section.getByText(third.title, { exact: true })).toBeVisible();
 
   // Its due date puts the new item first, so the pages move: the list shows the page that holds it.
@@ -179,7 +179,7 @@ test("an item added to a list of several pages shows once, on the page that hold
   await expect(section.getByText(second.title, { exact: true })).toHaveCount(0);
   await expect(section.getByText(third.title, { exact: true })).toHaveCount(0);
 
-  await section.getByRole("button", { name: "Go to next page" }).click();
+  await section.getByRole("button", { name: "Next page" }).click();
   await expect(section.getByText(second.title, { exact: true })).toBeVisible();
   await expect(section.getByText(third.title, { exact: true })).toBeVisible();
   await expect(section.getByText("Review vendor access", { exact: true })).toHaveCount(0);

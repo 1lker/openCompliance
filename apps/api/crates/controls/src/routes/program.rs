@@ -37,6 +37,20 @@ pub(super) fn routes() -> ApiRoutes {
             )),
         )
         .route(
+            "/program/profile",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                control_register::program_profile::show,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                control_register::program_profile::update,
+            )
+            .layer(DefaultBodyLimit::max(
+                control_register::program_profile::PROFILE_BODY_LIMIT,
+            )),
+        )
+        .route(
             "/program/responsibilities",
             route_guard::get(
                 Members(MANAGE_PROGRAM),

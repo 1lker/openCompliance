@@ -3,7 +3,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -50,6 +49,7 @@ import { correctiveDueFact, SeverityFact } from "./rowFacts";
 import { NonconformityStatusText } from "./StatusBadges";
 import { listNonconformities } from "./transport";
 import type { Nonconformity, NonconformitySourceKind, NonconformityStatus } from "./types";
+import { Pager } from "../ui/states";
 
 const STATUS_OPTIONS = (Object.keys(NONCONFORMITY_STATUS_LABELS) as NonconformityStatus[]).map((value) => ({
   value,
@@ -432,10 +432,13 @@ export default function NonconformitiesSection({
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={onRecentlySavedEnd}
                 pagination={(route.page > 1 || list.hasMore) ? (
-                  <Pagination
+                  <Pager
                     label="Corrective action pages"
                     page={route.page}
+                    pageSize={list.pageSize}
+                    itemCount={list.items.length}
                     totalPages={list.totalPages}
+                    hasMore={list.hasMore}
                     isDisabled={list.busy}
                     onChange={(target) => onNavigate({ page: target })}
                   />

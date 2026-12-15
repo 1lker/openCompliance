@@ -169,7 +169,7 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   await page.goto("/frameworks?tab=applicability");
   const listTable = page.getByRole("table", { name: "Applicability statements" });
   await expect(listTable).toContainText(statement48.title);
-  await page.getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByRole("alert").locator("time")).toHaveCount(1);
   await expect(listTable).toContainText(statement48.title);
@@ -177,7 +177,7 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   failListPage2 = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(listTable).toContainText(statement47.title);
-  await page.getByRole("button", { name: "Go to previous page" }).click();
+  await page.getByRole("button", { name: "Previous page" }).click();
   await expect(listTable).toContainText(statement48.title);
 
   const largeHeader: Header = { ...statement48, entryCount: 31 };
@@ -202,14 +202,14 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   await page.goto("/frameworks?tab=applicability&statement=48");
   const controlsTable = page.getByRole("list", { name: "Statement controls" });
   await expect(controlsTable).toContainText("Pinned control 31");
-  await page.getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(controlsTable).toContainText("Pinned control 31");
 
   failControlsPage2 = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(controlsTable).toContainText("Final pinned control 1");
-  await expect(page.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   await page.goto("/frameworks?tab=applicability&statement=999");
   await expect(page.getByRole("heading", { name: "Statement not found" })).toBeVisible();
@@ -219,7 +219,7 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   page2Missing = true;
   reads = [];
   await page.goto("/frameworks?tab=applicability");
-  await page.getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await settleReads(page);
   expect(reads).toEqual([null, "48"]);
@@ -339,7 +339,7 @@ test("keeps paging and export verification working when opening a peek-cached st
   await expect(controlsTable).toContainText("Pinned control 31");
   await expect(main).toContainText("Showing 1–30 of 31 controls");
 
-  await page.getByRole("button", { name: "Go to next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
   await expect(controlsTable).toContainText("Final pinned control 1");
   await expect(main).toContainText("Showing 31–31 of 31 controls");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
@@ -446,7 +446,7 @@ test("keeps the displayed controls range accurate while another page loads and a
   await expect(main).toContainText("Showing 1–30 of 31 controls");
 
   try {
-    await page.getByRole("button", { name: "Go to next page" }).click();
+    await page.getByRole("button", { name: "Next page" }).click();
     await page2HoldEntered;
     await expect(controlsTable).toContainText("Pinned control 31");
     await expect(main).toContainText("Showing 1–30 of 31 controls");
@@ -466,11 +466,11 @@ test("keeps the displayed controls range accurate while another page loads and a
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(controlsTable).toContainText("Final pinned control 1");
   await expect(main).toContainText("Showing 31–31 of 31 controls");
-  await expect(page.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   page1Mode = "hold-then-ok";
   try {
-    await page.getByRole("button", { name: "Go to previous page" }).click();
+    await page.getByRole("button", { name: "Previous page" }).click();
     await page1HoldEntered;
     await expect(controlsTable).toContainText("Pinned control 31");
     await expect(main).toContainText("Showing 1–30 of 31 controls");

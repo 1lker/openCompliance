@@ -794,7 +794,7 @@ test("disconnects after confirmation and reconnects through the header actions m
   await page.goto("/jamf-pro");
   const menu = pageHeader(page).getByRole("button", { name: "Jamf Pro connection actions", exact: true });
   await menu.click();
-  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace");
+  await expect(page.getByRole("menuitem", { name: "Open Workspace settings" })).toHaveAttribute("href", "/settings/workspace?section=server-health");
   await page.getByRole("menuitem", { name: "Disconnect", exact: true }).click();
 
   const dialog = page.getByRole("alertdialog", { name: "Disconnect Jamf Pro?" });

@@ -10,6 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { useRunHref } from "../audit-engagements/reviewerRunLinks";
 import { controlHref } from "../controls/links";
 import { workspaceHref } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -17,7 +18,6 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
-  CursorPagination,
   Facts,
   InlineFact,
   InlineFacts,
@@ -46,7 +46,7 @@ import { useCustomRule } from "./queries";
 import { cadenceLabel, COVERAGE_LABELS, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { RecordNotFound } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 
 function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
@@ -252,8 +252,8 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
             columns={columns}
             narrowColumns={narrowColumns}
             pagination={(page > 1 || detail.hasMore) ? (
-              <CursorPagination page={page} hasMore={detail.hasMore} onChange={detail.goTo}
-                isDisabled={!detail.settled} label="Result pages" />
+              <Pager page={page} pageSize={REGISTER_PAGE_SIZE} itemCount={results.length} hasMore={detail.hasMore}
+                onChange={detail.goTo} isDisabled={!detail.settled} label="Result pages" />
             ) : undefined}
           />
         )}

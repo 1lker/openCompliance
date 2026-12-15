@@ -217,10 +217,17 @@ struct RedactionRequiredError {
     missing: Vec<MissingRedaction>,
 }
 
+/// The fixed statement every handoff package carries, word for word the one the engagement screen
+/// and the reviewer's disposition form show (`apps/web/src/audit-engagements/opinionNotice.ts`).
+const OPINION_NOTICE: &str = "These records show evidence and the audit team's dispositions on it. The audit opinion or certification decision belongs to the independent auditor or certification body and is not recorded in Open Compliance.";
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Handoff {
     format_version: u8,
+    /// What the package is and is not: evidence and reviewer dispositions, never the audit opinion
+    /// or certification decision, which the independent auditor or certification body makes.
+    opinion_notice: &'static str,
     engagement: AuditEngagement,
     /// Record types restricted to redacted derivatives only at export time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1328,6 +1335,7 @@ pub async fn export(
     }
     let handoff = Handoff {
         format_version: 1,
+        opinion_notice: OPINION_NOTICE,
         engagement: AuditEngagement {
             open_follow_ups: None,
             answered_follow_ups: None,
