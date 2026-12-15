@@ -189,7 +189,7 @@ test("every shipped framework and every owned connector uses its owner's file, w
   expect(shipped.length).toBeGreaterThan(0);
   expect(shipped.filter((id) => !Object.hasOwn(frameworkMarks, id))).toEqual([]);
   // PCI SSC offers its logo to no one but its own programmes, so PCI DSS keeps our text tile.
-  const textTileFrameworks = new Set(["pci-dss"]);
+  const textTileFrameworks = new Set(["ca-pipeda", "pci-dss"]);
   for (const id of shipped) {
     expect(frameworkMarks[id]?.decision, id).toBe(textTileFrameworks.has(id) ? "monogram" : "file");
   }
