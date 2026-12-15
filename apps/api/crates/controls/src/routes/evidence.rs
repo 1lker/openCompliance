@@ -121,6 +121,15 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
+            "/external-findings/message-templates",
+            route_guard::get(
+                Members(ADMINISTER.or(&[Role::Reviewer])),
+                external_findings::templates::list_templates,
+            )
+            .post(Members(ADMINISTER), external_findings::templates::create_template)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
             "/external-findings/{id}",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Tester])),

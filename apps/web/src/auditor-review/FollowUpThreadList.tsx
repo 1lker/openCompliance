@@ -12,6 +12,7 @@ import { Actions, ContentStack, DividerRows, InlineRow, TightStack, TimelineEntr
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { MessagePicker } from "./MessageTemplates";
 import { FollowUpResponseList } from "./FollowUpResponseList";
 import { FollowUpTargetText } from "./FollowUpTargetText";
 import { nextAttempt, resolveFollowUpTarget } from "./selectors";
@@ -281,7 +282,9 @@ function FollowUpCard({
         <form onSubmit={(event) => void submitResolve(event)}>
           <ContentStack>
             <FormLayout defaultOptionality="required">
-              <TextInput
+              <MessagePicker value={resolutionNote} onChange={setResolutionNote} busy={busy} limit={1000} />
+              <TextArea
+                maxLength={1000}
                 label="Resolution note"
                 isOptional
                 description="Optional note confirming how the follow-up was verified."

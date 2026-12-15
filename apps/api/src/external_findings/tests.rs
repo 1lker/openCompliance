@@ -166,6 +166,32 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         .status(),
         StatusCode::FORBIDDEN,
     );
+    let templates = format!("{FINDINGS}/message-templates");
+    let template = json!({
+        "workspaceId": workspace, "memberId": "operator", "requestId": "reply-one",
+        "title": "Scope confirmation", "message": "Please confirm the scope."
+    });
+    assert_eq!(
+        call(&app, &templates, &auditor, Some(template.clone()))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, saved) = call(&app, &templates, &operator, Some(template.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        call(&app, &templates, &operator, Some(template)).await,
+        (StatusCode::OK, saved.clone())
+    );
+    assert_eq!(
+        call(&app, &templates, &auditor, None).await,
+        (StatusCode::OK, json!([saved]))
+    );
+    assert_eq!(
+        call(&app, &templates, &foreign, None).await,
+        (StatusCode::OK, json!([]))
+    );
+
     let mut invalid_roles = create.clone();
     invalid_roles["testerMemberId"] = json!("foreign-tester");
     let missing = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -203,6 +229,28 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     let id = finding["id"].as_str().unwrap().to_owned();
     let detail = format!("{FINDINGS}/{id}");
     let reports = format!("{detail}/reports");
+    let mut regression = create.clone();
+    regression["regressionOf"] = json!(id);
+    regression["testerMemberId"] = json!("other-tester");
+    regression["requestId"] = json!("recurring");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression.clone()))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut foreign_regression = regression.clone();
+    foreign_regression["workspaceId"] = json!(other_workspace);
+    foreign_regression["testerMemberId"] = json!("foreign-tester");
+    foreign_regression["remediationOwnerMemberId"] = json!("operator");
+    let mut absent = foreign_regression.clone();
+    absent["regressionOf"] = json!("missing");
+    assert_eq!(
+        call(&app, FINDINGS, &foreign, Some(foreign_regression)).await,
+        missing
+    );
+    assert_eq!(call(&app, FINDINGS, &foreign, Some(absent)).await, missing);
+
     for (cookie, refused) in [
         (&auditor, &wrong_role),
         (&foreign, &missing),
@@ -321,6 +369,32 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         call(&app, "/api/check-summaries", &auditor, None).await.1["checks"][0]["id"],
         "private"
     );
+
+    let (status, child) = call(&app, FINDINGS, &operator, Some(regression.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{child}");
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression.clone())).await,
+        (StatusCode::OK, child.clone())
+    );
+    regression["regressionOf"] = Value::Null;
+    assert_eq!(
+        call(&app, FINDINGS, &operator, Some(regression)).await.0,
+        StatusCode::CONFLICT
+    );
+    let child_path = format!("{FINDINGS}/{}", child["id"].as_str().unwrap());
+    let earlier = call(&app, &child_path, &operator, None).await.1;
+    assert_eq!(earlier["recurrences"][0]["id"], id);
+    assert_eq!(earlier["recurrences"][0]["earlier"], true);
+    assert_eq!(
+        call(&app, &detail, &operator, None).await.1["recurrences"][0]["id"],
+        child["id"]
+    );
+    for (path, cookie) in [(&child_path, &other_tester), (&detail, &tester)] {
+        let (status, visible) = call(&app, path, cookie, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(visible.get("recurrences").is_none());
+        assert!(visible.get("regressionOf").is_none());
+    }
 
     crate::members::codes::revoke(&pool, &workspace, "tester")
         .await

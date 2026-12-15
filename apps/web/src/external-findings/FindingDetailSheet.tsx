@@ -8,6 +8,8 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
+import { AddTemplate } from "../auditor-review/MessageTemplates";
+import { hrefForViewSearch } from "../routes/paths";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
@@ -36,7 +38,8 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
 import { FindingRemediationSection } from "./FindingRemediationSection";
-import { findingStatus, type DetailState, type FindingsTab } from "./helpers";
+import { RecordRegression } from "./RecordRegression";
+import { buildFindingsRouteSearch, findingStatus, type DetailState, type FindingsTab } from "./helpers";
 import type { RecordReportDrawerProps } from "./RecordReportDrawer";
 import { reportFileHref, type Report } from "./transport";
 import type { FindingRemediation } from "./useFindingRemediation";
@@ -268,6 +271,9 @@ export function FindingDetailSheet({
   const showRemediationTab = isOperator && access.workspaceId !== "demo";
   const effectiveTab: FindingsTab = activeTab === "remediation" && !showRemediationTab ? "reports" : activeTab;
   const status = findingStatus(details, latestReport ? [latestReport] : details.reports);
+  const verifiedAt = remediation.task?.verifiedAt;
+  const canRecordRegression = Boolean(onEdit && !detailState.stale && (status === "resolved"
+    || (remediation.isVerified && verifiedAt && (!latestReport || Date.parse(verifiedAt) >= Date.parse(latestReport.recordedAt)))));
   const hasMultipleReportPages = reportPage > 1 || details.nextBeforeRevision != null;
   const reportHistoryMeta = hasMultipleReportPages
     ? `Showing ${details.reports.length} on page ${reportPage}`
@@ -343,7 +349,19 @@ export function FindingDetailSheet({
             headingId="report-history-heading"
             level={2}
             meta={reportHistoryMeta}
+            actions={canRecordRegression ? <RecordRegression key={details.id} access={access} previous={details} /> : undefined}
           >
+            {details.recurrences?.map((link) => (
+              <TimelineEntry
+                key={link.id}
+                title={link.earlier ? "Regression of earlier finding" : "Recurred in a later finding"}
+                meta={[<DateText key="date" value={link.recordedAt} withTime />]}
+              >
+                <Link href={hrefForViewSearch(buildFindingsRouteSearch({ findingId: link.id }))}>
+                  <bdi>{link.title}</bdi>
+                </Link>
+              </TimelineEntry>
+            ))}
             {details.reports.length === 0 ? (
               <EmptyState
                 isCompact
@@ -385,6 +403,7 @@ export function FindingDetailSheet({
             )}
           </Region>
 
+          <AddTemplate access={access} />
           <Region title="Scope" headingId="finding-scope-heading" level={2}>
             <WrittenText as="p">{details.scope}</WrittenText>
           </Region>

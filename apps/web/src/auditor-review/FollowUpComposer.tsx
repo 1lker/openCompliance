@@ -7,6 +7,7 @@ import type { Observation, WorkspaceAccess } from "../api";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, Region } from "../ui/layout";
+import { MessagePicker } from "./MessageTemplates";
 import { buildObservationOptions, countActiveFollowUps, nextAttempt, wholeCheckScope } from "./selectors";
 import type { RequestTracker, ReviewFollowUp, WriteOutcome } from "./types";
 
@@ -106,6 +107,7 @@ export function FollowUpComposer({
                 onChange={setScope}
                 isDisabled={busy}
               />
+              <MessagePicker value={prompt} onChange={setPrompt} busy={busy} limit={TEXT_MAX} />
               <TextArea
                 label="Requested clarification or artifact"
                 value={prompt}
