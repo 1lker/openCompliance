@@ -2902,6 +2902,12 @@ async fn evidence_forms_are_atomic_scoped_and_only_applicable_answers_cover_cont
             .await
             .unwrap();
     assert_eq!(documents, 0);
+    assert_eq!(
+        std::fs::read_dir(root.path().join("objects"))
+            .map(|entries| entries.count())
+            .unwrap_or(0),
+        0
+    );
 
     input["evidence"]["controls"][1]["revision"] = json!(1);
     let (status, receipt) = submit(input.clone()).await;
@@ -2918,11 +2924,73 @@ async fn evidence_forms_are_atomic_scoped_and_only_applicable_answers_cover_cont
             .await
             .unwrap();
     assert_eq!(pins, 2);
+    let uploads: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='document_uploaded'",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(uploads, 1);
+    let month = f.period("monthly", f.today).await.0;
+    let period = period_starting(&f.periods(b, "").await, month);
+    assert_ne!(period["state"], "covered", "{period}");
+    assert_eq!(
+        job::run_for(&f.pool, None, Some(&f.workspace))
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(f.request_rows(b).await, 1);
+    let mut changed = input.clone();
+    changed["evidence"]["controls"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert_eq!(submit(changed).await.0, StatusCode::CONFLICT);
     for id in [a, b] {
         let row = f.row(id).await;
         assert_eq!(row["evidenceStatus"], "none", "{row}");
         assert_eq!(row["freshness"]["state"], "never_provided", "{row}");
     }
+    // A regular upload, even with identical content and metadata, has no form pins.
+    let digest: String = sqlx::query_scalar(
+        "SELECT content_digest FROM evidence_document_versions WHERE workspace_id=$1",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let bytes = crate::evidence_store::EvidenceStore::open(root.path().to_path_buf())
+        .unwrap()
+        .read(&digest)
+        .await
+        .unwrap();
+    let path = format!(
+        "/api/documents?workspaceId={}&memberId=operator&requestId=ordinary&title=Board%20meeting%20minutes%20(not%20applicable)%20%C2%B7%20{}&classification=restricted&ownerMemberId=operator&fileName=board_minutes.txt&sha256=sha256:{digest}",
+        f.workspace,
+        f.today.format("%d %b %Y").to_string().replace(' ', "%20")
+    );
+    let upload = app
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &f.operator)
+                .header(header::CONTENT_TYPE, "text/plain")
+                .body(Body::from(bytes))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(upload.status(), StatusCode::CREATED);
+    let mut ordinary = input.clone();
+    ordinary["requestId"] = json!("ordinary");
+    assert_eq!(
+        submit(ordinary).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+
     input["evidence"]["answers"] = json!({"kind":"board_minutes","attendees":"Board",
         "agenda":"Budget","decisions":"Approved","actions":"Publish"});
     assert_eq!(submit(input.clone()).await.0, StatusCode::CONFLICT);
