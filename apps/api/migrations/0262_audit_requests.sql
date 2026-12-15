@@ -32,7 +32,7 @@ CREATE TABLE audit_engagement_requests (
     -- The key of the row in an imported list, unique within the engagement.
     import_key text CHECK (length(import_key) BETWEEN 1 AND 100),
     requested_by_member_id text NOT NULL CHECK (length(requested_by_member_id) > 0),
-    requested_by_role text NOT NULL CHECK (requested_by_role IN ('operator', 'reviewer')),
+    requested_by_role workspace_role NOT NULL CHECK (requested_by_role IN ('operator', 'reviewer')),
     requested_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(requested_at)),
     state_changed_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(state_changed_at)),
     PRIMARY KEY (workspace_id, id),
@@ -61,7 +61,7 @@ CREATE TABLE audit_engagement_request_messages (
     thread text NOT NULL CHECK (thread IN ('internal', 'shared')),
     body text NOT NULL CHECK (length(body) BETWEEN 1 AND 4000),
     author_member_id text NOT NULL CHECK (length(author_member_id) > 0),
-    author_role text NOT NULL CHECK (author_role IN ('operator', 'reviewer')),
+    author_role workspace_role NOT NULL CHECK (author_role IN ('operator', 'reviewer')),
     posted_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(posted_at)),
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, request_id) REFERENCES audit_engagement_requests (workspace_id, id),
