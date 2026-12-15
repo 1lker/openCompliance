@@ -155,30 +155,32 @@ function PinnedReview({
         </ProseMeasure>
       )}
       {review.actions.length > 0 && (
-        <TightStack>
-          <Text type="label" color="secondary">Pinned actions ({review.actions.length})</Text>
-          <Rows aria-label={`Pinned actions for ${review.title}`}>
-            {review.actions.map((action) => (
-              <ListItem
-                key={action.id}
-                label={(
-                  <InlineRow>
-                    <Text type="label">{action.title}</Text>
-                    <ReviewActionStatusText status={action.status} />
-                  </InlineRow>
-                )}
-                description={(
-                  <InlineFacts
-                    items={[
-                      `Owner: ${action.owner ? personName(action.owner) : UNKNOWN_MEMBER_LABEL}`,
-                      <>Due <DateText value={action.dueOn} /></>,
-                    ]}
-                  />
-                )}
-              />
-            ))}
-          </Rows>
-        </TightStack>
+        <ProseMeasure>
+          <TightStack>
+            <Text type="label" color="secondary">Pinned actions ({review.actions.length})</Text>
+            <Rows aria-label={`Pinned actions for ${review.title}`}>
+              {review.actions.map((action) => (
+                <ListItem
+                  key={action.id}
+                  label={(
+                    <InlineRow>
+                      <Text type="label">{action.title}</Text>
+                      <ReviewActionStatusText status={action.status} />
+                    </InlineRow>
+                  )}
+                  description={(
+                    <InlineFacts
+                      items={[
+                        `Owner: ${action.owner ? personName(action.owner) : UNKNOWN_MEMBER_LABEL}`,
+                        <>Due <DateText value={action.dueOn} /></>,
+                      ]}
+                    />
+                  )}
+                />
+              ))}
+            </Rows>
+          </TightStack>
+        </ProseMeasure>
       )}
     </ContentStack>
   );

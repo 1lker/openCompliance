@@ -220,7 +220,7 @@ export function CheckTable({
     return (
       <ListRow
         key={check.id}
-        title={<Text weight="semibold">{check.title}</Text>}
+        title={check.title}
         meta={(
           <InlineFacts
             items={[
