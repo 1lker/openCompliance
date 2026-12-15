@@ -212,6 +212,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("audit_policy_access_denied", "Audit policy access refused"),
     ("policy_control_linked", "Policy linked to a control"),
     ("policy_control_unlinked", "Policy unlinked from a control"),
+    (
+        "policy_control_link_restored",
+        "Policy link to a control restored",
+    ),
     ("policy_owner_changed", "Policy owner changed"),
     (
         "framework_requirement_mapped",
@@ -867,7 +871,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0267_fleet_connector.sql");
+        include_str!("../../../../migrations/0268_fleet_connector.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

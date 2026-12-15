@@ -191,6 +191,9 @@ export const sectionRequirements = {
   changeTestSettings: {
     route: "PUT /api/test-catalog/{ruleId}/settings/{parameter}", requires: "test_settings:workspace",
   },
+  changeTestOwner: {
+    route: "PUT /api/test-catalog/{ruleId}/owner", requires: "program_management:workspace",
+  },
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
   },
@@ -252,6 +255,14 @@ export const sectionRequirements = {
   },
   reassignRiskOwners: {
     route: "POST /api/program/risks/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignVendorOwners: {
+    route: "POST /api/vendors/reassign-owner",
+    requires: "program_management:workspace",
+  },
+  reassignIncidentOwners: {
+    route: "POST /api/incidents/reassign-owner",
     requires: "program_management:workspace",
   },
   reassignVulnerabilityOwners: {

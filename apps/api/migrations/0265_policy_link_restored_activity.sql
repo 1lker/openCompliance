@@ -1,82 +1,12 @@
--- Fleet joins the providers a connector check, connection health, the inventory, and the shared
--- device roster can name.
+-- Undoing an unlink restores the same policy link; Activity now records that as its own kind,
+-- 'policy_control_link_restored', instead of as a new link. It names the policy and the control
+-- with their revisions at the time, like a link or an unlink.
 
-ALTER TABLE connector_check_records DROP CONSTRAINT connector_check_records_provider_check;
-ALTER TABLE connector_check_records ADD CONSTRAINT connector_check_records_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure',
-        'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'supabase',
-        'vercel', 'cloudflare', 'netlify', 'heroku', 'render', 'digitalocean',
-        'mongodb_atlas', 'intune', 'jamf_pro', 'kandji', 'azure_devops', 'bitbucket',
-        'gitlab', 'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword',
-        'pagerduty', 'bamboohr', 'deel', 'jira', 'linear', 'snyk',
-        'people_joins', 'sophos_central', 'snowflake', 'tenable_vm', 'qualys_vmdr', 'fleet'
-    ));
-ALTER TABLE connector_health_events DROP CONSTRAINT connector_health_events_provider_check;
-ALTER TABLE connector_health_events ADD CONSTRAINT connector_health_events_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'email_domain', 'slack', 'azure',
-        'aws', 'entra', 'okta', 'rippling', 'jumpcloud', 'supabase',
-        'vercel', 'cloudflare', 'netlify', 'heroku', 'render', 'digitalocean',
-        'mongodb_atlas', 'intune', 'jamf_pro', 'kandji', 'azure_devops', 'bitbucket',
-        'gitlab', 'crowdstrike_falcon', 'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword',
-        'pagerduty', 'bamboohr', 'deel', 'jira', 'linear', 'snyk',
-        'people_joins', 'sophos_central', 'snowflake', 'tenable_vm', 'qualys_vmdr', 'fleet'
-    ));
-ALTER TABLE connector_inventory DROP CONSTRAINT connector_inventory_provider_check;
-ALTER TABLE connector_inventory ADD CONSTRAINT connector_inventory_provider_check
-    CHECK (provider IN (
-        'github', 'google_workspace', 'google_cloud', 'azure', 'aws', 'entra',
-        'okta', 'rippling', 'jumpcloud', 'supabase', 'vercel', 'cloudflare',
-        'netlify', 'heroku', 'render', 'digitalocean', 'mongodb_atlas', 'intune',
-        'jamf_pro', 'kandji', 'azure_devops', 'bitbucket', 'gitlab', 'crowdstrike_falcon',
-        'microsoft_defender_endpoint', 'datadog', 'knowbe4', 'onepassword', 'pagerduty', 'bamboohr',
-        'deel', 'jira', 'linear', 'snyk', 'sophos_central', 'snowflake',
-        'tenable_vm', 'qualys_vmdr', 'fleet'
-    ));
-ALTER TABLE device_rosters DROP CONSTRAINT device_rosters_provider_check;
-ALTER TABLE device_rosters ADD CONSTRAINT device_rosters_provider_check
-    CHECK (provider IN ('rippling', 'intune', 'jamf_pro', 'kandji', 'jumpcloud', 'fleet'));
-
--- The schedule of the Fleet disk encryption check of a workspace, as an operator saved it, and the
--- lease of the run in progress. No scheduled run starts until an operator enables the schedule.
-CREATE TABLE fleet_check_schedules (
-    workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    interval_hours integer CHECK (interval_hours BETWEEN 1 AND 168),
-    enabled boolean NOT NULL DEFAULT false,
-    next_due_at timestamptz,
-    lease_until timestamptz,
-    claim_fence bigint NOT NULL DEFAULT 0,
-    updated_by_member_id text,
-    updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-    CHECK ((interval_hours IS NULL) = (next_due_at IS NULL)
-       AND (interval_hours IS NULL) = (updated_by_member_id IS NULL)),
-    CHECK (interval_hours IS NOT NULL OR NOT enabled)
-);
--- One run of the Fleet disk encryption check: its outcome, the check it recorded, and the receipt
--- that replays offline. The receipt holds no API token and no disk encryption key.
-CREATE TABLE fleet_runs (
-    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    api_host text NOT NULL CHECK (api_host <> ''),
-    trigger text NOT NULL CHECK (trigger IN ('scheduled', 'manual')),
-    requested_by_member_id text,
-    started_at timestamptz NOT NULL,
-    finished_at timestamptz NOT NULL,
-    outcome text NOT NULL CHECK (outcome IN ('passed', 'failed', 'insufficient_evidence')),
-    complete boolean NOT NULL,
-    failure text CHECK (failure IN ('secret_unreadable', 'token_refused', 'unavailable')),
-    check_id text NOT NULL,
-    receipt jsonb NOT NULL CHECK (jsonb_typeof(receipt) = 'object'),
-    CHECK ((trigger = 'manual') = (requested_by_member_id IS NOT NULL)),
-    CHECK (failure IS NULL OR NOT complete)
-);
-CREATE INDEX fleet_runs_latest ON fleet_runs (workspace_id, api_host, id DESC);
-
--- Restate access_events_kind_check with the exact union of 0263_gdpr_workspace_profiles.sql
--- plus the Fleet run and schedule events.
+-- Restate access_events_kind_check with the exact union of
+-- 0263_gdpr_workspace_profiles.sql (354 kinds) plus 'policy_control_link_restored' (355 kinds).
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
+    'policy_control_link_restored',
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
     'evidence_exported', 'oidc_identity_linked', 'github_evidence_captured',
     'github_window_collected', 'github_schedule_configured', 'github_remediation_assigned',
@@ -195,5 +125,59 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'trust_center_access_link_reissued', 'audit_population_generated', 'audit_population_released',
     'audit_population_read', 'audit_population_exported', 'audit_population_sample_drawn',
     'connector_settings_saved', 'connector_turned_off', 'connector_turned_on',
-    'gdpr_profile_updated', 'fleet_collected', 'fleet_schedule_configured'
+    'gdpr_profile_updated'
 ));
+
+-- The restored entry carries the same targets as a link or an unlink.
+ALTER TABLE access_events DROP CONSTRAINT access_events_policy_target_check;
+ALTER TABLE access_events ADD CONSTRAINT access_events_policy_target_check CHECK (
+    CASE WHEN kind IN (
+        'policy_revision_recorded', 'policy_revision_reviewed', 'policy_revision_published',
+        'policy_acknowledgement_assigned', 'policy_acknowledged',
+        'policy_distribution_round_created', 'policy_acknowledgement_reassigned',
+        'policy_acknowledgement_reminded', 'policy_owner_changed'
+    )
+    THEN policy_id IS NOT NULL AND policy_revision > 0 AND policy_revision IS NOT NULL
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
+         AND control_id IS NULL AND control_revision IS NULL AND applicability_statement_id IS NULL
+    WHEN kind IN ('policy_distribution_settings_updated', 'policy_directory_exclusion_recorded')
+    THEN policy_revision IS NULL
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
+         AND control_id IS NULL AND control_revision IS NULL AND applicability_statement_id IS NULL
+    WHEN kind IN ('policy_control_linked', 'policy_control_unlinked', 'policy_control_link_restored')
+    THEN policy_id IS NOT NULL AND policy_revision > 0 AND policy_revision IS NOT NULL
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
+         AND control_id IS NOT NULL AND control_revision IS NOT NULL AND control_revision > 0
+         AND applicability_statement_id IS NULL
+    WHEN kind IN ('audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied')
+    THEN audit_engagement_id IS NOT NULL AND check_id IS NULL AND external_finding_id IS NULL
+         AND control_id IS NULL AND control_revision IS NULL AND applicability_statement_id IS NULL
+         AND ((policy_id IS NULL AND policy_revision IS NULL)
+              OR (policy_id IS NOT NULL AND policy_revision IS NOT NULL AND policy_revision > 0))
+    ELSE policy_id IS NULL AND policy_revision IS NULL
+    END
+);
+
+ALTER TABLE access_events DROP CONSTRAINT access_events_control_target_check;
+ALTER TABLE access_events ADD CONSTRAINT access_events_control_target_check CHECK (
+    CASE WHEN kind IN ('control_created', 'control_revised', 'control_retired',
+                      'control_scope_unlinked',
+                      'control_evidence_attached', 'control_manual_evidence_recorded',
+                      'control_evidence_requested', 'control_evidence_submitted',
+                      'control_evidence_submission_reviewed', 'control_evidence_request_reassigned',
+                      'framework_requirement_mapped', 'framework_requirement_unmapped')
+    THEN control_id IS NOT NULL
+         AND control_revision IS NOT NULL AND control_revision > 0
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
+         AND applicability_statement_id IS NULL
+    WHEN kind = 'control_evidence_request_due_date_changed'
+    THEN control_id IS NOT NULL
+         AND control_revision IS NOT NULL AND control_revision > 0
+         AND audit_item_id IS NOT NULL
+         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL
+         AND applicability_statement_id IS NULL
+    WHEN kind IN ('policy_control_linked', 'policy_control_unlinked', 'policy_control_link_restored')
+    THEN control_id IS NOT NULL AND control_revision IS NOT NULL AND control_revision > 0
+    ELSE control_id IS NULL AND control_revision IS NULL
+    END
+);

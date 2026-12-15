@@ -25,11 +25,11 @@ use crate::{
     jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
-    pagerduty_connector, qualys_vmdr, render_connector, rippling, snowflake, snyk, sophos_central,
-    supabase, tenable_vm,
+    pagerduty_connector, people, qualys_vmdr, render_connector, rippling, snowflake, snyk,
+    sophos_central, supabase, tenable_vm,
     test_catalog::{SHIPPED, direct},
     test_catalog_view::{self as view, Catalog, DetailError, RuleDetail, Sources, Viewer},
-    vercel,
+    test_owners, vercel,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -1447,6 +1447,21 @@ pub async fn list(
     let mut catalog = view::catalog(&mut tx, viewer(&member), &sources, SHIPPED, direct)
         .await
         .map_err(errors::database_unavailable)?;
+    if !member.is_reviewer() {
+        let mut owners = test_owners::owners(&mut tx, &member.workspace_id, SHIPPED)
+            .await
+            .map_err(errors::database_unavailable)?;
+        for entry in &mut catalog.entries {
+            entry.owner = owners.remove(entry.rule_id);
+        }
+        people::as_seen_by(
+            member.role,
+            catalog
+                .entries
+                .iter_mut()
+                .filter_map(|entry| entry.owner.as_mut()),
+        );
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     catalog.access = Some(member);
     Ok(Json(catalog))
@@ -1527,6 +1542,14 @@ pub async fn read(
             crate::test_settings_routes::read(&mut tx, &member.workspace_id, &rule_id, member.role)
                 .await
                 .map_err(errors::database_unavailable)?;
+        let rule = std::slice::from_ref(
+            crate::test_catalog::find(SHIPPED, &rule_id).ok_or_else(errors::not_found)?,
+        );
+        detail.entry.owner = test_owners::owners(&mut tx, &member.workspace_id, rule)
+            .await
+            .map_err(errors::database_unavailable)?
+            .remove(rule[0].rule.id);
+        people::as_seen_by(member.role, detail.entry.owner.iter_mut());
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     detail.access = Some(member);

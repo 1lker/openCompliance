@@ -13,7 +13,8 @@ use crate::{
     api_status, check_routes, connector_coverage, connector_inventory_routes,
     connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email, iso27001_isms,
     member_handover, my_work, needs_attention, notifications, policy_reminders, record_comments,
-    setup_checklist, test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
+    setup_checklist, test_catalog_routes, test_owners, test_settings, test_settings_routes,
+    workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -125,6 +126,10 @@ pub fn routes() -> ApiRoutes {
             "/test-catalog/{ruleId}/settings/{parameter}",
             route_guard::put(Members(SET_TEST_SETTINGS), test_settings_routes::change)
                 .layer(DefaultBodyLimit::max(test_settings::BODY_LIMIT)),
+        )
+        .route(
+            "/test-catalog/{ruleId}/owner",
+            route_guard::put(Members(MANAGE_PROGRAM), test_owners::change),
         )
         .route(
             "/connector-coverage",

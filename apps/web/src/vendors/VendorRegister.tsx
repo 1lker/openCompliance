@@ -1,6 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
+import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
+import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
+import { myWorkKeys } from "../my-work/queries";
 import { useActionToast } from "../ui/feedback";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -9,6 +14,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
+import { reassignVendorOwners, type Vendor } from "./transport";
 import { useVendors } from "./useVendors";
 import {
   ApproveDrawer,
@@ -24,6 +30,16 @@ import { VendorList } from "./VendorList";
 import { VendorPeek } from "./VendorPeek";
 import { VendorQuestionnairePage } from "./VendorQuestionnairePage";
 import { VendorRecord } from "./VendorRecord";
+
+/** Bulk Reassign owner on the Vendors list: each moved vendor gets a new revision; ended vendors keep their owner. */
+const vendorOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "ended">> = {
+  noun: { one: "vendor", many: "vendors" },
+  requestPrefix: "vendor-owner",
+  describe: (count) => count === 1
+    ? "Choose a new owner for 1 selected vendor. If this member already owns it or it has ended, it will be left unchanged."
+    : `Choose a new owner for ${count} selected vendors. Vendors already owned by this member or ended are left unchanged.`,
+  reassign: reassignVendorOwners,
+};
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
@@ -67,6 +83,24 @@ export default function VendorRegister({
   const toast = useActionToast();
   const canManage = reachesSection(access, "manageVendors");
   const canApprove = reachesSection(access, "approveVendor");
+  const queryClient = useQueryClient();
+  const tableRef = useRef<HTMLTableElement>(null);
+  const ownerBatch = useOwnerBatchSelection<Vendor>({
+    access,
+    rows: vm.page.data?.vendors ?? [],
+    getLabel: (vendor) => vendor.name,
+    canReassign: reachesSection(access, "reassignVendorOwners") && route.vendorId === null,
+    register: vendorOwnerBatch,
+    toolbarLabel: "Bulk vendor actions",
+    scopeKey: savedRowScopeKey,
+    tableRef,
+    onAccessChange,
+    onReassigned: (updatedIds) => {
+      if (updatedIds.length === 1) markSaved(updatedIds[0]!);
+      vm.reload();
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    },
+  });
   const navigate = (next: Partial<VendorRoute>, replace = false) =>
     onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
 
@@ -224,6 +258,7 @@ export default function VendorRegister({
         )}
       </OverlayPresence>
       {drawer}
+      {ownerBatch.dialog}
     </>
   );
 
@@ -239,6 +274,10 @@ export default function VendorRegister({
       overlays={overlays}
       recentlySavedRowId={recentlySavedRowId}
       onRecentlySavedEnd={clearSaved}
+      tableRef={tableRef}
+      tablePlugins={ownerBatch.plugins}
+      selectionToolbar={ownerBatch.selectionToolbar}
+      batchNotice={ownerBatch.notice}
       onRetry={vm.reload}
       onRoute={navigate}
     />

@@ -60,3 +60,28 @@ export async function readRule(access: WorkspaceAccess, ruleId: string, after: s
   }
   return { ...(payload as Omit<TestRuleDetail, "settings">), settings };
 }
+
+export type TestOwner = components["schemas"]["TestOwner"];
+
+/**
+ * Makes `ownerMemberId` the test's owner, or with `null` returns the test to its main control's owner. Resolves to
+ * the test's owner after the change: `null` when it has no main control and no chosen owner.
+ */
+export async function changeTestOwner(
+  access: WorkspaceAccess,
+  ruleId: string,
+  ownerMemberId: string | null,
+): Promise<TestOwner | null> {
+  if (access.role !== "operator") throw new ControlScopeError();
+  const response = await fetch(`${catalogPath}/${encodeURIComponent(ruleId)}/owner`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ownerMemberId }),
+    cache: "no-store",
+  });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  if (!isRecord(payload) || payload.ruleId !== ruleId || !("owner" in payload)) throw new ControlScopeError();
+  if (payload.owner !== null && (!isRecord(payload.owner) || !isRecord(payload.owner.person))) throw new ApiError(500);
+  return payload.owner as TestOwner | null;
+}
