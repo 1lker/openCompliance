@@ -40,6 +40,7 @@ import {
   type Knowbe4Connection as Connection,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type Load =
   | { kind: "loading" }
@@ -215,12 +216,7 @@ export default function KnowBe4Connection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={KNOWBE4_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The KnowBe4 connection is not available"
-          description="Only an operator of this workspace can see the KnowBe4 connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

@@ -13,6 +13,11 @@ test("switches and persists light, dark, and system appearance modes on sign-in"
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
   await expect(page.getByLabel("Sign-in link or code")).toBeVisible();
 
+  // A first visit follows the device until the reader picks a mode.
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme");
+
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Light", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
   await page.getByRole("button", { name: "Appearance", exact: true }).click();

@@ -90,7 +90,7 @@ import {
   type ChangeRecordTab,
 } from "./route";
 import type { ChangeEvidenceDocument, ChangeHistoryEvent, ChangeRecord } from "./types";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 function renderTimeFact(record: ChangeRecord) {
   if (
@@ -483,12 +483,7 @@ export default function ChangeRecordPage({
   if (!validId || notFound) {
     return (
       <Page type="record" title="Change record" breadcrumbs={breadcrumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Change record not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<ActionLink href={registerHref} label="Back to changes" />}
-        />
+        <RecordNotFound title="Change record not found" back={{ href: registerHref, label: "Back to changes" }} />
       </Page>
     );
   }

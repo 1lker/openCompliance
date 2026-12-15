@@ -57,6 +57,7 @@ import {
   type DatadogRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const DATADOG_MARK = { kind: "connector", id: "datadog" } as const;
 
@@ -471,12 +472,7 @@ export default function DatadogConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={DATADOG_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Datadog connection is not available"
-          description="Only an operator of this workspace can see the Datadog connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

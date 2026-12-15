@@ -787,6 +787,47 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-inline-size: 0;
 }
 
+/*
+ * Placeholders read as examples, not as saved values: lighter than entered text (Astryx draws them in
+ * --color-text-secondary, #474747 on white, close to a filled value) and still 4.5:1 on the field.
+ */
+:root {
+  --oc-placeholder-ink: light-dark(#767676, #8a8a8a);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--oc-placeholder-ink) !important;
+}
+
+/* A connector tile's glyph keeps 4.5:1 on its tile in both modes. */
+.oc-mark-tile svg {
+  color: light-dark(#5e5e5e, #c6c6c6);
+}
+
+/* A heading that keeps the surrounding text's face (a notice title at outline level 4). */
+.oc-inherit-heading {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+/*
+ * The split skeleton (Evidence) stands where SplitView will: list and detail side by side from 1024 px, the detail
+ * taking the larger share (PANE_DEFAULT_SHARE), stacked below.
+ */
+.oc-skeleton-split {
+  display: grid;
+  gap: var(--spacing-6);
+}
+
+@media (min-width: 1024px) {
+  .oc-skeleton-split {
+    grid-template-columns: minmax(20rem, 42fr) minmax(20rem, 58fr);
+    gap: var(--spacing-8);
+  }
+}
+
 .oc-sign-in-content {
   min-inline-size: 0;
 }
@@ -946,7 +987,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex-wrap: wrap;
   column-gap: var(--oc-fact-slot);
   min-inline-size: 0;
-  overflow: hidden;
+  /*
+   * Only the inline axis clips (the separator slot before a line's first fact), and it leaves room for a focus ring:
+   * a link's outline above, below and at the ends of the line is drawn whole.
+   */
+  overflow-x: clip;
+  overflow-y: visible;
+  overflow-clip-margin: 3px;
 }
 
 .oc-status-facts {

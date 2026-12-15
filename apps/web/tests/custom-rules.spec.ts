@@ -344,7 +344,7 @@ test("a rule the workspace does not have, or the reviewer may not read, opens as
   await expect(backToTests).toBeVisible();
   await expect(backToTests).toHaveAttribute("href", "/tests");
   await expect(page.getByRole("button", { name: "Recheck access" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Custom rule unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Custom rule not found" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Custom rules" })).toHaveCount(0);
 });
 
@@ -847,7 +847,7 @@ test("a rule's record that stops answering for the viewer withdraws what it show
   await region.getByRole("button", { name: "Go to previous page" }).click();
   await expect(page.getByRole("link", { name: "Back to tests", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Recheck access" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 2, name: "Custom rule unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Custom rule not found" })).toBeVisible();
   await expect(page.getByText(/-db/)).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: restore.title })).toHaveCount(0);
 });
@@ -904,7 +904,7 @@ test("a rule's record pages its results and a failed read recovers with Retry", 
   await expect(rows.first()).toContainText("alpha-db");
 });
 
-for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/], [404, /^Custom rule unavailable$/]] as const) {
+for (const [status, heading] of [[401, /^Sign in/], [403, /^View unavailable$/], [404, /^Custom rule not found$/]] as const) {
   test(`a rule's record that answers ${status} shows no results`, async ({ page }) => {
     await signIn(page, operator);
     await mockCatalog(page, operator, [reported], {

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
@@ -110,12 +109,11 @@ export function PageFailure({
   // The title keeps its place in the page outline (h2 for a page, h3 inside a region or drawer) and the notice's own
   // title size and weight, so a failure reads as one sentence and not as a second page heading.
   const outlineLevel = accessibilityLevel ?? headingLevel;
-  const bannerTitle = !headingLevel ? normalizedTitle : outlineLevel === 2 || outlineLevel === 3 ? (
-    <Text as={outlineLevel === 2 ? "h2" : "h3"} type="inherit" color="inherit">{normalizedTitle}</Text>
+  // Level 4 (a failure inside a drawer region) keeps the notice's title size too, not Astryx's larger heading step.
+  const bannerTitle = !headingLevel || outlineLevel === undefined ? normalizedTitle : outlineLevel === 4 ? (
+    <h4 className="oc-inherit-heading">{normalizedTitle}</h4>
   ) : (
-    <Heading level={headingLevel} accessibilityLevel={accessibilityLevel}>
-      {normalizedTitle}
-    </Heading>
+    <Text as={outlineLevel === 2 ? "h2" : "h3"} type="inherit" color="inherit">{normalizedTitle}</Text>
   );
 
   const loadedAtIso = kind === "refresh" ? normalizeLoadedAt(loadedAt) : null;
