@@ -34842,6 +34842,11 @@ export interface components {
             /** @description The latest recorded health of the source connection, separate from any result. */
             connectorHealth: components["schemas"]["ConnectorHealth"];
             howToFix: string;
+            /**
+             * @description Who answers for the test's failures: the member an operator chose, else the owner of the
+             *     test's main control. Left out when it has neither, and always for a reviewer.
+             */
+            owner?: components["schemas"]["TestOwner"];
             permissions: string[];
             provider: components["schemas"]["ConnectorProvider"];
             requirements: components["schemas"]["TestRequirement"][];
@@ -34941,6 +34946,30 @@ export interface components {
             identifier: string;
             title: string;
         };
+        /** @description A test's owner and where the owner comes from. */
+        TestOwner: {
+            chosenAt: string | null;
+            /** @description Who chose the owner, and when; none while the main control's owner owns the test. */
+            chosenBy: null | components["schemas"]["PersonRef"];
+            /** @description The test's main control, when it has one; its owner owns the test unless another was chosen. */
+            control: null | components["schemas"]["TestOwnerControl"];
+            person: components["schemas"]["PersonRef"];
+            source: components["schemas"]["TestOwnerSource"];
+        };
+        /** @description The control whose owner owns a test. */
+        TestOwnerControl: {
+            controlId: string;
+            title: string;
+        };
+        /** @description A test's owner after a change. */
+        TestOwnerResponse: {
+            access: components["schemas"]["Member"];
+            /** @description None when the test has no main control and no chosen owner. */
+            owner: null | components["schemas"]["TestOwner"];
+            ruleId: string;
+        };
+        /** @description Where a test's owner comes from. */
+        TestOwnerSource: "chosen" | "control";
         TestRuleDetail: {
             access?: components["schemas"]["Member"] | null;
             /** @description Controls that pin one of the rule's checks as evidence. */

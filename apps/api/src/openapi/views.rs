@@ -11,7 +11,7 @@ use crate::{
     },
     connector_coverage, connector_inventory_routes, connector_settings_routes, gdpr_readiness,
     iso27001_isms, member_handover, my_work, needs_attention, notifications, policy_reminders,
-    setup_checklist, test_catalog_routes, test_settings_routes, workspace_activity,
+    setup_checklist, test_catalog_routes, test_owners, test_settings_routes, workspace_activity,
 };
 
 define_openapi! {
@@ -72,6 +72,7 @@ define_openapi! {
         test_catalog_routes::list,
         test_catalog_routes::read,
         test_settings_routes::change,
+        test_owners::change,
         connector_coverage::routes::read,
         iso27001_isms::read,
         gdpr_readiness::read
