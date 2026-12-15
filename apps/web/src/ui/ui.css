@@ -1400,10 +1400,11 @@ a:has(.oc-break-at-separators) {
  * A tab strip's scroll arrows are a mouse-only aid (Astryx hides them without hover, and they are aria-hidden;
  * touch scrolls the strip, the keyboard moves through the tabs). Under the narrow touch rule they grew to 44px,
  * wider than the 32px edge fade and the inset that keeps the selected tab clear, so an arrow covered a tab.
- * With a fine pointer they keep Astryx's own size, centred on the taller narrow tabs.
+ * With a fine pointer they keep Astryx's own size, centred on the taller narrow tabs. Matched by role and attributes
+ * (the arrows are the hidden buttons beside a tablist), as DESIGN.md 4.8 keeps Astryx's class names out of ui.css.
  */
 @media (width < 40rem) and (pointer: fine) {
-  .astryx-tab-list > .astryx-tab-scroll-button {
+  :where([role="tablist"]) ~ button[aria-hidden="true"] {
     min-block-size: 0;
     min-inline-size: 0;
     inset-block: 0;
