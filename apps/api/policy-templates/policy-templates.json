@@ -208,6 +208,16 @@
           "requirements": [
             "314.3(a)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (12.1.1)",
+          "requirements": [
+            "12.1.1"
+          ]
         }
       ],
       "placeholders": [
@@ -489,6 +499,16 @@
             "314.4(b)(1)(ii)",
             "314.4(b)(1)(iii)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (12.3.1)",
+          "requirements": [
+            "12.3.1"
+          ]
         }
       ],
       "placeholders": [
@@ -737,6 +757,16 @@
             "500.7(a)(2)",
             "500.7(a)(3)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (7.1.1)",
+          "requirements": [
+            "7.1.1"
+          ]
         }
       ],
       "placeholders": [
@@ -934,6 +964,17 @@
           "requirements": [
             "314.4(c)(7)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (6.1.1, 6.5.1)",
+          "requirements": [
+            "6.1.1",
+            "6.5.1"
+          ]
         }
       ],
       "placeholders": [
@@ -1121,6 +1162,16 @@
           "basis": "Shipped requiredPolicies entry (314.4(c)(8))",
           "requirements": [
             "314.4(c)(8)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (10.1.1)",
+          "requirements": [
+            "10.1.1"
           ]
         }
       ],
@@ -1641,6 +1692,16 @@
             "314.4(h)(6)",
             "314.4(h)(7)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (12.10.1)",
+          "requirements": [
+            "12.10.1"
+          ]
         }
       ],
       "placeholders": [
@@ -2097,6 +2158,16 @@
           "basis": "Shipped requiredPolicies entry (164.310(b))",
           "requirements": [
             "164.310(b)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (12.2.1)",
+          "requirements": [
+            "12.2.1"
           ]
         }
       ],
@@ -3283,6 +3354,17 @@
           "requirements": [
             "500.15(a)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (3.1.1, 4.1.1)",
+          "requirements": [
+            "3.1.1",
+            "4.1.1"
+          ]
         }
       ],
       "placeholders": [
@@ -4161,6 +4243,16 @@
           "requirements": [
             "164.310(a)(1)",
             "164.310(a)(2)(ii)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "need": "required",
+          "inShippedPack": true,
+          "basis": "Shipped requiredPolicies entry (9.1.1)",
+          "requirements": [
+            "9.1.1"
           ]
         }
       ],

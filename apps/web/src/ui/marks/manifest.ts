@@ -175,8 +175,8 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     owner: "PCI Security Standards Council, LLC (PCI SSC)",
     sourceUrl: "https://www.pcisecuritystandards.org/brand-style-guide/",
     guidelinesUrl: "https://www.pcisecuritystandards.org/wp-content/uploads/2024/06/PCI_SSC_Public_Brand_Style_Guide.pdf",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+    rule: "The PCI SSC logo is the Council's trademark and we have no licence to show it, so the PCI DSS pack keeps the text tile.",
+    checkedOn: "2026-12-15",
   },
   "hipaa-security-rule": {
     decision: "file",

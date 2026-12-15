@@ -27,6 +27,7 @@ const SHORT_FRAMEWORK_NAMES: Record<string, string> = {
   "ccpa-cpra": "CCPA/CPRA",
   "nydfs-500": "NYDFS 500",
   "ftc-safeguards": "FTC Safeguards",
+  "pci-dss": "PCI DSS",
 };
 
 export type ConnectorFrameworkSummary = {

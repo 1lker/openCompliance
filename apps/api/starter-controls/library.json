@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 73,
+  "version": 74,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -47,6 +47,17 @@
           "requirements": [
             "MAS-CSO-IIR",
             "MAS-CSO-FLO"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.5.2",
+            "12.5.2.1",
+            "12.5.3",
+            "A3.2.1",
+            "A3.2.3"
           ]
         }
       ]
@@ -161,6 +172,15 @@
             "314.4(g)",
             "314.4(i)(1)",
             "314.4(i)(2)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.1.4",
+            "12.4.1",
+            "A3.1.1"
           ]
         }
       ]
@@ -363,6 +383,14 @@
             "314.4(b)(1)(iii)",
             "314.4(b)(2)",
             "314.4(g)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.3.1",
+            "12.3.2"
           ]
         }
       ]
@@ -633,6 +661,15 @@
           "requirements": [
             "500.2(c)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.4.2",
+            "12.4.2.1",
+            "A3.3.3"
+          ]
         }
       ]
     },
@@ -778,6 +815,26 @@
           "requirements": [
             "314.3(a)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "1.1.1",
+            "2.1.1",
+            "3.1.1",
+            "4.1.1",
+            "5.1.1",
+            "6.1.1",
+            "7.1.1",
+            "8.1.1",
+            "9.1.1",
+            "10.1.1",
+            "11.1.1",
+            "12.1.1",
+            "12.1.2",
+            "12.1.3"
+          ]
         }
       ]
     },
@@ -889,6 +946,24 @@
           "requirements": [
             "314.4(a)",
             "314.4(h)(3)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "1.1.2",
+            "2.1.2",
+            "3.1.2",
+            "4.1.2",
+            "5.1.2",
+            "6.1.2",
+            "7.1.2",
+            "8.1.2",
+            "9.1.2",
+            "10.1.2",
+            "11.1.2",
+            "12.1.3"
           ]
         }
       ]
@@ -1142,6 +1217,13 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "3.5.1.1"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.7.1"
           ]
         }
       ]
@@ -1402,6 +1484,18 @@
           "requirements": [
             "314.4(e)(1)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "9.5.1.3",
+            "12.6.1",
+            "12.6.2",
+            "12.6.3",
+            "12.6.3.1",
+            "12.6.3.2"
+          ]
         }
       ]
     },
@@ -1546,6 +1640,15 @@
           "edition": "23nycrr500-2023",
           "requirements": [
             "500.7(a)(6)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "8.2.5",
+            "8.2.6",
+            "9.3.1.1"
           ]
         }
       ]
@@ -1841,6 +1944,19 @@
           "requirements": [
             "C1.1"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "7.1.1",
+            "7.2.1",
+            "7.2.2",
+            "7.2.6",
+            "7.3.1",
+            "7.3.2",
+            "7.3.3"
+          ]
         }
       ]
     },
@@ -1978,6 +2094,14 @@
           "edition": "16cfr314-2024",
           "requirements": [
             "314.4(c)(1)(i)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "7.2.3",
+            "8.2.4"
           ]
         }
       ]
@@ -2140,6 +2264,15 @@
           "requirements": [
             "314.4(c)(1)(i)",
             "314.4(c)(1)(ii)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "7.2.4",
+            "7.2.5.1",
+            "A3.4.1"
           ]
         }
       ]
@@ -2349,6 +2482,14 @@
           "requirements": [
             "314.4(c)(1)(ii)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "7.2.2",
+            "8.2.2"
+          ]
         }
       ]
     },
@@ -2452,6 +2593,15 @@
           "edition": "r5-5.2.0",
           "requirements": [
             "IA-2(1)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "8.4.1",
+            "8.4.3",
+            "8.5.1"
           ]
         }
       ]
@@ -2716,6 +2866,20 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "8.2.8",
+            "8.3.1",
+            "8.3.4",
+            "8.3.5",
+            "8.3.6",
+            "8.3.7",
+            "8.3.8",
+            "8.3.9"
+          ]
         }
       ]
     },
@@ -2897,6 +3061,15 @@
           "requirements": [
             "PI1.3"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.2.3.1",
+            "6.5.1",
+            "6.5.4"
+          ]
         }
       ]
     },
@@ -3067,6 +3240,15 @@
           "requirements": [
             "314.4(c)(4)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.2.1",
+            "6.2.2",
+            "6.2.4"
+          ]
         }
       ]
     },
@@ -3207,6 +3389,18 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.2.3",
+            "11.4.1",
+            "11.4.2",
+            "11.4.3",
+            "11.4.5",
+            "11.4.6"
+          ]
         }
       ]
     },
@@ -3287,6 +3481,16 @@
           "requirements": [
             "CM-4(1)",
             "SA-3(2)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.5.3",
+            "6.5.4",
+            "6.5.5",
+            "6.5.6"
           ]
         }
       ]
@@ -3524,6 +3728,13 @@
           "requirements": [
             "314.4(c)(2)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.5.1"
+          ]
         }
       ]
     },
@@ -3602,6 +3813,13 @@
           "edition": "45cfr164c-2020",
           "requirements": [
             "164.310(b)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.2.1"
           ]
         }
       ]
@@ -3844,6 +4062,13 @@
           "requirements": [
             "164.310(b)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "1.5.1"
+          ]
         }
       ]
     },
@@ -3999,6 +4224,22 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "5.2.1",
+            "5.2.2",
+            "5.2.3",
+            "5.2.3.1",
+            "5.3.1",
+            "5.3.2",
+            "5.3.2.1",
+            "5.3.3",
+            "5.3.4",
+            "5.3.5"
           ]
         }
       ]
@@ -4275,6 +4516,21 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.3.1",
+            "6.3.3",
+            "11.3.1",
+            "11.3.1.1",
+            "11.3.1.2",
+            "11.3.1.3",
+            "11.3.2",
+            "11.3.2.1",
+            "11.4.4"
+          ]
         }
       ]
     },
@@ -4486,6 +4742,21 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "1.2.1",
+            "1.2.2",
+            "2.2.1",
+            "2.2.3",
+            "2.2.4",
+            "2.2.5",
+            "2.2.6",
+            "2.3.1",
+            "11.5.2"
+          ]
         }
       ]
     },
@@ -4613,6 +4884,13 @@
           "requirements": [
             "C1.1"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "9.4.2"
+          ]
         }
       ]
     },
@@ -4723,6 +5001,15 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "4.2.2",
+            "9.4.3",
+            "9.4.4"
           ]
         }
       ]
@@ -4997,6 +5284,24 @@
           "requirements": [
             "C1.1"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "3.1.1",
+            "4.1.1",
+            "2.2.7",
+            "3.3.2",
+            "3.5.1",
+            "3.5.1.2",
+            "3.5.1.3",
+            "4.2.1",
+            "4.2.1.2",
+            "4.2.2",
+            "8.3.2",
+            "12.3.3"
+          ]
         }
       ]
     },
@@ -5179,6 +5484,15 @@
           "requirements": [
             "P4.3"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "3.2.1",
+            "9.4.6",
+            "9.4.7"
+          ]
         }
       ]
     },
@@ -5339,6 +5653,15 @@
           "edition": "2017",
           "requirements": [
             "C1.1"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "3.4.2",
+            "A3.2.6",
+            "A3.2.6.1"
           ]
         }
       ]
@@ -5558,6 +5881,13 @@
           "edition": "2017",
           "requirements": [
             "PI1.5"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "9.4.1.1"
           ]
         }
       ]
@@ -5972,6 +6302,40 @@
           "requirements": [
             "A1.1"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "10.2.1",
+            "10.2.1.1",
+            "10.2.1.2",
+            "10.2.1.3",
+            "10.2.1.4",
+            "10.2.1.5",
+            "10.2.1.6",
+            "10.2.1.7",
+            "10.2.2",
+            "10.3.1",
+            "10.3.2",
+            "10.3.3",
+            "10.3.4",
+            "10.4.1",
+            "10.4.1.1",
+            "10.4.2",
+            "10.4.2.1",
+            "10.4.3",
+            "10.5.1",
+            "10.6.1",
+            "10.6.2",
+            "10.6.3",
+            "10.7.1",
+            "10.7.2",
+            "10.7.3",
+            "11.5.1",
+            "A3.3.1",
+            "A3.5.1"
+          ]
         }
       ]
     },
@@ -6230,6 +6594,27 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "1.1.1",
+            "1.2.1",
+            "1.2.3",
+            "1.2.5",
+            "1.2.6",
+            "1.2.7",
+            "1.2.8",
+            "1.3.1",
+            "1.3.2",
+            "1.3.3",
+            "1.4.1",
+            "1.4.2",
+            "1.4.3",
+            "1.4.4",
+            "1.4.5"
           ]
         }
       ]
@@ -6595,6 +6980,16 @@
           "requirements": [
             "P6.4"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.8.2",
+            "12.8.3",
+            "12.8.4",
+            "12.8.5"
+          ]
         }
       ],
       "connectorTests": [
@@ -6912,6 +7307,18 @@
           "requirements": [
             "P6.3"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.10.1",
+            "12.10.3",
+            "12.10.4",
+            "12.10.5",
+            "12.10.7",
+            "A3.2.5.2"
+          ]
         }
       ]
     },
@@ -7054,6 +7461,14 @@
             "314.4(h)(5)",
             "314.4(h)(6)",
             "314.4(h)(7)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.10.2",
+            "12.10.6"
           ]
         }
       ],
@@ -7466,6 +7881,13 @@
           "requirements": [
             "P4.2"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "3.2.1"
+          ]
         }
       ]
     },
@@ -7771,6 +8193,13 @@
           "requirements": [
             "500.5(b)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.3.1"
+          ]
         }
       ]
     },
@@ -8029,6 +8458,23 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "9.1.1",
+            "9.2.1",
+            "9.2.1.1",
+            "9.2.2",
+            "9.2.3",
+            "9.2.4",
+            "9.3.1",
+            "9.3.1.1",
+            "9.3.2",
+            "9.3.3",
+            "9.3.4"
+          ]
         }
       ]
     },
@@ -8148,6 +8594,16 @@
           "requirements": [
             "A1.2"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "9.2.3",
+            "9.4.1",
+            "9.4.1.1",
+            "9.4.1.2"
+          ]
         }
       ]
     },
@@ -8222,6 +8678,16 @@
           "edition": "2022",
           "requirements": [
             "7"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "3.7.9",
+            "8.3.10",
+            "12.9.1",
+            "12.9.2"
           ]
         }
       ]
@@ -9226,6 +9692,13 @@
             "314.4(b)(1)(ii)",
             "314.4(b)(1)(iii)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.3.1"
+          ]
         }
       ]
     },
@@ -9376,6 +9849,14 @@
           "requirements": [
             "314.4(c)(7)"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.1.1",
+            "6.5.1"
+          ]
         }
       ]
     },
@@ -9455,6 +9936,13 @@
           "edition": "16cfr314-2024",
           "requirements": [
             "314.4(c)(8)"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "10.1.1"
           ]
         }
       ]
@@ -9801,6 +10289,13 @@
           "edition": "2022-2555-2024-2690",
           "requirements": [
             "CIR-5.2"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.8.1"
           ]
         }
       ]
@@ -10982,6 +11477,13 @@
           "requirements": [
             "CE-1.7"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "1.5.1"
+          ]
         }
       ]
     },
@@ -11010,6 +11512,14 @@
           "requirements": [
             "CE-3.1",
             "CE-3.2"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "12.3.4",
+            "A3.3.2"
           ]
         }
       ]
@@ -11086,6 +11596,14 @@
           "requirements": [
             "ART-32"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "8.6.2",
+            "8.6.3"
+          ]
         }
       ]
     },
@@ -11135,6 +11653,16 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "7.2.5",
+            "7.2.5.1",
+            "8.6.1",
+            "8.6.3"
           ]
         }
       ]
@@ -11201,6 +11729,14 @@
           "requirements": [
             "3.2.5.7"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.3.2",
+            "6.4.3"
+          ]
         }
       ]
     },
@@ -11228,6 +11764,14 @@
           "edition": "2022",
           "requirements": [
             "A.8.32"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.5.1",
+            "6.5.2"
           ]
         }
       ]
@@ -11274,6 +11818,17 @@
           "edition": "1.1-2026-03",
           "requirements": [
             "4.3.1.14"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "A1.1.1",
+            "A1.1.2",
+            "A1.1.3",
+            "A1.1.4",
+            "11.4.7"
           ]
         }
       ]
@@ -11329,6 +11884,13 @@
             "3.2.11.8",
             "5.3.1.8"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.4.2"
+          ]
         }
       ]
     },
@@ -11383,6 +11945,14 @@
             "5.3.1.20",
             "4.1.1.7"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "6.4.1",
+            "6.4.2"
+          ]
         }
       ]
     },
@@ -11423,6 +11993,13 @@
             "3.2.9.3",
             "3.2.9.4",
             "3.2.9.7"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "4.2.1.1"
           ]
         }
       ]
@@ -11474,6 +12051,13 @@
             "3.1.4.13",
             "3.1.4.16",
             "3.1.4.19"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "5.4.1"
           ]
         }
       ]
@@ -11830,6 +12414,16 @@
             "ISM-1874",
             "ISM-1894"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "8.4.2",
+            "8.5.1",
+            "8.3.10",
+            "8.3.10.1"
+          ]
         }
       ]
     },
@@ -11901,6 +12495,14 @@
           "requirements": [
             "A.5.15",
             "A.8.5"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "8.2.1",
+            "8.2.8"
           ]
         }
       ]
@@ -11992,6 +12594,16 @@
           "requirements": [
             "A.8.9"
           ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "2.2.1",
+            "2.2.2",
+            "2.2.4",
+            "2.2.6"
+          ]
         }
       ]
     },
@@ -12055,6 +12667,25 @@
             "4.4.3.6",
             "4.4.3.7",
             "4.4.3.8"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "3.6.1",
+            "3.6.1.1",
+            "3.6.1.2",
+            "3.6.1.3",
+            "3.6.1.4",
+            "3.7.1",
+            "3.7.2",
+            "3.7.3",
+            "3.7.4",
+            "3.7.5",
+            "3.7.6",
+            "3.7.7",
+            "3.7.8"
           ]
         }
       ]

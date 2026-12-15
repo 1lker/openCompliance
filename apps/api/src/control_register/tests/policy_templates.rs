@@ -83,6 +83,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         ("ccpa-cpra", "2026"),
         ("nydfs-500", "23nycrr500-2023"),
         ("ftc-safeguards", "16cfr314-2024"),
+        ("pci-dss", "4.0.1"),
     ];
     let listed = || {
         shipped_packs.into_iter().flat_map(|(framework, edition)| {

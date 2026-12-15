@@ -2500,6 +2500,22 @@ mod tests {
     }
 
     #[test]
+    fn the_pci_dss_pack_has_starter_controls_for_most_requirements() {
+        let library = parse(SHIPPED).unwrap();
+        let pack = catalogue::find("pci-dss", "4.0.1").unwrap();
+        let linked: usize = library
+            .entries
+            .iter()
+            .map(|entry| entry.codes("pci-dss", "4.0.1").len())
+            .sum();
+        assert_eq!((coverage(&library, pack, ""), linked), ((241, 279), 271));
+        for principal in ["1.", "3.", "8.", "10.", "12."] {
+            let (covered, _) = coverage(&library, pack, principal);
+            assert!(covered > 0, "{principal}");
+        }
+    }
+
+    #[test]
     fn a_code_missing_from_its_pack_or_a_section_fails_validation() {
         let library = parse(SHIPPED).unwrap();
         for code in ["CC99.9", "CC6", "A.5"] {

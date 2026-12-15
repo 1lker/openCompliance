@@ -1478,7 +1478,7 @@ mod tests {
     #[test]
     fn every_shipped_pack_loads() {
         let packs = catalogue::all();
-        assert_eq!(packs.len(), 26);
+        assert_eq!(packs.len(), 27);
         let iso = packs
             .iter()
             .find(|pack| pack.file.framework == "iso-iec-27001")

@@ -1306,6 +1306,7 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "nist-sp-800-171",
             "nist-sp-800-53",
             "nydfs-500",
+            "pci-dss",
             "tr-big-rehberi",
             "tr-kvkk",
             "uk-cyber-essentials",

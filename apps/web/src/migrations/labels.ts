@@ -216,6 +216,7 @@ const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\bccpa-cpra\/2026\b/gi, "CCPA and CPRA"],
   [/\bnydfs-500\/23nycrr500-2023\b/gi, "NYDFS Part 500"],
   [/\bftc-safeguards\/16cfr314-2024\b/gi, "FTC Safeguards Rule"],
+  [/\bpci-dss\/4\.0\.1\b/gi, "PCI DSS 4.0.1"],
   [/\baicpa-soc2-security\b/gi, "SOC 2"],
   [/\baicpa-soc2-availability\b/gi, "SOC 2 Availability"],
   [/\baicpa-soc2-confidentiality\b/gi, "SOC 2 Confidentiality"],
@@ -242,6 +243,7 @@ const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\bccpa-cpra\b/gi, "CCPA and CPRA"],
   [/\bnydfs-500\b/gi, "NYDFS Part 500"],
   [/\bftc-safeguards\b/gi, "FTC Safeguards Rule"],
+  [/\bpci-dss\b/gi, "PCI DSS"],
 ];
 
 const FRAMEWORK_ENTITY_TYPES: ReadonlySet<string> = new Set([

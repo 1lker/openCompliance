@@ -287,7 +287,7 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 26] = [
+const SHIPPED: [(&str, &str); 27] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("aicpa-soc2-availability-2017.json"),
     shipped_pack!("aicpa-soc2-confidentiality-2017.json"),
@@ -314,6 +314,7 @@ const SHIPPED: [(&str, &str); 26] = [
     shipped_pack!("ccpa-cpra-2026.json"),
     shipped_pack!("nydfs-500-23nycrr500-2023.json"),
     shipped_pack!("ftc-safeguards-16cfr314-2024.json"),
+    shipped_pack!("pci-dss-4.0.1.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -627,6 +628,12 @@ mod tests {
                     "382fadddd5dea573c0e9814413c680c60e3d35b2d210415e6808230ce0ba69d0",
                     43
                 ),
+                (
+                    "pci-dss",
+                    "4.0.1",
+                    "7581395135c16a70031b6dc5264ad7355bbb1e9e6abec80f0f59e5cdbad3ab65",
+                    279
+                ),
             ]
         );
     }
@@ -820,6 +827,57 @@ mod tests {
             total += criteria.len();
         }
         assert_eq!(total, 28);
+    }
+
+    #[test]
+    fn the_pci_dss_pack_keeps_official_headings_only_and_its_own_summaries() {
+        let pack = pack_of("pci-dss");
+        assert_eq!(pack.file.edition, "4.0.1");
+        assert!(pack.file.legacy_framework.is_none());
+        assert_eq!(pack.file.requirements.len(), 365);
+        assert_eq!(pack.requirement_count(), 279);
+        let principal: Vec<&str> = pack
+            .file
+            .requirements
+            .iter()
+            .filter(|requirement| requirement.parent.is_none())
+            .map(|requirement| requirement.identifier.as_str())
+            .collect();
+        assert_eq!(
+            principal,
+            ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "A1", "A2", "A3"]
+        );
+        for requirement in mappable_requirements(pack) {
+            assert!(
+                requirement
+                    .description
+                    .as_deref()
+                    .is_some_and(|text| !text.is_empty() && text.len() <= 400),
+                "{}",
+                requirement.identifier
+            );
+        }
+        for requirement in &pack.file.requirements {
+            let written = serde_json::to_value(requirement).unwrap();
+            if let Some(role) = written.get("role") {
+                assert!(
+                    [
+                        "service_provider",
+                        "multi_tenant_service_provider",
+                        "issuer",
+                        "designated_entity"
+                    ]
+                    .contains(&role.as_str().unwrap()),
+                    "{}",
+                    requirement.identifier
+                );
+            }
+        }
+        let licence = &pack.file.licence_note;
+        assert!(licence.contains("PCI Security Standards Council"));
+        assert!(licence.contains("reproduces none of its requirement text"));
+        assert!(licence.contains("not endorsed by PCI SSC"));
+        assert!(pack.file.source_note.contains("written for this project"));
     }
 
     #[test]

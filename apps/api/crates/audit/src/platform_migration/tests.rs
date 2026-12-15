@@ -403,7 +403,7 @@ fn uk_gdpr_and_every_shipped_pack_match_by_their_own_identifiers_without_substri
     );
 
     // Every shipped pack in the catalogue must match by its own identifiers.
-    let shipped_cases: [(&str, &str, &str, Option<&str>); 26] = [
+    let shipped_cases: [(&str, &str, &str, Option<&str>); 27] = [
         (
             "aicpa-soc2-security",
             "2017",
@@ -485,6 +485,7 @@ fn uk_gdpr_and_every_shipped_pack_match_by_their_own_identifiers_without_substri
             "FTC Safeguards Rule",
             None,
         ),
+        ("pci-dss", "4.0.1", "PCI DSS", None),
     ];
     assert_eq!(
         shipped_cases.len(),

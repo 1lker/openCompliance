@@ -32,4 +32,5 @@ export const packAttributions: Record<string, PackAttribution> = {
   "ccpa-cpra": { source: "Cal. Civ. Code §§ 1798.100–1798.199.100 and 11 CCR §§ 7000–7304 (official CPPA PDFs)", edition: "effective January 1, 2026", licence: "California statute and CPPA regulations, public domain edicts of government" },
   "nydfs-500": { source: "23 NYCRR Part 500 (NYDFS compiled regulation PDF)", edition: "Second Amendment (adopted November 1, 2023; October 2026 PDF)", licence: "New York State regulation, public domain edict of government" },
   "ftc-safeguards": { source: "16 CFR Part 314 (eCFR)", edition: "as amended by 86 FR 70272 and 88 FR 77499 (eCFR December 3, 2026)", licence: "U.S. federal regulation, public domain (17 U.S.C. § 105, 1 CFR § 2.6)" },
+  "pci-dss": { source: "the PCI Data Security Standard", edition: "4.0.1", licence: "© PCI Security Standards Council" },
 };
