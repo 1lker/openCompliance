@@ -16,10 +16,11 @@ test.describe("Workflow navigation", () => {
         title: "Evidence",
         keys: ["evidence", "tests", "connectors", "vulnerabilities"],
       },
+      { title: "Standards", keys: ["controls", "frameworks"] },
       {
         title: "Program",
         keys: [
-          "controls", "frameworks", "policies", "risk-register", "vendors", "incidents", "changes",
+          "policies", "risk-register", "vendors", "incidents", "changes",
         ],
       },
       {
@@ -162,7 +163,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
     await toggle.click();
     const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
     await expect(drawer).toBeVisible();
-    for (const groupTitle of ["Evidence", "Program", "Audits"]) {
+    for (const groupTitle of ["Evidence", "Standards", "Program", "Audits"]) {
       await expect(drawer.locator('[id$="-title"]').filter({ hasText: new RegExp(`^${groupTitle}$`) })).toBeVisible();
     }
     await page.keyboard.press("Escape");
@@ -171,7 +172,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
   } else {
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(sidebar).toBeVisible();
-    for (const groupTitle of ["Evidence", "Program", "Audits"]) {
+    for (const groupTitle of ["Evidence", "Standards", "Program", "Audits"]) {
       await expect(sidebar.locator('[id$="-title"]').filter({ hasText: new RegExp(`^${groupTitle}$`) })).toBeVisible();
     }
   }

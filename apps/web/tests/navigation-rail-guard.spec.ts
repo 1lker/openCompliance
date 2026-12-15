@@ -97,10 +97,16 @@ const CANONICAL_NAV_MAP = [
   { id: "primary", title: "Workspace", isHeaderHidden: true, items: ["my-work", "overview"] },
   { id: "evidence", title: "Evidence", isHeaderHidden: false, items: ["evidence", "tests", "connectors", "vulnerabilities"] },
   {
+    id: "standards",
+    title: "Standards",
+    isHeaderHidden: false,
+    items: ["controls", "frameworks"],
+  },
+  {
     id: "program",
     title: "Program",
     isHeaderHidden: false,
-    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "privacy"],
+    items: ["policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "privacy"],
   },
   { id: "audits", title: "Audits", isHeaderHidden: false, items: ["audits", "trust-center"] },
 ] as const;

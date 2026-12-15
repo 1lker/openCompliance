@@ -327,12 +327,16 @@ export const workflowNavGroups = [
     items: ["evidence", "tests", "connectors", "vulnerabilities"],
   },
   {
+    id: "standards",
+    title: "Standards",
+    isHeaderHidden: false,
+    items: ["controls", "frameworks"],
+  },
+  {
     id: "program",
     title: "Program",
     isHeaderHidden: false,
     items: [
-      "controls",
-      "frameworks",
       "policies",
       "assigned-policies",
       "risk-register",
