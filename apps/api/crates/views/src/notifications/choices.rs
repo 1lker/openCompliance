@@ -3,14 +3,14 @@
 //!
 //! For each channel, a member's own choice wins; without one, the workspace default an operator set
 //! applies; without that, the product's default for the category. Which categories a member can choose for depends
-//! on their role and presets: a member is only asked about events that can reach them.
+//! on their effective permissions: a member is only asked about events that can reach them.
 
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use crate::{
-    access::{Member, Role},
+    access::Member,
     capabilities::Capability,
     notification_events::NotificationCategory,
 };
@@ -116,27 +116,15 @@ pub fn is_choosable(category: NotificationCategory) -> bool {
 pub fn eligible(category: NotificationCategory, member: &Member) -> bool {
     use NotificationCategory as C;
     let holds = |capability| member.reach(capability).is_some();
-    match member.role {
-        Role::Operator => match category {
-            C::Assignments | C::DueReminders | C::WorkDigest => true,
-            C::Approvals => {
-                holds(Capability::Approval)
-                    || holds(Capability::ProgramManagement)
-            }
-            C::AuditorFollowUps => holds(Capability::ProgramManagement),
-            C::FailedChecks | C::ConnectorHealth => {
-                holds(Capability::ProgramManagement)
-                    || holds(Capability::WorkspaceAdministration)
-            }
-            C::EngagementAccess => false,
-        },
-        Role::Reviewer => matches!(
-            category,
-            C::AuditorFollowUps | C::EngagementAccess | C::DueReminders | C::WorkDigest
-        ),
-        Role::Tester | Role::Participant => {
-            matches!(category, C::Assignments | C::DueReminders | C::WorkDigest)
+    match category {
+        C::Assignments => !member.is_reviewer(),
+        C::DueReminders | C::WorkDigest => true,
+        C::Approvals => holds(Capability::Approval) || holds(Capability::ProgramManagement),
+        C::AuditorFollowUps => member.is_reviewer() || holds(Capability::ProgramManagement),
+        C::FailedChecks | C::ConnectorHealth => {
+            holds(Capability::ProgramManagement) || holds(Capability::WorkspaceAdministration)
         }
+        C::EngagementAccess => member.is_reviewer(),
     }
 }
 
@@ -464,7 +452,7 @@ pub async fn save_workspace_default(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::capabilities::Preset;
+    use crate::{access::Role, capabilities::Preset};
     use NotificationCategory as C;
 
     #[test]
@@ -512,12 +500,22 @@ mod tests {
         assert_eq!(participant, [C::Assignments, C::DueReminders]);
         let contributor: Vec<_> = CHOOSABLE
             .into_iter()
-            .filter(|category| eligible(*category, &Member::new("w", "m", Role::Operator, &[Preset::Contributor])))
+            .filter(|category| {
+                eligible(
+                    *category,
+                    &Member::new("w", "m", Role::Operator, &[Preset::Contributor]),
+                )
+            })
             .collect();
         assert_eq!(contributor, [C::Assignments, C::DueReminders]);
         let manager: Vec<_> = CHOOSABLE
             .into_iter()
-            .filter(|category| eligible(*category, &Member::new("w", "m", Role::Operator, &[Preset::ComplianceManager])))
+            .filter(|category| {
+                eligible(
+                    *category,
+                    &Member::new("w", "m", Role::Operator, &[Preset::ComplianceManager]),
+                )
+            })
             .collect();
         assert!(manager.contains(&C::FailedChecks));
         assert!(manager.contains(&C::AuditorFollowUps));

@@ -761,20 +761,21 @@ async fn freeze_workspace_members(
     workspace: &str,
     review: i64,
 ) -> Result<(), AppError> {
-    let members = sqlx::query_as::<_, (String, Option<String>, Role, Vec<Preset>, Option<String>)>(concat!(
-        "SELECT member.member_id, ",
-        people::profile_display_name_sql!("profile"),
-        ", member.role, member.presets, member.custom_role_name
+    let members =
+        sqlx::query_as::<_, (String, Option<String>, Role, Vec<Preset>, Option<String>)>(concat!(
+            "SELECT member.member_id, ",
+            people::profile_display_name_sql!("profile"),
+            ", member.role, member.presets, member.custom_role_name
          FROM effective_workspace_members member
          LEFT JOIN workspace_member_profiles profile
            ON (profile.workspace_id, profile.member_id) = (member.workspace_id, member.member_id)
          WHERE member.workspace_id = $1
          ORDER BY member.member_id"
-    ))
-    .bind(workspace)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+        ))
+        .bind(workspace)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
     let mut ids = Vec::with_capacity(members.len());
     let mut names = Vec::with_capacity(members.len());
     let mut roles = Vec::with_capacity(members.len());

@@ -1,7 +1,10 @@
 //! Workspace-local additions to internal members' built-in permissions.
 use axum::{
     Json,
-    extract::{Query, State, rejection::{JsonRejection, QueryRejection}},
+    extract::{
+        Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::HeaderMap,
 };
 use open_compliance_core::{
@@ -14,11 +17,11 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
-    AppError, AppState,
+    AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{database_unavailable as db, invalid, not_found},
     members::{replay, routes::changeable, types::OperatorRequest},
-    ErrorCode, route_guard, valid_id,
+    route_guard, valid_id,
 };
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -77,7 +80,12 @@ pub enum CustomRoleChange {
 const MAX_ROLES: i64 = 50;
 const PAGE_SIZE: usize = 30;
 
-async fn catalog(conn: &mut PgConnection, state: &AppState, access: Member, after: Option<String>) -> Result<WorkspaceRoles, AppError> {
+async fn catalog(
+    conn: &mut PgConnection,
+    state: &AppState,
+    access: Member,
+    after: Option<String>,
+) -> Result<WorkspaceRoles, AppError> {
     if after.as_deref().is_some_and(|id| !valid_id(id)) {
         return Err(invalid());
     }
@@ -117,7 +125,7 @@ async fn catalog(conn: &mut PgConnection, state: &AppState, access: Member, afte
     .fetch_all(conn)
     .await
     .map_err(db)?;
-    let next_after = (members.len() > PAGE_SIZE).then(|| members[PAGE_SIZE-1].person.id.clone());
+    let next_after = (members.len() > PAGE_SIZE).then(|| members[PAGE_SIZE - 1].person.id.clone());
     members.truncate(PAGE_SIZE);
     for holder in &mut members {
         holder.read_only = changeable(&state.access, &access, &holder.person.id).is_err();
@@ -148,7 +156,9 @@ pub async fn list(
     page: Result<Query<RolePage>, QueryRejection>,
 ) -> Result<Json<WorkspaceRoles>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
-    Ok(Json(catalog(&mut tx, &state, actor, page.map_err(|_| invalid())?.0.after).await?))
+    Ok(Json(
+        catalog(&mut tx, &state, actor, page.map_err(|_| invalid())?.0.after).await?,
+    ))
 }
 
 fn role_name(input: &str) -> Result<String, AppError> {
@@ -192,8 +202,18 @@ pub async fn change(
     payload: Result<Json<RoleRequest>, JsonRejection>,
 ) -> Result<Json<WorkspaceRoles>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
-    let Json(RoleRequest { workspace_id, member_id, request_id, change }) = payload.map_err(|_| invalid())?;
-    let request_id = OperatorRequest { workspace_id, member_id, request_id }.check(&actor)?;
+    let Json(RoleRequest {
+        workspace_id,
+        member_id,
+        request_id,
+        change,
+    }) = payload.map_err(|_| invalid())?;
+    let request_id = OperatorRequest {
+        workspace_id,
+        member_id,
+        request_id,
+    }
+    .check(&actor)?;
     let request = replay::Request::CustomRole { change: &change };
     if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
         apply(&mut tx, &state, &actor, &change).await?;
@@ -208,7 +228,12 @@ fn conflict() -> AppError {
     AppError::conflict(ErrorCode::Conflict)
 }
 
-async fn apply(tx: &mut PgConnection, state: &AppState, actor: &Member, input: &CustomRoleChange) -> Result<(), AppError> {
+async fn apply(
+    tx: &mut PgConnection,
+    state: &AppState,
+    actor: &Member,
+    input: &CustomRoleChange,
+) -> Result<(), AppError> {
     let ws = &actor.workspace_id;
     use CustomRoleChange::*;
     let (kind, target, role) = match input {
@@ -216,7 +241,9 @@ async fn apply(tx: &mut PgConnection, state: &AppState, actor: &Member, input: &
             let name = role_name(name)?;
             check_grants(actor, grants)?;
             let role = sqlx::query_as::<_, CustomRole>(
-                "INSERT INTO workspace_custom_roles(workspace_id,name,grants) SELECT $1,$2,$3 WHERE (SELECT count(*) FROM workspace_custom_roles WHERE workspace_id=$1)<$4
+                "INSERT INTO workspace_custom_roles(workspace_id,name,grants)
+                 SELECT $1,$2,$3
+                 WHERE (SELECT count(*) FROM workspace_custom_roles WHERE workspace_id=$1)<$4
                  ON CONFLICT DO NOTHING RETURNING id,name,grants",
             )
             .bind(ws)

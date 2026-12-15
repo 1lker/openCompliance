@@ -514,7 +514,7 @@ fn prospective(
     presets: &[Preset],
 ) -> Member {
     if let Some(held) = current
-        && held.role == role
+        && held.require_role(role).is_ok()
         && (presets.is_empty() || presets == held.presets)
     {
         return held.clone();

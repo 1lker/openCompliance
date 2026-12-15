@@ -680,7 +680,10 @@ fn every_kind_of_member(workspace: &str) -> Vec<access::Member> {
         &UNCHANGED_INTERNAL_MEMBER,
     ));
     members.push(access::Member::new(
-        workspace, "custom-approver", Role::Operator, &[Preset::Contributor],
+        workspace,
+        "custom-approver",
+        Role::Operator,
+        &[Preset::Contributor],
     ));
     for role in [Role::Reviewer, Role::Tester, Role::Participant] {
         members.push(access::Member::new(
@@ -822,7 +825,9 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
             )
             .bind(&workspace)
             .bind(json!([{"capability":"approval","reach":"workspace"}]))
-            .execute(&pool).await.unwrap();
+            .execute(&pool)
+            .await
+            .unwrap();
             let held = sqlx::query_as::<_, access::Member>(
                 "SELECT * FROM effective_workspace_members WHERE workspace_id=$1 AND member_id='custom-approver'",
             ).bind(&workspace).fetch_one(&pool).await.unwrap();
