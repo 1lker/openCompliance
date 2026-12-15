@@ -679,6 +679,9 @@ fn every_kind_of_member(workspace: &str) -> Vec<access::Member> {
         Role::Operator,
         &UNCHANGED_INTERNAL_MEMBER,
     ));
+    members.push(access::Member::new(
+        workspace, "custom-approver", Role::Operator, &[Preset::Contributor],
+    ));
     for role in [Role::Reviewer, Role::Tester, Role::Participant] {
         members.push(access::Member::new(
             workspace,
@@ -808,6 +811,26 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
             &member.presets,
         )
         .await;
+        let member = if member.member_id == "custom-approver" {
+            sqlx::query(
+                "WITH created AS (
+                    INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+                    VALUES ($1, 'Decisions', $2) RETURNING id
+                 )
+                 UPDATE workspace_members SET custom_role_id = (SELECT id FROM created)
+                 WHERE workspace_id=$1 AND member_id='custom-approver'",
+            )
+            .bind(&workspace)
+            .bind(json!([{"capability":"approval","reach":"workspace"}]))
+            .execute(&pool).await.unwrap();
+            let held = sqlx::query_as::<_, access::Member>(
+                "SELECT * FROM effective_workspace_members WHERE workspace_id=$1 AND member_id='custom-approver'",
+            ).bind(&workspace).fetch_one(&pool).await.unwrap();
+            assert!(crate::route_guard::APPROVE.admits(&held));
+            held
+        } else {
+            member
+        };
         sessions.push((member, cookie));
     }
 

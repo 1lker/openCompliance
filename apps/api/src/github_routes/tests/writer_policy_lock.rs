@@ -280,9 +280,10 @@ fn writers() -> [Writer; 175] {
             name: "create a custom role",
             method: Method::POST,
             path: "/api/workspace/roles",
-            body: |_, _| {
-                json!({"action":"create", "name":"Policy decisions",
-                "grants":[{"capability":"approval", "reach":"workspace"}]})
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"requestId":"custom-role",
+                "change":{"action":"create", "name":"Policy decisions",
+                "grants":[{"capability":"approval", "reach":"workspace"}]}})
             },
             event: Some("custom_role_created"),
         },

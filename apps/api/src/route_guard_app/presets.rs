@@ -4266,37 +4266,42 @@ async fn custom_roles_are_scoped_rechecked_on_assignment_and_logged() {
         &UNCHANGED_INTERNAL_MEMBER,
     )
     .await;
+    let request = |workspace: &str, actor: &str, id: &str, change: &Value| {
+        Some(json!({"workspaceId":workspace,"memberId":actor,"requestId":id,"change":change}))
+    };
     let create = json!({"action":"create","name":"Policy decisions",
         "grants":[{"capability":"approval","reach":"workspace"}]});
     assert_eq!(
-        call(&app, Method::POST, PATH, &admin, Some(create.clone())).await,
+        call(&app, Method::POST, PATH, &admin, request(&ws,"admin","create",&create)).await,
         wrong_role()
     );
-    let (status, catalog) = call(&app, Method::POST, PATH, &owner, Some(create)).await;
-    assert_eq!(status, StatusCode::OK);
+    let post = |id: &str, change: &Value| request(&ws, "owner", id, change);
+    let (status, catalog) = call(&app, Method::POST, PATH, &owner, post("create",&create)).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    assert_eq!(call(&app, Method::POST, PATH, &owner, post("duplicate",&create)).await.0, StatusCode::CONFLICT);
     let id = catalog["roles"][0]["id"].as_str().unwrap();
     let assign = json!({"action":"assign","member":"admin","id":id});
-    let hidden = send(&app, Method::POST, PATH, &outside, Some(assign.clone())).await;
+    let hidden = send(&app, Method::POST, PATH, &outside, request(&other,"owner","assign",&assign)).await;
     assert_eq!(hidden.0, StatusCode::NOT_FOUND);
     assert_eq!(
         hidden,
-        send(
-            &app,
-            Method::POST,
-            PATH,
-            &outside,
-            Some(json!({"action":"assign","member":"admin","id":"missing"}))
-        )
-        .await
+        send(&app, Method::POST, PATH, &outside,
+            request(&other,"owner","assign",&json!({"action":"assign","member":"admin","id":"missing"}))
+        ).await
     );
     assert_eq!(
-        call(&app, Method::POST, PATH, &admin, Some(assign.clone())).await,
+        call(&app, Method::POST, PATH, &admin, request(&ws,"admin","assign",&assign)).await,
         wrong_role()
     );
-    assert_eq!(
-        call(&app, Method::POST, PATH, &owner, Some(assign)).await.0,
-        StatusCode::OK
-    );
+    assert_eq!(call(&app, Method::POST, PATH, &admin, post("assign",&assign)).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&app, Method::POST, PATH, &owner, post("create",&assign)).await.0, StatusCode::CONFLICT);
+    for _ in 0..2 {
+        assert_eq!(call(&app, Method::POST, PATH, &owner, post("assign",&assign)).await.0, StatusCode::OK);
+    }
+    let picker = format!("/api/workspace/members?workspaceId={ws}&memberId=owner&role=operator&capability=approval&reach=workspace");
+    let (status, page) = call(&app, Method::GET, &picker, &owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page["memberIds"].as_array().unwrap().contains(&json!("admin")));
     assert_eq!(
         call(&app, Method::GET, PATH, &admin, None).await.0,
         StatusCode::UNAUTHORIZED
@@ -4324,10 +4329,12 @@ async fn custom_roles_are_scoped_rechecked_on_assignment_and_logged() {
             body["member"] = json!("admin");
         }
         assert_eq!(
-            call(&app, Method::POST, PATH, &owner, Some(body)).await.0,
+            call(&app, Method::POST, PATH, &owner, post(action, &body)).await.0,
             StatusCode::OK
         );
     }
+    let (_, page) = call(&app, Method::GET, &picker, &owner, None).await;
+    assert!(!page["memberIds"].as_array().unwrap().contains(&json!("admin")));
     let events = sqlx::query_scalar::<_, String>(
         "SELECT kind FROM access_events WHERE workspace_id=$1 AND actor_member_id='owner'
          AND custom_role_change->>'id'=$2 ORDER BY id",
