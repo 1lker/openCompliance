@@ -115,8 +115,8 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={write.busy} isRequired />
       <TextArea label="Description" isOptional rows={3} value={fields.description} onChange={set("description")}
         isDisabled={write.busy} />
-      <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId ?? undefined}
-        onChange={(value: string | undefined) => set("ownerMemberId")(value ?? null)} onAuthFailure={onAccessChange}
+      <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId ?? ""}
+        onChange={(value: string) => set("ownerMemberId")(value || null)} onAuthFailure={onAccessChange}
         isDisabled={write.busy} />
       <ScopeEntryField access={access} value={fields.scopeEntryId} onChange={set("scopeEntryId")} isDisabled={write.busy}
         onAccessChange={onAccessChange} />
