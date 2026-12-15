@@ -5,6 +5,7 @@ import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { ContentStack, PageFailure, ProseMeasure } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
+import { PublicContactSection } from "./PublicContactSection";
 import { PublicDocumentsSection } from "./PublicDocumentsSection";
 import { PublicFrameworksSection } from "./PublicFrameworksSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
@@ -125,6 +126,8 @@ export function PublicTrustCenterPage({
           subprocessors={data.subprocessors}
         />
       )}
+
+      <PublicContactSection data={data} />
     </PublicTrustCenterShell>
   );
 }

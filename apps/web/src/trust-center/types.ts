@@ -15,6 +15,10 @@ export type WithdrawTrustCenterDocumentBody = components["schemas"]["WithdrawTru
 export type UpdateTrustCenterDocumentBody = components["schemas"]["UpdateTrustCenterDocument"];
 export type TrustCenterDocumentAccess = components["schemas"]["TrustCenterDocumentAccess"];
 export type PublicFramework = components["schemas"]["PublicFramework"];
+export type TrustCenterFramework = components["schemas"]["TrustCenterFramework"];
+export type TrustCenterLink = components["schemas"]["TrustCenterLink"];
+export type FrameworkStatus = components["schemas"]["FrameworkStatus"];
+export type FrameworkSetting = components["schemas"]["FrameworkSetting"];
 export type TrustCenterAccessRequest = components["schemas"]["TrustCenterAccessRequest"];
 export type AccessRequestStatus = components["schemas"]["AccessRequestStatus"];
 export type AccessRequestDocument = components["schemas"]["AccessRequestDocument"];
@@ -49,6 +53,11 @@ export interface UpdateSettingsInput {
   frameworksEnabled?: boolean;
   ndaText?: string | null;
   accessDays?: number;
+  contactEmail?: string | null;
+  privacyUrl?: string | null;
+  links?: TrustCenterLink[];
+  autoApproveDomains?: string[];
+  frameworks?: FrameworkSetting[];
 }
 
 /** A decision on an access request; `accessUrl` is present once after an approval or new link. */
