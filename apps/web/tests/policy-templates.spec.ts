@@ -628,8 +628,7 @@ test("editing template draft text then typing a placeholder letter by letter upd
 
 test("a policy started from an older template version offers the newer text as a comparison and changes nothing", async ({ page }) => {
   const older: Policy = {
-    ...created("70", "Information Security Policy", "in_force"), latestPublishedRevision: 1, lastPublishedAt: "2026-11-02T09:12:21Z",
-    inForceRevision: 1, effectiveFrom: "2026-11-02", nextReviewOn: "2027-11-02",
+    ...created("70", "Information Security Policy"),
     template: { id: security.id, version: 1, title: security.title, latestVersion: 2 },
   };
   const text = "Information Security Policy\n\nNorthwind protects its information.";
@@ -639,8 +638,7 @@ test("a policy started from an older template version offers the newer text as a
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: actor, memberIds: [actor.memberId], nextAfter: null } }));
   await page.route("**/api/program/policies/70", (route) => route.fulfill({ json: {
-    access: actor, policy: older, currentRevision: { ...revisionOf(older, text), state: "in_force" },
-    lastPublishedRevision: null, inForceRevision: { ...revisionOf(older, text), state: "in_force" },
+    access: actor, policy: older, currentRevision: revisionOf(older, text), lastPublishedRevision: null, inForceRevision: null,
   } }));
   await page.route(/\/api\/program\/policies\/70\/revisions\/\d+\/acknowledgements/, (route) =>
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
