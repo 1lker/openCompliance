@@ -567,7 +567,8 @@ export default function ManagementReviewRecord({
       ) : undefined}
       tabs={tabs}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={facts}
+      facts={tab === "inputs" ? facts : undefined}
+      factsOnTab
       overlays={overlays}
     >
       {tab === "inputs" && (

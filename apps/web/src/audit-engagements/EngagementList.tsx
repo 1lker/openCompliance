@@ -42,17 +42,19 @@ export function accessEndFacts(engagement: AuditEngagement): ReactNode[] {
 
 /** The engagement's access window as one concise line, or its closed access state. */
 export function AccessWindowText({ engagement }: { engagement: AuditEngagement }) {
-  if (engagement.revokedAt) return <>Closed · revoked <DateText value={engagement.revokedAt} /></>;
-  if (engagement.completedAt) return <>Closed · completed <DateText value={engagement.completedAt} /></>;
+  // Two parts are `InlineFacts`, so a line that wraps never starts or ends with the "·".
+  const closed = (when: ReactNode) => <InlineFacts tone="body" items={["Closed", when]} />;
+  if (engagement.revokedAt) return closed(<>revoked <DateText value={engagement.revokedAt} /></>);
+  if (engagement.completedAt) return closed(<>completed <DateText value={engagement.completedAt} /></>);
   if (engagement.state === "completed") return <>Closed</>;
   if (engagement.state === "access_ended") {
     return engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-      ? <>Closed · ended <DateText value={engagement.accessEndsOn} /></>
+      ? closed(<>ended <DateText value={engagement.accessEndsOn} /></>)
       : <>Closed</>;
   }
   if (!engagement.accessStartsOn || !engagement.accessEndsOn) return <>No access window</>;
   if (isOpenEnded(engagement.accessEndsOn)) {
-    return <>From <DateText value={engagement.accessStartsOn} /> · {NO_END_DATE}</>;
+    return <InlineFacts tone="body" items={[<>From <DateText value={engagement.accessStartsOn} /></>, NO_END_DATE]} />;
   }
   return <><DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} /></>;
 }

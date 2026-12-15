@@ -3,7 +3,9 @@ import {
   Children,
   Fragment,
   cloneElement,
+  createContext,
   isValidElement,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -22,11 +24,14 @@ export type FactItem = {
 
 export type FactsProps = {
   /**
-   * `"page"` (default): the record's or connection's facts, label over value, in Astryx's even column grid
-   * (`MetadataList columns="multi"`), so every fact column starts at the same x in every row and on every page. A strip
-   * that would wrap a value onto a second line becomes inline "label value" pairs, one per line, instead; a wider box
-   * tries the grid again.
-   * `"pane"`: the same even grid for record regions where many facts line up in columns.
+   * `"page"` (default): one row of facts with top labels ([T:table-page:899-903]), no frame, each column as wide as
+   * its fact needs. The strip measures its own box, not the window: when the row does not fit (a value would wrap
+   * onto a second line), the facts are inline "label value" pairs in one column instead, so five facts take about
+   * 150 px and no value is crushed. A wider box tries the row again. Inside `RecordFactsStrip` (a record's strip above
+   * its tabs) the row first tries equal columns, as many as facts (`MetadataList columns={count}`), so the facts start
+   * at even steps; a value that would wrap there gives the row back its own widths before it turns into pairs.
+   * `"pane"`: auto-reflowing multi-column vertical MetadataList with top labels ([T:table-page:899-903],
+   * `columns="multi"`), for record regions where many facts line up in columns.
    * `"strip"`: one wrapping strip for a split-view detail pane: each fact a label over its value at its own width, side
    * by side, the next fact on a new line of the strip when the pane is too narrow.
    * Below 640 px these three are two even columns, label over value, so the facts sit two by two; a fact whose value
@@ -45,6 +50,17 @@ export type FactsProps = {
 
 /** Set on label and value pairs whose words do not fit beside their labels: `ui.css` puts each label over its value. */
 const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
+
+/** True inside the record's facts strip between its title row and its tabs (`RecordFactsStrip`, set by `Page`). */
+const RecordStripContext = createContext(false);
+
+/**
+ * Marks the facts inside it as a record's strip above its tabs: one row of equal columns, as many as facts, while every
+ * value fits there; then the row with each column as wide as its fact; then label and value pairs.
+ */
+export function RecordFactsStrip({ children }: { children: ReactNode }) {
+  return <RecordStripContext.Provider value={true}>{children}</RecordStripContext.Provider>;
+}
 
 /** Set on a fact of the narrow two-column grid whose value does not fit its column: `ui.css` gives it the whole row. */
 const WIDE_FACT_ATTRIBUTE = "data-oc-fact-wide";
@@ -217,8 +233,8 @@ function pairWordDoesNotFit(root: Element): boolean {
 
 /**
  * Record-level and connection-level facts (LAYOUT-SPEC §2 and §3, DESIGN 5.1 `RecordFacts`, facts-strip spec).
- * Renders a frameless `MetadataList`: at most five facts in Astryx's even column grid while no value wraps there, else
- * inline label and value pairs; two by two below 640 px.
+ * Renders a frameless `MetadataList`: at most five facts on one row while they fit the strip's own width (equal columns
+ * in a record's strip above its tabs), else inline label and value pairs; two by two below 640 px.
  * Labels are secondary 12 px text over primary 14 px values (`.oc-facts` in `ui.css`); facts with no value are dropped.
  */
 export function Facts({
@@ -231,6 +247,11 @@ export function Facts({
   const rootRef = useRef<HTMLDivElement | null>(null);
   // While the facts show as pairs because the row did not fit: the strip width at which it did not.
   const [rowMisfitAt, setRowMisfitAt] = useState<number | null>(null);
+  // In a record's strip above its tabs, while the row shows each column as wide as its fact because equal columns
+  // wrapped a value: the strip width at which they did. Its retry width works as `retryWidthRef` does for the row.
+  const [equalMisfitAt, setEqualMisfitAt] = useState<number | null>(null);
+  const equalRetryWidthRef = useRef(0);
+  const inRecordStrip = useContext(RecordStripContext);
   // The strip width that prompted the row to be tried again, so a try that still does not fit is not tried again
   // at that width (a strip whose width moves with its layout would otherwise flip between the two every frame).
   const retryWidthRef = useRef(0);
@@ -245,6 +266,8 @@ export function Facts({
     : filledFacts(children);
   const itemCount = facts.length;
   const measuresRow = placement === "page" && !narrow && itemCount > 1;
+  const triesEqualColumns = measuresRow && inRecordStrip;
+  const showsEqualColumns = triesEqualColumns && equalMisfitAt === null && rowMisfitAt === null;
   // A peek's label and value pairs put each label over its value while a word does not fit beside its label. A CSS
   // switch on the same elements, so no value remounts.
   const pairs = placement === "peek";
@@ -322,10 +345,17 @@ export function Facts({
         }
         return;
       }
+      if (triesEqualColumns && equalMisfitAt !== null && width > equalMisfitAt) {
+        equalRetryWidthRef.current = width;
+        setEqualMisfitAt(null);
+        return;
+      }
       if (factValueWraps(root)) {
-        setRowMisfitAt(Math.max(width, retryWidthRef.current));
+        if (showsEqualColumns) setEqualMisfitAt(Math.max(width, equalRetryWidthRef.current));
+        else setRowMisfitAt(Math.max(width, retryWidthRef.current));
       } else {
         retryWidthRef.current = 0;
+        if (showsEqualColumns) equalRetryWidthRef.current = 0;
       }
     };
     check();
@@ -415,11 +445,12 @@ export function Facts({
   return (
     <MetadataList
       ref={rootRef}
-      columns={itemCount <= 1 ? "single" : "multi"}
+      columns={itemCount <= 1 ? "single" : itemCount}
       orientation="vertical"
       label={{ position: "top" }}
       aria-label={ariaLabel}
       className="oc-facts"
+      data-oc-facts-row={itemCount > 1 && rowMisfitAt === null && !showsEqualColumns ? "true" : undefined}
       data-oc-facts-pairs={itemCount > 1 && rowMisfitAt !== null ? "true" : undefined}
     >
       {facts}

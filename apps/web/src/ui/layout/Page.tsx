@@ -13,6 +13,7 @@ import {
 import "../ui.css";
 import "./page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
+import { RecordFactsStrip } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { TabPanel } from "./TextHelpers";
@@ -263,9 +264,14 @@ export type PageProps = Partial<PageHeaderProps> & {
   tabPanel?: { id: string; labelledBy: string };
   /**
    * Record-level or connection-level `Facts` strip. On a record page with a tab row it sits between the title and the
-   * tabs; otherwise it opens the content, above the regions.
+   * tabs, one row of equal columns while every value fits; otherwise it opens the content, above the regions.
    */
   facts?: ReactNode;
+  /**
+   * The `facts` belong to the current tab only (a record that shows them on one of its tabs): they open that tab's
+   * content under the tab row, so the tab row never moves when the reader changes tab.
+   */
+  factsOnTab?: boolean;
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */
   notice?: ReactNode;
   /** Drawers and dialogs owned by the screen, rendered outside the region divider stack. */
@@ -313,6 +319,7 @@ export function Page({
   tabs,
   tabPanel,
   facts,
+  factsOnTab = false,
   notice,
   overlays,
   hideHeader = false,
@@ -480,9 +487,12 @@ export function Page({
     <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
   ) : null;
   // A record's facts sit between its title and its tab row (record-page-body anatomy), so they read the same on every
-  // tab; the description stays under the tabs and scrolls with the content. Without a tab row they open the content.
+  // tab; the description stays under the tabs and scrolls with the content. Without a tab row, or when they belong to
+  // one tab (`factsOnTab`), they open the content.
   const hasTabRow = Boolean(resolvedTabs || resolvedAreaTabs);
-  const headerFacts = showHeader && isRecord && hasTabRow ? facts : undefined;
+  const headerFacts = showHeader && isRecord && hasTabRow && !factsOnTab && facts
+    ? <RecordFactsStrip>{facts}</RecordFactsStrip>
+    : undefined;
   const contentFacts = headerFacts ? undefined : facts;
   const recordIntro = recordDescription && contentFacts ? (
     <VStack gap={4}>
