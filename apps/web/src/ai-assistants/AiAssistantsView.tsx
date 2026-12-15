@@ -392,7 +392,12 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         toast.failed("An administrator turned AI assistant access off.");
         return;
       }
-      setTask({ kind: "create", error: "Could not create the token. Try again." });
+      setTask({
+        kind: "create",
+        error: code === "ai_assistant_token_limit"
+          ? "You have 20 active tokens, the most one person may hold. Revoke one you no longer use, then create this one."
+          : "Could not create the token. Try again.",
+      });
     },
   });
   const revoke = useMutation({

@@ -1362,6 +1362,38 @@ test("a failed activation stays in the confirmation, Try again sends the same re
   }
 });
 
+test("an activation or deactivation answered 404 closes its confirmation and marks the workspace's data stale", async ({ page }) => {
+  await mockSession(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, { ...custom, active: true }], nextBefore: null },
+  }));
+  const writes: string[] = [];
+  await page.route(/\/api\/framework-packs\/(shipped|custom)\/[^/]+\/[^/]+\/activation$/, (route) => {
+    writes.push(route.request().url());
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.goto("/?view=frameworks");
+  const region = page.getByRole("region", { name: "All frameworks" });
+
+  await region.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+  const refresh = page.getByRole("region", { name: "Workspace refresh status" });
+  await expect(refresh).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" })
+    .getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(refresh).toContainText("Workspace data could not be refreshed");
+
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
+  await page.getByRole("alertdialog", { name: `Deactivate ${custom.name}?` })
+    .getByRole("button", { name: "Deactivate framework" }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(refresh).toContainText("Workspace data could not be refreshed");
+});
+
 test("opening a form closes a lasting error toast", async ({ page }) => {
   await mockSession(page);
   await failUndoReactivation(page);
@@ -1439,6 +1471,18 @@ test("Deactivate sits behind a confirmation, a failed deactivation stays in it a
   await expect(page.getByRole("menuitem", { name: "Deactivate", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
+
+  // Deactivating it again after the Undo is a new change, not a retry: it goes out under a new request ID.
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
+  await confirm.getByRole("button", { name: "Deactivate framework" }).click();
+  await expect(confirm).toBeHidden();
+  expect(writes).toHaveLength(4);
+  const [first, , undo, again] = writes as { requestId: string; active: boolean }[];
+  expect(again?.active).toBe(false);
+  expect(undo?.requestId).not.toBe(first?.requestId);
+  expect(again?.requestId).toBeTruthy();
+  expect(again?.requestId).not.toBe(first?.requestId);
 });
 
 type AuditPeriod = components["schemas"]["AuditPeriod"];
@@ -2068,8 +2112,11 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(page).toHaveURL(/q=oversight/);
   await expect(parentDetail).toBeVisible();
 
+  // A framework without sections names itself once in the breadcrumb, and that name leads back to its requirements.
+  await expect(page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true })).toHaveCount(0);
+
   // Opening DORA-ART-6 from child DORA-ART-6(4)'s breadcrumb under the same search keeps it open too.
-  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA and Level 2 technical standards", exact: true }).click();
   await expect(page).toHaveURL(/q=oversight/);
   await expect(page).not.toHaveURL(/requirement=/);
   await childTreeItem.click();
@@ -2104,7 +2151,7 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(parentDetail).toContainText(control.title);
 
   // Mapped parent DORA-ART-6 can still be opened from the filtered tree under No control while child DORA-ART-6(4) stays unmapped.
-  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA and Level 2 technical standards", exact: true }).click();
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(parentTreeItem).toBeVisible();
@@ -2115,7 +2162,7 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(parentDetail).toBeVisible();
 
   // Mapped parent DORA-ART-6 also opens from child DORA-ART-6(4)'s breadcrumb under No control.
-  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "Requirements", exact: true }).click();
+  await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA and Level 2 technical standards", exact: true }).click();
   await childTreeItem.click();
   await expect(childDetail).toBeVisible();
   await page.getByRole("navigation", { name: "Framework navigation" }).getByRole("link", { name: "DORA-ART-6", exact: true }).click();
@@ -2347,7 +2394,7 @@ test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserv
   await expect(levels).toContainText("Baselines");
   await expect(levels).toContainText("Moderate, High");
   const crumbs = page.getByRole("navigation", { name: "Framework navigation" });
-  await expect(crumbs.getByRole("link", { name: "Requirements", exact: true })).toHaveAttribute("href", /baseline=moderate/);
+  await expect(crumbs.getByRole("link", { name: "NIST SP 800-53 Rev. 5", exact: true })).toHaveAttribute("href", /baseline=moderate/);
   await expect(crumbs.getByRole("link", { name: "AC-2", exact: true })).toHaveAttribute("href", /baseline=moderate/);
 
   await page.reload();

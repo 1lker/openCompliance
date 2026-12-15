@@ -15,7 +15,7 @@ import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, InlineFact, InlineFacts, InlineRow, MachineText, PageFailure, RequirementCode, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -92,7 +92,7 @@ function PeekRequirementGroup({ group }: { group: RequirementGroup }) {
       {group.codes.map((requirement, index) => (
         <Fragment key={requirement.identifier}>
           {index > 0 && ", "}
-          <MachineText as="span" type="supporting" title={requirement.title}>{requirement.identifier}</MachineText>
+          <RequirementCode title={requirement.title}>{requirement.identifier}</RequirementCode>
         </Fragment>
       ))}
     </Text>

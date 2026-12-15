@@ -65,6 +65,7 @@ import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeE
 import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, REASON_DESCRIPTION, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
+import EngagementPopulations from "./EngagementPopulations";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { AccessWindowText } from "./EngagementList";
@@ -1587,6 +1588,7 @@ export function EngagementDetailSheet({
     || hasGitHubWindowSection,
   );
   const hasFeedbackSection = hasFeedbackTargets;
+  const hasSamplesSection = canReadPinned && !draft && !isPointInTime(engagement.assuranceType);
 
   const govRecordCount = canReadPinned
     ? (detail.internalAudits?.length ?? 0)
@@ -1612,7 +1614,8 @@ export function EngagementDetailSheet({
         endContent: <Text type="supporting" hasTabularNumbers>{govRecordCount}</Text>,
       }]
       : []),
-    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Reviewer feedback" }] : []),
+    ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples" }] : []),
+    ...(hasFeedbackSection ? [{ id: "feedback" as const, label: "Feedback" }] : []),
     { id: "details", label: "Details" },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
@@ -1631,6 +1634,7 @@ export function EngagementDetailSheet({
   const showGovernance = activeSection === "governance" && hasGovernanceSection;
   const showRecords = activeSection === "records" && hasGovernanceRecords;
   const showFeedback = activeSection === "feedback" && hasFeedbackSection;
+  const showSamples = activeSection === "samples" && hasSamplesSection;
   const showDetails = activeSection === "details";
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
@@ -1935,7 +1939,7 @@ export function EngagementDetailSheet({
         )}
 
         {isOverview && (
-          <Region title="Overview" headingId="engagement-overview-heading" level={2}>
+          <Region title="Overview" headingId="engagement-overview-heading" level={2} isTitleHidden={!hasReviewSummary}>
             <Facts placement="page" aria-label="Engagement status summary">
               <MetadataListItem label="Audit team">
                 <InlineFacts tone="body" items={teamSummaryItems} />
@@ -2008,6 +2012,7 @@ export function EngagementDetailSheet({
             engagement={engagement}
             reviewers={detail.reviewers}
             currentMemberId={access.memberId}
+            hasContentAbove={hasReviewSummary}
             canManage={operator && !locked}
             busy={team.busy}
             inviteButtonRef={inviteButton}
@@ -2029,6 +2034,7 @@ export function EngagementDetailSheet({
             title={`Selected evidence (${selectedEvidenceCount})`}
             headingId="selected-evidence-heading"
             level={2}
+            isTitleHidden={!hasReviewSummary || Boolean(addEvidence)}
             isFocusTarget
             actions={addEvidence}
           >
@@ -2422,6 +2428,17 @@ export function EngagementDetailSheet({
           </>
         )}
 
+        {showSamples && (
+          <EngagementPopulations
+            key={`populations:${engagement.id}`}
+            access={access}
+            engagement={engagement}
+            controls={pinnedControls.map((control) => ({ controlId: control.controlId, title: control.title }))}
+            locked={locked}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+
         {showRecords && hasGovernanceRecords && (
           <PinnedGovernanceRecords
             engagementId={engagement.id}
@@ -2453,6 +2470,7 @@ export function EngagementDetailSheet({
         {showFeedback && hasFeedbackTargets && (
           <EngagementFeedbackSection
             engagementId={engagement.id}
+            isTitleHidden={!requestedFollowUpId && !hasReviewSummary}
             titles={titles}
             entries={feedbackEntries}
             followUpStates={feedbackFollowUpStates}

@@ -1,12 +1,10 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
 import { useId } from "react";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { awaitsSubmission, coveredBeforeAnswer, type EvidenceRequest, type RequestAttempt } from "./evidenceRequestTransport";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
-import { MemberPerson } from "../people/useMemberPeople";
 import { ContentStack, InlineRow, Region, Rows, TightStack } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -136,60 +134,6 @@ export function RequestHistory({ request, canDownload, level }: {
     <ContentStack as="section" aria-labelledby={headingId}>
       <Heading level={3} accessibilityLevel={4} id={headingId}>History</Heading>
       {list}
-    </ContentStack>
-  );
-}
-
-/** The request and its latest submission. Only a reader who may open the document library downloads a submitted file. */
-export default function EvidenceRequestFacts({ request, hideSubmission, canDownload }: {
-  request: EvidenceRequest; hideSubmission: boolean; canDownload: boolean;
-}) {
-  const level = useControlSubsectionLevel();
-  const headingId = useId();
-  return (
-    <ContentStack>
-      <TightStack>
-        <Text type="supporting">{request.controlTitle}</Text>
-        <Text type="supporting" color="secondary">Revision {request.controlRevision}</Text>
-        <EvidenceRequestStatus request={request} />
-        {request.period && (
-          <TightStack>
-            <Text type="supporting">
-              Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} />
-            </Text>
-            {request.period.reassignedFromMemberId && (
-              <Text type="supporting" color="secondary">
-                Asked of the control owner because the named assignee is no longer an active operator.
-              </Text>
-            )}
-          </TightStack>
-        )}
-        <MemberPerson person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />
-        <RecordedBy label="Requested" person={request.requestedBy} member={request.requestedByMemberId} timestamp={request.requestedAt} />
-      </TightStack>
-      {request.submission && !hideSubmission && (
-        <TightStack>
-          <SubmittedBy submission={request.submission} />
-          <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
-          <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
-            canDownload={canDownload} hideControlRevision />
-        </TightStack>
-      )}
-      {request.review && (
-        level === 3 ? (
-          <Region title="Internal review" level={3}>
-            <ReviewFacts review={request.review} />
-          </Region>
-        ) : (
-          <ContentStack as="section" aria-labelledby={headingId}>
-            <TightStack>
-              <Heading level={3} accessibilityLevel={4} id={headingId}>Internal review</Heading>
-              <ReviewFacts review={request.review} />
-            </TightStack>
-          </ContentStack>
-        )
-      )}
-      {!hideSubmission && <RequestHistory request={request} canDownload={canDownload} />}
     </ContentStack>
   );
 }

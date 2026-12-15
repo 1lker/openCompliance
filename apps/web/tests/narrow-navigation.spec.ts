@@ -140,4 +140,6 @@ test("below 640 px the bar holds only the places the member's rail holds", { tag
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("link")).toHaveText(railItems(tester, "my-work").map((item) => item.label));
   await expect(sheet.getByRole("link", { name: "Settings", exact: true })).toHaveCount(1);
+  // The list above comes from the same rule the sheet uses, so name one operator-only place outright.
+  await expect(sheet.getByRole("link", { name: "Controls", exact: true })).toHaveCount(0);
 });

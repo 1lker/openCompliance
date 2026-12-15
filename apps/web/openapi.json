@@ -786,7 +786,7 @@
             }
           },
           "409": {
-            "description": "The workspace's MCP server is off (ai_assistant_access_off), or the request ID was used for a different request",
+            "description": "The workspace's MCP server is off (ai_assistant_access_off), the member already holds the most active AI assistant tokens (ai_assistant_token_limit: revoke one first), or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -58344,7 +58344,7 @@
             }
           },
           "409": {
-            "description": "An active training has this title, or requestId was used for another training",
+            "description": "An active training has this title, the workspace already has the most active trainings it may keep (training_limit), or requestId was used for another training",
             "content": {
               "application/json": {
                 "schema": {
@@ -73472,7 +73472,7 @@
             "items": {
               "$ref": "#/components/schemas/ApiTokenRow"
             },
-            "description": "The member's own AI assistant tokens, newest first: active, expired and revoked alike."
+            "description": "The member's own AI assistant tokens: every active one first, newest first, then the newest\nexpired and revoked ones."
           }
         }
       },
@@ -98378,6 +98378,7 @@
           "access_unavailable",
           "access_window_too_long",
           "ai_assistant_access_off",
+          "ai_assistant_token_limit",
           "already_accepted",
           "already_anonymised",
           "api_token_expired",
@@ -99004,6 +99005,7 @@
           "training_audience_empty",
           "training_audience_unknown",
           "training_completion_date_invalid",
+          "training_limit",
           "training_material_file_unknown",
           "training_material_url_invalid",
           "training_title_taken",

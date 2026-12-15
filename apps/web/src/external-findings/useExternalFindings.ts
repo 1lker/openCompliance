@@ -96,7 +96,6 @@ export function useExternalFindings({
 
   const revalidationRef = useRef<SessionCheck | null>(null);
   const scopeEpochRef = useRef(0);
-  const newFindingButtonRef = useRef<HTMLButtonElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const lastFocusedFindingRef = useRef<string | null>(null);
   const lastShownPeekIdRef = useRef<string | null>(route.peekId);
@@ -620,7 +619,6 @@ export function useExternalFindings({
     reportPage,
     loadingOlderReports,
     loadOlderReportsError,
-    newFindingButtonRef,
     detailHeadingRef,
     setSearch: (q: string) => updateFilters({ q }),
     setStatuses: (status: FindingStatus[]) => updateFilters({ status }),

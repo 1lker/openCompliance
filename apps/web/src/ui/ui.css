@@ -223,6 +223,7 @@ nav > ol > li:not(:first-child) > [aria-hidden="true"] {
 nav > ol > li > :is(a[href], button) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
   min-block-size: var(--spacing-6);
   min-inline-size: var(--spacing-6);
@@ -1058,6 +1059,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   font-family: var(--font-family-code);
 }
 
+/* A requirement code people read aloud: the line's own face, size and ink, kept whole across lines. */
+.oc-requirement-code {
+  white-space: nowrap;
+}
+
 .oc-setting-code {
   display: inline-block;
   max-inline-size: 100%;
@@ -1127,6 +1133,11 @@ a:has(.oc-break-at-separators) {
 .oc-region-menu {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/* A region whose title is not drawn keeps its hidden heading at its own top, where focus and a screen reader find it. */
+.oc-region[data-title-hidden="true"] {
+  position: relative;
 }
 
 .oc-region-title-row {
@@ -1854,4 +1865,19 @@ a:has(.oc-break-at-separators) {
   line-height: var(--text-supporting-leading);
   cursor: pointer;
   user-select: none;
+}
+
+/* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
+.oc-wide-tile {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.oc-wide-tile-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-3);
+  row-gap: var(--spacing-1);
+  min-inline-size: 0;
 }

@@ -576,7 +576,10 @@ async fn data_subject_requests_due_soon_and_overdue_respect_clock_and_hide_reque
         "priya-shah",
         "DSR-2026-0002",
         behind(today, 25),
-        ahead(today, 3),
+        // Today + 2, not + 3: the paused request below lands on today + 3, and two items due
+        // on the same day are ordered by their id as text ("10" before "9"), which depends on
+        // how many requests earlier tests created.
+        ahead(today, 2),
         "Standard erasure",
         None,
         "dsr-due-soon",
@@ -661,6 +664,9 @@ async fn data_subject_requests_due_soon_and_overdue_respect_clock_and_hide_reque
     assert_eq!(overdue_item["primaryAction"], "open_data_subject_request");
     assert_eq!(overdue_item["detail"], Value::Null);
     assert_eq!(overdue_item["dueOn"], json!(behind(today, 2)));
+    let paused_item = &items_of_kind(&priya_body, "dueSoon", "data_subject_request")[1];
+    assert_eq!(paused_item["id"], paused_id.to_string());
+    assert_eq!(paused_item["dueOn"], json!(ahead(today, 3)));
 
     // Strict privacy check: no data subject name, email, phone, notes, or free-text summary.
     let serialized = priya_body.to_string();

@@ -38,6 +38,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  RequirementCode,
   TechnicalDetails,
   useTabPanelIds,
   TightStack,
@@ -396,7 +397,7 @@ function Mappings({
         lead={<Text>{requirement.title}</Text>}
         supporting={(
           <InlineFacts>
-            <InlineFact><MachineText as="span" type="supporting">{requirement.identifier}</MachineText></InlineFact>
+            <InlineFact><RequirementCode>{requirement.identifier}</RequirementCode></InlineFact>
             <InlineFact>
               <Mark kind="framework" id={requirement.framework}>
                 <Text as="span" type="supporting" color="secondary">{requirement.frameworkName}</Text>
@@ -436,7 +437,7 @@ function Mappings({
               header: "Requirement",
               renderCell: (requirement) => (
                 <TightStack>
-                  <MachineText>{requirement.identifier}</MachineText>
+                  <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>
                   <Mark kind="framework" id={requirement.framework}>
                     <Text color="secondary">{requirement.frameworkName}</Text>
                   </Mark>

@@ -477,17 +477,9 @@ test("reads and updates Prowler import settings and respects account lock and 40
 
   await page.goto("/prowler-scans");
 
-  // Import scan is disabled and points to a visible reason via aria-describedby until an AWS account is set.
-  const importButton = page.getByRole("button", { name: "Import scan", exact: true });
-  // While the settings load it is disabled too, without that reason.
-  let describedIds: string[] = [];
-  await expect.poll(async () => {
-    describedIds = ((await importButton.getAttribute("aria-describedby")) ?? "").split(/\s+/).filter(Boolean);
-    const reasons = await Promise.all(describedIds.map((id) =>
-      page.locator(`[id=${JSON.stringify(id)}]`).filter({ hasText: /\S/, visible: true }).count()));
-    return reasons.some((count) => count > 0);
-  }).toBe(true);
-  await expect(importButton).toBeDisabled();
+  // Until an AWS account is set the page shows only its own next step: no Import scan button to try first.
+  await expect(page.getByRole("button", { name: "Set AWS account", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import scan", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "How to export a report from Prowler" })).toBeVisible();
   await expect(page.getByRole("main").getByText("Not set", { exact: true })).toHaveCount(0);
 
@@ -538,12 +530,9 @@ test("reads and updates Prowler import settings and respects account lock and 40
   await expect(page.getByText("222233334444").first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Import settings" }).getByText("eu-west-1")).toBeVisible();
 
-  // Saving an AWS account enables Import scan and clears the disabled reason.
+  // Saving an AWS account brings Import scan back, enabled.
+  const importButton = page.getByRole("button", { name: "Import scan", exact: true });
   await expect(importButton).toBeEnabled();
-  await expect.poll(async () => {
-    const afterIds = ((await importButton.getAttribute("aria-describedby")) ?? "").split(/\s+/).filter(Boolean);
-    return afterIds.filter((id) => describedIds.includes(id)).length;
-  }).toBe(0);
   await importButton.click();
   const importDrawer = page.getByRole("dialog", { name: "Import Prowler scan" });
   await expect(importDrawer).toBeVisible();
