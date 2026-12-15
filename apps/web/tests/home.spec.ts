@@ -259,7 +259,7 @@ test("counts every open item when a group holds more than its first page", async
   await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...myWork, groups: { ...myWork.groups, overdue: more } } }));
   await page.goto("/");
   await expect(queueRows(page)).toHaveCount(3);
-  await expect(queue(page).getByText("Showing 3 of 6 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText("3 of 6 open · most urgent first", { exact: true })).toBeVisible();
 });
 
 test("shows every count with its total, each link named for what it counts", async ({ page }) => {
@@ -1107,7 +1107,7 @@ test("opens the peek of an open item that the Home preview does not list, instea
   await page.route(`**/api/checks/${unlisted.id}`, (route) => route.fulfill({ json: { access: operator, check: unlisted } }));
   await page.goto(`/?peek=failed_check:${unlisted.id}`);
 
-  await expect(queue(page).getByText("Showing 5 of 6 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText("5 of 6 open · most urgent first", { exact: true })).toBeVisible();
   await expect(queue(page).getByRole("link", { name: unlisted.title, exact: true })).toHaveCount(0);
   const peek = page.getByRole("dialog", { name: unlisted.title });
   await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", `/evidence?check=${unlisted.id}`);
@@ -1149,7 +1149,7 @@ test("does not claim a false total in Needs attention when program management ha
   }));
   await page.goto("/");
 
-  await expect(queue(page).getByText("Showing 5 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText("5 open · most urgent first", { exact: true })).toBeVisible();
   await expect(queue(page).getByText(/of 35/)).toHaveCount(0);
   await expect(queueRows(page).filter({ hasText: "Unowned control 1" }).first()).toBeVisible();
   await expect(queueRows(page).filter({ hasText: "Unowned control 5" })).toBeVisible();

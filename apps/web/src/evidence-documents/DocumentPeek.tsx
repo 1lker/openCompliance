@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
 import { useRecordRetentionStatus } from "../evidence-retention/queries";
 import { KEPT_INDEFINITELY } from "../evidence-retention/types";
@@ -17,7 +18,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -167,7 +168,8 @@ function DocumentVersionRedactions({
     }
   }, [query.error, onAccessChange]);
 
-  const redactions = query.data?.pages.flatMap((page) => page.redactions) ?? [];
+  const pages = useInfinitePageNumber(query);
+  const redactions = pages.shown?.redactions ?? [];
 
   if (query.isPending) {
     return <RegionSkeleton label={`Loading redacted copies of version ${version.version}`} rows={2} />;
@@ -219,24 +221,11 @@ function DocumentVersionRedactions({
           />
         ))}
       </Rows>
-      {query.isFetchNextPageError && (
-        <PageFailure
-          kind="load"
-          title={`Could not load more redacted copies of version ${version.version}`}
-          description="Try loading older redacted copies again."
-          onRetry={() => void query.fetchNextPage()}
-        />
-      )}
-      {query.hasNextPage && (
-        <Actions stretchBelow="narrow">
-          <Button
-            label={`Load more for version ${version.version}`}
-            variant="secondary"
-            isLoading={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          />
-        </Actions>
-      )}
+      <RecordPages label={`Redacted copy pages of version ${version.version}`} page={pages.page} hasMore={pages.hasMore}
+        isDisabled={query.isFetching} onChange={pages.goTo}
+        failure={pages.pageFailed
+          ? { title: `Could not load this page of redacted copies of version ${version.version}.`, onRetry: pages.retry, isRetrying: query.isFetching }
+          : undefined} />
     </ContentStack>
   );
 }

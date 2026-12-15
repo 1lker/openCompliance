@@ -757,7 +757,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
 
   // Attempt 3 -> 201 seeded rotates requestId after refusal
   await soaSeedBtn.click();
-  await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
+  await expect(page.getByText("93 of 93 controls")).toBeVisible();
   expect(seedPayloads).toHaveLength(3);
   expect(seedPayloads[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId });
   expect(typeof seedPayloads[2]?.requestId).toBe("string");
@@ -784,7 +784,7 @@ test("AC 1: ISO 27001 SoA lifecycle — seed 93 controls with suggestion guard, 
   await expect(soaSearch).toHaveValue("Physical");
   await expect(a71Link).toBeFocused();
   await soaSearch.fill("");
-  await expect(page.getByText("Showing 93 of 93 controls")).toBeVisible();
+  await expect(page.getByText("93 of 93 controls")).toBeVisible();
 
   // Open A.7.1 via URL-synced <Link>: verify human starter-control title (no raw slug or prefilled rationale/flipTrigger),
   // confirm exclusion keeps justification blank and focuses the textarea, then handle stale 409 and save.

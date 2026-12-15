@@ -262,7 +262,7 @@ export function TombstonesTab({
 
   const showPagination = pageNumber > 1 || hasMore;
   const countText = !unavailable && tombstonesQuery.data
-    ? `${showPagination ? "Showing " : ""}${tombstones.length.toLocaleString()} ${tombstones.length === 1 ? "deletion" : "deletions"}`
+    ? `${tombstones.length.toLocaleString()} ${tombstones.length === 1 ? "deletion" : "deletions"}`
     : undefined;
 
   useEffect(() => {

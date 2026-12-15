@@ -323,7 +323,7 @@ export function LegalHoldsTab({
 
   const showPagination = pageNumber > 1 || hasMore;
   const countText = !unavailable && holdsQuery.data
-    ? `${showPagination ? "Showing " : ""}${holds.length.toLocaleString()} ${holds.length === 1 ? "hold" : "holds"}`
+    ? `${holds.length.toLocaleString()} ${holds.length === 1 ? "hold" : "holds"}`
     : undefined;
 
   useEffect(() => {

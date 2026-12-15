@@ -439,7 +439,7 @@ export default function AuditEngagements({
     : counts
       ? <VisuallyHidden role="status">{engagementCount(counts[list])}</VisuallyHidden>
       : engagements.length === 1
-        ? (hasMore ? "Showing 1+ engagement" : "1 engagement")
+        ? (hasMore ? "1+ engagement" : "1 engagement")
         : `${engagements.length}${hasMore ? "+" : ""} engagements`;
 
   function clearFilters() {
