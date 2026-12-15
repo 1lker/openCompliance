@@ -51,8 +51,10 @@ function isPerson(value: unknown): value is CommentPerson {
 
 function decodeComment(value: unknown): RecordComment {
   if (!isRecord(value) || !isId(value.id) || !(value.replyToId === null || isId(value.replyToId))
-    || !isPerson(value.author) || !isText(value.body)
-    || !isTimestamp(value.createdAt) || !Array.isArray(value.mentions) || !value.mentions.every(isPerson)
+    || !isPerson(value.author) || typeof value.deleted !== "boolean"
+    || !(value.deleted ? value.body === "" : isText(value.body))
+    || !isTimestamp(value.createdAt) || !(value.editedAt === null || isTimestamp(value.editedAt))
+    || !Array.isArray(value.mentions) || !value.mentions.every(isPerson)
     || typeof value.mentionOpen !== "boolean") {
     throw new CommentsScopeError();
   }
@@ -60,8 +62,10 @@ function decodeComment(value: unknown): RecordComment {
     id: value.id,
     replyToId: value.replyToId,
     author: value.author,
-    body: value.body,
+    body: value.body as string,
     createdAt: value.createdAt,
+    editedAt: value.editedAt,
+    deleted: value.deleted,
     mentions: value.mentions,
     mentionOpen: value.mentionOpen,
   };
@@ -201,6 +205,18 @@ export async function changeThreadResolution(
 ): Promise<CommentThread> {
   const body: Schemas["ThreadResolutionChange"] = { workspaceId: access.workspaceId, memberId: access.memberId };
   return decodeCommentThread(await post(`${commentsPath}/${encodeURIComponent(commentId)}/${change}`, body, signal));
+}
+
+/** Changes the text of a comment the signed-in member wrote; its mentions stay. */
+export async function editComment(access: WorkspaceAccess, commentId: string, text: string, signal: AbortSignal): Promise<RecordComment> {
+  const body: Schemas["CommentEdit"] = { workspaceId: access.workspaceId, memberId: access.memberId, body: text };
+  return decodeComment(await post(`${commentsPath}/${encodeURIComponent(commentId)}/edit`, body, signal));
+}
+
+/** Deletes a comment the signed-in member wrote: its text goes, and it stays only while replies stand under it. */
+export async function deleteComment(access: WorkspaceAccess, commentId: string, signal: AbortSignal): Promise<RecordComment> {
+  const body: Schemas["CommentDeletion"] = { workspaceId: access.workspaceId, memberId: access.memberId };
+  return decodeComment(await post(`${commentsPath}/${encodeURIComponent(commentId)}/delete`, body, signal));
 }
 
 /** A record's open threads as a register row fact, such as "2 open threads"; nothing when it has none. */

@@ -569,6 +569,18 @@ pub async fn callback(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    sqlx::query(
+        "INSERT INTO member_sign_in_factors (workspace_id, member_id, second_factor)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (workspace_id, member_id) DO UPDATE
+         SET second_factor = EXCLUDED.second_factor, signed_in_at = EXCLUDED.signed_in_at",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(identity.second_factor)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     access::event(
         &mut tx,
         &member.workspace_id,

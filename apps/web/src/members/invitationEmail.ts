@@ -18,7 +18,7 @@ async function loadAvailable(signal: AbortSignal): Promise<boolean> {
   return body.available;
 }
 
-async function sendInvitationEmail(code: string): Promise<void> {
+export async function sendInvitationEmail(code: string): Promise<void> {
   const response = await fetch(PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

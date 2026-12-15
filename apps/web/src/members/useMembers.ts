@@ -22,7 +22,7 @@ export const MEMBER_CHANGED = "member_changed";
 
 /** Why the server refused a member change, by error code. */
 export const memberRefusals: Readonly<Record<string, string>> = {
-  member_exists: "This member ID is already in use in this workspace.",
+  member_exists: "This person is already a member of this workspace, or has an invitation waiting.",
   last_operator: "The workspace needs at least one administrator. Give another operator Administrator permissions first.",
   role_unchanged: "This member already has that role.",
   identity_linked: "This identity or member is already linked.",
