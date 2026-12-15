@@ -555,7 +555,7 @@ export default function RemediationTaskDrawer({
     closeRemediationTask(access, task.id, note, withRequestTimeout(current.signal)).then(() => {
       setClosingByDecision(false);
       setCloseDecisionOpen(false);
-      onFixed("Task closed by decision.");
+      onFixed("Task closed by decision");
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       setClosingByDecision(false);
@@ -675,7 +675,8 @@ export default function RemediationTaskDrawer({
           {task.fixDocument && (
             <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
           )}
-          {fixFacts && verified && (
+          {/* A task a later run or a decision closed names that closure below, not a verifier of the fix. */}
+          {fixFacts && verified && task.closedBy !== "run" && task.closedBy !== "decision" && (
             <MetadataListItem label="Verified by">
               <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
             </MetadataListItem>

@@ -160,6 +160,56 @@ async fn a_failed_or_insufficient_check_leaves_the_request_waiting_and_a_passing
     assert_eq!(row["awaitingSubmission"], false, "{row}");
     assert_ne!(row["state"], "overdue", "{row}");
     assert_eq!(open_count().await, 0);
+
+    // A failed check linked after the passing one does not reopen the request: the passing
+    // evidence still stands for the period.
+    link_check(&fixture, control, "d", "failed", last.1).await;
+    let period = period_starting(&fixture.periods(control, "").await, last.0);
+    assert_eq!(period["request"]["covered"], true, "{period}");
+    assert!(participant_work().await.is_empty());
+    assert_eq!(open_count().await, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_job_asks_for_a_period_only_a_failed_check_covers_whenever_the_check_was_linked() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control(
+            "failed-first",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    let last = fixture.period("monthly", previous(fixture.today, 1)).await;
+    // A failed check for last month, linked before the job runs, still covers the period for
+    // freshness but does not stop the request a passing answer would.
+    link_check(&fixture, control, "e", "failed", last.1).await;
+    let period = period_starting(&fixture.periods(control, "").await, last.0);
+    assert_eq!(period["state"], "covered", "{period}");
+    assert!(period["request"].is_null(), "{period}");
+    assert_eq!(
+        job::run_for(&fixture.pool, Some(last.0), Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        1
+    );
+    let period = period_starting(&fixture.periods(control, "").await, last.0);
+    assert_eq!(period["request"]["covered"], false, "{period}");
+
+    // A passing check settles the period: the request closes and the next run asks for nothing.
+    link_check(&fixture, control, "f", "passed", last.1).await;
+    assert_eq!(
+        job::run_for(&fixture.pool, Some(last.0), Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        0
+    );
+    let period = period_starting(&fixture.periods(control, "").await, last.0);
+    assert_eq!(period["request"]["covered"], true, "{period}");
+    assert_eq!(fixture.request_rows(control).await, 1);
 }
 
 #[tokio::test]

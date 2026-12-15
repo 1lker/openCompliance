@@ -493,9 +493,9 @@ fn period_evidence_on(
 /// SQL: the one answer for the schedule period `range` (a daterange expression): `not_required`
 /// when the revision it is judged by ([`period_revision`]) asks for no recurring evidence,
 /// `covered` when evidence counts for it under [`period_evidence`], and `uncovered` otherwise.
-/// The period list, freshness (and so readiness and Needs attention) and the recurring-request
-/// job all read it: a period with no requirement is never a gap, never requested, and never
-/// counts as covered.
+/// The period list and freshness (and so readiness and Needs attention) read it, and the
+/// recurring-request job reads its passing form ([`passing_period_answer`]): a period with no
+/// requirement is never a gap, never requested, and never counts as covered.
 fn period_answer(workspace: &str, control: &str, range: &str) -> String {
     period_answer_on(workspace, control, range, OnDay::TODAY)
 }
@@ -514,6 +514,13 @@ pub(crate) fn period_answer_on(
 /// manual records, passing restore drills and pinned documents count as they do there. A person's
 /// evidence request for the period closes on this answer, never on [`period_answer`]: a failed or
 /// insufficient check still covers the period for freshness, but it never settles a request.
+///
+/// Each linked result counts on its own, so a later result does not undo an earlier one: a
+/// passing check keeps the request closed when a failed check for the same period is linked
+/// after it, because the passing evidence still stands for that period (a new period asks
+/// again). A passed custom-rule result keeps counting after its rule is no longer reported, as
+/// the result recorded when it ran. The recurring-request job reads the same answer, so a
+/// failed check linked before the period's request is created does not stop it.
 pub(crate) fn passing_period_answer(workspace: &str, control: &str, range: &str) -> String {
     period_answer_counting(
         workspace,

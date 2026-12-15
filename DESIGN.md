@@ -137,7 +137,7 @@ In short:
 
 No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40` and `WIDE_DRAWER_WIDTH`, which stops growing at the cap of 760 px so a peek on a large screen never covers the list titles beside it (the panel is 760 wide from 1520 px up). The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix). `PeekPanel` already fills it below 1024 px (`useIsCompact`).
 
-**Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
+**Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`, or, in a drawer that opens work on another record and is reached away from it, the record's title, as `Assign remediation` names the finding) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
 **Footer.** End-aligned (Drawer and Dialog docs: footer actions "aligned to the end"). The disabled-reason text has its own line above the buttons (`role="status"`), so a long reason never pushes a button onto a second row. The buttons are one row, in this order: `Cancel` (ghost), any secondary action (`Back` in a stepped drawer, `Save changes` beside `Approve`), the one primary. The primary is a verb plus object: `Save control`, `Add risk`, `Upload document`. Never `Submit`, never a secondary-styled submit.
 
@@ -474,7 +474,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | View | Primary | Notes |
 | --- | --- | --- |
 | Home, My work / queue, Activity | none | Rows carry their own action |
-| Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` in the `MoreMenu` |
+| Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` and `Place legal hold` in the `MoreMenu`, or as one secondary button when only one of them applies |
 | Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
 | Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
 | Controls / a control | `New control` / `Edit control` | The empty register also offers `Add starter controls`, secondary |
@@ -484,6 +484,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Policies / a policy | `New policy` / by state: `Submit for review`, `Review revision`, `New draft revision` | |
 | Audits / an engagement | `New engagement` / `Export handoff` | `Revoke access` in the menu. Reviewer: `Record disposition` on the item |
 | Findings / a finding | `New finding` (operator) / `Record report` (tester, by state); operator, by remediation state: `Assign remediation`, `Record fix` or `Verify fix`, the same in the finding's peek | `Edit finding` secondary (operator). `Send back` and `Replace fix` beside the Remediation region, `Change owner` in its menu |
+| A finding's Remediation tab | the record's header primary, by remediation state: `Assign remediation`, `Record fix` or `Verify fix` | The tab adds no primary of its own. `Send back` and `Replace fix` beside the Remediation region's heading, `Change owner` in its menu |
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
 | Tests | none | |
 | Members | `Add member` | |
