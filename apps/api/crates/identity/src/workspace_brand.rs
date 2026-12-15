@@ -354,7 +354,7 @@ mod tests {
             "https://",
             "https://user@northwind.example",
             "https://north wind.example",
-            "https://northwind.example/\n",
+            "https://northwind.example/a\nb",
         ] {
             assert!(website_value(Some(refused)).is_err(), "{refused}");
         }
