@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -9,7 +8,7 @@ import { controlRecordHref } from "../controls/links";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { ContentStack, Facts, Page, PageFailure, Region } from "../ui/layout";
+import { ContentStack, CursorPagination, Facts, Page, PageFailure, Region } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -231,8 +230,7 @@ export default function StatementDetail({
           activeControlId={controlPeekId}
           originLabel={statement.title}
           pagination={isPaged ? (
-            <Pagination
-              variant="none"
+            <CursorPagination
               label="Statement control pages"
               page={detail.page}
               hasMore={detail.hasMore}

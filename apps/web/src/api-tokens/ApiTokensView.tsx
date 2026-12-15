@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -12,6 +11,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFacts,
   InlineRow,
@@ -398,8 +398,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     />
   ) : undefined;
   const pagination = (vm.page > 1 || vm.hasMore) ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       page={vm.page}
       hasMore={vm.hasMore}
       onChange={vm.goTo}

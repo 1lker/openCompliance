@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
@@ -15,6 +14,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  CursorPagination,
   InlineFacts,
   ItemLines,
   Region,
@@ -320,8 +320,7 @@ function RestoreDrillsSectionInner({
   ];
 
   const pagination = page > 1 || hasMore ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       label="Restore drill pages"
       page={page}
       hasMore={hasMore}
