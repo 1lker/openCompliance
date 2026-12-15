@@ -18,6 +18,7 @@ use crate::{
 mod audit_requests;
 mod connectors;
 pub(crate) mod content;
+mod evidence_readiness;
 mod privacy;
 mod program;
 mod program_content;

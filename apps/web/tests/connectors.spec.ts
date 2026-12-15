@@ -1895,12 +1895,13 @@ test("searches connectors via URL ?q=, restores the filter across reload, and re
   await search.fill("zzzz-no-match");
   await expect(page).toHaveURL(/\/connectors\?q=zzzz-no-match$/);
   await expect(page.getByRole("heading", { name: "No connectors match" })).toBeVisible();
-  expect(await table.getByRole("columnheader").allInnerTexts()).toEqual(initialHeaders);
+  await expect(table.getByRole("columnheader")).toHaveCount(0);
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
 
   await expect(page).toHaveURL(/\/connectors$/);
   await expect(search).toHaveValue("");
   await expect(table.getByRole("row")).toHaveCount(1 + contractProviders.length);
+  expect(await table.getByRole("columnheader").allInnerTexts()).toEqual(initialHeaders);
 });
 
 test("pins active and zero-setup connectors first, filters by status and category, and inspects coverage in place", async ({ page }) => {

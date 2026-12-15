@@ -826,6 +826,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         data-oc-kind={kind}
         data-oc-row-hover={hasHover ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
+        data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
       >
         <WideRegisterProvider value={keepsWholeWords}>
           <Table<T>

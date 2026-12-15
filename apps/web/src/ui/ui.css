@@ -715,6 +715,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   border-end-end-radius: var(--radius-container);
 }
 
+/* An empty register shows its one empty line where the first row would be, with no column names above it. */
+.oc-register-table[data-oc-empty="true"] thead {
+  display: none;
+}
+
 /* A focused row title rings the whole row, in the row's own shape, instead of the title alone. */
 .oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td,
 .oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td {

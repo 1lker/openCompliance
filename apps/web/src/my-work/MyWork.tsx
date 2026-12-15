@@ -38,6 +38,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
+import { ParticipantProgress, useParticipantProgress } from "./ParticipantProgress";
 import { myWorkKeys } from "./queries";
 import {
   allWorkKinds,
@@ -471,6 +472,9 @@ export default function MyWork({
   const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
   const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
+  const showsProgress = access.role === "participant" && activeScope === "mine";
+  const progress = useParticipantProgress(access, showsProgress);
+  const hasProgressTiles = progress.policy !== null || progress.training !== null;
   const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -960,7 +964,7 @@ export default function MyWork({
     <EmptyState variant="first-use">No open work in this workspace.</EmptyState>
   ) : (
     <EmptyState variant="first-use">
-      Nothing is assigned to you.
+      {hasProgressTiles ? "Nothing is waiting for you." : "Nothing is assigned to you."}
       {nextStep && <> <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link></>}
     </EmptyState>
   );
@@ -1057,12 +1061,14 @@ export default function MyWork({
       type="overview"
       description={scopeDescription}
       headingRef={headingRef}
-      toolbar={filterBarNode}
+      toolbar={showsProgress ? undefined : filterBarNode}
       notice={notice}
       overlays={overlays}
       isBusy={isFetching}
     >
-      {!data ? (
+      {showsProgress && progress.isSettled && <ParticipantProgress progress={progress} />}
+      {showsProgress && progress.isSettled && filterBarNode}
+      {!data || !progress.isSettled ? (
         status === "error" ? (
           <PageFailure
             kind="load"
