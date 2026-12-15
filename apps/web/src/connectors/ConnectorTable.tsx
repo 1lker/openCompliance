@@ -373,7 +373,8 @@ export default function ConnectorTable({
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
   const rowItems = (row: ConnectorRow): MoreMenuProps["items"] => {
     const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
-    if (!onTurnOff || row.kind === "not_enabled" || !canTurnOff(row.provider)) return own;
+    // A row still reading its state offers nothing yet; one the server has not connected is turned off from its page.
+    if (!onTurnOff || row.kind === "not_enabled" || !canTurnOff(row.provider) || connectorRowHealth(row) === "loading") return own;
     return [
       ...own,
       ...(own.length > 0 ? [{ type: "divider" as const }] : []),

@@ -769,7 +769,7 @@ test("an administrator connects an unconnected connector from its page, and the 
       { key: "OPEN_COMPLIANCE_SLACK_TOKEN_FILE", value: "xoxp-example-token" },
     ],
   }]);
-  await expect(page.getByText("Slack settings saved. The server is connecting it.")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notifications" }).getByText("Slack settings saved. The server is connecting it.")).toBeVisible();
 });
 
 test("a saved key stays saved when its field is left empty, and a refusal says why the server did not start the connector", async ({ page }) => {
