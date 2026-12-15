@@ -49,6 +49,8 @@ const CLOUD_KMS: &str = "https://cloudkms.googleapis.com/v1";
 const BIGQUERY: &str = "https://bigquery.googleapis.com/bigquery/v2";
 const APP_ENGINE: &str = "https://appengine.googleapis.com/v1";
 const CONTAINER: &str = "https://container.googleapis.com/v1";
+const ESSENTIAL_CONTACTS: &str = "https://essentialcontacts.googleapis.com/v1";
+const SECURITY_CENTER_MANAGEMENT: &str = "https://securitycentermanagement.googleapis.com/v1";
 const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
 const ACCOUNT: &str = "deploy@northwind-prod-421.iam.gserviceaccount.com";
 
@@ -427,6 +429,36 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
     source.set(
         format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
         Ok(json!({ "listFindingsResults": [] })),
+    );
+    source.set(
+        format!(
+            "{ESSENTIAL_CONTACTS}/projects/{PROJECT_NUMBER}/contacts:compute?notificationCategories=ALL"
+        ),
+        Ok(json!({ "contacts": [{
+            "name": "organizations/1234/contacts/7",
+            "email": "security@northwind.example",
+            "notificationCategorySubscriptions": ["SECURITY", "TECHNICAL"],
+            "languageTag": "en",
+            "validationState": "VALID",
+            "validateTime": past_lock
+        }] })),
+    );
+    source.set(
+        format!(
+            "{SECURITY_CENTER_MANAGEMENT}/projects/{PROJECT}/locations/global/securityCenterServices"
+        ),
+        Ok(json!({ "securityCenterServices": [
+            {
+                "name": format!("projects/{PROJECT_NUMBER}/locations/global/securityCenterServices/event-threat-detection"),
+                "intendedEnablementState": "INHERITED",
+                "effectiveEnablementState": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT_NUMBER}/locations/global/securityCenterServices/vm-threat-detection"),
+                "intendedEnablementState": "ENABLED",
+                "effectiveEnablementState": "ENABLED"
+            }
+        ] })),
     );
     source.set(
         format!("{LOGGING}/projects/{PROJECT}/sinks"),
@@ -1662,6 +1694,9 @@ fn documented_non_data_gcp_role_permissions(role: &str) -> Option<&'static [&'st
             "cloudkms.cryptoKeys.list",
             "cloudkms.keyRings.getIamPolicy",
             "cloudkms.cryptoKeys.getIamPolicy",
+            "essentialcontacts.contacts.list",
+            "securitycentermanagement.securityCenterServices.list",
+            "compute.instances.list",
         ],
         "roles/osconfig.viewer" => &[
             "osconfig.vulnerabilityReports.list",
@@ -5145,6 +5180,7 @@ fn setup_script_and_connector_doc_list_critical_apis_role_and_settings() {
         "cloudfunctions.googleapis.com",
         "cloudkms.googleapis.com",
         "bigquery.googleapis.com",
+        "essentialcontacts.googleapis.com",
     ] {
         assert!(
             script.contains(required),
@@ -5330,7 +5366,7 @@ mod fake_google {
     pub(super) const VERIFY_KEY_FILE_NAME: &str = "sentinel-gcp-verify-key-5a1d9c.json";
     pub(super) const BAD_KEY_FILE_NAME: &str = "sentinel-gcp-bad-key-2e6f1b.json";
 
-    const HOSTS: [&str; 19] = [
+    const HOSTS: [&str; 21] = [
         "oauth2.googleapis.com",
         "iamcredentials.googleapis.com",
         "cloudresourcemanager.googleapis.com",
@@ -5350,6 +5386,8 @@ mod fake_google {
         "bigquery.googleapis.com",
         "appengine.googleapis.com",
         "container.googleapis.com",
+        "essentialcontacts.googleapis.com",
+        "securitycentermanagement.googleapis.com",
     ];
 
     #[derive(Clone, Debug)]
@@ -5812,9 +5850,15 @@ async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
         let (verify_projects, _) =
             verify_with(&google, &Scope::Projects(vec![PROJECT.into()])).await;
         let e8 = full_e8_settings();
+        // Resource Manager resolves the project number in a real run; Essential Contacts
+        // reads the project by it.
+        let numbered = Project {
+            number: Some(PROJECT_NUMBER.into()),
+            ..project()
+        };
         let snapshot = collect::snapshot(
             &google,
-            project(),
+            numbered,
             &mut AncestorPolicies::default(),
             e8.app_control_log_window_hours(),
             now(),

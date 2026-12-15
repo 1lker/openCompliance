@@ -30,6 +30,9 @@ pub(crate) const CLOUD_KMS: &str = "https://cloudkms.googleapis.com/v1";
 pub(crate) const BIGQUERY: &str = "https://bigquery.googleapis.com/bigquery/v2";
 pub(crate) const APP_ENGINE: &str = "https://appengine.googleapis.com/v1";
 pub(crate) const CONTAINER: &str = "https://container.googleapis.com/v1";
+pub(crate) const ESSENTIAL_CONTACTS: &str = "https://essentialcontacts.googleapis.com/v1";
+pub(crate) const SECURITY_CENTER_MANAGEMENT: &str =
+    "https://securitycentermanagement.googleapis.com/v1";
 
 /// Exact Google Cloud API hosts this connector may send bearer tokens to.
 const ALLOWED_HOSTS: &[&str] = &[
@@ -50,6 +53,8 @@ const ALLOWED_HOSTS: &[&str] = &[
     "bigquery.googleapis.com",
     "appengine.googleapis.com",
     "container.googleapis.com",
+    "essentialcontacts.googleapis.com",
+    "securitycentermanagement.googleapis.com",
 ];
 
 /// The read POST methods; any other POST is refused before it is sent.

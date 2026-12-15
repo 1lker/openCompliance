@@ -126,6 +126,10 @@ pub(crate) const GAP_LABELS: &[&str] = &[
     "Runtime unreadable",
     "Runtime end-of-support date not published",
     "Unmapped online service runtime",
+    // Security operations (`security_operations.rs`)
+    "Project number unknown",
+    "Threat detection service not listed",
+    "Threat detection state unknown",
 ];
 
 /// Closed list of passing, exempt, and informational observation labels trimmed first.
@@ -146,6 +150,9 @@ pub(crate) const PASSING_OR_INFO_LABELS: &[&str] = &[
     "Supported online service runtime",
     "No running VMs",
     "No Cloud Storage backup buckets",
+    "Security contact",
+    "Threat detection on",
+    "Running VMs",
 ];
 
 pub(crate) fn priority(obs: &Observation) -> Priority {

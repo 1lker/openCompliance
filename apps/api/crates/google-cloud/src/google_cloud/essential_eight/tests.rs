@@ -867,7 +867,7 @@ fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() 
 #[test]
 fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
     assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 15);
-    assert_eq!(RULES.len(), 32);
+    assert_eq!(RULES.len(), 34);
     assert_eq!(PARAMETERS.len(), 11);
     assert_eq!(JUDGES.len(), 11);
     assert_eq!(V1_RULES.len(), 10);
