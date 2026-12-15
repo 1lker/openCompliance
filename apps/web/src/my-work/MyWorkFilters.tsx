@@ -232,19 +232,20 @@ export function MyWorkFilterBar({
   const hasFilterControls = hasSecondaryControls || hasFilters;
   // Leave room for both selectors beside the scope tabs, including long kind names.
   const separateCounts = canManageTeam && !narrow && (compact || selectedKinds.length > 0);
+  const countRow = countNode && <Actions isFlush aria-label="Filter by urgency">{countNode}</Actions>;
   const filterBar = hasFilterControls ? (
     <FilterBar label="Filter work queue" count={separateCounts ? undefined : countNode}>
       {hasSecondaryControls && (narrow ? (
         <NarrowFilters activeCount={secondaryCount}>
-{secondaryControls}
-</NarrowFilters>
+          {secondaryControls}
+        </NarrowFilters>
       ) : secondaryControls)}
       {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
     </FilterBar>
-  ) : countNode;
+  ) : null;
 
   if (!canManageTeam) {
-    return filterBar ?? null;
+    return filterBar ?? countRow ?? null;
   }
 
   return (
@@ -256,7 +257,7 @@ export function MyWorkFilterBar({
         onSelect={(id) => onScopeChange(id as WorkScope)}
         end={filterBar}
       />
-      {separateCounts && countNode && <Actions isFlush aria-label="Filter by urgency">{countNode}</Actions>}
+      {(separateCounts || !hasFilterControls) && countRow}
     </>
   );
 }

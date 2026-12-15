@@ -2570,6 +2570,7 @@ test("moves focus to the page heading when a bulk update empties the queue and h
   }
 
   await expect(page.getByText("Everything has an owner.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Overdue 0" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Kind" })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeFocused();
 
