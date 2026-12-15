@@ -404,7 +404,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(
       "pack", "tab", "section", "requirement", "starter", "missing", "period", "state", "q",
       "baseline", "level", "riskClass", "role", "specificationType", "appliesFrom",
-      "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId", "statement", "peek",
+      "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId", "statement", "peek", "page", "historyPage",
     ),
     ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
   });

@@ -6773,6 +6773,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/iso-27001/registers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIsmsRegister"];
+        put?: never;
+        post: operations["createIsmsRegisterRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/registers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reviseIsmsRegisterRecord"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/iso-27001/soa-versions": {
         parameters: {
             query?: never;
@@ -21329,6 +21361,18 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
+        /** @description One framework entry of a settings update. */
+        FrameworkSetting: {
+            /** @description A currently published Trust Center document; omitted or null cites none. */
+            certificateId?: string | null;
+            packId: string;
+            status?: components["schemas"]["FrameworkStatus"] | null;
+        };
+        /**
+         * @description What the organisation states about a framework on its public page.
+         * @enum {string}
+         */
+        FrameworkStatus: "in_progress" | "compliant";
         /**
          * @description The three compliance frameworks extracted from Prowler's `unmapped.compliance` tags
          *     as operator-confirmable suggestions.
@@ -23982,6 +24026,44 @@ export interface components {
         };
         /** @enum {string} */
         IsmsObjectiveStatus: "active" | "met" | "retired";
+        IsmsRegisterControl: {
+            id: string;
+            title: string;
+        };
+        /** @enum {string} */
+        IsmsRegisterKind: "context" | "parties" | "roles" | "metrics";
+        IsmsRegisterPage: {
+            access: components["schemas"]["Member"];
+            hasMore: boolean;
+            records: components["schemas"]["IsmsRegisterRevision"][];
+        };
+        IsmsRegisterReceipt: {
+            access: components["schemas"]["Member"];
+            id: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        IsmsRegisterRevision: {
+            actor: components["schemas"]["PersonRef"];
+            controls: components["schemas"]["IsmsRegisterControl"][];
+            details: string;
+            id: string;
+            kind: components["schemas"]["IsmsRegisterKind"];
+            overdue: boolean;
+            owner: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            recordedAt: string;
+            response: string;
+            reviewNote: string | null;
+            /** Format: date */
+            reviewOn: string;
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["IsmsRegisterStatus"];
+            title: string;
+        };
+        /** @enum {string} */
+        IsmsRegisterStatus: "draft" | "active" | "retired";
         IsmsReviewerDisposition: {
             assuranceType: string;
             disposition: components["schemas"]["RecordedDisposition"];
@@ -31116,9 +31198,19 @@ export interface components {
             /** @description Trust Center heading. */
             title: string;
         };
+        /** @description The published document a framework's status cites, as visitors see it. */
+        PublicCertificate: {
+            access: components["schemas"]["TrustCenterDocumentAccess"];
+            /** @description Anonymous download path; null for a document shared on request. */
+            downloadPath: string | null;
+            id: string;
+            title: string;
+        };
         /** @description One active framework as the public page names it. */
         PublicFramework: {
+            certificate: components["schemas"]["PublicCertificate"] | null;
             name: string;
+            status: components["schemas"]["FrameworkStatus"] | null;
         };
         /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
@@ -31131,11 +31223,16 @@ export interface components {
         };
         /** @description Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors. */
         PublicTrustCenter: {
+            /** @description Address visitors write to with security questions. */
+            contactEmail: string | null;
             documents: components["schemas"]["PublicTrustCenterDocument"][];
             /** @description Active frameworks, listed only when the workspace chose to show them. */
             frameworks: components["schemas"]["PublicFramework"][];
+            links: components["schemas"]["TrustCenterLink"][];
             /** @description Whether a visitor must accept confidentiality terms before opening documents shared on request. */
             ndaRequired: boolean;
+            /** @description The organisation's privacy notice. */
+            privacyUrl: string | null;
             slug: string;
             subprocessors: components["schemas"]["PublicSubprocessor"][];
             subprocessorsEnabled: boolean;
@@ -37383,6 +37480,8 @@ export interface components {
         };
         /** @description An access request as operators see it. */
         TrustCenterAccessRequest: {
+            /** @description The work domain that approved the request on arrival; null when a member decided it. */
+            autoApprovedDomain: string | null;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -37476,13 +37575,33 @@ export interface components {
          * @enum {string}
          */
         TrustCenterDocumentStatus: "published" | "withdrawn";
+        /** @description An active framework with what the public page says about it, as operators see it. */
+        TrustCenterFramework: {
+            /** @description Trust Center publication that proves the status; null when none is chosen. */
+            certificateId: string | null;
+            name: string;
+            packId: string;
+            status: components["schemas"]["FrameworkStatus"] | null;
+        };
+        /** @description One link the organisation lists on its Trust Center, such as a status page. */
+        TrustCenterLink: {
+            /** @description Up to 160 characters, one line. */
+            label: string;
+            /** @description An `https://` address. */
+            url: string;
+        };
         /** @description Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview. */
         TrustCenterOverview: {
             access: components["schemas"]["Member"];
             documentStorageAvailable: boolean;
             documents: components["schemas"]["TrustCenterDocument"][];
-            /** @description Active frameworks the public page lists when `settings.frameworksEnabled` is on. */
-            frameworks: components["schemas"]["PublicFramework"][];
+            /** @description Whether the server can email an access link, which approving by domain needs. */
+            emailAvailable: boolean;
+            /**
+             * @description Active frameworks the public page lists when `settings.frameworksEnabled` is on, with the
+             *     status and certificate it shows for each.
+             */
+            frameworks: components["schemas"]["TrustCenterFramework"][];
             /**
              * Format: int64
              * @description Access requests waiting for a decision.
@@ -37502,8 +37621,17 @@ export interface components {
              * @description Days an approved access request stays open, unless the approver picks another length.
              */
             accessDays: number;
+            /**
+             * @description Work domains whose access requests are approved on arrival and their link emailed. Used
+             *     only while the server can send email.
+             */
+            autoApproveDomains: string[];
+            /** @description Address visitors write to with security questions. */
+            contactEmail: string | null;
             /** @description Whether the public page lists the workspace's active frameworks. */
             frameworksEnabled: boolean;
+            /** @description The organisation's own links, in the order the page lists them. */
+            links: components["schemas"]["TrustCenterLink"][];
             /** @description Confidentiality terms a visitor accepts before opening documents shared on request. */
             ndaText: string | null;
             /**
@@ -37511,6 +37639,8 @@ export interface components {
              * @description Version of `ndaText`; it goes up each time the text changes.
              */
             ndaVersion: number | null;
+            /** @description The organisation's privacy notice. */
+            privacyUrl: string | null;
             /**
              * @description The public page's address: the Trust Center site's origin when this workspace is the one
              *     `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`.
@@ -37913,14 +38043,27 @@ export interface components {
              * @description Days an approved request stays open by default, 1 to 365; omitted preserves the current length.
              */
             accessDays?: number | null;
+            /** @description The full list of work domains approved on arrival; omitted preserves it. */
+            autoApproveDomains?: string[] | null;
+            /** @description Address visitors write to; null or blank removes it, omitted preserves it. */
+            contactEmail?: string | null;
+            /**
+             * @description What the page says about each active framework; omitted preserves it. A framework left out
+             *     is listed by name only.
+             */
+            frameworks?: components["schemas"]["FrameworkSetting"][] | null;
             /** @description Whether the public page lists active frameworks; omitted preserves the current choice. */
             frameworksEnabled?: boolean | null;
+            /** @description The full list of links, in order; omitted preserves it. */
+            links?: components["schemas"]["TrustCenterLink"][] | null;
             memberId: string;
             /**
              * @description Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted
              *     preserves them. A changed text becomes a new version.
              */
             ndaText?: string | null;
+            /** @description An `https://` privacy notice; null or blank removes it, omitted preserves it. */
+            privacyUrl?: string | null;
             subprocessorsEnabled: boolean;
             /** @description Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it. */
             summary?: string | null;
@@ -38898,6 +39041,11 @@ export interface components {
          * @enum {string}
          */
         WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training";
+        WorkCheckAccount: {
+            provider: components["schemas"]["ConnectorProvider"];
+            targetId: string;
+            targetName: string;
+        };
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -38934,6 +39082,7 @@ export interface components {
             canAssignOwner?: boolean;
             /** @description True when a program manager can move this row's due date in bulk. */
             canMoveDueDate?: boolean;
+            checkAccount?: components["schemas"]["WorkCheckAccount"] | null;
             checkId: string | null;
             /** @description True when a remediation task's connector is currently disconnected, so proof cannot arrive until it reconnects. */
             connectorDisconnected?: boolean;
@@ -39091,6 +39240,29 @@ export interface components {
         WriteBinding: {
             memberId: string;
             requestId: string;
+            workspaceId: string;
+        };
+        WriteIsmsRegister: {
+            /** @description Business impact, requirements, responsibilities or measurement method. */
+            details: string;
+            /**
+             * Format: int32
+             * @description Omit for a new record. Required for every subsequent change.
+             */
+            expectedRevision?: number | null;
+            kind: components["schemas"]["IsmsRegisterKind"];
+            linkedControlIds: string[];
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            /** @description Planned response, commitments, competence or target and frequency. */
+            response: string;
+            /** @description Supply on a review to record a decision alongside the new snapshot. */
+            reviewNote?: string | null;
+            /** Format: date */
+            reviewOn: string;
+            status: components["schemas"]["IsmsRegisterStatus"];
+            title: string;
             workspaceId: string;
         };
     };
@@ -73798,6 +73970,247 @@ export interface operations {
                 };
             };
             /** @description ISO 27001 ISMS readiness could not be computed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listIsmsRegister: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["IsmsRegisterKind"];
+                /** @description Record ID for revision history */
+                history?: string;
+                /** @description Zero-based page */
+                page?: number;
+                q?: string;
+                status?: components["schemas"]["IsmsRegisterStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current records or a record's revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterPage"];
+                };
+            };
+            /** @description Invalid filters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createIsmsRegisterRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteIsmsRegister"];
+            };
+        };
+        responses: {
+            /** @description Request replayed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterReceipt"];
+                };
+            };
+            /** @description Record created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterReceipt"];
+                };
+            };
+            /** @description Invalid record */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owner or control unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviseIsmsRegisterRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Register record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteIsmsRegister"];
+            };
+        };
+        responses: {
+            /** @description Edit or review recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterReceipt"];
+                };
+            };
+            /** @description Invalid revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record, owner or control unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision changed or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;

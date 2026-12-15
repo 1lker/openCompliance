@@ -42915,6 +42915,324 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/iso-27001/registers": {
+      "get": {
+        "tags": [
+          "isms_registers"
+        ],
+        "operationId": "listIsmsRegister",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IsmsRegisterKind"
+            }
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "description": "Record ID for revision history",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Zero-based page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/IsmsRegisterStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current records or a record's revisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "isms_registers"
+        ],
+        "operationId": "createIsmsRegisterRecord",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteIsmsRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owner or control unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/registers/{id}": {
+      "put": {
+        "tags": [
+          "isms_registers"
+        ],
+        "operationId": "reviseIsmsRegisterRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Register record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteIsmsRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Edit or review recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record, owner or control unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/iso-27001/soa-versions": {
       "get": {
         "tags": [
@@ -111546,6 +111864,44 @@
           }
         }
       },
+      "FrameworkSetting": {
+        "type": "object",
+        "description": "One framework entry of a settings update.",
+        "required": [
+          "packId"
+        ],
+        "properties": {
+          "certificateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A currently published Trust Center document; omitted or null cites none."
+          },
+          "packId": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "FrameworkStatus": {
+        "type": "string",
+        "description": "What the organisation states about a framework on its public page.",
+        "enum": [
+          "in_progress",
+          "compliant"
+        ]
+      },
       "FrameworkTagKind": {
         "type": "string",
         "description": "The three compliance frameworks extracted from Prowler's `unmapped.compliance` tags\nas operator-confirmable suggestions.",
@@ -120903,6 +121259,152 @@
         "enum": [
           "active",
           "met",
+          "retired"
+        ]
+      },
+      "IsmsRegisterControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IsmsRegisterKind": {
+        "type": "string",
+        "enum": [
+          "context",
+          "parties",
+          "roles",
+          "metrics"
+        ]
+      },
+      "IsmsRegisterPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "records",
+          "hasMore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsRegisterRevision"
+            }
+          }
+        }
+      },
+      "IsmsRegisterReceipt": {
+        "type": "object",
+        "required": [
+          "access",
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IsmsRegisterRevision": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "kind",
+          "title",
+          "details",
+          "response",
+          "owner",
+          "reviewOn",
+          "status",
+          "controls",
+          "overdue",
+          "reviewNote",
+          "actor",
+          "recordedAt"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsRegisterControl"
+            }
+          },
+          "details": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "response": {
+            "type": "string"
+          },
+          "reviewNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IsmsRegisterStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IsmsRegisterStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "active",
           "retired"
         ]
       },
@@ -146596,15 +147098,65 @@
           }
         }
       },
+      "PublicCertificate": {
+        "type": "object",
+        "description": "The published document a framework's status cites, as visitors see it.",
+        "required": [
+          "id",
+          "title",
+          "access",
+          "downloadPath"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/TrustCenterDocumentAccess"
+          },
+          "downloadPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Anonymous download path; null for a document shared on request."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PublicFramework": {
         "type": "object",
         "description": "One active framework as the public page names it.",
         "required": [
-          "name"
+          "name",
+          "status",
+          "certificate"
         ],
         "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublicCertificate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -146640,9 +147192,19 @@
           "subprocessorsEnabled",
           "subprocessors",
           "frameworks",
-          "ndaRequired"
+          "ndaRequired",
+          "contactEmail",
+          "privacyUrl",
+          "links"
         ],
         "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to with security questions."
+          },
           "documents": {
             "type": "array",
             "items": {
@@ -146656,9 +147218,22 @@
             },
             "description": "Active frameworks, listed only when the workspace chose to show them."
           },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            }
+          },
           "ndaRequired": {
             "type": "boolean",
             "description": "Whether a visitor must accept confidentiality terms before opening documents shared on request."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's privacy notice."
           },
           "slug": {
             "type": "string"
@@ -168163,6 +168738,7 @@
           "requestedAt",
           "decidedAt",
           "decidedBy",
+          "autoApprovedDomain",
           "declineReason",
           "expiresAt",
           "linkIssuedAt",
@@ -168176,6 +168752,13 @@
           "lastDownloadedAt"
         ],
         "properties": {
+          "autoApprovedDomain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The work domain that approved the request on arrival; null when a member decided it."
+          },
           "decidedAt": {
             "type": [
               "string",
@@ -168474,6 +169057,60 @@
           "withdrawn"
         ]
       },
+      "TrustCenterFramework": {
+        "type": "object",
+        "description": "An active framework with what the public page says about it, as operators see it.",
+        "required": [
+          "packId",
+          "name",
+          "status",
+          "certificateId"
+        ],
+        "properties": {
+          "certificateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trust Center publication that proves the status; null when none is chosen."
+          },
+          "name": {
+            "type": "string"
+          },
+          "packId": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TrustCenterLink": {
+        "type": "object",
+        "description": "One link the organisation lists on its Trust Center, such as a status page.",
+        "required": [
+          "label",
+          "url"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Up to 160 characters, one line."
+          },
+          "url": {
+            "type": "string",
+            "description": "An `https://` address."
+          }
+        },
+        "additionalProperties": false
+      },
       "TrustCenterOverview": {
         "type": "object",
         "description": "Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview.",
@@ -168486,7 +169123,8 @@
           "withdrawnCount",
           "subprocessors",
           "frameworks",
-          "pendingRequestCount"
+          "pendingRequestCount",
+          "emailAvailable"
         ],
         "properties": {
           "access": {
@@ -168501,12 +169139,16 @@
               "$ref": "#/components/schemas/TrustCenterDocument"
             }
           },
+          "emailAvailable": {
+            "type": "boolean",
+            "description": "Whether the server can email an access link, which approving by domain needs."
+          },
           "frameworks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PublicFramework"
+              "$ref": "#/components/schemas/TrustCenterFramework"
             },
-            "description": "Active frameworks the public page lists when `settings.frameworksEnabled` is on."
+            "description": "Active frameworks the public page lists when `settings.frameworksEnabled` is on, with the\nstatus and certificate it shows for each."
           },
           "pendingRequestCount": {
             "type": "integer",
@@ -168545,6 +169187,10 @@
           "ndaText",
           "ndaVersion",
           "accessDays",
+          "contactEmail",
+          "privacyUrl",
+          "links",
+          "autoApproveDomains",
           "updatedAt",
           "updatedBy"
         ],
@@ -168554,9 +169200,30 @@
             "format": "int32",
             "description": "Days an approved access request stays open, unless the approver picks another length."
           },
+          "autoApproveDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Work domains whose access requests are approved on arrival and their link emailed. Used\nonly while the server can send email."
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to with security questions."
+          },
           "frameworksEnabled": {
             "type": "boolean",
             "description": "Whether the public page lists the workspace's active frameworks."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            },
+            "description": "The organisation's own links, in the order the page lists them."
           },
           "ndaText": {
             "type": [
@@ -168572,6 +169239,13 @@
             ],
             "format": "int32",
             "description": "Version of `ndaText`; it goes up each time the text changes."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's privacy notice."
           },
           "publicUrl": {
             "type": "string",
@@ -170008,12 +170682,49 @@
             "format": "int32",
             "description": "Days an approved request stays open by default, 1 to 365; omitted preserves the current length."
           },
+          "autoApproveDomains": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The full list of work domains approved on arrival; omitted preserves it."
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to; null or blank removes it, omitted preserves it."
+          },
+          "frameworks": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FrameworkSetting"
+            },
+            "description": "What the page says about each active framework; omitted preserves it. A framework left out\nis listed by name only."
+          },
           "frameworksEnabled": {
             "type": [
               "boolean",
               "null"
             ],
             "description": "Whether the public page lists active frameworks; omitted preserves the current choice."
+          },
+          "links": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            },
+            "description": "The full list of links, in order; omitted preserves it."
           },
           "memberId": {
             "type": "string"
@@ -170024,6 +170735,13 @@
               "null"
             ],
             "description": "Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted\npreserves them. A changed text becomes a new version."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` privacy notice; null or blank removes it, omitted preserves it."
           },
           "subprocessorsEnabled": {
             "type": "boolean"
@@ -173738,6 +174456,25 @@
           "complete_training"
         ]
       },
+      "WorkCheckAccount": {
+        "type": "object",
+        "required": [
+          "provider",
+          "targetId",
+          "targetName"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          }
+        }
+      },
       "WorkGroup": {
         "type": "object",
         "required": [
@@ -173834,6 +174571,17 @@
           "canMoveDueDate": {
             "type": "boolean",
             "description": "True when a program manager can move this row's due date in bulk."
+          },
+          "checkAccount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkCheckAccount",
+                "description": "Recorded connector target for a check result visible to a Tests reader."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "checkId": {
             "type": [
@@ -174247,6 +174995,80 @@
             "type": "string"
           }
         }
+      },
+      "WriteIsmsRegister": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "kind",
+          "title",
+          "details",
+          "response",
+          "ownerMemberId",
+          "reviewOn",
+          "status",
+          "linkedControlIds"
+        ],
+        "properties": {
+          "details": {
+            "type": "string",
+            "description": "Business impact, requirements, responsibilities or measurement method."
+          },
+          "expectedRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Omit for a new record. Required for every subsequent change."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "linkedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string",
+            "description": "Planned response, commitments, competence or target and frequency."
+          },
+          "reviewNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Supply on a review to record a decision alongside the new snapshot."
+          },
+          "reviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IsmsRegisterStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

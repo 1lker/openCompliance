@@ -39,7 +39,7 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
         .map(|&(clause, title)| {
             let readiness_state =
                 computed.and_then(|comp| comp.requirements_by_identifier.get(clause).copied());
-            let (metrics, links) = match clause {
+            let (metrics, mut links) = match clause {
                 "4" => (
                     vec![
                         ClauseMetric {
@@ -254,6 +254,23 @@ pub(super) fn build_clauses(input: ClauseInputs<'_>) -> Vec<IsmsClauseStatus> {
                 ),
                 _ => (Vec::new(), Vec::new()),
             };
+            let mut register = |kind: &str, label: &str, count| {
+                links.push(ClauseRegisterLink {
+                    label: label.to_owned(),
+                    view: "iso27001-register".to_owned(),
+                    section: Some(kind.to_owned()),
+                    count,
+                });
+            };
+            match clause {
+                "4" => {
+                    register("context", "Context issues", counts.context_count);
+                    register("parties", "Interested parties", counts.parties_count);
+                }
+                "5" | "7" => register("roles", "Roles and competence", counts.roles_count),
+                "9" => register("metrics", "Measurement metrics", counts.metrics_count),
+                _ => {}
+            }
             IsmsClauseStatus {
                 clause: clause.to_owned(),
                 title: title.to_owned(),

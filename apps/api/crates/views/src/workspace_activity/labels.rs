@@ -687,6 +687,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("isms_register_recorded", "ISMS register recorded"),
     (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
@@ -898,7 +899,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0305_asset_inventory.sql");
+        include_str!("../../../../migrations/0306_asset_inventory.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
