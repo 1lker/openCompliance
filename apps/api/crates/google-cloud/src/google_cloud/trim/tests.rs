@@ -95,6 +95,7 @@ fn empty_snapshot() -> Snapshot {
         bq_dataset_details: Vec::new(),
         essential_contacts: Listing::default(),
         scc_services: Listing::default(),
+        scc_threat_findings: Listing::default(),
     }
 }
 
@@ -111,6 +112,11 @@ fn full_e8_settings() -> EssentialEightSettings {
         .with_app_control_log_window_hours(24)
         .with_backup_buckets(&["northwind-backups"])
         .with_bucket_min_backup_retention_days(30)
+        .with_triage_min_severity("low")
+        .with_critical_triage_sla_hours(4)
+        .with_high_triage_sla_hours(24)
+        .with_medium_triage_sla_hours(72)
+        .with_low_triage_sla_hours(168)
 }
 
 fn evaluate_rule(
@@ -361,6 +367,10 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "Project number unknown",
         "Threat detection service not listed",
         "Threat detection state unknown",
+        "No threat detector on",
+        "Unmapped threat severity",
+        "Threat finding time unreadable",
+        "Triage setting unset",
     ];
     for label in expected_gap_labels {
         assert_eq!(
@@ -390,6 +400,9 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "Security contact",
         "Threat detection on",
         "Running VMs",
+        "Threat detectors on",
+        "No open threat findings",
+        "Open threat findings",
     ];
     for label in expected_passing_labels {
         assert_eq!(
@@ -416,6 +429,7 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "Security contact not valid",
         "No valid security contact",
         "Threat detection off",
+        "Overdue threat finding",
         "Future unknown failing label",
     ] {
         assert_eq!(
@@ -1769,7 +1783,44 @@ fn run_group_c_security_operations_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    assert_eq!(verified_rules.len(), 2);
+    // #35: SCC_THREAT_FINDINGS_TRIAGED (400 overdue threat findings with long names + gap)
+    {
+        let mut snap = empty_snapshot();
+        snap.scc_services.items.push(json!({
+            "name": "projects/415104041262/locations/global/securityCenterServices/event-threat-detection",
+            "effectiveEnablementState": "ENABLED"
+        }));
+        let created = (run_time() - chrono::Duration::days(30)).to_rfc3339();
+        for i in 0..400 {
+            snap.scc_threat_findings.items.push(json!({
+                "finding": {
+                    "name": format!("projects/{PROJECT}/sources/1/locations/global/findings/{LONG_NAME_PAD}-{i:03}"),
+                    "category": "Execution: Suspicious Process",
+                    "severity": "HIGH",
+                    "state": "ACTIVE",
+                    "mute": "UNMUTED",
+                    "findingClass": "THREAT",
+                    "resourceName": format!("//compute.googleapis.com/projects/{PROJECT}/zones/{LOCATION}-a/instances/vm-{LONG_NAME_PAD}-{i:03}"),
+                    "createTime": created
+                }
+            }));
+        }
+        snap.scc_threat_findings
+            .gaps
+            .push(SourceError::PaginationGap);
+        let res = evaluate_rule(rules::SCC_THREAT_FINDINGS_TRIAGED, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert!(count_omitted_rows(&res) >= 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Overdue threat finding")
+        );
+        record_verified_rule(&mut verified_rules, &res);
+    }
+
+    assert_eq!(verified_rules.len(), 3);
     verified_rules
 }
 
@@ -1780,7 +1831,7 @@ fn group_c_verified_rules() -> &'static BTreeSet<&'static str> {
 
 #[test]
 fn security_operations_rules_fit_retain_gaps_and_replay() {
-    assert_eq!(group_c_verified_rules().len(), 2);
+    assert_eq!(group_c_verified_rules().len(), 3);
 }
 
 #[test]

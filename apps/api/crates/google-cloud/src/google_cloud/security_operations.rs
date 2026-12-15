@@ -27,6 +27,15 @@ const SECURITY_CATEGORIES: &[&str] = &["SECURITY", "ALL"];
 const EVENT_THREAT_DETECTION: &str = "event-threat-detection";
 /// The Security Command Center service that scans running Compute Engine VMs for threats.
 const VM_THREAT_DETECTION: &str = "vm-threat-detection";
+/// The Security Command Center service that watches GKE nodes and containers for threats.
+const CONTAINER_THREAT_DETECTION: &str = "container-threat-detection";
+
+/// The Security Command Center threat detectors, by service name and display name.
+const THREAT_DETECTORS: &[(&str, &str)] = &[
+    (EVENT_THREAT_DETECTION, "Event Threat Detection"),
+    (VM_THREAT_DETECTION, "VM Threat Detection"),
+    (CONTAINER_THREAT_DETECTION, "Container Threat Detection"),
+];
 
 // =========================================================================
 // Rule identities
@@ -191,6 +200,23 @@ fn service_state<'a>(snapshot: &'a Snapshot, service: &str) -> Option<&'a Value>
             .and_then(|name| name.trim().rsplit('/').next())
             .is_some_and(|last| last.eq_ignore_ascii_case(service))
     })
+}
+
+/// The display names of the threat detectors whose effective state is `ENABLED`.
+pub(crate) fn enabled_threat_detectors(snapshot: &Snapshot) -> Vec<&'static str> {
+    THREAT_DETECTORS
+        .iter()
+        .filter(|(service, _)| {
+            service_state(snapshot, service).is_some_and(|item| {
+                item["effectiveEnablementState"]
+                    .as_str()
+                    .and_then(normalize_enum_upper)
+                    .as_deref()
+                    == Some("ENABLED")
+            })
+        })
+        .map(|(_, display)| *display)
+        .collect()
 }
 
 enum ServiceVerdict {

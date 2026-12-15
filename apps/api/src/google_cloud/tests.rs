@@ -52,6 +52,7 @@ const CONTAINER: &str = "https://container.googleapis.com/v1";
 const ESSENTIAL_CONTACTS: &str = "https://essentialcontacts.googleapis.com/v1";
 const SECURITY_CENTER_MANAGEMENT: &str = "https://securitycentermanagement.googleapis.com/v1";
 const SCC_VULNERABILITY_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22VULNERABILITY%22";
+const SCC_THREAT_FILTER_QUERY: &str = "filter=state%3D%22ACTIVE%22%20AND%20NOT%20mute%3D%22MUTED%22%20AND%20findingClass%3D%22THREAT%22";
 const ACCOUNT: &str = "deploy@northwind-prod-421.iam.gserviceaccount.com";
 
 #[derive(Default)]
@@ -155,6 +156,11 @@ fn full_e8_settings() -> EssentialEightSettings {
         .with_app_control_log_window_hours(24)
         .with_backup_buckets(&["northwind-invoices"])
         .with_bucket_min_backup_retention_days(30)
+        .with_triage_min_severity("low")
+        .with_critical_triage_sla_hours(4)
+        .with_high_triage_sla_hours(24)
+        .with_medium_triage_sla_hours(72)
+        .with_low_triage_sla_hours(168)
 }
 
 /// A project where every test passes at `reference`.
@@ -429,6 +435,21 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
     source.set(
         format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"),
         Ok(json!({ "listFindingsResults": [] })),
+    );
+    source.set(
+        format!("{SECURITY_CENTER}/projects/{PROJECT}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"),
+        Ok(json!({ "listFindingsResults": [{
+            "finding": {
+                "name": format!("projects/{PROJECT}/sources/2/locations/global/findings/t1"),
+                "category": "Persistence: IAM Anomalous Grant",
+                "resourceName": format!("//cloudresourcemanager.googleapis.com/projects/{PROJECT}"),
+                "state": "ACTIVE",
+                "mute": "UNMUTED",
+                "findingClass": "THREAT",
+                "severity": "HIGH",
+                "createTime": recent_2h
+            }
+        }] })),
     );
     source.set(
         format!(
@@ -714,6 +735,9 @@ fn unreadable(source: &mut Recorded, id: &str) {
         format!(
             "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_VULNERABILITY_FILTER_QUERY}"
         ),
+        format!(
+            "{SECURITY_CENTER}/projects/{id}/sources/-/locations/-/findings?{SCC_THREAT_FILTER_QUERY}"
+        ),
         format!("{LOGGING}/projects/{id}/sinks"),
         format!("{CLOUD_FUNCTIONS}/projects/{id}/locations/-/functions"),
         format!("{CLOUD_FUNCTIONS_V1}/projects/{id}/locations/-/functions"),
@@ -807,7 +831,7 @@ async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
         assert_eq!(result.collection().target.id, PROJECT);
         assert_eq!(result.collection().target.name, "Northwind production");
     }
-    // Under default (unset) Essential Eight test settings, the 8 non-EOL parameterized rules read
+    // Under default (unset) Essential Eight test settings, the 9 non-EOL parameterized rules read
     // insufficient evidence rather than inventing defaults, while the 2 EOL rules evaluate against
     // the shipped lifecycle catalog by default.
     let defaults = run(&compliant(), &Parameters::default()).await;
@@ -820,6 +844,7 @@ async fn a_compliant_project_passes_every_test_with_one_check_per_test() {
         rules::BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
         rules::CLOUD_LOGGING_APP_CONTROL_EVENTS,
         rules::STORAGE_BUCKET_LOCK_IMMUTABILITY,
+        rules::SCC_THREAT_FINDINGS_TRIAGED,
     ] {
         assert_eq!(
             outcome_of(&defaults, rule).0,
