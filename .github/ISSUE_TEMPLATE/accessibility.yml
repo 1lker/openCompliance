@@ -1,0 +1,48 @@
+name: Accessibility barrier
+description: Something is hard or impossible to use with a keyboard, screen reader, zoom, high contrast or another setup.
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us. See [ACCESSIBILITY.md](https://github.com/1lker/openCompliance/blob/main/ACCESSIBILITY.md) for what we aim for and what we check today.
+        Please remove secrets, customer data and personal data from everything you paste.
+  - type: input
+    id: where
+    attributes:
+      label: Page or task
+      description: Where it happened, and what you were trying to do.
+      placeholder: Evidence, opening a check from the list
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: impact
+    attributes:
+      label: How much does it block you?
+      options:
+        - I cannot finish the task
+        - I can finish it, but with real difficulty
+        - It is annoying, but I can work around it
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Browser and assistive technology
+      description: With versions if you know them. For example a screen reader, magnifier, voice control, keyboard only, 200% zoom or high contrast mode.
+      placeholder: Firefox 133 with NVDA 2024.4 on Windows 11
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Open Compliance version
+      description: Optional. Release, image tag or commit.
+      placeholder: v0.3.0
