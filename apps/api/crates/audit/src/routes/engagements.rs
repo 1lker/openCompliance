@@ -4,7 +4,7 @@ use axum::extract::DefaultBodyLimit;
 use open_compliance_core::access::Role;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
-use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes, MANAGE_PROGRAM};
+use open_compliance_core::route_guard::{self, ADMINISTER, Admits, ApiRoutes, MANAGE_PROGRAM};
 
 use crate::{audit_engagement, handoff_package};
 
@@ -315,6 +315,48 @@ pub(super) fn routes() -> ApiRoutes {
             .delete(
                 Members(MANAGE_PROGRAM),
                 audit_engagement::risk_snapshots::remove,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/populations",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::populations::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::populations::generate,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/populations/{population_id}",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::populations::read,
+            ),
+        )
+        .route(
+            "/audit-engagements/{id}/populations/{population_id}/release",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::populations::release,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/audit-engagements/{id}/populations/{population_id}/draws",
+            route_guard::post(
+                Members(Admits::external(&[Role::Reviewer])),
+                audit_engagement::populations::draw_samples,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/audit-engagements/{id}/populations/{population_id}/export",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::populations::export,
             ),
         )
 }

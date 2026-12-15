@@ -5,7 +5,7 @@ name: Scorecard
 # Scheduled scans run only on the public upstream repository, where standard runners are free.
 on:
   schedule:
-    - cron: "23 5 * * 2"
+    - cron: "25 5 * * 2"
   branch_protection_rule:
   workflow_dispatch:
 

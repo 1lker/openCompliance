@@ -13,6 +13,7 @@ import {
   routeOperatorSession,
 } from "./support/githubRepositories";
 import { routeQuietGitHubRegions } from "./support/githubPage";
+import { expectBlockedWithDescribedReason } from "./support/submitReason";
 import { dismissToasts, expectOneToastOnly, notifications } from "./support/toast";
 
 test.beforeEach(async ({ page }) => {
@@ -75,8 +76,10 @@ test("lists every repository with its decision, selects an undecided repository 
   }
   const billing = rowOf(repositories, "example/billing");
   await expect(billing).toContainText("Production");
-  // Its decision (selected), its coverage (covered) and its connection (connected) are each the good side of a judgement.
-  await expect(billing.locator('[data-status-form="done"]')).toHaveCount(3);
+  // Selected is a decision that is in effect, not a good outcome, so it reads as on; its coverage (covered) and its
+  // connection (connected) are each the good side of a judgement.
+  await expect(billing.locator('[data-status-form="on"]')).toHaveCount(1);
+  await expect(billing.locator('[data-status-form="done"]')).toHaveCount(2);
   await expect(rowOf(repositories, "example/sandbox").locator('[data-status-form="attention"]')).toHaveCount(1);
   expect(reads()).toBe(1);
 
@@ -624,7 +627,7 @@ test("confirms discarding a scope draft after Back and routes 404 and 403 scope-
   await expect(decisionPanel).toBeHidden();
 
   // 3. 403 on POST /api/program/scope stays deferred on Add scope entry with typed fields intact,
-  // and clicking Back settles the refusal instead of bleeding the 403 banner onto Decide repository.
+  // Back waits while the refusal holds the drawer (it would settle the refusal), and Cancel settles it.
   postStatus = 403;
   await page.goto("/?view=github");
   await notCoveredRegion(page).getByRole("button", { name: "Decide example/sandbox" }).click();
@@ -638,7 +641,9 @@ test("confirms discarding a scope draft after Back and routes 404 and 403 scope-
   await expect(scopePanel).toBeVisible();
   await expect(scopePanel.getByRole("alert")).toBeVisible();
   await expect(scopePanel.getByLabel("Name")).toHaveValue("Billing API");
-  await scopePanel.getByRole("button", { name: "Back" }).click();
+  await expectBlockedWithDescribedReason(scopePanel.getByRole("button", { name: "Back" }));
+  await scopePanel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(decisionPanel).toBeHidden();
   await expect(page.getByRole("heading", { level: 2, name: "View unavailable" })).toBeVisible();
 });

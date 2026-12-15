@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
+import { person } from "./support/people";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 
@@ -29,6 +31,26 @@ async function openTrustCenter(page: Page) {
   await expect(page.getByRole("heading", { name: "Trust Center", level: 1 })).toBeVisible();
 }
 
+const control: Control = {
+  id: "12",
+  title: "Access reviews every quarter",
+  objective: "Review who has access each quarter.",
+  scope: "Production systems",
+  ownerMemberId: "priya-shah",
+  ownerActive: true,
+  owner: person("priya-shah", "Priya Shah"),
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-02-12",
+  reviewState: "upcoming",
+  freshness: { state: "current", date: "2026-12-01" },
+  createdByMemberId: "priya-shah",
+  createdAt: "2026-12-02T12:00:00Z",
+  revision: 1,
+  revisedByMemberId: "priya-shah",
+  revisedAt: "2026-12-02T12:00:00Z",
+};
+
 test.describe("command menu", () => {
   test("opens with the shortcut, goes to the first matching page on Enter, and lists only pages the rail offers", async ({ page }) => {
     await openTrustCenter(page);
@@ -38,7 +60,7 @@ test.describe("command menu", () => {
     await page.keyboard.press("ControlOrMeta+k");
     const menu = page.getByRole("dialog", { name: "Search and go to" });
     await expect(menu).toBeVisible();
-    const query = menu.getByRole("combobox", { name: "Search pages and commands" });
+    const query = menu.getByRole("combobox", { name: "Search pages, records and commands" });
     await expect(query).toBeFocused();
 
     // An operator's rail has Controls; a page outside the rail (a connector's own screen) is not a command.
@@ -60,7 +82,7 @@ test.describe("command menu", () => {
     const search = nav.getByRole("button", { name: "Search", exact: true });
     await search.click();
     const menu = page.getByRole("dialog", { name: "Search and go to" });
-    await menu.getByRole("combobox", { name: "Search pages and commands" }).fill("dark");
+    await menu.getByRole("combobox", { name: "Search pages, records and commands" }).fill("dark");
     await menu.getByRole("option", { name: /Dark theme/ }).click();
     await expect(menu).toBeHidden();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -98,7 +120,7 @@ test.describe("command menu on a narrow screen", () => {
     await page.getByRole("button", { name: "Search", exact: true }).click();
     const menu = page.getByRole("dialog", { name: "Search and go to" });
     await expect(menu).toBeVisible();
-    await menu.getByRole("combobox", { name: "Search pages and commands" }).fill("controls");
+    await menu.getByRole("combobox", { name: "Search pages, records and commands" }).fill("controls");
     await menu.getByRole("option", { name: /Controls/ }).click();
     await expect(menu).toBeHidden();
     await expect(page).toHaveURL(/\/controls$/);
@@ -119,10 +141,34 @@ test.describe("command menu on a tablet", () => {
     const menu = page.getByRole("dialog", { name: "Search and go to" });
     await expect(menu).toBeVisible();
     await expect(drawerSearch).toBeHidden();
-    await menu.getByRole("combobox", { name: "Search pages and commands" }).fill("controls");
+    await menu.getByRole("combobox", { name: "Search pages, records and commands" }).fill("controls");
     await page.keyboard.press("Enter");
     await expect(menu).toBeHidden();
     await expect(page).toHaveURL(/\/controls$/);
     await expect(page.getByRole("button", { name: "Search", exact: true })).toBeHidden();
+  });
+
+  test("finds records from two typed characters and opens a control's peek", async ({ page }) => {
+    const searches: string[] = [];
+    await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+      const q = new URL(route.request().url()).searchParams.get("q");
+      if (q) searches.push(q);
+      return route.fulfill({ json: { access: operator, controls: q?.includes("acc") ? [control] : [], nextBefore: null, hasMore: false } });
+    });
+    await openTrustCenter(page);
+
+    await page.keyboard.press("ControlOrMeta+k");
+    const menu = page.getByRole("dialog", { name: "Search and go to" });
+    const query = menu.getByRole("combobox", { name: "Search pages, records and commands" });
+    await query.fill("a");
+    await expect(menu.getByRole("option", { name: /Access reviews every quarter/ })).toHaveCount(0);
+
+    await query.fill("acc");
+    const result = menu.getByRole("option", { name: /Access reviews every quarter/ });
+    await expect(result).toBeVisible();
+    expect(searches).not.toContain("a");
+    await result.click();
+    await expect(menu).toBeHidden();
+    await expect(page).toHaveURL(/\/controls\?peek=control%3A12|\/controls\?peek=control:12/);
   });
 });

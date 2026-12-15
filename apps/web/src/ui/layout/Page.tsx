@@ -561,6 +561,7 @@ export function Page({
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
       contentWidth={contentWidth}
+      className={contentWidth === 640 ? "oc-page-layout oc-page-layout-narrow" : "oc-page-layout"}
       header={headerSlot}
       content={contentSlot}
     />

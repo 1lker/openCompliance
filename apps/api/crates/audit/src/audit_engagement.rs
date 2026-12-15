@@ -83,6 +83,7 @@ pub mod period;
 mod pinning;
 pub mod policies;
 pub mod policy_rosters;
+pub mod populations;
 mod prowler;
 mod queries;
 pub mod risk_snapshots;

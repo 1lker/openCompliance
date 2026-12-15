@@ -1,5 +1,4 @@
 import { Link } from "@astryxdesign/core/Link";
-import { Text } from "@astryxdesign/core/Text";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import type { WorkspaceAccess } from "../api";
 import AuditsShell from "../audits/AuditsShell";
@@ -10,6 +9,7 @@ import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
 import { isSettingsView, settingsSectionForView } from "../settings/sections";
 import { SettingsPageHost } from "../settings/SettingsShell";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
+import { FullPageState } from "../ui/states";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
 import { viewLabel, views } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
@@ -47,17 +47,15 @@ export function ViewUnavailable({ access, view, refused }: {
   const content = refused ? (
     <ConnectorRefusedBanner returned={refused} back={back} />
   ) : (
-    <PageFailure
-      kind="denied"
+    <FullPageState
+      kind="no-access"
+      isAlert
       headingLevel={2}
       title="View unavailable"
-      description={(
-        <Text>
-          Your role in this workspace does not include this view.
-          {!meets(access, "workspace_administration:workspace") && " An administrator of this workspace can change your role."}
-          {back && <>{" "}{back}</>}
-        </Text>
-      )}
+      description={meets(access, "workspace_administration:workspace")
+        ? "Your role in this workspace does not include this view."
+        : "Your role in this workspace does not include this view. An administrator of this workspace can change your role."}
+      home={view === start ? undefined : { href: views[start].href, label: `Go to ${viewLabel(start, access)}` }}
     />
   );
   return insidePage ? content : <Page type={pageTypeForView(view)}>{content}</Page>;

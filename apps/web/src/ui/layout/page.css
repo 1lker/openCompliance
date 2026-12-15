@@ -206,6 +206,18 @@
 }
 
 /*
+ * R5: A row-title button in a register cell (a row that opens a dialog rather than a page) sits on the
+ * cell's content line like a row-title link: no button padding or fill of its own, because the row
+ * already paints the hover fill. Its supporting lines and the next column then share its top and left edge.
+ */
+.oc-register-table tbody td .oc-row-trigger,
+.oc-register-table tbody td .oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
+  padding: 0;
+  background-color: transparent;
+  background-image: none;
+}
+
+/*
  * R5: Hover- and focus-revealed trailing row controls (row MoreMenu "⋯" or one quiet row action on
  * rows without a page of their own). Always visible on coarse pointers, narrow screens, or when open.
  */
@@ -642,4 +654,26 @@ button.oc-list-row-trigger {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-2);
+}
+
+/*
+ * DESIGN.md 1.3: while a side peek is open beside the page (`usePeekReservesPage` sets `data-oc-peek-open` and
+ * `--oc-peek-overlap` on the root), the outermost page frame takes the peek's width as end padding, so the centred
+ * column moves left out from under the peek. The padding never exceeds the room beside the column and its gutters,
+ * so the column keeps its width (no reflow); a page without room to spare stays where it is, or moves as far as it can.
+ */
+.oc-page-layout {
+  --oc-page-column: 960px;
+  transition: padding-inline-end var(--duration-medium) var(--ease-standard);
+}
+
+.oc-page-layout-narrow {
+  --oc-page-column: 640px;
+}
+
+:root[data-oc-peek-open] .oc-page-layout:not(.oc-page-layout .oc-page-layout) {
+  padding-inline-end: min(
+    calc(var(--oc-peek-overlap, 0px) + var(--spacing-4)),
+    max(0px, calc(100% - var(--oc-page-column) - 2 * var(--spacing-6)))
+  );
 }

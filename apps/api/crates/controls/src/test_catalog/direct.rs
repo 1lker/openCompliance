@@ -458,6 +458,11 @@ mod tests {
         assert!(mappings().of("aws-account-security-contact").is_empty());
         assert!(
             mappings()
+                .of("google-cloud.essential-contacts-security")
+                .is_empty()
+        );
+        assert!(
+            mappings()
                 .of("azure-defender-alert-notifications")
                 .is_empty()
         );
@@ -801,7 +806,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(count, 198);
+        assert_eq!(count, 199);
         // UK GDPR Article 32(1)(d) preserves the regular-evaluation clause of EU GDPR Article
         // 32(1)(d), so Security Hub, Microsoft 365 Secure Score and Supabase Security Advisor
         // carry uk-gdpr ART-32, and all twenty AWS, Google Cloud, Azure and Microsoft Entra ID
@@ -1025,6 +1030,7 @@ mod tests {
             "github.dependabot-critical-within-sla",
             "aws-guardduty-enabled",
             "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
             "aws-rds-encrypted",
             "aws-backup-plan-coverage-and-jobs",
             "azure-backup-coverage-and-jobs",
@@ -1124,6 +1130,7 @@ mod tests {
                 "google-cloud.cloud-logging-app-control-events",
                 "aws-guardduty-enabled",
                 "azure-defender-plans-enabled",
+                "google-cloud.scc-threat-detection-enabled",
                 "jumpcloud.directory-insights-enabled",
                 "vercel-audit-log-drain-enabled-and-healthy",
                 "cloudflare-audit-logs-active",
@@ -1144,7 +1151,11 @@ mod tests {
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-3.2.2"),
-            rule_set(&["aws-guardduty-enabled", "azure-defender-plans-enabled"])
+            rule_set(&[
+                "aws-guardduty-enabled",
+                "azure-defender-plans-enabled",
+                "google-cloud.scc-threat-detection-enabled",
+            ])
         );
         assert_eq!(
             rules_with("eu-nis2", "CIR-4.2.2"),
@@ -1432,7 +1443,11 @@ mod tests {
             rules_with("eu-dora", "DORA-ART-8(4)-(6)"),
             rule_set(&["aws-config-recorder-enabled"])
         );
-        let threat = rule_set(&["aws-guardduty-enabled", "azure-defender-plans-enabled"]);
+        let threat = rule_set(&[
+            "aws-guardduty-enabled",
+            "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
+        ]);
         assert_eq!(rules_with("eu-dora", "DORA-ART-10"), threat);
         assert_eq!(rules_with("eu-dora", "RTS-1774-ART-23"), threat);
 
@@ -2118,6 +2133,7 @@ mod tests {
                 "google-cloud.unsupported-online-service-runtimes",
                 &["ISM-1905"],
             ),
+            ("google-cloud.scc-threat-findings-triaged", &["ISM-1228"]),
         ];
 
         let mut aws_gcp_e8 = BTreeSet::new();
@@ -2145,6 +2161,10 @@ mod tests {
         assert!(
             !direct_codes("aws-security-findings-timely-triage")
                 .contains(&("aicpa-soc2-security".to_owned(), "CC7.3".to_owned()))
+        );
+        assert_eq!(
+            direct_codes("google-cloud.scc-threat-findings-triaged"),
+            codes(&[("au-essential-eight", "ISM-1228")])
         );
         for log_protection_rule in [
             "aws-cloudtrail-log-protection",
@@ -2300,7 +2320,11 @@ mod tests {
                 .as_str()
         };
 
-        for rule in ["aws-guardduty-enabled", "azure-defender-plans-enabled"] {
+        for rule in [
+            "aws-guardduty-enabled",
+            "azure-defender-plans-enabled",
+            "google-cloud.scc-threat-detection-enabled",
+        ] {
             assert!(
                 find(SHIPPED, rule).is_some(),
                 "{rule} is missing from SHIPPED"
