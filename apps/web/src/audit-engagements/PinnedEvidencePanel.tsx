@@ -18,7 +18,7 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, MachineText, PageFailure, ProseMeasure, Region, Rows, TightStack } from "../ui/layout";
 import { personName, personStatus } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -250,7 +250,9 @@ export function PinnedEvidencePanel({
             {headerActions && <Actions>{headerActions}</Actions>}
           </InlineRow>
           {headerNavigation}
-          <Text as="p" color="secondary">{parsedCheck.description}</Text>
+          <ProseMeasure>
+            <Text as="p" color="secondary">{parsedCheck.description}</Text>
+          </ProseMeasure>
           {parsedProwler && (
             <InlineFacts
               items={[
@@ -274,7 +276,7 @@ export function PinnedEvidencePanel({
         {redaction && <RedactionDetailsBlock redaction={redaction} />}
 
         {parsedProwler ? (
-          <Facts placement="pane">
+          <Facts placement="strip">
             <MetadataListItem label="Resource">
               <MachineText>
                 <bdi>
@@ -296,7 +298,7 @@ export function PinnedEvidencePanel({
             </MetadataListItem>
           </Facts>
         ) : (
-          <Facts placement="pane">
+          <Facts placement="strip">
             {parsedCheck.selfReported ? (
               <SelfReportedSubject subject={parsedCheck.repository} source={parsedCheck.selfReported} />
             ) : (
@@ -318,48 +320,49 @@ export function PinnedEvidencePanel({
           </Facts>
         )}
 
-        <TightStack>
-          <Heading level={3}>Rule</Heading>
-          <Text as="p">
-            {parsedProwler ? <BreakAtSeparators value={parsedCheck.rule} /> : parsedCheck.rule}
-          </Text>
-        </TightStack>
+        <Region title="Rule" level={3}>
+          <ProseMeasure>
+            <Text as="p">
+              {parsedProwler ? <BreakAtSeparators value={parsedCheck.rule} /> : parsedCheck.rule}
+            </Text>
+          </ProseMeasure>
+        </Region>
 
         {checkEvidence.exception
           ? <PinnedException exception={checkEvidence.exception} />
           : checkEvidence.coveredBy && <CoveredBy covering={checkEvidence.coveredBy} linked={false} />}
 
-        <ContentStack>
-          <Heading level={3}>Observations</Heading>
+        <Region title="Observations" level={3}>
           {parsedCheck.observations.length > 0 ? (
-            <Rows listStyle="decimal">
-              {parsedCheck.observations.map((observation, index) => (
-                <ListItem
-                  key={`${observation.id}-${index}`}
-                  align="start"
-                  label={<Text>{observation.label}</Text>}
-                  description={
-                    <TightStack>
-                      <InlineFacts
-                        items={[
-                          <CheckTimestamp value={observation.recordedAt} />,
-                          <bdi>{observation.source}</bdi>,
-                        ]}
-                      />
-                      <WrittenText>{observationDetail(observation.detail)}</WrittenText>
-                    </TightStack>
-                  }
-                />
-              ))}
-            </Rows>
+            <ProseMeasure>
+              <Rows listStyle="decimal">
+                {parsedCheck.observations.map((observation, index) => (
+                  <ListItem
+                    key={`${observation.id}-${index}`}
+                    align="start"
+                    label={<Text>{observation.label}</Text>}
+                    description={
+                      <TightStack>
+                        <InlineFacts
+                          items={[
+                            <CheckTimestamp value={observation.recordedAt} />,
+                            <bdi>{observation.source}</bdi>,
+                          ]}
+                        />
+                        <WrittenText>{observationDetail(observation.detail)}</WrittenText>
+                      </TightStack>
+                    }
+                  />
+                ))}
+              </Rows>
+            </ProseMeasure>
           ) : (
             <Text as="p" color="secondary">No observations were recorded for this check.</Text>
           )}
-        </ContentStack>
+        </Region>
 
         {parsedProwler ? (
-          <TightStack>
-            <Heading level={3}>Details</Heading>
+          <Region title="Details" level={3}>
             <Facts placement="pane" aria-label="Pinned Prowler verification identifiers">
               <MetadataListItem label="Evidence revision">
                 <Identifier
@@ -382,9 +385,9 @@ export function PinnedEvidencePanel({
               )}
               {observationIdentifierItems(parsedCheck.observations)}
             </Facts>
-          </TightStack>
+          </Region>
         ) : (
-          <ObservationIdentifiers observations={parsedCheck.observations} title={<Heading level={3}>Details</Heading>} />
+          <ObservationIdentifiers observations={parsedCheck.observations} title="Details" />
         )}
       </ContentStack>
     );
@@ -407,7 +410,7 @@ export function PinnedEvidencePanel({
           {headerNavigation}
         </TightStack>
 
-        <Facts placement="pane">
+        <Facts placement="strip">
           <MetadataListItem label="Assessed on (UTC)">
             <DateText value={report.assessedOn} />
           </MetadataListItem>
@@ -444,10 +447,11 @@ export function PinnedEvidencePanel({
           </MetadataListItem>
         </Facts>
 
-        <TightStack>
-          <Heading level={3}>Summary</Heading>
-          <WrittenText as="p">{report.summary}</WrittenText>
-        </TightStack>
+        <Region title="Summary" level={3}>
+          <ProseMeasure>
+            <WrittenText as="p">{report.summary}</WrittenText>
+          </ProseMeasure>
+        </Region>
       </ContentStack>
     );
   }

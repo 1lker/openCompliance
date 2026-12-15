@@ -284,9 +284,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       isDirty={dirty || scopeDirty}
       disabledReason={(creatingScope ? scopeMissing : missing) || undefined}
       error={(creatingScope ? scopeError : bannerFailure) || undefined}
-      secondaryActions={creatingScope ? (
-        <Button label="Back" variant="ghost" isDisabled={savingScope} onClick={closeAddScope} />
-      ) : undefined}
+      onBack={creatingScope ? closeAddScope : undefined}
     >
       <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true">
         {scopeAnnouncement}

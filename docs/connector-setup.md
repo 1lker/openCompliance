@@ -1059,7 +1059,7 @@ Earlier builds read these 13 Google Cloud Essential Eight deployment environment
 The service account receives **eight predefined non-data viewer roles** plus **one narrow custom metadata role (`openComplianceReadOnly`)** on each project or on the organization — no basic role, no write role, and no data-access role:
 
 - **Predefined non-data viewer roles:**
-  - `roles/iam.securityReviewer` — `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list`, `cloudsql.instances.list`, `run.locations.list`, `run.services.list`, `run.services.getIamPolicy`, `cloudfunctions.functions.list`, `cloudfunctions.functions.getIamPolicy`, `cloudkms.locations.list`, `cloudkms.keyRings.list`, `cloudkms.cryptoKeys.list`, `cloudkms.keyRings.getIamPolicy`, and `cloudkms.cryptoKeys.getIamPolicy`, plus `resourcemanager.projects.list`, `resourcemanager.folders.list`, `resourcemanager.organizations.getIamPolicy`, and `resourcemanager.folders.getIamPolicy` in organization scope. With a list of projects the inherited policies are not read, and the basic-roles, audit-logs, and service-account-admin results say so.
+  - `roles/iam.securityReviewer` — `resourcemanager.projects.getIamPolicy`, `iam.serviceAccounts.list`, `iam.serviceAccountKeys.list`, `storage.buckets.list`, `storage.buckets.getIamPolicy`, `compute.networks.list`, `compute.firewalls.list`, `cloudsql.instances.list`, `run.locations.list`, `run.services.list`, `run.services.getIamPolicy`, `cloudfunctions.functions.list`, `cloudfunctions.functions.getIamPolicy`, `cloudkms.locations.list`, `cloudkms.keyRings.list`, `cloudkms.cryptoKeys.list`, `cloudkms.keyRings.getIamPolicy`, `cloudkms.cryptoKeys.getIamPolicy`, `essentialcontacts.contacts.list` (for `google-cloud.essential-contacts-security`), and `securitycentermanagement.securityCenterServices.list` (for `google-cloud.scc-threat-detection-enabled`), plus `resourcemanager.projects.list`, `resourcemanager.folders.list`, `resourcemanager.organizations.getIamPolicy`, and `resourcemanager.folders.getIamPolicy` in organization scope. With a list of projects the inherited policies are not read, and the basic-roles, audit-logs, and service-account-admin results say so.
   - `roles/osconfig.viewer` — `osconfig.vulnerabilityReports.list`, `osconfig.inventories.list`, `osconfig.osPolicyAssignments.list`, and `osconfig.osPolicyAssignmentReports.list`.
   - `roles/securitycenter.findingsViewer` — `securitycenter.findings.list`.
   - `roles/serviceusage.serviceUsageViewer` — `serviceusage.services.list`.
@@ -1097,12 +1097,15 @@ gcloud services enable serviceusage.googleapis.com storage.googleapis.com \
   bigquery.googleapis.com --project OTHER_PROJECT
 ```
 
-In addition to the core project APIs (`serviceusage.googleapis.com`, `storage.googleapis.com`, `sqladmin.googleapis.com`, and `logging.googleapis.com`), every project read needs these four APIs enabled so the critical exposure tests do not report insufficient evidence:
+In addition to the core project APIs (`serviceusage.googleapis.com`, `storage.googleapis.com`, `sqladmin.googleapis.com`, and `logging.googleapis.com`), every project read needs these five APIs enabled so the critical exposure tests do not report insufficient evidence:
 
 - `run.googleapis.com` (Cloud Run Admin API) — needed by `google-cloud.run-no-public-invoker` and to inspect the backing Cloud Run services of 2nd gen Cloud Functions for `google-cloud.functions-no-public-invoker`.
 - `cloudfunctions.googleapis.com` (Cloud Functions API) — needed by `google-cloud.functions-no-public-invoker` (and `google-cloud.unsupported-online-service-runtimes`).
 - `cloudkms.googleapis.com` (Cloud KMS API) — needed by `google-cloud.kms-key-not-public` to inspect key ring and key IAM policies.
 - `bigquery.googleapis.com` (BigQuery API) — needed by `google-cloud.bq-dataset-not-public` to list datasets and read dataset ACLs.
+- `essentialcontacts.googleapis.com` (Essential Contacts API, no charge) — needed by `google-cloud.essential-contacts-security` to read the contacts Google resolves for the project, including those set on its folders and organization. With the API off the test reports insufficient evidence naming the project.
+
+`google-cloud.scc-threat-detection-enabled` reads the Security Center Management API (`securitycentermanagement.googleapis.com`), which the script leaves as it is, like Security Command Center itself: Event Threat Detection and Virtual Machine Threat Detection come with the Premium and Enterprise tiers. Enable the API in each project read where Security Command Center runs; with it off, or on the Standard tier, the test reports insufficient evidence rather than passing.
 
 ### The same steps with gcloud
 
@@ -1116,7 +1119,8 @@ gcloud services enable iamcredentials.googleapis.com iam.googleapis.com \
   cloudresourcemanager.googleapis.com serviceusage.googleapis.com \
   storage.googleapis.com sqladmin.googleapis.com logging.googleapis.com \
   run.googleapis.com cloudfunctions.googleapis.com \
-  cloudkms.googleapis.com bigquery.googleapis.com --project "$HOST"
+  cloudkms.googleapis.com bigquery.googleapis.com \
+  essentialcontacts.googleapis.com --project "$HOST"
 gcloud iam service-accounts create open-compliance-reader --project "$HOST" \
   --display-name "Open Compliance read-only"
 
@@ -1147,7 +1151,7 @@ gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$HOST" \
   --member user:you@example.com --role roles/iam.serviceAccountTokenCreator
 ```
 
-The script and these steps leave Compute Engine and optional or paid workload APIs (App Engine, GKE, OS Config, Backup and DR, Security Command Center, Web Security Scanner) as they are: enabling Compute Engine creates the default network in a project that has none, and enabling paid services can incur charges. Cloud Run Admin (`run.googleapis.com`), Cloud Functions (`cloudfunctions.googleapis.com`), Cloud KMS (`cloudkms.googleapis.com`), and BigQuery (`bigquery.googleapis.com`) must be enabled in every project read, or their tests report insufficient evidence rather than passing. Where an optional runtime API (App Engine or GKE) is disabled, the runtime check skips it without degrading connector health; where Compute Engine is off, the network, firewall, and VM tests show insufficient evidence for that project.
+The script and these steps leave Compute Engine and optional or paid workload APIs (App Engine, GKE, OS Config, Backup and DR, Security Command Center and its Security Center Management API, Web Security Scanner) as they are: enabling Compute Engine creates the default network in a project that has none, and enabling paid services can incur charges. Cloud Run Admin (`run.googleapis.com`), Cloud Functions (`cloudfunctions.googleapis.com`), Cloud KMS (`cloudkms.googleapis.com`), and BigQuery (`bigquery.googleapis.com`) must be enabled in every project read, or their tests report insufficient evidence rather than passing. Where an optional runtime API (App Engine or GKE) is disabled, the runtime check skips it without degrading connector health; where Compute Engine is off, the network, firewall, and VM tests show insufficient evidence for that project.
 
 ### Connect the server
 

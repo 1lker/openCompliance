@@ -47,6 +47,24 @@ pub(crate) struct ContinuityInterval {
     reason: Option<CoverageReason>,
 }
 
+impl ContinuityInterval {
+    pub(super) fn from(&self) -> DateTime<Utc> {
+        self.from
+    }
+
+    pub(super) fn until(&self) -> DateTime<Utc> {
+        self.until
+    }
+
+    pub(super) fn state(&self) -> ContinuityState {
+        self.state
+    }
+
+    pub(super) fn reason(&self) -> Option<CoverageReason> {
+        self.reason
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckContinuity {

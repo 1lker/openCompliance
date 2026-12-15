@@ -37,6 +37,9 @@ import {
   NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { FullPageState } from "../ui/states";
+import { viewLabel, views } from "../workspace-nav";
+import { roleStartView } from "../workspace-session/selectors";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact, personName } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -508,7 +511,16 @@ export default function ControlRegister({
     return (
       <>
         <Page type="register" description="">
-          <PageFailure kind="load" title="Could not load controls" onRetry={retry} />
+          <FullPageState
+            kind="load-failed"
+            isAlert
+            headingLevel={2}
+            title="Could not load controls"
+            description="The server did not answer in time. Nothing was changed; try again in a moment."
+            onRetry={retry}
+            reference={state.reference}
+            home={{ href: views[roleStartView(access)].href, label: `Go to ${viewLabel(roleStartView(access), access)}` }}
+          />
         </Page>
         {formDrawer}
       </>

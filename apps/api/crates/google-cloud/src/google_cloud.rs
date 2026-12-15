@@ -11,6 +11,7 @@ pub mod routes;
 pub mod rules;
 pub mod run;
 pub mod schedule;
+pub mod security_operations;
 pub mod source;
 mod trim;
 

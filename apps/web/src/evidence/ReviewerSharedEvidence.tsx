@@ -1,4 +1,3 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -544,8 +543,6 @@ export default function ReviewerSharedEvidence({
           isInvalidItem={false}
         />
 
-        <Divider />
-
         <Region
           title="Audit engagement"
           level={3}
@@ -571,26 +568,23 @@ export default function ReviewerSharedEvidence({
         </Region>
 
         {openFollowUps.length > 0 && (
-          <>
-            <Divider />
-            <Region title="Follow-ups" level={3}>
-              <Rows kind="log" aria-label="Open follow-ups on this check">
-                {openFollowUps.map((fu) => (
-                  <ListRow
-                    key={fu.id}
-                    title={<FollowUpTurnStateText state={fu.turnState} />}
-                    href={engagementHref({
-                      engagementId: activeItem.engagement.id,
-                      section: "feedback",
-                      followUpId: fu.id,
-                    })}
-                    activateHint="Open thread"
-                    body={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
-                  />
-                ))}
-              </Rows>
-            </Region>
-          </>
+          <Region title="Follow-ups" level={3}>
+            <Rows kind="log" aria-label="Open follow-ups on this check">
+              {openFollowUps.map((fu) => (
+                <ListRow
+                  key={fu.id}
+                  title={<FollowUpTurnStateText state={fu.turnState} />}
+                  href={engagementHref({
+                    engagementId: activeItem.engagement.id,
+                    section: "feedback",
+                    followUpId: fu.id,
+                  })}
+                  activateHint="Open thread"
+                  body={fu.prompt ? <WrittenText>{fu.prompt}</WrittenText> : undefined}
+                />
+              ))}
+            </Rows>
+          </Region>
         )}
       </ContentStack>
     )

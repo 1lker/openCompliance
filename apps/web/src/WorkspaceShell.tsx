@@ -1,8 +1,9 @@
+import { useRecordSearch } from "./command-search/recordSearch";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
-import { AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
+import { AppearanceDialogHost, AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
 import { auditsAreaTitle, isAuditsView } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { connectorsAreaTitle, isConnectorAreaView } from "./connectors/sections";
@@ -181,7 +182,7 @@ function WorkspaceRailDock({
           layout={compactRail ? "collapsed" : "rail"}
           submenuPresentation={isInDrawer ? "drill-in" : "adaptive"}
           switchRole={switchRole}
-          appearanceContent={<AppearanceMenuItems appearance={appearance} onChange={setAppearance} />}
+          appearanceContent={<AppearanceMenuItems appearance={appearance} onChange={setAppearance} showPreviews />}
           onAbout={onOpenAbout}
           onSignOut={onSignOut}
           signOutBusy={signOutBusy}
@@ -414,6 +415,7 @@ export default function WorkspaceShell({
 
   const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
   const appearanceCommands = useAppearanceCommands();
+  const searchRecords = useRecordSearch(access);
 
   const footer = access && roleLabel ? (
     <WorkspaceRailDock
@@ -432,6 +434,7 @@ export default function WorkspaceShell({
   return (
     <WorkspaceShellFrame
       commands={appearanceCommands}
+      searchRecords={access ? searchRecords : undefined}
       headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
@@ -440,9 +443,12 @@ export default function WorkspaceShell({
       railPending={railPending}
       onNavigate={onNavigate}
       overlays={(
-        <OverlayPresence value={aboutOpen}>
-          <AboutDialog onClose={() => setAboutOpen(false)} />
-        </OverlayPresence>
+        <>
+          <OverlayPresence value={aboutOpen}>
+            <AboutDialog onClose={() => setAboutOpen(false)} />
+          </OverlayPresence>
+          {access && <AppearanceDialogHost />}
+        </>
       )}
     >
       <ShellPageContext.Provider

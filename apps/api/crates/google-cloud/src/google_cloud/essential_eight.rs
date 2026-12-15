@@ -1746,7 +1746,7 @@ fn active_vaults(snapshot: &Snapshot) -> Vec<&Value> {
         .collect()
 }
 
-fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
+pub(crate) fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
     listed(&snapshot.compute_instances)
         .filter(|instance| {
             instance["status"]
@@ -1758,7 +1758,7 @@ fn running_vms(snapshot: &Snapshot) -> Vec<&Value> {
         .collect()
 }
 
-fn vm_is_internet_facing(instance: &Value) -> bool {
+pub(crate) fn vm_is_internet_facing(instance: &Value) -> bool {
     instance["networkInterfaces"]
         .as_array()
         .into_iter()

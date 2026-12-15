@@ -34,10 +34,14 @@ pub use super::essential_eight::{
     VM_OS_RELEASE_CURRENCY, VM_OS_VERSION_AND_EOL, VM_OS_VERSION_AND_EOL_V1,
     VM_OS_VULNERABILITY_REMEDIATION_SLA, VULNERABILITY_SCANNING_CADENCE,
 };
+pub use super::security_operations::{
+    CATALOG_ESSENTIAL_CONTACTS_SECURITY, CATALOG_SCC_THREAT_DETECTION_ENABLED,
+    ESSENTIAL_CONTACTS_SECURITY, SCC_THREAT_DETECTION_ENABLED,
+};
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS, Scope,
     collect::{InheritedPolicy, Snapshot},
-    critical_tests, essential_eight, normalize_firewall_protocol,
+    critical_tests, essential_eight, normalize_firewall_protocol, security_operations,
     source::{Listing, SourceError},
 };
 use crate::{
@@ -193,6 +197,8 @@ pub const RULES: &[RuleIdentity] = &[
     SQL_AUTOMATED_BACKUPS,
     KMS_KEY_NOT_PUBLIC,
     BQ_DATASET_NOT_PUBLIC,
+    ESSENTIAL_CONTACTS_SECURITY,
+    SCC_THREAT_DETECTION_ENABLED,
 ];
 
 /// Whether a permission is checked on a folder or the organization above a project rather
@@ -772,6 +778,7 @@ fn evaluate(
         id if id == SQL_SSL_ENFORCED.id => sql_ssl_enforced(snapshot).into(),
         _ => {
             return critical_tests::evaluate(rule, snapshot, parameters)
+                .or_else(|| security_operations::evaluate(rule, snapshot))
                 .map(RuleEvaluation::from)
                 .or_else(|| essential_eight::evaluate(rule, snapshot, e8_settings, now));
         }
@@ -895,6 +902,8 @@ pub fn unread_with_settings(
         kms_crypto_key_policies: Vec::new(),
         bq_datasets: Listing::failed(error),
         bq_dataset_details: Vec::new(),
+        essential_contacts: Listing::failed(error),
+        scc_services: Listing::failed(error),
     };
     let parameters = super::Parameters::default();
     RULES

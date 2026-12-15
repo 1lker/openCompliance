@@ -33,6 +33,11 @@ import {
   type SupportDateOverrideRow,
 } from "./SupportDateOverridesEditor";
 
+/** The id of a setting's description, which its Change button names with `aria-describedby`. */
+function settingDescriptionId(setting: TestSetting): string {
+  return `test-setting-${setting.key.replace(/[^A-Za-z0-9_-]/g, "-")}-description`;
+}
+
 /** Whether the member may change a test's settings. Reviewers and other members read them only. */
 export function changesSettings(access: WorkspaceAccess): boolean {
   return meets(access, sectionRequirements.changeTestSettings.requires);
@@ -567,15 +572,19 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
       </TightStack>
     );
   };
+  // The description sits beside the button, not inside it, so a screen reader reads it as the button's description.
   const about = (setting: TestSetting) => changes ? (
-    <TableRowButton
-      label={`Change ${labelInPhrase(setting.label)}`}
-      isDisabled={busy}
-      onClick={() => openChange(setting)}
-    >
-      <Text as="span" display="block">{setting.label}</Text>
-      <Text as="span" display="block" color="secondary">{setting.description}</Text>
-    </TableRowButton>
+    <TightStack>
+      <TableRowButton
+        label={`Change ${labelInPhrase(setting.label)}`}
+        aria-describedby={settingDescriptionId(setting)}
+        isDisabled={busy}
+        onClick={() => openChange(setting)}
+      >
+        <Text as="span" display="block">{setting.label}</Text>
+      </TableRowButton>
+      <Text id={settingDescriptionId(setting)} color="secondary">{setting.description}</Text>
+    </TightStack>
   ) : (
     <TightStack>
       <Text>{setting.label}</Text>
@@ -599,7 +608,9 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     renderCell: menu,
   };
   const sectionNote = [
-    changes ? null : "Only an administrator or a compliance manager changes them.",
+    changes
+      ? "A change applies from the next run, and Activity log records it."
+      : "Only an administrator or a compliance manager changes them.",
     settings.some((setting) => setting.current.state === "unset") ? NO_DEFAULT_NOTE : null,
   ].filter((note) => note !== null).join(" ");
   const hasMenus = changes && settings.some((setting) => items(setting).length > 0);

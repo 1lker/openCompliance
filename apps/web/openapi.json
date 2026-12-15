@@ -5078,6 +5078,525 @@
         "x-required-capability": "program_management:workspace | reviewer"
       }
     },
+    "/api/audit-engagements/{id}/populations": {
+      "get": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "listAuditEngagementPopulations",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Populations of the engagement, newest first; the audit team sees released ones only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementPopulations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "generateAuditEngagementPopulation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeneratePopulation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Population generated and frozen as a new version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid kind, source or control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or source unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked, its period has not started, the control is not in the engagement, or the population is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/populations/{population_id}": {
+      "get": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "getAuditEngagementPopulation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "path",
+            "description": "`nextAfter` from the preceding page.",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The population, a page of its rows, and every draw",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/populations/{population_id}/draws": {
+      "post": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "drawAuditEngagementSamples",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawSamples"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Samples drawn and recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid method, size, seed or rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the audit team draws samples; origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fewer rows are left to sample than requested, or a row is already sampled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/populations/{population_id}/export": {
+      "get": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "exportAuditEngagementPopulation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every row as CSV, with the draw that sampled it",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
+    "/api/audit-engagements/{id}/populations/{population_id}/release": {
+      "post": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "releaseAuditEngagementPopulation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleasePopulation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Population released to the audit team (or already released)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}/processing-activity-exports": {
       "get": {
         "tags": [
@@ -95095,6 +95614,80 @@
           "not_configured"
         ]
       },
+      "DrawMethod": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "random"
+        ]
+      },
+      "DrawResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "population",
+          "draw"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "draw": {
+            "$ref": "#/components/schemas/PopulationDraw"
+          },
+          "population": {
+            "$ref": "#/components/schemas/PopulationSummary"
+          }
+        }
+      },
+      "DrawSamples": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "method"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/DrawMethod"
+          },
+          "ordinals": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "For a manual pick: the ordinals of the rows.",
+            "maxItems": 1000
+          },
+          "seed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a random draw: the seed. One is chosen at random when left out."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "For a random draw: how many rows to draw.",
+            "minimum": 0
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DsrActorBinding": {
         "type": "object",
         "required": [
@@ -96706,6 +97299,33 @@
           }
         }
       },
+      "EngagementPopulations": {
+        "type": "object",
+        "required": [
+          "access",
+          "populations",
+          "sources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "populations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationSummary"
+            },
+            "description": "Newest first. The audit team sees released populations only."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationSource"
+            },
+            "description": "What the operator can generate from; empty for the audit team."
+          }
+        }
+      },
       "EngagementProcessingExport": {
         "type": "object",
         "description": "A saved Article 30 export selected for an audit engagement.",
@@ -97832,6 +98452,7 @@
           "connector_unavailable",
           "control_already_linked",
           "control_excluded",
+          "control_not_in_engagement",
           "control_retired",
           "control_unchanged",
           "corrective_action_required",
@@ -98230,6 +98851,8 @@
           "policy_revision_digest_mismatch",
           "policy_revision_not_in_force",
           "policy_revision_unavailable",
+          "population_period_not_started",
+          "population_too_large",
           "prompt_required",
           "prowler_account_locked",
           "prowler_account_managed_by_aws_connector",
@@ -98324,6 +98947,7 @@
           "rule_id_taken",
           "run_in_progress",
           "same_person_effectiveness_review",
+          "sample_too_large",
           "scanner_name_required",
           "scope_entry_in_scope",
           "scope_entry_not_in_scope",
@@ -102587,6 +103211,15 @@
           }
         }
       },
+      "GapState": {
+        "type": "string",
+        "enum": [
+          "incomplete",
+          "not_collected",
+          "not_connected",
+          "evidence_unavailable"
+        ]
+      },
       "GapView": {
         "type": "object",
         "required": [
@@ -102640,6 +103273,40 @@
             }
           }
         ]
+      },
+      "GeneratePopulation": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "kind"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An engagement control the population tests."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PopulationKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GitHub repository, for pull request populations."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "GitHubAppManifest": {
         "type": "object",
@@ -132914,6 +133581,336 @@
         },
         "additionalProperties": false
       },
+      "PopulationCompleteness": {
+        "type": "string",
+        "description": "Whether the population can be shown to hold every item of its kind in the period.",
+        "enum": [
+          "complete",
+          "incomplete",
+          "unverified"
+        ]
+      },
+      "PopulationDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "population",
+          "rows",
+          "nextAfter",
+          "draws"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "draws": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationDraw"
+            },
+            "description": "Oldest first."
+          },
+          "nextAfter": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Pass as `after` for the next page."
+          },
+          "population": {
+            "$ref": "#/components/schemas/PopulationSummary"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationRow"
+            },
+            "description": "Up to 500 rows in population order, from `after`."
+          }
+        }
+      },
+      "PopulationDraw": {
+        "type": "object",
+        "required": [
+          "id",
+          "method",
+          "seed",
+          "algorithm",
+          "populationDigest",
+          "size",
+          "drawnBy",
+          "drawnAt",
+          "ordinals"
+        ],
+        "properties": {
+          "algorithm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "drawnAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "drawnBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/components/schemas/DrawMethod"
+          },
+          "ordinals": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The ordinals the draw sampled, ascending."
+          },
+          "populationDigest": {
+            "type": "string"
+          },
+          "seed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PopulationGap": {
+        "type": "object",
+        "description": "An interval of the period the source did not cover.",
+        "required": [
+          "from",
+          "until",
+          "state"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorCoverageReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/GapState"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PopulationKind": {
+        "type": "string",
+        "enum": [
+          "github_merged_pull_requests",
+          "people_joined",
+          "people_left"
+        ]
+      },
+      "PopulationResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "population"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "population": {
+            "$ref": "#/components/schemas/PopulationSummary"
+          }
+        }
+      },
+      "PopulationRow": {
+        "type": "object",
+        "required": [
+          "ordinal",
+          "itemKey",
+          "label",
+          "occurredAt",
+          "facts",
+          "drawId"
+        ],
+        "properties": {
+          "drawId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The draw that sampled this row, if one did."
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/SampleEvidence",
+            "description": "For a sampled row, whether its evidence is held."
+          },
+          "facts": {
+            "type": "object"
+          },
+          "itemKey": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-based position in the population (oldest first)."
+          }
+        }
+      },
+      "PopulationSource": {
+        "type": "object",
+        "description": "A source the operator can build a population from.",
+        "required": [
+          "kind",
+          "label"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PopulationKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "repositoryId": {
+            "type": "string",
+            "description": "The GitHub repository, for pull request populations."
+          }
+        }
+      },
+      "PopulationSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "sourceLabel",
+          "controlId",
+          "controlTitle",
+          "version",
+          "latest",
+          "periodFrom",
+          "periodUntil",
+          "rule",
+          "rowCount",
+          "digest",
+          "completeness",
+          "gaps",
+          "generatedBy",
+          "generatedAt",
+          "releasedAt",
+          "sampleCount",
+          "outstandingSamples"
+        ],
+        "properties": {
+          "completeness": {
+            "$ref": "#/components/schemas/PopulationCompleteness"
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The engagement control this population tests, if the operator named one."
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "digest": {
+            "type": "string"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PopulationGap"
+            }
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "generatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PopulationKind"
+          },
+          "latest": {
+            "type": "boolean",
+            "description": "Whether no newer version of this population exists."
+          },
+          "outstandingSamples": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sampled rows whose evidence the product does not hold yet."
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "periodUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the operator released it to the audit team."
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "sampleCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows the audit team has sampled."
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Preset": {
         "type": "string",
         "description": "A named set of capabilities an internal member holds. A member may hold several.",
@@ -138942,6 +139939,22 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReleasePopulation": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -146205,6 +147218,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "SampleEvidence": {
+        "type": "string",
+        "description": "Whether the product holds the evidence for a sampled row.",
+        "enum": [
+          "held",
+          "outstanding"
+        ]
       },
       "SaveVendorQuestionnaireDraft": {
         "type": "object",
