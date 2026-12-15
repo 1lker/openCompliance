@@ -509,7 +509,7 @@ pub async fn complete(
     payload: Result<Json<CompleteHipaaSraVersion>, JsonRejection>,
 ) -> Result<Json<Assessment>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    payload.map_err(|_| invalid())?;
+    let Json(CompleteHipaaSraVersion {}) = payload.map_err(|_| invalid())?;
     let id = assessment_id(&id)?;
     let mut assessment = store::complete(&mut tx, &member, id).await?;
     as_seen_by(&member, &mut assessment);
