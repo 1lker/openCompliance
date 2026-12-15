@@ -746,8 +746,14 @@ test("internal audit history diffs auditor affiliation, member linkage, conflict
     route.fulfill({ json: { access: operator, audit: { ...rev4, ...detail } } }));
   await page.route(/\/api\/internal-audits\/11\/revisions(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, revisions: [rev4, rev3, rev2, rev1], nextBefore: null } }));
-  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
-    route.fulfill({
+  // "Identity directory" was retired after revision 3 linked it, so only a read that asks for
+  // every entry (status=all) returns it. The history must still name it.
+  const scopeReads: string[] = [];
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    scopeReads.push(url.search);
+    const everyEntry = url.searchParams.get("status") === "all";
+    return route.fulfill({
       json: {
         access: operator,
         entries: [
@@ -770,7 +776,7 @@ test("internal audit history diffs auditor affiliation, member linkage, conflict
             linkedControls: 1,
             linkedRisks: 0,
           },
-          {
+          ...(everyEntry ? [{
             id: "201",
             kind: "system",
             name: "Identity directory",
@@ -782,17 +788,18 @@ test("internal audit history diffs auditor affiliation, member linkage, conflict
             revisedAt: "2026-10-01T09:00:00Z",
             revisedByMemberId: priya.id,
             revisedBy: priya,
-            status: "active",
+            status: "retired",
             latestPeriodId: "1",
             inScopeFrom: "2026-10-01",
-            retiredOn: null,
+            retiredOn: "2026-11-03",
             linkedControls: 1,
             linkedRisks: 0,
-          },
+          }] : []),
         ],
         nextBefore: null,
       },
-    }));
+    });
+  });
 
   await page.goto("/internal-audits?audit=11&tab=history");
   const rows = page.getByLabel("Internal audit revisions").getByRole("listitem");
@@ -807,6 +814,7 @@ test("internal audit history diffs auditor affiliation, member linkage, conflict
   await expect(rev4Changes).toContainText("Identity directory");
   await expect(rev4Changes).toContainText("Billing ledger");
   await expect(rows.nth(0)).not.toContainText("No fields changed.");
+  expect(scopeReads.every((search) => new URLSearchParams(search).get("status") === "all")).toBe(true);
 
   // Rev 3: shows member linkage transition + independence conflict reason in diff and snapshot.
   const rev3Changes = rows.nth(1).getByLabel("Changed fields");
