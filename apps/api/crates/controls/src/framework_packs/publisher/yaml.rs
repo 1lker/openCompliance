@@ -135,22 +135,27 @@ impl MarkedEventReceiver for Builder {
 fn quoted_value_start(line: &str) -> Option<(usize, usize)> {
     let mut rest = line.trim_start_matches(' ');
     let mut column = line.len() - rest.len();
+    let mut item = false;
     while let Some(after) = rest.strip_prefix("- ") {
         let trimmed = after.trim_start_matches(' ');
         column += rest.len() - trimmed.len();
         rest = trimmed;
+        item = true;
     }
     let key_column = column;
-    if !rest.starts_with(['\'', '"']) {
-        let colon = rest.find(": ")?;
-        if rest[..colon].contains(['\'', '"', '#', '{', '[']) {
-            return None;
-        }
-        let value = rest[colon + 2..].trim_start_matches(' ');
-        column += rest.len() - value.len();
-        rest = value;
+    if rest.starts_with(['\'', '"']) {
+        // With neither a `- ` nor a key before it, a quote is no value's start (a lone closing
+        // quote, say).
+        return item.then_some((column, key_column));
     }
-    rest.starts_with(['\'', '"'])
+    let colon = rest.find(": ")?;
+    if rest[..colon].contains(['\'', '"', '#', '{', '[']) {
+        return None;
+    }
+    let value = rest[colon + 2..].trim_start_matches(' ');
+    column += rest.len() - value.len();
+    value
+        .starts_with(['\'', '"'])
         .then_some((column, key_column))
 }
 
@@ -205,23 +210,20 @@ fn indent_quoted_continuations(text: &str) -> String {
             }
             None => {
                 out.push_str(line);
-                let value = line.split(" #").next().unwrap_or(line).trim_end();
-                if value.ends_with([':', ' '])
-                    || value
-                        .rsplit(' ')
-                        .next()
-                        .is_some_and(|last| last.starts_with(['|', '>']) && last.len() <= 3)
-                {
-                    block = value
-                        .rsplit(' ')
-                        .next()
-                        .filter(|last| last.starts_with(['|', '>']))
-                        .map(|_| indent);
-                } else if let Some((start, key_column)) = quoted_value_start(line) {
+                // A quoted value comes first: its first line may end with `:` or `|` as text
+                // (`criterion: 'The following:` and a numbered list below it).
+                if let Some((start, key_column)) = quoted_value_start(line) {
                     let quote = line[start..].chars().next().unwrap_or('\'');
                     if still_open(quote, &line[start + 1..]) {
                         open = Some((quote, key_column + 1));
                     }
+                } else {
+                    let value = line.split(" #").next().unwrap_or(line).trim_end();
+                    block = value
+                        .rsplit(' ')
+                        .next()
+                        .filter(|last| last.starts_with(['|', '>']) && last.len() <= 3)
+                        .map(|_| indent);
                 }
             }
         }
@@ -290,7 +292,29 @@ mod tests {
         assert_eq!(block.get("d").and_then(Node::text), Some("x y"));
         assert_eq!(quoted_value_start("  - name: 'x"), Some((10, 4)));
         assert_eq!(quoted_value_start("key: plain"), None);
-        assert_eq!(quoted_value_start("'quoted key': x"), Some((0, 0)));
+        // A lone quote, or a quoted key, starts no value.
+        assert_eq!(quoted_value_start("'"), None);
+        assert_eq!(quoted_value_start("'quoted key': x"), None);
+        assert_eq!(quoted_value_start("- 'item"), Some((2, 2)));
+        // A first line that ends with a colon is still a quoted value, not a nested block.
+        let listed = load(
+            "a:
+  b: 'Intro:
+
+1. one
+
+2. two
+'
+  c: d
+",
+        )
+        .unwrap();
+        let a = listed.get("a").unwrap();
+        assert_eq!(
+            a.get("b").and_then(Node::text),
+            Some("Intro:\n1. one\n2. two ")
+        );
+        assert_eq!(a.get("c").and_then(Node::text), Some("d"));
     }
 
     #[test]

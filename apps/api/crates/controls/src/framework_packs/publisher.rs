@@ -42,9 +42,20 @@ fn unreadable(part: &str) -> PackProblem {
     PackProblem::new(ProblemCode::UnreadablePublisherFile, None, None).in_field(part)
 }
 
-/// `text` on one line: runs of whitespace, line breaks included, become one space.
+/// `text` on one line: runs of whitespace, line breaks included, become one space, and invisible
+/// format characters (zero-width spaces and joiners, word joiners, byte-order marks, soft
+/// hyphens) are dropped.
 fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let visible: String = text
+        .chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}' | '\u{ad}'
+            )
+        })
+        .collect();
+    visible.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// `text` on one line, cut to fit `maximum` characters with `marker` appended when it is cut.

@@ -73,8 +73,17 @@ fn parent_of(number: &str) -> Option<String> {
     number.rsplit_once('.').map(|(parent, _)| parent.to_owned())
 }
 
+/// The trimmed text of a cell. The workbook writes "None" into requirement cells it leaves empty,
+/// and some cells hold only zero-width spaces; both read as empty.
 fn cell(row: &BTreeMap<u32, String>, column: u32) -> &str {
-    row.get(&column).map_or("", |text| text.trim())
+    let text = row.get(&column).map_or("", |text| {
+        text.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}')
+    });
+    if ["none", "keine", "n/a", "-"].contains(&text.to_lowercase().as_str()) {
+        ""
+    } else {
+        text
+    }
 }
 
 /// The heading text of a chapter row: the question column, else the first text after the number.
@@ -122,26 +131,26 @@ fn read_sheet(
         if known(requirements, number) {
             continue;
         }
-        // A missing chapter gets a plain heading so its controls keep their place.
-        let mut missing = Vec::new();
-        let mut ancestor = parent_of(number);
-        while let Some(id) = ancestor {
-            if known(requirements, &id) {
+        // A control whose sub-chapter has no row of its own (chapters 2, 3, 6 and 7 of the 2027
+        // workbook) sits directly under its chapter. A missing chapter gets a plain heading so its
+        // rows keep their place.
+        let mut parent = parent_of(number);
+        while let Some(id) = parent.clone() {
+            if known(requirements, &id) || parent_of(&id).is_none() {
                 break;
             }
-            ancestor = parent_of(&id);
-            missing.push(id);
+            parent = parent_of(&id);
         }
-        for id in missing.into_iter().rev() {
+        if let Some(chapter) = parent.as_deref().filter(|id| !known(requirements, id)) {
             let label = if language == Language::German {
                 "Kapitel"
             } else {
                 "Chapter"
             };
             requirements.push(requirement(
-                id.clone(),
-                &format!("{label} {id}"),
-                parent_of(&id),
+                chapter.to_owned(),
+                &format!("{label} {chapter}"),
+                None,
                 "",
                 true,
             ));
@@ -153,13 +162,7 @@ fn read_sheet(
             } else {
                 title
             };
-            requirements.push(requirement(
-                number.to_owned(),
-                &title,
-                parent_of(number),
-                "",
-                true,
-            ));
+            requirements.push(requirement(number.to_owned(), &title, parent, "", true));
             continue;
         }
         let question = cell(row, QUESTION);
@@ -186,7 +189,7 @@ fn read_sheet(
         requirements.push(requirement(
             number.to_owned(),
             question,
-            parent_of(number),
+            parent,
             &parts.join(" "),
             false,
         ));
@@ -312,9 +315,14 @@ mod tests {
                     "To what extent is the example handled?",
                     Some("1.1")
                 ),
+                ("2", "Second chapter", None),
+                (
+                    "2.1.1",
+                    "Is a control without a sub-chapter kept?",
+                    Some("2")
+                ),
                 ("8", "Chapter 8", None),
-                ("8.1", "Chapter 8.1", Some("8")),
-                ("8.1.1", "Is the prototype example covered?", Some("8.1")),
+                ("8.1.1", "Is the prototype example covered?", Some("8")),
                 ("9", "Example data chapter", None),
                 ("9.1", "Example data sub-chapter", Some("9")),
                 ("9.1.1", "Is the data example covered?", Some("9.1")),
@@ -327,11 +335,15 @@ mod tests {
             )
         );
         assert_eq!(
-            file.requirements[8].description.as_deref(),
+            file.requirements[4].description.as_deref(),
+            Some("It is kept. Must: + Keep it")
+        );
+        assert_eq!(
+            file.requirements[9].description.as_deref(),
             Some("Data objective. Must: + Data must")
         );
         assert!(file.licence_note.starts_with("© 2026 Example Association The data tab is owned by Example e.V. Licensed under Creative Commons Attribution-NoDerivatives 4.0"));
-        assert_eq!(pack.requirement_count(), 3);
+        assert_eq!(pack.requirement_count(), 4);
     }
 
     #[test]

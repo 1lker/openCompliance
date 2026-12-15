@@ -305,7 +305,7 @@ mod tests {
         assert_eq!(
             file.requirements[2].description.as_deref(),
             Some(
-                "OIS-02B: The provider keeps an example record. OIS-02AC (additional): The record is reviewed."
+                "OIS-02B: The provider keeps an example record. OIS-02AC (additional): The record is reviewed for: 1. its owner 2. its date"
             )
         );
         assert!(file.licence_note.starts_with(

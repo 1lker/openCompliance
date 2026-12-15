@@ -28,7 +28,7 @@ pub fn c5_archive() -> Vec<u8> {
         ),
         (
             "C5_2026_Machine-Readable_en/OIS.yml",
-            "- identifier: '01'\r\n  name: Example management criterion\r\n  basic:\r\n    - &ID_Criterion_OIS_01B\r\n      identifier: 01B\r\n      criterion: 'The provider runs an\r\nexample process.'\r\n  additional_sharpen:\n    - identifier: 01AS\n      sharpened_basic_criterion: *ID_Criterion_OIS_01B\n      criterion: The process runs every week.\n  additional_complement: null\n  information: null\n  corresponding: null\n- identifier: '02'\n  name: Second example criterion\n  basic:\n    - identifier: 02B\n      criterion: |\n        The provider keeps\n        an example record.\n  additional_sharpen: null\n  additional_complement:\n    - identifier: 02AC\n      criterion: The record is reviewed.\n  information: null\n  corresponding: null\n",
+            "- identifier: '01'\r\n  name: Example management criterion\r\n  basic:\r\n    - &ID_Criterion_OIS_01B\r\n      identifier: 01B\r\n      criterion: 'The provider runs an\r\nexample process.'\r\n  additional_sharpen:\n    - identifier: 01AS\n      sharpened_basic_criterion: *ID_Criterion_OIS_01B\n      criterion: The process runs every week.\n  additional_complement: null\n  information: null\n  corresponding: null\n- identifier: '02'\n  name: Second example criterion\n  basic:\n    - identifier: 02B\n      criterion: |\n        The provider keeps\n        an example record.\n  additional_sharpen: null\n  additional_complement:\n    - identifier: 02AC\n      criterion: 'The record is reviewed for:\r\n\r\n1. its owner\r\n\r\n2. its date\r\n'\r\n  information: null\n  corresponding: null\n",
         ),
         (
             "C5_2026_Machine-Readable_en/SP.yml",
@@ -132,7 +132,7 @@ pub fn isa_workbook() -> Vec<u8> {
             "Information Security",
             vec![
                 (2, vec![("C", "Number"), ("H", "Question")]),
-                (3, vec![("C", "1"), ("H", "Example chapter")]),
+                (3, vec![("C", "1"), ("H", "\u{200b}Example chapter")]),
                 (4, vec![("C", "1.1"), ("H", "Example sub-chapter")]),
                 (
                     5,
@@ -144,10 +144,22 @@ pub fn isa_workbook() -> Vec<u8> {
                         ("J", "+ First must\n+ Second must"),
                         ("K", "+ A should"),
                         ("L", "+ A high need"),
+                        ("M", "None"),
                         ("O", "Reference not read"),
                     ],
                 ),
                 (6, vec![("C", "1.1.2"), ("H", "Superseded")]),
+                (7, vec![("C", "2"), ("H", "Second chapter")]),
+                (
+                    8,
+                    vec![
+                        ("C", "2.1.1"),
+                        ("H", "Is a control without a sub-chapter kept?"),
+                        ("I", "It is kept."),
+                        ("J", "+ Keep it"),
+                        ("K", "None"),
+                    ],
+                ),
             ],
         ),
         (
