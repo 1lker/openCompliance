@@ -468,7 +468,11 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let newer = ledger(&pool).await;
     let (exit, stdout, stderr) = run(&["setup-link"], Some(&url), &[]);
     assert_eq!(exit, 1, "{stdout}{stderr}");
-    let known = migrations.iter().map(|migration| migration.version).max().unwrap();
+    let known = migrations
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap();
     assert!(
         stderr.contains(&format!(
             "newer version of Open Compliance: it has migration 9001, and this version knows migrations up to {known}"
