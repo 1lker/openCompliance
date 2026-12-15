@@ -49,8 +49,12 @@ load_config() {
     OC_ALLOW_METADATA=${OC_ALLOW_METADATA:-false}
     OC_CONNECTORS=${OC_CONNECTORS:-}
     # settings.env is on the data disk and outlives a replaced server, so the connectors go there.
-    if [ -z "$OC_CONNECTORS" ] && [ -r "$SETTINGS" ]; then
-        OC_CONNECTORS=$(sed -n 's/^OC_CONNECTORS=//p' "$SETTINGS" | tail -n 1 | tr -d "\"'\r")
+    # Like every other setting in it, its value wins over one in deploy.env.
+    local from_settings
+    if from_settings=$(settings_value OC_CONNECTORS); then
+        [ -z "$OC_CONNECTORS" ] || [ "$OC_CONNECTORS" = "$from_settings" ] \
+            || log "OC_CONNECTORS is set in $CONFIG and in $SETTINGS; using $SETTINGS: $from_settings"
+        OC_CONNECTORS=$from_settings
     fi
     # An array, so a name is never expanded as a file pattern.
     read -r -a CONNECTOR_OVERLAYS <<<"$OC_CONNECTORS"
@@ -64,13 +68,46 @@ load_config() {
     case "$OC_AUTO_UPDATE" in true|false) ;; *) fail "OC_AUTO_UPDATE must be true or false" ;; esac
     case "$OC_DEMO" in true|false) ;; *) fail "OC_DEMO must be true or false" ;; esac
     case "$OC_CLOUD" in gcp|aws|oracle|generic) ;; *) fail "OC_CLOUD must be gcp, aws, oracle or generic" ;; esac
-    local overlay
+    # A wrong connector name stops only what changes the stack (install, update): the backup timer,
+    # status and logs keep working with the .env the server already runs.
+    CONNECTORS_ERROR=$(connectors_error || true)
+    [ -z "$CONNECTORS_ERROR" ] || log "WARNING: $CONNECTORS_ERROR. The server keeps its current connectors until this is fixed."
+}
+
+# The last NAME=value line for NAME in settings.env, with an optional `export `, quotes and a trailing
+# comment removed. Fails when settings.env does not set NAME.
+settings_value() {
+    local name=$1 line
+    [ -r "$SETTINGS" ] || return 1
+    line=$(grep -E "^[[:space:]]*(export[[:space:]]+)?${name}[[:space:]]*=" "$SETTINGS" | tail -n 1) || return 1
+    line=${line#*=}
+    line=$(printf '%s' "$line" | sed -E 's/[[:space:]]+#.*$//' | tr -d "\"'\r")
+    printf '%s\n' "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//'
+}
+
+# A connector overlay says so on a line of its own, so a new overlay that is not a connector
+# (like external-postgres or approval-example) is refused until someone marks it.
+CONNECTOR_MARKER='# connector-overlay: an installed server adds this file when OC_CONNECTORS names it'
+
+# Prints why OC_CONNECTORS cannot be used, if it cannot.
+connectors_error() {
+    local overlay file
     for overlay in ${CONNECTOR_OVERLAYS[@]+"${CONNECTOR_OVERLAYS[@]}"}; do
-        [[ "$overlay" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "OC_CONNECTORS names an overlay in deploy/compose without .yaml: $overlay"
-        case "$overlay" in
-            external-postgres|approval-example) fail "OC_CONNECTORS takes connector overlays only, not $overlay" ;;
-        esac
+        if [[ ! "$overlay" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+            printf 'OC_CONNECTORS names an overlay in deploy/compose without .yaml: %s\n' "$overlay"
+            return 0
+        fi
+        file="$SRC/deploy/compose/$overlay.yaml"
+        if [ ! -f "$file" ]; then
+            printf 'OC_CONNECTORS names %s, but this version has no deploy/compose/%s.yaml\n' "$overlay" "$overlay"
+            return 0
+        fi
+        if ! grep -qxF "$CONNECTOR_MARKER" "$file"; then
+            printf 'OC_CONNECTORS takes connector overlays only, not %s\n' "$overlay"
+            return 0
+        fi
     done
+    return 1
 }
 
 # The Trust Center gets its own site only where this version has the overlay, and never with the
@@ -340,10 +377,8 @@ compose_files() {
 # Writes the .env file Compose reads from the checkout. settings.env, if present, is appended last
 # so an operator can add SMTP, OIDC or connector settings there and keep them across updates.
 write_compose_env() {
-    local env_file="$SRC/.env" tmp overlay
-    for overlay in ${CONNECTOR_OVERLAYS[@]+"${CONNECTOR_OVERLAYS[@]}"}; do
-        [ -f "$SRC/deploy/compose/$overlay.yaml" ] || fail "OC_CONNECTORS names $overlay, but this version has no deploy/compose/$overlay.yaml"
-    done
+    local env_file="$SRC/.env" tmp
+    [ -z "$CONNECTORS_ERROR" ] || fail "$CONNECTORS_ERROR; $env_file is unchanged. Fix $SETTINGS and run this again"
     tmp=$(mktemp "$SRC/.env.XXXXXX")
     {
         printf '# Written by deploy/cloud/host/install.sh. Put your own settings in %s.\n' "$SETTINGS"
@@ -380,7 +415,47 @@ write_compose_env() {
         rm -f "$tmp"
         fail "the Compose settings do not merge (see above); $env_file is unchanged. Fix $SETTINGS and run this again"
     fi
+    # Compose reads a secret's file only at `up`, after the old app is stopped: check them first.
+    local problem
+    if ! problem=$(secret_files_problem "$tmp"); then
+        rm -f "$tmp"
+        fail "$problem; $env_file is unchanged. Fix $SETTINGS and run this again"
+    fi
     mv "$tmp" "$env_file"
+}
+
+# The UID the app container runs as; it must be able to read the app's secret files.
+APP_UID=${OC_APP_UID:-10001}
+
+# Checks every Compose secret file the settings in $1 name: it exists, is a file, is not empty, and
+# the app's secrets are readable by the app's UID. Prints the first problem and fails.
+secret_files_problem() {
+    local env_file=$1 config service name file owner group mode
+    config=$(cd "$SRC" && docker compose --env-file "$env_file" config --format json) || { printf 'the Compose settings do not merge\n'; return 1; }
+    while IFS=$'\t' read -r service name file; do
+        [ -n "$file" ] || continue
+        if [ ! -e "$file" ]; then
+            printf 'the %s secret file %s does not exist\n' "$name" "$file"; return 1
+        fi
+        if [ ! -f "$file" ]; then
+            printf 'the %s secret file %s is not a file\n' "$name" "$file"; return 1
+        fi
+        if [ ! -s "$file" ]; then
+            printf 'the %s secret file %s is empty\n' "$name" "$file"; return 1
+        fi
+        [ "$service" = app ] || continue
+        read -r owner group mode < <(stat -L -c '%u %g %a' "$file")
+        mode=$((8#$mode))
+        if ! { [ "$owner" = "$APP_UID" ] && (( mode & 8#400 )); } \
+            && ! { [ "$group" = "$APP_UID" ] && (( mode & 8#040 )); } \
+            && ! (( mode & 8#004 )); then
+            printf 'the app (UID %s) cannot read the %s secret file %s; run: sudo chown %s:%s %s && sudo chmod 0400 %s\n' \
+                "$APP_UID" "$name" "$file" "$APP_UID" "$APP_UID" "$file" "$file"
+            return 1
+        fi
+    done < <(jq -r '.secrets as $secrets | .services | to_entries[] | .key as $service
+        | (.value.secrets // [])[] | .source as $name
+        | [$service, $name, ($secrets[$name].file // "")] | @tsv' <<<"$config")
 }
 
 compose() { (cd "$SRC" && docker compose "$@"); }

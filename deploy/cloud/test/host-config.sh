@@ -30,15 +30,32 @@ make_case() {
     printf '%s\n' "$settings" >"$tree/etc/deploy.env"
     printf 'p%.0s' {1..48} >"$tree/data/secrets/postgres-password"
     printf 's%.0s' {1..64} >"$tree/data/secrets/encryption-secret"
-    for dir in app trust; do touch "$tree/data/tls/$dir/fullchain.pem" "$tree/data/tls/$dir/privkey.pem"; done
+    for dir in app trust; do printf 'pem\n' | tee "$tree/data/tls/$dir/fullchain.pem" >"$tree/data/tls/$dir/privkey.pem"; done
     [ -z "$extra" ] || printf '%s\n' "$extra" >"$tree/etc/settings.env"
 }
 
-# Writes the .env file install.sh would write for that case.
+# Connector secret files the cases point at, readable by the user running this (the app's UID here).
+secrets="$work/secrets"
+mkdir -p "$secrets"
+printf 'key\n' >"$secrets/github-app.pem"
+printf 'secret\n' >"$secrets/slack-client-secret"
+: >"$secrets/empty"
+chmod 0400 "$secrets/github-app.pem" "$secrets/slack-client-secret"
+
+# Writes the .env file install.sh would write for that case. The app's UID is this user's, so the
+# secret files above count as readable by the app.
 write_env() {
     local tree="$work/$1"
     OC_CONFIG="$tree/etc/deploy.env" OC_SETTINGS="$tree/etc/settings.env" OC_SRC="$tree/src" OC_DATA="$tree/data" \
+        OC_APP_UID="${APP_UID:-$(id -u)}" \
         bash -c '. "$1/deploy/cloud/host/install.sh" && load_config && write_compose_env' _ "$repo"
+}
+
+# Runs only load_config for that case, as the backup timer and `status` do, and prints its log.
+load_only() {
+    local tree="$work/$1"
+    OC_CONFIG="$tree/etc/deploy.env" OC_SETTINGS="$tree/etc/settings.env" OC_SRC="$tree/src" OC_DATA="$tree/data" \
+        bash -c '. "$1/deploy/cloud/host/install.sh" && load_config && printf "connectors=%s\n" "$OC_CONNECTORS"' _ "$repo" 2>&1
 }
 
 render() {
@@ -87,9 +104,10 @@ OPEN_COMPLIANCE_AUTH_MODE=oidc"
 check "settings.env adds and overrides settings" \
     test "$(jq -r '.services.app.environment | .OPEN_COMPLIANCE_SMTP_HOST + " " + .OPEN_COMPLIANCE_AUTH_MODE' "$work/settings/config.json")" = "smtp.example.com oidc"
 
+connector_files="OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=$secrets/github-app.pem
+OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE=$secrets/slack-client-secret"
 render connectors "$base" "OC_CONNECTORS=github slack
-OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=/var/lib/opencompliance/secrets/github-app.pem
-OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE=/var/lib/opencompliance/secrets/slack-client-secret"
+$connector_files"
 check "OC_CONNECTORS in settings.env mounts each named connector's secret file" \
     test "$(jq -r '.services.app.environment | .OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE + " " + .OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE' "$work/connectors/config.json")" = "/run/secrets/github_app_private_key /run/secrets/slack_client_secret"
 check "a connector overlay keeps the installed server's own files" \
@@ -100,6 +118,38 @@ check "a connector without its secret file's setting is refused, naming the sett
     write_refused missing OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE
 lacks() { ! grep -q "$1" "$2"; }
 check "a refused connector leaves the running server's .env as it was" lacks slack.yaml "$work/missing/src/.env"
+
+uses_overlays() { grep -q "^COMPOSE_FILE=.*$2" "$work/$1/src/.env"; }
+render exported "$base" "export OC_CONNECTORS=github
+$connector_files"
+check "OC_CONNECTORS written with export in settings.env is used" uses_overlays exported deploy/compose/github.yaml
+render commented "$base" "OC_CONNECTORS='github slack' # turned on in December
+$connector_files"
+check "OC_CONNECTORS with quotes and a trailing comment is used" uses_overlays commented "deploy/compose/github.yaml:deploy/compose/slack.yaml"
+render both "$base
+OC_CONNECTORS='slack'" "OC_CONNECTORS=github
+$connector_files"
+check "OC_CONNECTORS in settings.env wins over deploy.env" uses_overlays both deploy/compose/github.yaml
+check "the deploy.env value is not added as well" lacks slack.yaml "$work/both/src/.env"
+
+make_case nofile "$base" "OC_CONNECTORS=github
+OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=$secrets/no-such-file.pem"
+check "a secret file that does not exist is refused, naming it" write_refused nofile "$secrets/no-such-file.pem does not exist"
+check "a refused secret file writes no .env" test ! -e "$work/nofile/src/.env"
+make_case emptyfile "$base" "OC_CONNECTORS=github
+OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=$secrets/empty"
+check "an empty secret file is refused" write_refused emptyfile "$secrets/empty is empty"
+make_case unreadable "$base" "OC_CONNECTORS=github
+OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE=$secrets/github-app.pem"
+check "a secret file the app's UID cannot read is refused, with the fix" \
+    env APP_UID=54321 bash -c "$(declare -f write_env write_refused); work='$work' repo='$repo' write_refused unreadable 'sudo chown 54321:54321'"
+
+make_case typo "$base" "OC_CONNECTORS=slakc"
+quiet() { "$@" >/dev/null; }
+check "a typo in OC_CONNECTORS does not stop the backup timer or status" quiet load_only typo
+contains() { [[ "$($1 "$2")" == *"$3"* ]]; }
+check "a typo in OC_CONNECTORS is reported where the backup and status run" contains load_only typo "WARNING: OC_CONNECTORS names slakc"
+check "a typo in OC_CONNECTORS still stops an update" write_refused typo "has no deploy/compose/slakc.yaml"
 
 if [ -f "$repo/compose.trust-center.yaml" ]; then
     render trust "$base
@@ -147,12 +197,22 @@ OC_TRUST_DOMAIN='a.example.com'
 OC_ADMIN_EMAIL='admin@example.com'"
 check "an unknown cloud is refused" refused "OC_CLOUD='azure'
 OC_ADMIN_EMAIL='admin@example.com'"
-check "a connector overlay outside deploy/compose is refused" refused "OC_DOMAIN='compliance.example.com'
-OC_ADMIN_EMAIL='admin@example.com'
+make_case outside "$base
 OC_CONNECTORS='../../compose.demo'"
-check "a non-connector overlay is refused as a connector" refused "OC_DOMAIN='compliance.example.com'
-OC_ADMIN_EMAIL='admin@example.com'
-OC_CONNECTORS='external-postgres'"
+check "a connector overlay outside deploy/compose is refused" write_refused outside "without .yaml: ../../compose.demo"
+for overlay in external-postgres approval-example; do
+    make_case "not-$overlay" "$base" "OC_CONNECTORS=$overlay"
+    check "$overlay is refused as a connector" write_refused "not-$overlay" "connector overlays only, not $overlay"
+done
+marker=$(sed -n "s/^CONNECTOR_MARKER='\(.*\)'$/\1/p" "$repo/deploy/cloud/host/install.sh")
+check "install.sh names the connector overlay marker" test -n "$marker"
+unmarked() { ! grep -qxF "$marker" "$1"; }
+for file in "$repo"/deploy/compose/*.yaml; do
+    case "$(basename "$file" .yaml)" in
+        external-postgres|approval-example) check "$(basename "$file") is not marked as a connector" unmarked "$file" ;;
+        *) check "$(basename "$file") is marked as a connector overlay" grep -qxF "$marker" "$file" ;;
+    esac
+done
 make_case unknown "$base" "OC_CONNECTORS=no-such-connector"
 check "a connector this version has no overlay for is refused" \
     write_refused unknown "has no deploy/compose/no-such-connector.yaml"

@@ -1,3 +1,4 @@
+# connector-overlay: an installed server adds this file when OC_CONNECTORS names it
 # Google Cloud connector overlay. The server impersonates the read-only service account with
 # the Application Default Credentials file mounted below (from `gcloud auth
 # application-default login`); see docs/connector-setup.md#google-cloud-setup.
