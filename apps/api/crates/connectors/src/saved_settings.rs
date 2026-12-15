@@ -1,0 +1,487 @@
+//! Connector settings an administrator saves in the app instead of the server's environment, and
+//! the connectors an administrator turned off.
+//!
+//! The server reads both when it starts and again each time an administrator saves
+//! ([`request_reload`]): [`apply`] opens each sealed secret, writes it to a file only the server
+//! can read, and installs the values in `core::config`, where `setting` reads them after the
+//! environment. A connector's settings read as unset while it is turned off, whether they came
+//! from the app or the environment.
+
+pub mod registry;
+
+use std::{
+    collections::{HashMap, HashSet},
+    fs, io,
+    path::{Path, PathBuf},
+    sync::{LazyLock, PoisonError, RwLock},
+};
+
+use open_compliance_core::{
+    config,
+    server_secret::{EncryptionSecret, Purpose},
+};
+use sqlx::PgExecutor;
+use tokio::sync::watch;
+
+use crate::{connector_contract::Provider, startup};
+
+pub use registry::{CONNECTIONS, Connection, Field, connection};
+
+/// The setting naming the directory the server writes saved secrets to. It defaults to a
+/// directory under the system temporary directory, which the container keeps off its image.
+pub const RUNTIME_DIRECTORY: &str = "OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY";
+
+/// The most bytes one saved secret may hold, the same cap as a credential file.
+pub const MAX_SECRET_BYTES: usize = crate::secret_file::MAX_CREDENTIAL_FILE_BYTES as usize;
+
+/// The most characters one saved non-secret value may hold.
+pub const MAX_VALUE_CHARS: usize = 4096;
+
+/// The additional data a sealed setting is bound to: the provider and the setting's name.
+pub fn aad(provider: Provider, key: &str) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(provider.as_str().len() + 1 + key.len());
+    aad.extend_from_slice(provider.as_str().as_bytes());
+    aad.push(0);
+    aad.extend_from_slice(key.as_bytes());
+    aad
+}
+
+/// One saved row, as the database holds it.
+#[derive(sqlx::FromRow)]
+struct Row {
+    provider: String,
+    setting: String,
+    value: Option<String>,
+    sealed_value: Option<Vec<u8>>,
+}
+
+/// What the server took from the saved settings at its last start or reload.
+#[derive(Debug, Default)]
+pub struct Applied {
+    /// Saved secrets that could not be opened (no encryption secret, or another one), by setting.
+    pub unreadable: Vec<String>,
+}
+
+/// Reads the saved settings and switches and installs them for `config::setting`. Returns which
+/// saved secrets could not be opened; their connectors then read the setting as unset.
+pub async fn apply<'e>(
+    executor: impl PgExecutor<'e> + Copy,
+    secret: Option<&EncryptionSecret>,
+) -> Result<Applied, sqlx::Error> {
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT provider, setting, value, sealed_value FROM connector_settings
+          ORDER BY provider, setting",
+    )
+    .fetch_all(executor)
+    .await?;
+    let turned_off: Vec<String> = sqlx::query_scalar("SELECT provider FROM connector_switches")
+        .fetch_all(executor)
+        .await?;
+    let directory = runtime_directory();
+    let applied = install(&rows, &turned_off, secret, &directory);
+    startup::clear_refusals();
+    Ok(applied)
+}
+
+fn runtime_directory() -> PathBuf {
+    config::setting(RUNTIME_DIRECTORY)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("open-compliance-connectors"))
+}
+
+fn install(
+    rows: &[Row],
+    turned_off: &[String],
+    secret: Option<&EncryptionSecret>,
+    directory: &Path,
+) -> Applied {
+    let mut applied = Applied::default();
+    let mut values = HashMap::new();
+    let files_ready = prepare_directory(directory)
+        .inspect_err(|error| {
+            tracing::warn!(%error, "Could not prepare the directory for saved connector secrets");
+        })
+        .is_ok();
+    for row in rows {
+        let Some(provider) = registry::provider_named(&row.provider) else {
+            continue;
+        };
+        let Some(connection) = connection(provider) else {
+            continue;
+        };
+        // Only a setting the connector's form names is ever installed.
+        if !connection.keys().any(|key| key == row.setting) {
+            continue;
+        }
+        match (&row.value, &row.sealed_value) {
+            (Some(value), None) => {
+                values.insert(row.setting.clone(), value.clone());
+            }
+            (None, Some(sealed)) => {
+                let opened = files_ready
+                    .then(|| {
+                        secret.and_then(|secret| {
+                            write_secret(secret, provider, &row.setting, sealed, directory)
+                        })
+                    })
+                    .flatten();
+                match opened {
+                    Some(path) => {
+                        values.insert(row.setting.clone(), path.to_string_lossy().into_owned());
+                    }
+                    None => {
+                        tracing::warn!(
+                            setting = %row.setting,
+                            "A connector secret saved in the app could not be opened"
+                        );
+                        applied.unreadable.push(row.setting.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let masked: HashSet<String> = turned_off
+        .iter()
+        .filter_map(|name| registry::provider_named(name))
+        .filter_map(connection)
+        .flat_map(|connection| connection.keys().map(str::to_owned))
+        .collect();
+    config::install_saved_settings(values, masked);
+    *UNREADABLE.write().unwrap_or_else(PoisonError::into_inner) = applied.unreadable.clone();
+    applied
+}
+
+/// The saved secrets the last start or reload could not open.
+static UNREADABLE: LazyLock<RwLock<Vec<String>>> = LazyLock::new(Default::default);
+
+/// The saved secrets (by setting) the server could not open at its last start or reload.
+pub fn unreadable() -> Vec<String> {
+    UNREADABLE
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// Empties `directory` (only the files this module wrote) and makes it readable by the server's
+/// user alone.
+fn prepare_directory(directory: &Path) -> io::Result<()> {
+    if directory.exists() {
+        for entry in fs::read_dir(directory)? {
+            let entry = entry?;
+            if entry.file_type()?.is_file()
+                && entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("OPEN_COMPLIANCE_")
+            {
+                fs::remove_file(entry.path())?;
+            }
+        }
+    } else {
+        fs::create_dir_all(directory)?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(directory, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+fn write_secret(
+    secret: &EncryptionSecret,
+    provider: Provider,
+    key: &str,
+    sealed: &[u8],
+    directory: &Path,
+) -> Option<PathBuf> {
+    let path = directory.join(key);
+    secret
+        .open_for(
+            Purpose::ConnectorSetting,
+            &aad(provider, key),
+            sealed,
+            |plain| {
+                (!plain.is_empty())
+                    .then(|| write_private(&path, plain).ok())
+                    .flatten()
+            },
+        )
+        .map(|()| path)
+}
+
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+/// Counts the reloads asked for; the server reloads its connectors each time it changes.
+static RELOAD: LazyLock<watch::Sender<u64>> = LazyLock::new(|| watch::channel(0).0);
+
+/// Asks the server to load its connectors again, after an administrator saved settings or turned
+/// a connector on or off.
+pub fn request_reload() {
+    RELOAD.send_modify(|count| *count = count.wrapping_add(1));
+}
+
+/// Wakes when a reload is asked for after this call.
+pub fn reloads() -> watch::Receiver<u64> {
+    RELOAD.subscribe()
+}
+
+/// Where a connector setting's value comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The server's environment sets it; the app cannot change it.
+    Environment,
+    /// An administrator saved it in the app.
+    App,
+    /// Nothing sets it.
+    Unset,
+}
+
+/// One setting of a connector as the form shows it. A secret's value never leaves the server.
+#[derive(Debug)]
+pub struct Current {
+    pub field: &'static Field,
+    pub source: Source,
+    /// The value, for a non-secret setting.
+    pub value: Option<String>,
+}
+
+/// Each field of `connection` with where its value comes from now.
+pub async fn current<'e>(
+    executor: impl PgExecutor<'e>,
+    connection: &'static Connection,
+) -> Result<Vec<Current>, sqlx::Error> {
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT provider, setting, value, sealed_value FROM connector_settings
+          WHERE provider = $1",
+    )
+    .bind(connection.provider.as_str())
+    .fetch_all(executor)
+    .await?;
+    Ok(connection
+        .fields
+        .iter()
+        .map(|field| {
+            if config::set_in_environment(field.key) {
+                let value = (!field.secret)
+                    .then(|| std::env::var(field.key).ok())
+                    .flatten();
+                return Current {
+                    field,
+                    source: Source::Environment,
+                    value,
+                };
+            }
+            match rows.iter().find(|row| row.setting == field.key) {
+                Some(row) => Current {
+                    field,
+                    source: Source::App,
+                    value: if field.secret {
+                        None
+                    } else {
+                        row.value.clone()
+                    },
+                },
+                None => Current {
+                    field,
+                    source: Source::Unset,
+                    value: None,
+                },
+            }
+        })
+        .collect())
+}
+
+/// Whether an administrator turned `provider` off.
+pub async fn turned_off<'e>(
+    executor: impl PgExecutor<'e>,
+    provider: Provider,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT FROM connector_switches WHERE provider = $1)")
+        .bind(provider.as_str())
+        .fetch_one(executor)
+        .await
+}
+
+/// What an administrator asked for one field.
+#[derive(Debug)]
+pub enum Change {
+    /// Save this value (sealed for a secret).
+    Set(String),
+    /// Forget the saved value.
+    Clear,
+}
+
+/// Why a save was refused.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SaveError {
+    /// The form has no field of this name.
+    UnknownSetting(String),
+    /// The server's environment sets it; the app cannot change it.
+    SetByEnvironment(String),
+    /// The value is empty, too long, or holds a line break where one cannot be.
+    InvalidValue(String),
+    /// A secret was given and the server has no encryption secret to seal it with.
+    NoEncryptionSecret,
+}
+
+/// Checks every change before anything is written; returns the rows to write.
+pub fn validate(
+    connection: &'static Connection,
+    changes: &[(String, Change)],
+    secret: Option<&EncryptionSecret>,
+) -> Result<Vec<(&'static Field, Option<Vec<u8>>, Option<String>)>, SaveError> {
+    let mut rows = Vec::with_capacity(changes.len());
+    for (key, change) in changes {
+        let field = connection
+            .field(key)
+            .ok_or_else(|| SaveError::UnknownSetting(key.clone()))?;
+        if config::set_in_environment(field.key) {
+            return Err(SaveError::SetByEnvironment(key.clone()));
+        }
+        match change {
+            Change::Clear => rows.push((field, None, None)),
+            Change::Set(value) if field.secret => {
+                let trimmed = value.trim();
+                if trimmed.is_empty() || trimmed.len() > MAX_SECRET_BYTES {
+                    return Err(SaveError::InvalidValue(key.clone()));
+                }
+                let secret = secret.ok_or(SaveError::NoEncryptionSecret)?;
+                let sealed = secret
+                    .seal_for(
+                        Purpose::ConnectorSetting,
+                        &aad(connection.provider, field.key),
+                        trimmed.as_bytes(),
+                    )
+                    .map_err(|_| SaveError::NoEncryptionSecret)?;
+                rows.push((field, Some(sealed), None));
+            }
+            Change::Set(value) => {
+                let trimmed = value.trim();
+                if trimmed.is_empty()
+                    || trimmed.chars().count() > MAX_VALUE_CHARS
+                    || trimmed.chars().any(char::is_control)
+                {
+                    return Err(SaveError::InvalidValue(key.clone()));
+                }
+                rows.push((field, None, Some(trimmed.to_owned())));
+            }
+        }
+    }
+    Ok(rows)
+}
+
+/// Writes the checked rows of `connection`, and the workspace it serves.
+pub async fn save(
+    tx: &mut sqlx::PgConnection,
+    connection: &'static Connection,
+    workspace_id: &str,
+    member_id: &str,
+    rows: Vec<(&'static Field, Option<Vec<u8>>, Option<String>)>,
+) -> Result<(), sqlx::Error> {
+    if !config::set_in_environment(connection.workspace) {
+        upsert(
+            tx,
+            connection.provider,
+            connection.workspace,
+            Some(workspace_id),
+            None,
+            member_id,
+        )
+        .await?;
+    }
+    for (field, sealed, value) in rows {
+        if sealed.is_none() && value.is_none() {
+            sqlx::query("DELETE FROM connector_settings WHERE provider = $1 AND setting = $2")
+                .bind(connection.provider.as_str())
+                .bind(field.key)
+                .execute(&mut *tx)
+                .await?;
+        } else {
+            upsert(
+                tx,
+                connection.provider,
+                field.key,
+                value.as_deref(),
+                sealed.as_deref(),
+                member_id,
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+async fn upsert(
+    tx: &mut sqlx::PgConnection,
+    provider: Provider,
+    key: &str,
+    value: Option<&str>,
+    sealed: Option<&[u8]>,
+    member_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO connector_settings (provider, setting, value, sealed_value, updated_by_member_id)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (provider, setting) DO UPDATE
+            SET value = EXCLUDED.value,
+                sealed_value = EXCLUDED.sealed_value,
+                updated_by_member_id = EXCLUDED.updated_by_member_id,
+                updated_at = statement_timestamp()",
+    )
+    .bind(provider.as_str())
+    .bind(key)
+    .bind(value)
+    .bind(sealed)
+    .bind(member_id)
+    .execute(&mut *tx)
+    .await
+    .map(|_| ())
+}
+
+/// Turns `provider` off or on. Returns whether anything changed.
+pub async fn switch(
+    tx: &mut sqlx::PgConnection,
+    provider: Provider,
+    on: bool,
+    member_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let changed = if on {
+        sqlx::query("DELETE FROM connector_switches WHERE provider = $1")
+            .bind(provider.as_str())
+            .execute(&mut *tx)
+            .await?
+    } else {
+        sqlx::query(
+            "INSERT INTO connector_switches (provider, updated_by_member_id) VALUES ($1, $2)
+             ON CONFLICT (provider) DO NOTHING",
+        )
+        .bind(provider.as_str())
+        .bind(member_id)
+        .execute(&mut *tx)
+        .await?
+    };
+    Ok(changed.rows_affected() > 0)
+}
+
+/// Why `connection`'s connector is off after the last start or reload, if the server refused its
+/// settings.
+pub fn refusal(connection: &Connection) -> Option<String> {
+    startup::refusal(connection.startup_name)
+}
+
+#[cfg(test)]
+mod tests;

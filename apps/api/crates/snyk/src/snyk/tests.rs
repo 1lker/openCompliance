@@ -3095,5 +3095,4 @@ fn the_receipt_records_every_refused_source_control_connector_of_the_workspace()
         vec!["azure_devops", "bitbucket"]
     );
     assert!(super::schedule::refused_scms(&ActiveScmConfig::default()).is_empty());
-
 }

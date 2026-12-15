@@ -1,7 +1,11 @@
 //! How the server treats a connector's settings when it starts: a connector whose settings are
 //! refused stays off, the reason goes to the log, and the server and every other connector start.
 
-use std::fmt::Display;
+use std::{
+    collections::HashMap,
+    fmt::Display,
+    sync::{LazyLock, PoisonError, RwLock},
+};
 
 /// The message of the log line for a refused connector. Its `connector` and `reason` fields say
 /// which connector and why.
@@ -18,9 +22,34 @@ pub fn enabled_or_off<T, E: Display>(
         Ok(config) => config,
         Err(error) => {
             tracing::warn!(connector, reason = %error, "{REFUSED}");
+            REFUSALS
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(connector, error.to_string());
             None
         }
     }
+}
+
+/// Why each connector the server refused at its last start is off, by the name `enabled_or_off`
+/// was given. The reason names the setting and what is wrong, never its value.
+static REFUSALS: LazyLock<RwLock<HashMap<&'static str, String>>> = LazyLock::new(Default::default);
+
+/// Why `connector` was refused at the last start, if it was.
+pub fn refusal(connector: &str) -> Option<String> {
+    REFUSALS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(connector)
+        .cloned()
+}
+
+/// Forgets every refusal; the server calls this before it loads the connectors again.
+pub fn clear_refusals() {
+    REFUSALS
+        .write()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
 }
 
 #[cfg(test)]

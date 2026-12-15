@@ -1117,7 +1117,8 @@ pub async fn server_setup(
     Ok(Json(ServerSetup {
         access: member,
         origin: state.access.origin().trim_end_matches('/').to_owned(),
-        host_install: open_compliance_core::config::setting(HOST_INSTALL).as_deref() == Some("true"),
+        host_install: open_compliance_core::config::setting(HOST_INSTALL).as_deref()
+            == Some("true"),
     }))
 }
 

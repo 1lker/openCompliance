@@ -1,0 +1,851 @@
+//! The settings an administrator may save in the app for each connector: what the connection
+//! form shows, which values are secrets, and nothing else. A name outside this list is never
+//! saved, so the app cannot set a server setting that is not a connector's.
+
+use crate::connector_contract::Provider;
+
+/// One setting of a connector's connection form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Field {
+    /// The server setting it fills, such as `OPEN_COMPLIANCE_DATADOG_SITE`.
+    pub key: &'static str,
+    /// What the form calls it.
+    pub label: &'static str,
+    /// A secret (a token, key or password): the server seals it and hands the connector a file.
+    pub secret: bool,
+    /// The connector starts without it.
+    pub optional: bool,
+    /// One line under the field: the shape of the value or where to find it.
+    pub hint: &'static str,
+}
+
+/// A connector's connection form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Connection {
+    pub provider: Provider,
+    /// The name the server logs a refusal under (`startup::enabled_or_off`).
+    pub startup_name: &'static str,
+    /// The setting that names the workspace the connector belongs to; the app fills it in.
+    pub workspace: &'static str,
+    pub fields: &'static [Field],
+}
+
+const fn text(key: &'static str, label: &'static str, hint: &'static str) -> Field {
+    Field {
+        key,
+        label,
+        secret: false,
+        optional: false,
+        hint,
+    }
+}
+
+const fn optional(key: &'static str, label: &'static str, hint: &'static str) -> Field {
+    Field {
+        key,
+        label,
+        secret: false,
+        optional: true,
+        hint,
+    }
+}
+
+const fn secret(key: &'static str, label: &'static str, hint: &'static str) -> Field {
+    Field {
+        key,
+        label,
+        secret: true,
+        optional: false,
+        hint,
+    }
+}
+
+const fn optional_secret(key: &'static str, label: &'static str, hint: &'static str) -> Field {
+    Field {
+        key,
+        label,
+        secret: true,
+        optional: true,
+        hint,
+    }
+}
+
+macro_rules! connection {
+    ($provider:ident, $name:literal, $workspace:literal, [$($field:expr),* $(,)?]) => {
+        Connection {
+            provider: Provider::$provider,
+            startup_name: $name,
+            workspace: $workspace,
+            fields: &[$($field),*],
+        }
+    };
+}
+
+/// Every connector the app can connect, in the order the Connectors page lists them.
+pub const CONNECTIONS: &[Connection] = &[
+    connection!(
+        Onepassword,
+        "1Password",
+        "OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL",
+                "API address",
+                "Your region's address, such as https://api.1password.com"
+            ),
+            text(
+                "OPEN_COMPLIANCE_ONEPASSWORD_ACCOUNT_ID",
+                "Account ID",
+                "26 uppercase letters and digits"
+            ),
+            text("OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID", "Client ID", ""),
+            secret(
+                "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE",
+                "Client secret",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Aws,
+        "AWS",
+        "OPEN_COMPLIANCE_AWS_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_AWS_ACCOUNT_ID",
+                "Account ID",
+                "The 12-digit AWS account ID"
+            ),
+            text(
+                "OPEN_COMPLIANCE_AWS_ROLE_ARN",
+                "Read-only role ARN",
+                "The role the server assumes, with SecurityAudit"
+            ),
+            text(
+                "OPEN_COMPLIANCE_AWS_EXTERNAL_ID",
+                "External ID",
+                "The role's external ID"
+            ),
+            optional(
+                "OPEN_COMPLIANCE_AWS_REGIONS",
+                "Regions",
+                "Comma-separated, such as eu-west-1,us-east-1. Empty reads every enabled Region"
+            ),
+        ]
+    ),
+    connection!(
+        Azure,
+        "Azure",
+        "OPEN_COMPLIANCE_AZURE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_AZURE_TENANT_ID",
+                "Tenant ID",
+                "The directory (tenant) ID"
+            ),
+            text(
+                "OPEN_COMPLIANCE_AZURE_SUBSCRIPTIONS",
+                "Subscriptions",
+                "Comma-separated subscription IDs"
+            ),
+            text(
+                "OPEN_COMPLIANCE_AZURE_CLIENT_ID",
+                "Client ID",
+                "The app registration's application (client) ID"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_AZURE_CLIENT_SECRET_FILE",
+                "Client secret",
+                "A client secret, or a certificate below"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_AZURE_CLIENT_CERTIFICATE_FILE",
+                "Client certificate",
+                "PEM with the private key, instead of a secret"
+            ),
+        ]
+    ),
+    connection!(
+        AzureDevops,
+        "Azure DevOps",
+        "OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE",
+        [
+            optional(
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID",
+                "Client ID",
+                "With a client secret or certificate"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_SECRET_FILE",
+                "Client secret",
+                ""
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_CERTIFICATE_FILE",
+                "Client certificate",
+                "PEM with the private key"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_AZURE_DEVOPS_PAT_FILE",
+                "Personal access token",
+                "Read-only, one organization; instead of an app"
+            ),
+        ]
+    ),
+    connection!(
+        Bamboohr,
+        "BambooHR",
+        "OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_BAMBOOHR_SUBDOMAIN",
+                "Company subdomain",
+                "The part before .bamboohr.com"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE",
+                "API key",
+                "An API key, or an access token below"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_BAMBOOHR_ACCESS_TOKEN_FILE",
+                "OAuth access token",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Bitbucket,
+        "Bitbucket",
+        "OPEN_COMPLIANCE_BITBUCKET_WORKSPACE",
+        [secret(
+            "OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE",
+            "Scoped API token",
+            "Read-only"
+        ),]
+    ),
+    connection!(
+        Cloudflare,
+        "Cloudflare",
+        "OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE",
+        [
+            text("OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID", "Account ID", ""),
+            secret(
+                "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
+                "Account API token",
+                "Read-only"
+            ),
+        ]
+    ),
+    connection!(
+        CrowdstrikeFalcon,
+        "CrowdStrike Falcon",
+        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
+                "API address",
+                "Your cloud's address, such as https://api.crowdstrike.com"
+            ),
+            text(
+                "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",
+                "Client ID",
+                ""
+            ),
+            secret(
+                "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
+                "Client secret",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Datadog,
+        "Datadog",
+        "OPEN_COMPLIANCE_DATADOG_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_DATADOG_SITE",
+                "Site",
+                "Such as datadoghq.com or datadoghq.eu"
+            ),
+            secret("OPEN_COMPLIANCE_DATADOG_API_KEY_FILE", "API key", ""),
+            secret(
+                "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
+                "Application key",
+                "A service account's key"
+            ),
+        ]
+    ),
+    connection!(
+        Deel,
+        "Deel",
+        "OPEN_COMPLIANCE_DEEL_WORKSPACE",
+        [secret(
+            "OPEN_COMPLIANCE_DEEL_TOKEN_FILE",
+            "Organization API token",
+            ""
+        ),]
+    ),
+    connection!(
+        Digitalocean,
+        "DigitalOcean",
+        "OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE",
+        [secret(
+            "OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE",
+            "Read-only token",
+            "A custom-scoped token"
+        ),]
+    ),
+    connection!(
+        Github,
+        "GitHub",
+        "OPEN_COMPLIANCE_GITHUB_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_GITHUB_APP_ID",
+                "App ID",
+                "The numeric GitHub App ID"
+            ),
+            text(
+                "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID",
+                "Installation ID",
+                "The numeric ID of the App's installation"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE",
+                "Private key",
+                "The .pem file GitHub gave you"
+            ),
+        ]
+    ),
+    connection!(
+        Gitlab,
+        "GitLab",
+        "OPEN_COMPLIANCE_GITLAB_WORKSPACE",
+        [secret(
+            "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+            "Access token",
+            "With read_api only"
+        ),]
+    ),
+    connection!(
+        GoogleCloud,
+        "Google Cloud",
+        "OPEN_COMPLIANCE_GCP_WORKSPACE",
+        [
+            optional(
+                "OPEN_COMPLIANCE_GCP_ORGANIZATION_ID",
+                "Organization ID",
+                "Numeric; or list projects below"
+            ),
+            optional(
+                "OPEN_COMPLIANCE_GCP_PROJECTS",
+                "Projects",
+                "Comma-separated project IDs, without an organization"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE",
+                "Service account key",
+                "The read-only service account's JSON key"
+            ),
+        ]
+    ),
+    connection!(
+        GoogleWorkspace,
+        "Google Workspace",
+        "OPEN_COMPLIANCE_GOOGLE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_GOOGLE_CUSTOMER",
+                "Customer ID",
+                "Such as C01234567"
+            ),
+            text("OPEN_COMPLIANCE_GOOGLE_CLIENT_ID", "OAuth client ID", ""),
+            secret(
+                "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
+                "OAuth client secret",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Heroku,
+        "Heroku",
+        "OPEN_COMPLIANCE_HEROKU_WORKSPACE",
+        [secret(
+            "OPEN_COMPLIANCE_HEROKU_TOKEN_FILE",
+            "Read-only OAuth token",
+            ""
+        ),]
+    ),
+    connection!(
+        JamfPro,
+        "Jamf Pro",
+        "OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_JAMF_PRO_URL",
+                "Server address",
+                "Such as https://example.jamfcloud.com"
+            ),
+            text("OPEN_COMPLIANCE_JAMF_PRO_CLIENT_ID", "API client ID", ""),
+            secret(
+                "OPEN_COMPLIANCE_JAMF_PRO_CLIENT_SECRET_FILE",
+                "API client secret",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Jira,
+        "Jira",
+        "OPEN_COMPLIANCE_JIRA_WORKSPACE",
+        [
+            text("OPEN_COMPLIANCE_JIRA_CLOUD_ID", "Cloud ID", ""),
+            secret("OPEN_COMPLIANCE_JIRA_TOKEN_FILE", "API token", ""),
+            optional(
+                "OPEN_COMPLIANCE_JIRA_ACCOUNT_EMAIL",
+                "Account email",
+                "With a personal API token"
+            ),
+            optional(
+                "OPEN_COMPLIANCE_JIRA_SITE_URL",
+                "Site address",
+                "Such as https://example.atlassian.net"
+            ),
+        ]
+    ),
+    connection!(
+        Jumpcloud,
+        "JumpCloud",
+        "OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE",
+        [
+            secret(
+                "OPEN_COMPLIANCE_JUMPCLOUD_API_KEY_FILE",
+                "Administrator API key",
+                ""
+            ),
+            optional(
+                "OPEN_COMPLIANCE_JUMPCLOUD_REGION",
+                "Region",
+                "us (default) or eu"
+            ),
+        ]
+    ),
+    connection!(
+        Kandji,
+        "Kandji",
+        "OPEN_COMPLIANCE_KANDJI_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_KANDJI_URL",
+                "API address",
+                "Such as https://example.api.kandji.io"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE",
+                "API token",
+                "Read-only"
+            ),
+        ]
+    ),
+    connection!(
+        Knowbe4,
+        "KnowBe4",
+        "OPEN_COMPLIANCE_KNOWBE4_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
+                "Reporting API address",
+                "Your region's address, such as https://us.api.knowbe4.com"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE",
+                "Reporting API key",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Linear,
+        "Linear",
+        "OPEN_COMPLIANCE_LINEAR_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_LINEAR_ORGANIZATION",
+                "Organization",
+                "Your Linear organization's URL key"
+            ),
+            optional(
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_ID",
+                "OAuth client ID",
+                "With a client secret; or a token below"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_LINEAR_CLIENT_SECRET_FILE",
+                "OAuth client secret",
+                ""
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_LINEAR_TOKEN_FILE",
+                "OAuth access token",
+                "With the read scope"
+            ),
+        ]
+    ),
+    connection!(
+        MicrosoftDefenderEndpoint,
+        "Microsoft Defender for Endpoint",
+        "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID",
+                "Tenant ID",
+                ""
+            ),
+            text(
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_ID",
+                "Client ID",
+                ""
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE",
+                "Client secret",
+                "A client secret, or a certificate below"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE",
+                "Client certificate",
+                "PEM with the private key"
+            ),
+        ]
+    ),
+    connection!(
+        Entra,
+        "Microsoft Entra ID",
+        "OPEN_COMPLIANCE_ENTRA_WORKSPACE",
+        [
+            text("OPEN_COMPLIANCE_ENTRA_TENANT_ID", "Tenant ID", ""),
+            text("OPEN_COMPLIANCE_ENTRA_CLIENT_ID", "Client ID", ""),
+            optional_secret(
+                "OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE",
+                "Client secret",
+                "A client secret, or a certificate below"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE",
+                "Client certificate",
+                "PEM with the private key"
+            ),
+        ]
+    ),
+    connection!(
+        Intune,
+        "Microsoft Intune",
+        "OPEN_COMPLIANCE_INTUNE_WORKSPACE",
+        [
+            text("OPEN_COMPLIANCE_INTUNE_TENANT_ID", "Tenant ID", ""),
+            text("OPEN_COMPLIANCE_INTUNE_CLIENT_ID", "Client ID", ""),
+            optional_secret(
+                "OPEN_COMPLIANCE_INTUNE_CLIENT_SECRET_FILE",
+                "Client secret",
+                "A client secret, or a certificate below"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE",
+                "Client certificate",
+                "PEM with the private key"
+            ),
+        ]
+    ),
+    connection!(
+        MongodbAtlas,
+        "MongoDB Atlas",
+        "OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID",
+                "Organization ID",
+                ""
+            ),
+            text(
+                "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID",
+                "Service account client ID",
+                ""
+            ),
+            secret(
+                "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE",
+                "Service account secret",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Netlify,
+        "Netlify",
+        "OPEN_COMPLIANCE_NETLIFY_WORKSPACE",
+        [
+            text("OPEN_COMPLIANCE_NETLIFY_ACCOUNT_SLUG", "Team slug", ""),
+            secret(
+                "OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE",
+                "Personal access token",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Okta,
+        "Okta",
+        "OPEN_COMPLIANCE_OKTA_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_OKTA_ORG_URL",
+                "Org address",
+                "Such as https://example.okta.com"
+            ),
+            text(
+                "OPEN_COMPLIANCE_OKTA_CLIENT_ID",
+                "Service app client ID",
+                ""
+            ),
+            secret(
+                "OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE",
+                "Private key",
+                "PEM, RSA or P-256"
+            ),
+            optional(
+                "OPEN_COMPLIANCE_OKTA_KEY_ID",
+                "Key ID",
+                "Needed when the app has more than one key"
+            ),
+        ]
+    ),
+    connection!(
+        Pagerduty,
+        "PagerDuty",
+        "OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE",
+        [
+            text("OPEN_COMPLIANCE_PAGERDUTY_REGION", "Region", "us or eu"),
+            optional_secret(
+                "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
+                "Read-only API key",
+                "An API key, or an OAuth app below"
+            ),
+            optional(
+                "OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN",
+                "Subdomain",
+                "Needed with an OAuth app"
+            ),
+            optional("OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID", "OAuth client ID", ""),
+            optional_secret(
+                "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
+                "OAuth client secret",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        QualysVmdr,
+        "Qualys VMDR",
+        "OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_QUALYS_VMDR_PLATFORM",
+                "Platform",
+                "Your Qualys platform, such as US1"
+            ),
+            secret("OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE", "Username", ""),
+            secret("OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE", "Password", ""),
+        ]
+    ),
+    connection!(
+        Render,
+        "Render",
+        "OPEN_COMPLIANCE_RENDER_WORKSPACE",
+        [
+            secret("OPEN_COMPLIANCE_RENDER_TOKEN_FILE", "API key", ""),
+            optional(
+                "OPEN_COMPLIANCE_RENDER_ORG_ID",
+                "Organization ID",
+                "With an audit log key"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
+                "Audit log API key",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Rippling,
+        "Rippling",
+        "OPEN_COMPLIANCE_RIPPLING_WORKSPACE",
+        [secret(
+            "OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE",
+            "API token",
+            ""
+        ),]
+    ),
+    connection!(
+        Slack,
+        "Slack",
+        "OPEN_COMPLIANCE_SLACK_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_SLACK_TEAM_ID",
+                "Team ID",
+                "Starts with T, or E for an Enterprise organization"
+            ),
+            optional(
+                "OPEN_COMPLIANCE_SLACK_CLIENT_ID",
+                "App client ID",
+                "With a client secret; or a token below"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_SLACK_CLIENT_SECRET_FILE",
+                "App client secret",
+                "Needs an HTTPS address"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_SLACK_TOKEN_FILE",
+                "User OAuth token",
+                "Starts with xoxp-"
+            ),
+        ]
+    ),
+    connection!(
+        Snowflake,
+        "Snowflake",
+        "OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_SNOWFLAKE_ACCOUNT",
+                "Account identifier",
+                "Such as myorg-myaccount"
+            ),
+            text(
+                "OPEN_COMPLIANCE_SNOWFLAKE_USER",
+                "User",
+                "A service user with key-pair sign-in"
+            ),
+            text("OPEN_COMPLIANCE_SNOWFLAKE_ROLE", "Role", "Read-only"),
+            text("OPEN_COMPLIANCE_SNOWFLAKE_WAREHOUSE", "Warehouse", ""),
+            secret(
+                "OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE",
+                "Private key",
+                "PEM"
+            ),
+        ]
+    ),
+    connection!(
+        Snyk,
+        "Snyk",
+        "OPEN_COMPLIANCE_SNYK_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_SNYK_REGION",
+                "Region",
+                "Such as SNYK-US-01"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_SNYK_API_TOKEN_FILE",
+                "Service account token",
+                ""
+            ),
+            optional(
+                "OPEN_COMPLIANCE_SNYK_ORG_ID",
+                "Organization ID",
+                "Empty reads every organization the token reaches"
+            ),
+        ]
+    ),
+    connection!(
+        SophosCentral,
+        "Sophos Central",
+        "OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID",
+                "API client ID",
+                ""
+            ),
+            secret(
+                "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
+                "API client secret",
+                ""
+            ),
+        ]
+    ),
+    connection!(
+        Supabase,
+        "Supabase",
+        "OPEN_COMPLIANCE_SUPABASE_WORKSPACE",
+        [
+            text("OPEN_COMPLIANCE_SUPABASE_ORG_SLUG", "Organization slug", ""),
+            secret(
+                "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",
+                "Scoped access token",
+                "Read-only, starts with sbp_"
+            ),
+        ]
+    ),
+    connection!(
+        TenableVm,
+        "Tenable VM",
+        "OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE",
+        [
+            secret(
+                "OPEN_COMPLIANCE_TENABLE_VM_ACCESS_KEY_FILE",
+                "Access key",
+                ""
+            ),
+            secret(
+                "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
+                "Secret key",
+                ""
+            ),
+            optional(
+                "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+                "Deployment",
+                "Empty for cloud.tenable.com"
+            ),
+        ]
+    ),
+    connection!(
+        Vercel,
+        "Vercel",
+        "OPEN_COMPLIANCE_VERCEL_WORKSPACE",
+        [
+            text("OPEN_COMPLIANCE_VERCEL_TEAM_ID", "Team ID", ""),
+            secret("OPEN_COMPLIANCE_VERCEL_TOKEN_FILE", "Team access token", ""),
+        ]
+    ),
+];
+
+/// The connection form of `provider`, when the app can connect it.
+pub fn connection(provider: Provider) -> Option<&'static Connection> {
+    CONNECTIONS
+        .iter()
+        .find(|connection| connection.provider == provider)
+}
+
+impl Connection {
+    /// Every setting the connector reads for its connection: the workspace and each field.
+    pub fn keys(&self) -> impl Iterator<Item = &'static str> {
+        std::iter::once(self.workspace).chain(self.fields.iter().map(|field| field.key))
+    }
+
+    /// The field that fills `key`, if the form has one.
+    pub fn field(&self, key: &str) -> Option<&'static Field> {
+        self.fields.iter().find(|field| field.key == key)
+    }
+}
+
+/// The provider an app-connectable connector is stored under, by its stored name.
+pub fn provider_named(name: &str) -> Option<Provider> {
+    CONNECTIONS
+        .iter()
+        .map(|connection| connection.provider)
+        .find(|provider| provider.as_str() == name)
+}

@@ -42,7 +42,9 @@ fn every_connector_setting_mistake_turns_only_that_connector_off() {
         let call = &source[statement_start..=close];
         // `?`, `unwrap` or `expect` on a load would stop the server on one bad connector setting.
         assert!(
-            !after.starts_with('?') && !after.starts_with(".unwrap") && !after.starts_with(".expect"),
+            !after.starts_with('?')
+                && !after.starts_with(".unwrap")
+                && !after.starts_with(".expect"),
             "a connector's settings must never stop the server: {call}"
         );
         if statement.contains("enabled_or_off(") {
@@ -75,19 +77,31 @@ fn each_refused_source_control_connector_counts_for_the_workspace_its_own_settin
     assert!(refused_source_control(RefusedSourceControl::default(), setting).is_empty());
     for (refused, expected) in [
         (
-            RefusedSourceControl { github: true, ..Default::default() },
+            RefusedSourceControl {
+                github: true,
+                ..Default::default()
+            },
             (Provider::Github, "from-github"),
         ),
         (
-            RefusedSourceControl { azure_devops: true, ..Default::default() },
+            RefusedSourceControl {
+                azure_devops: true,
+                ..Default::default()
+            },
             (Provider::AzureDevops, "from-azure-devops"),
         ),
         (
-            RefusedSourceControl { bitbucket: true, ..Default::default() },
+            RefusedSourceControl {
+                bitbucket: true,
+                ..Default::default()
+            },
             (Provider::Bitbucket, "from-bitbucket"),
         ),
         (
-            RefusedSourceControl { gitlab: true, ..Default::default() },
+            RefusedSourceControl {
+                gitlab: true,
+                ..Default::default()
+            },
             (Provider::Gitlab, "from-gitlab"),
         ),
     ] {
@@ -107,21 +121,35 @@ fn each_refused_source_control_connector_counts_for_the_workspace_its_own_settin
 
 #[test]
 fn a_refused_connector_that_names_no_valid_workspace_counts_for_every_workspace() {
-    let refused = RefusedSourceControl { gitlab: true, ..Default::default() };
-    for value in [None, Some(String::new()), Some("not a workspace!".to_owned()), Some("demo".to_owned())] {
+    let refused = RefusedSourceControl {
+        gitlab: true,
+        ..Default::default()
+    };
+    for value in [
+        None,
+        Some(String::new()),
+        Some("not a workspace!".to_owned()),
+        Some("demo".to_owned()),
+    ] {
         let scope = ScmDeploymentScope {
             refused: refused_source_control(refused, |_| value.clone()),
             ..Default::default()
         };
         assert_eq!(scope.refused, vec![(Provider::Gitlab, None)], "{value:?}");
         for workspace in ["northwind", "acme"] {
-            assert_eq!(scope.for_workspace(workspace).refused, vec![Provider::Gitlab]);
+            assert_eq!(
+                scope.for_workspace(workspace).refused,
+                vec![Provider::Gitlab]
+            );
         }
     }
     let named = ScmDeploymentScope {
         refused: refused_source_control(refused, |_| Some("northwind".to_owned())),
         ..Default::default()
     };
-    assert_eq!(named.for_workspace("northwind").refused, vec![Provider::Gitlab]);
+    assert_eq!(
+        named.for_workspace("northwind").refused,
+        vec![Provider::Gitlab]
+    );
     assert!(named.for_workspace("acme").refused.is_empty());
 }

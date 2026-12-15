@@ -3,7 +3,7 @@
 use std::{any::Any, env, error::Error, io, path::Path, sync::Arc};
 
 use axum::Router;
-use open_compliance_connectors::startup::enabled_or_off;
+use open_compliance_connectors::{saved_settings, startup::enabled_or_off};
 use sqlx::PgPool;
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 
@@ -78,7 +78,16 @@ impl StartupConfig {
     }
 }
 
-pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Box<dyn Error>> {
+/// How a run of [`serve`] ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Ended {
+    /// A signal asked the server to stop.
+    Stopped,
+    /// An administrator changed the connector settings; the server loads its connectors again.
+    Reload,
+}
+
+pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended, Box<dyn Error>> {
     if let Some(store) = &startup.evidence_store {
         let digests = sqlx::query_scalar::<_, String>(
             "SELECT artifact_digest FROM github_change_captures
@@ -237,17 +246,42 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
             stop.send_replace(true);
         }
     });
+    let reload = tokio::spawn({
+        let stop = stop.clone();
+        let mut reloads = saved_settings::reloads();
+        async move {
+            reloads.borrow_and_update();
+            reloads.changed().await.ok()?;
+            // The request that asked for the reload gets its answer first.
+            tokio::time::sleep(RELOAD_DELAY).await;
+            tracing::info!("Connector settings changed; loading the connectors again");
+            (!stop.send_replace(true)).then_some(())
+        }
+    });
     let result = serve_until_stopped(listener, router, stop.subscribe()).await;
     if let Some(server) = metrics_server {
         server.shutdown().await;
     }
     let site = finish_site(trust_center_server, &stop).await;
     signal.abort();
+    let ended = if reload.is_finished() {
+        reload
+            .await
+            .ok()
+            .flatten()
+            .map_or(Ended::Stopped, |()| Ended::Reload)
+    } else {
+        reload.abort();
+        Ended::Stopped
+    };
     tasks.abort_all().await;
     result?;
     site?;
-    Ok(())
+    Ok(ended)
 }
+
+/// How long a reload waits so the request that asked for it is answered first.
+const RELOAD_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Serves `router` on `listener` until `stop` is set, then finishes the requests it has accepted.
 async fn serve_until_stopped(
