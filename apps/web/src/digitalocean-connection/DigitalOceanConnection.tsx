@@ -192,7 +192,7 @@ export default function DigitalOceanConnection({ access }: {
           provider="digitalocean"
           labelledBy={headingId}
           access={access}
-          consequence="DigitalOcean posture tests cannot run until the server administrator configures a custom-scoped read-only Personal Access Token file for this workspace."
+          consequence="DigitalOcean posture tests cannot run until an administrator configures a custom-scoped read-only Personal Access Token file for this workspace."
         />
       </Page>
     );

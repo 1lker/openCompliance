@@ -44,7 +44,7 @@ import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const GCP_MARK = { kind: "connector", id: "google_cloud" } as const;
 
-const CONSEQUENCE = "Google Cloud tests cannot run until the server administrator connects a read-only service account for this workspace.";
+const CONSEQUENCE = "Google Cloud tests cannot run until an administrator connects a read-only service account for this workspace.";
 const SCHEDULE_SUBTITLE = "Each scheduled run reads every project with the read-only service account.";
 
 type ProjectRow = { ruleId: string; title: string; result: GoogleCloudTestResult | undefined };

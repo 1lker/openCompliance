@@ -116,20 +116,30 @@ pub const CONNECTIONS: &[Connection] = &[
                 "Account ID",
                 "The 12-digit AWS account ID"
             ),
-            text(
+            optional(
+                "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID",
+                "Access key ID",
+                "An IAM user's key, such as AKIA... Empty uses the server's own AWS identity"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_AWS_SECRET_ACCESS_KEY_FILE",
+                "Secret access key",
+                "The secret of that access key"
+            ),
+            optional(
                 "OPEN_COMPLIANCE_AWS_ROLE_ARN",
                 "Read-only role ARN",
-                "The role the server assumes, with SecurityAudit"
+                "A role to assume, with SecurityAudit. Empty reads with the key itself"
             ),
-            text(
+            optional(
                 "OPEN_COMPLIANCE_AWS_EXTERNAL_ID",
                 "External ID",
-                "The role's external ID"
+                "The role's external ID, needed with a role"
             ),
             optional(
                 "OPEN_COMPLIANCE_AWS_REGIONS",
                 "Regions",
-                "Comma-separated, such as eu-west-1,us-east-1. Empty reads every enabled Region"
+                "Comma-separated, such as eu-west-1,us-east-1. The first is where the server signs in"
             ),
         ]
     ),
