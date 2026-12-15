@@ -11165,6 +11165,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkspaceRoles"];
+        put?: never;
+        post: operations["changeWorkspaceRoles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/setup-check": {
         parameters: {
             query?: never;
@@ -13138,6 +13154,8 @@ export interface components {
         AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
         AzureDevopsConnectConflictError: components["schemas"]["AzureDevopsOrganizationConflictError"] | components["schemas"]["ApiError"];
         AzureDevopsConnectRequest: {
+            /** @description Test-only loopback override; absent in production builds. */
+            apiBaseUrl?: string | null;
             /** @description Optional operator confirmation that organisation auditing policy is turned `"off"`. */
             auditingPolicyConfirmed?: string | null;
             /**
@@ -13154,6 +13172,8 @@ export interface components {
              *     verified Entra domain).
              */
             tenantId?: string | null;
+            /** @description Test-only loopback override; absent in production builds. */
+            tokenEndpointUrl?: string | null;
         };
         AzureDevopsConnectionDetails: {
             auditingPolicyConfirmed: string | null;
@@ -13582,6 +13602,8 @@ export interface components {
         BitbucketConnectRequest: {
             /** @description Optional Atlassian account email for Basic authentication with the scoped API token. */
             accountEmail?: string | null;
+            /** @description Test-only loopback origin override; absent from production builds. */
+            apiBaseUrl?: string | null;
             /** @description Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID). */
             bbWorkspace: string;
             /**
@@ -16956,6 +16978,31 @@ export interface components {
          * @enum {string}
          */
         CustomResultCoverage: "complete" | "incomplete" | "not_stated";
+        CustomRole: {
+            grants: components["schemas"]["Grant"][];
+            id: string;
+            name: string;
+        };
+        CustomRoleChange: {
+            /** @enum {string} */
+            action: "create";
+            grants: components["schemas"]["Grant"][];
+            name: string;
+        } | {
+            /** @enum {string} */
+            action: "delete";
+            id: string;
+        } | {
+            /** @enum {string} */
+            action: "assign";
+            id: string;
+            member: string;
+        } | {
+            /** @enum {string} */
+            action: "remove";
+            id: string;
+            member: string;
+        };
         /** @description A custom rule as the operator defined it. */
         CustomRuleDefinition: {
             /**
@@ -25309,10 +25356,11 @@ export interface components {
          */
         Member: {
             /**
-             * @description What the presets grant, each capability at its widest reach. Left out for an external
+             * @description What the presets and optional custom role grant, each capability at its widest reach. Left out for an external
              *     member.
              */
             capabilities?: components["schemas"]["Grant"][];
+            customRoleName?: string;
             /** @description The member's display name, else their contact email; left out when they have neither. */
             displayName?: string;
             memberId: string;
@@ -25379,6 +25427,7 @@ export interface components {
              */
             codeExpiresAt: string | null;
             contactEmail: string | null;
+            customRoleName?: string;
             /** Format: date-time */
             deactivatedAt: string | null;
             displayName: string | null;
@@ -33527,6 +33576,17 @@ export interface components {
         };
         /** @enum {string} */
         Role: "operator" | "reviewer" | "tester" | "participant";
+        RoleHolder: {
+            person: components["schemas"]["PersonRef"];
+            readOnly: boolean;
+            roleId?: string | null;
+        };
+        RoleRequest: {
+            change: components["schemas"]["CustomRoleChange"];
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         /** @description A member that the example role switch may enter. */
         RosterMember: {
             /** @description The name people see for this member; the member ID stays internal. */
@@ -38152,6 +38212,14 @@ export interface components {
             contactEmail: string | null;
             displayName: string | null;
             memberId: string;
+        };
+        WorkspaceRoles: {
+            access: components["schemas"]["Member"];
+            assigned: string[];
+            members: components["schemas"]["RoleHolder"][];
+            nextAfter?: string | null;
+            options: components["schemas"]["Grant"][];
+            roles: components["schemas"]["CustomRole"][];
         };
         WorkspaceStatus: {
             /** @description The workspace's checks by their latest recorded result. */
@@ -97676,6 +97744,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiError"];
                 };
+            };
+        };
+    };
+    listWorkspaceRoles: {
+        parameters: {
+            query?: {
+                /** @description Last operator ID on the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Custom roles, internal members and delegable permissions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRoles"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    changeWorkspaceRoles: {
+        parameters: {
+            query?: {
+                /** @description Last operator ID on the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated roles and assignments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceRoles"];
+                };
+            };
+            /** @description Invalid role or request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administration or requested permission missing; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown role or internal member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request ID reused, duplicate or excessive roles, or conflicting assignment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

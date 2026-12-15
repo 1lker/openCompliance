@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { memberKeys } from "../members/queries";
 import { createRequestId } from "../shared/requestId";
 import { useWorkspaceRead } from "./workspaceReads";
@@ -15,14 +16,15 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, SettingRow, SettingRows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { Person, type PersonRecord } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceNameProblem } from "./workspaceName";
 
-type Grant = NonNullable<WorkspaceAccess["capabilities"]>[number];
-type Role = { id: string; name: string; grants: Grant[] };
-type Holder = { person: PersonRecord; roleId: string | null; readOnly: boolean };
-type Catalog = { options: Grant[]; roles: Role[]; members: Holder[]; assigned: string[]; nextAfter: string | null };
+type Catalog = Omit<components["schemas"]["WorkspaceRoles"], "access">;
+type Grant = Catalog["options"][number];
+type Role = Catalog["roles"][number];
+type Holder = Catalog["members"][number];
+type RoleRequest = components["schemas"]["RoleRequest"];
 type Dialog = { action: "create" } | { action: "delete"; role: Role } | { action: "assign" | "remove"; holder: Holder };
 
 function permission({ capability, reach }: Grant) {
@@ -95,13 +97,15 @@ function RoleDialog({ dialog, after, access, options, available, onClose }: {
   const [problem, setProblem] = useState("");
   const pending = useRef<{ key: string; requestId: string } | undefined>(undefined);
   const save = useMutation({
-    mutationFn: (change: object) => {
+    mutationFn: (change: RoleRequest["change"]) => {
       const key = JSON.stringify(change);
-      if (pending.current?.key !== key) pending.current = { key, requestId: createRequestId() };
+      if (!pending.current || pending.current.key !== key) {
+        pending.current = { key, requestId: createRequestId() };
+      }
       const { workspaceId, memberId } = access;
       return readRoles(access, after, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspaceId, memberId, requestId: pending.current.requestId, change }),
+        body: JSON.stringify({ workspaceId, memberId, requestId: pending.current.requestId, change } satisfies RoleRequest),
         signal: withRequestTimeout(),
       });
     },
