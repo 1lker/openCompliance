@@ -651,14 +651,15 @@ Opening `/settings` redirects (`replace: true`) to the first section the signed-
 | 1 | `workspace` | `Workspace` | `/settings/workspace` | dialog |
 | 2 | `members` | `Members` | `/settings/members` | dialog |
 | 3 | `program-scope` | `Program scope` | `/settings/program-scope` | dialog |
-| 4 | `notifications` | `Notifications` | `/settings/notifications` | dialog |
-| 5 | `evidence-retention` | `Evidence retention` | `/settings/evidence-retention` | dialog |
-| 6 | `api-tokens` | `API tokens` | `/settings/api-tokens` | dialog |
-| 7 | `ai-assistants` | `AI assistants` | `/settings/ai-assistants` | dialog |
-| 8 | `import` | `Import` | `/settings/import` | page, from the list foot (`Settings / Import`) |
-| 9 | `activity` | `Activity log` | `/settings/activity` | page, from the list foot (`Settings / Activity log`) |
+| 4 | `responsibilities` | `Responsibilities` | `/settings/responsibilities` | dialog |
+| 5 | `notifications` | `Notifications` | `/settings/notifications` | dialog |
+| 6 | `evidence-retention` | `Evidence retention` | `/settings/evidence-retention` | dialog |
+| 7 | `api-tokens` | `API tokens` | `/settings/api-tokens` | dialog |
+| 8 | `ai-assistants` | `AI assistants` | `/settings/ai-assistants` | dialog |
+| 9 | `import` | `Import` | `/settings/import` | page, from the list foot (`Settings / Import`) |
+| 10 | `activity` | `Activity log` | `/settings/activity` | page, from the list foot (`Settings / Activity log`) |
 
-Groups: 1–2, 3–4 and 5–7, split by short dividers; 8–9 at the foot. `AI assistants` opens to every member, internal or external (each connects their own assistant, which reads with that member's own access; an administrator turns the MCP server on), so a pure contributor's, a reviewer's, a tester's and a participant's rail shows `Settings` with that one section. A page's `Settings` breadcrumb opens the dialog over it.
+Groups: 1–2, 3–5 and 6–8, split by short dividers; 9–10 at the foot. `Responsibilities` names who is accountable for each part of the program (operators only); changing a holder offers to move their open items through the member handover. `AI assistants` opens to every member, internal or external (each connects their own assistant, which reads with that member's own access; an administrator turns the MCP server on), so a pure contributor's, a reviewer's, a tester's and a participant's rail shows `Settings` with that one section. A page's `Settings` breadcrumb opens the dialog over it.
 
 ### Areas with section tabs
 
