@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
-import { RowWithAction } from "../../ui/layout";
+import { Fragment, useState } from "react";
+import { Actions } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { TRUST_CENTER_TITLE_MAX_CHARS, type TrustCenterLink, type TrustCenterSettings } from "../types";
 
@@ -133,28 +133,23 @@ export default function EditContactDialog({
       {links.map((link, index) => {
         const linkProblem = problems.links?.[link.key];
         return (
-          <RowWithAction
-            key={link.key}
-            summary={(
-              <>
-                <TextInput
-                  label={`Link ${index + 1} label`}
-                  value={link.label}
-                  isDisabled={busy}
-                  onChange={(label) => updateLink(link.key, { label })}
-                  status={linkProblem?.label ? { type: "error", message: linkProblem.label } : undefined}
-                />
-                <TextInput
-                  label={`Link ${index + 1} address`}
-                  type="url"
-                  value={link.url}
-                  isDisabled={busy}
-                  onChange={(url) => updateLink(link.key, { url })}
-                  status={linkProblem?.url ? { type: "error", message: linkProblem.url } : undefined}
-                />
-              </>
-            )}
-            action={(
+          <Fragment key={link.key}>
+            <TextInput
+              label={`Link ${index + 1} label`}
+              value={link.label}
+              isDisabled={busy}
+              onChange={(label) => updateLink(link.key, { label })}
+              status={linkProblem?.label ? { type: "error", message: linkProblem.label } : undefined}
+            />
+            <TextInput
+              label={`Link ${index + 1} address`}
+              type="url"
+              value={link.url}
+              isDisabled={busy}
+              onChange={(url) => updateLink(link.key, { url })}
+              status={linkProblem?.url ? { type: "error", message: linkProblem.url } : undefined}
+            />
+            <Actions align="end">
               <Button
                 label="Remove"
                 variant="ghost"
@@ -162,8 +157,8 @@ export default function EditContactDialog({
                 isDisabled={busy}
                 onClick={() => setLinks((current) => current.filter((item) => item.key !== link.key))}
               />
-            )}
-          />
+            </Actions>
+          </Fragment>
         );
       })}
       <Button
