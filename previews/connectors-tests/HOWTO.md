@@ -32,7 +32,7 @@ node shoot.cjs http://127.0.0.1:4702 after tests,test-peek   # only some pages
 
 Pages: `/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`, `/github`, `/google-workspace`, `/tests`, `/tests?show=all`, the peek of the first row of `/tests?show=all` (at 360 px the click opens the record), `/tests?rule=github.change-approval` (Runs tab), `/tests?rule=google-workspace.alert-center-alerts-triaged&tab=settings` (the Settings tab shows only on a test with parameters; Change approval has none), `/tests?tab=custom`, and the evidence check for pull request #712 (the example's "Exception noted" review).
 
-Extra pages, 1728 and 360 px only, shot only when named: `connectors-peek-aws` (on `/connectors`, the AWS row's "78 tests" link opens the connector's peek; a click elsewhere on the row opens `/aws`), `test-record-mappings` (`/tests?rule=github.change-approval&tab=mappings`), `test-record-settings-hover` (the Settings tab with the mouse on its first row) and `reference-risks` (`/risk-register`, after side only, a reference for row-title alignment):
+Extra pages, 1728 and 360 px only, shot only when named: `connectors-peek-aws` (on `/connectors`, the AWS row's "78 tests" link opens the connector's peek; a click elsewhere on the row opens `/aws`), `test-record-mappings` (`/tests?rule=github.change-approval&tab=mappings`), `test-record-settings-hover` (the Settings tab with the mouse on its first row) `reference-risks` (`/risk-register`, after side only, a reference for row-title alignment) and `isms-clauses` (1728 only: the ISO/IEC 27001 framework's Clauses 4–10 table; the example has no Clause 6.2 objectives):
 
 ```
 node shoot.cjs http://127.0.0.1:4701 before connectors-peek-aws,test-record-mappings,test-record-settings-hover
