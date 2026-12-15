@@ -39,7 +39,7 @@ import { requirementKey, type ControlRequirement } from "./controlRequirementTra
 import FrameworkReferenceForm from "./FrameworkReferenceForm";
 import { frameworkLabels, type FrameworkCitation, type FrameworkReference } from "./frameworkReferenceTransport";
 import MapRequirementDrawer from "./MapRequirementDrawer";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { useControlSectionLevel } from "./outline";
 import type { Control } from "./transport";
 import { useControlFrameworkReferences } from "./useControlFrameworkReferences";
 import { useControlRequirements } from "./useControlRequirements";
@@ -195,7 +195,6 @@ export default function ControlFrameworkReferences({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlFrameworkReferences(access, control, needsReload, onAccessError, onStaleControl, onReloadControl);
   const mapped = useControlRequirements(access, control.id, onAccessError);
   const requirements = mapped.state.status === "ready" ? mapped.state.requirements : [];

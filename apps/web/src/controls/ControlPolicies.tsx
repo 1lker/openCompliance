@@ -17,7 +17,7 @@ import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayP
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
 import LinkPolicyDrawer from "./LinkPolicyDrawer";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { useControlSectionLevel } from "./outline";
 
 /** The policies linked to a control, with in-place linking and unlinking through the Policies link API. */
 export default function ControlPolicies({ access, controlId, controlTitle, isRetired = false, onAccessError }: {
@@ -30,7 +30,6 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const canManage = !isRetired && meets(access, MANAGE_CONTROL_REQUIRES);
   const canOpenPolicies = !lacksViewCapability(access, "policies");
   const [linking, setLinking] = useState(false);

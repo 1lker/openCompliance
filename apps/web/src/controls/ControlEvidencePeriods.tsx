@@ -30,7 +30,7 @@ import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { canUploadDocuments } from "./DocumentVersionPicker";
 import type { EvidencePeriod } from "./evidencePeriodsTransport";
 import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { useControlSectionLevel } from "./outline";
 import RequestSubmissionDrawer from "./RequestSubmissionDrawer";
 import type { Control } from "./transport";
 import { useControlEvidencePeriods } from "./useControlEvidencePeriods";
@@ -143,7 +143,6 @@ export default function ControlEvidencePeriods({
   onEvidenceChange?: (source: "document" | "request") => void;
 }) {
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [localRefresh, setLocalRefresh] = useState(0);

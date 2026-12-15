@@ -29,7 +29,7 @@ import { changesControl } from "../workspace-session/capabilities";
 import { EvidenceAcceptanceText, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { ManualEvidence } from "./manualEvidenceTransport";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { useControlSectionLevel } from "./outline";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
 
@@ -55,7 +55,6 @@ export default function ControlManualEvidence({
   onEvidenceChange?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlManualEvidence(access, control, needsReload, onAccessError, onStaleControl, onReloadControl, onEvidenceChange);
   const recordButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);

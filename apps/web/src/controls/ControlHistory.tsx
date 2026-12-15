@@ -33,7 +33,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { ListItem } from "@astryxdesign/core/List";
 import { evidenceTypeLabel, INTERVAL_LABELS } from "./evidenceType";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { useControlSectionLevel } from "./outline";
 import type { Control, ControlFieldChange, ControlRetirement, ControlRevision } from "./transport";
 import { useControlHistory } from "./useControlHistory";
 
@@ -464,7 +464,6 @@ export default function ControlHistory({
   onAccessError: (failure: unknown) => boolean;
 }) {
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const { state, paging, retry, loadOlder } = useControlHistory(access, controlId, onAccessError);
   const [catalogEntries, setCatalogEntries] = useState<readonly TestCatalogEntry[] | undefined>(undefined);
   useEffect(() => {

@@ -126,7 +126,7 @@ async function routeReviews(page: Page) {
 test("starts a review from a pasted list, decides each account, records the removal and signs it off", async ({ page }) => {
   const writes = await routeReviews(page);
   await page.goto("/audits/access-reviews");
-  await expect(page.getByRole("heading", { name: "No open access reviews" })).toBeVisible();
+  await expect(page.getByText("No open access reviews", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Start review" }).first().click();
   const drawer = page.getByRole("dialog", { name: "Start access review" });

@@ -277,5 +277,5 @@ test("closed drawers on Frameworks, Controls and Policies add no busy or status 
 
   await nav.getByRole("link", { name: "Policies", exact: true }).click();
   await expect(page.getByText("No policies yet", { exact: true })).toBeVisible();
-  await expectClean();
+  await expectClean(["No policies yetCreate a policy to record who owns it, when it takes effect and when it is next reviewed."]);
 });

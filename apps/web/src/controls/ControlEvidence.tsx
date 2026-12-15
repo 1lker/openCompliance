@@ -12,7 +12,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
 import type { CheckSummary } from "./evidenceTransport";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { useControlSectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
 import { useControlEvidence } from "./useControlEvidence";
@@ -42,7 +42,6 @@ export default function ControlEvidence({
   onEvidenceChange?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlEvidence(access, control, onAccessError, onReloadControl, onEvidenceChange, refreshToken);
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
   const canChange = !control.retirement && changesControl(access, control);

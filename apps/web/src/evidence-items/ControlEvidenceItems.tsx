@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
-import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
+import { useControlSectionLevel } from "../controls/outline";
 import type { EvidenceInterval } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
@@ -291,7 +291,6 @@ export default function ControlEvidenceItems({
   onEvidenceChange?: (source: "document" | "check") => void;
 }) {
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = evidenceItemKeys.control(access, controlId);

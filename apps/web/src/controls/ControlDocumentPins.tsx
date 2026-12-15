@@ -28,7 +28,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { listDocumentPins, type DocumentPin, type DocumentPinPage } from "./documentPinsTransport";
-import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
+import { useControlSectionLevel } from "./outline";
 import type { Control } from "./transport";
 import { useDocumentPinAction } from "./useDocumentPinAction";
 
@@ -78,7 +78,6 @@ export default function ControlDocumentPins({
   onEvidenceChange?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [inspected, setInspected] = useState<DocumentPin | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
