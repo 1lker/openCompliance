@@ -528,6 +528,10 @@ export default function PolicyLibrary({
     </>
   );
 
+  // The bulk bar offers a decision only when the selection holds a policy it applies to.
+  const selectedPolicies = policies.filter((policy) => selectedKeys.has(policy.id));
+  const offersApprove = canApprove && selectedPolicies.some((policy) => inBatchScope("approve", policy));
+  const offersPutInForce = canPutInForce && selectedPolicies.some((policy) => inBatchScope("publish", policy));
   const selectionToolbar = canSelect && selectionState.hasSelection ? (
     <SelectionToolbarFrame aria-label="Bulk policy actions">
       <TableSelectionToolbar
@@ -537,8 +541,8 @@ export default function PolicyLibrary({
         renderSelectionLabel={(count) => `${count} selected`}
         startContent={(
           <>
-            {canApprove && <Button label="Approve" variant="secondary" onClick={() => openBatch("approve")} />}
-            {canPutInForce && <Button label="Put in force" variant="secondary" onClick={() => openBatch("publish")} />}
+            {offersApprove && <Button label="Approve" variant="secondary" onClick={() => openBatch("approve")} />}
+            {offersPutInForce && <Button label="Put in force" variant="secondary" onClick={() => openBatch("publish")} />}
             {canBulkReassign && <Button label="Reassign owner" variant="secondary" onClick={openBulkReassign} />}
           </>
         )}

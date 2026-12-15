@@ -112,16 +112,12 @@ export default function PolicyImportDialog({
       title="Import policies"
       onClose={onClose}
       onSubmit={() => void run()}
-      submitLabel={count === 1 ? "Import 1 file" : `Import ${count} files`}
+      submitLabel={count === 0 ? "Import" : count === 1 ? "Import 1 file" : `Import ${count} files`}
       isSubmitting={busy}
       isSubmitDisabled={count === 0}
-      disabledReason={count === 0 ? "Choose the files to import." : undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <Text color="secondary">
-        Each file becomes a new draft, titled by its first heading or else by its file name. Word headings, lists,
-        bold and italic text, tables and links are kept.
-      </Text>
+      <Text color="secondary">Each file becomes a draft, titled by its first heading or its file name.</Text>
       <FileInput
         label="Policy files"
         description="Markdown (.md) or Word (.docx) files."
