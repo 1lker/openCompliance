@@ -55,6 +55,7 @@ import {
   type BamboohrRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const BAMBOOHR_MARK = { kind: "connector", id: "bamboohr" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
@@ -507,12 +508,7 @@ export default function BambooHRConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={BAMBOOHR_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The BambooHR connection is not available"
-          description="Only an operator of this workspace can see the BambooHR connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

@@ -47,6 +47,7 @@ import {
 import { ProwlerSettingsDrawer } from "./ProwlerSettingsDrawer";
 import { useProwlerImportSettings } from "./useProwlerImportSettings";
 import { useProwlerScans } from "./useProwlerScans";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type RegisterTab = "scans" | "settings";
 
@@ -118,7 +119,6 @@ export function ProwlerScansPage({
   access,
   search,
   onNavigateSearch,
-  onAccessChange,
 }: {
   access: WorkspaceAccess;
   search: string;
@@ -238,13 +238,7 @@ export function ProwlerScansPage({
   if (scans.status === "unauthorized" || settingsHook.status === "unauthorized") {
     return (
       <Page type="register" overlays={importOpen || settingsOpen ? overlays : undefined}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Prowler scans unavailable"
-          description="Could not confirm workspace access for Prowler scans."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

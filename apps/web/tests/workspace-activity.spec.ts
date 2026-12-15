@@ -777,7 +777,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await expect(page.getByText("Pinned check viewed")).toHaveCount(0);
 
   await nextActivityPage(page).click();
-  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(activityTable(page)).toHaveCount(0);
   await expect(page.getByText("mismatched-member", { exact: true })).toHaveCount(0);
 
@@ -785,7 +785,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
   await expect(activityTable(page)).toContainText("Signed in");
   await nextActivityPage(page).click();
-  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(activityTable(page)).toHaveCount(0);
 
   nextStartsEmpty = true;
@@ -851,7 +851,7 @@ test("clears recorded activity when the next successful response is unreadable",
   await page.goto("/?view=activity");
   await expect(activityTable(page)).toContainText("Access revoked");
   await nextActivityPage(page).click();
-  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
   await expect(activityTable(page)).toHaveCount(0);
   await expect(page.getByText("Access revoked")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();

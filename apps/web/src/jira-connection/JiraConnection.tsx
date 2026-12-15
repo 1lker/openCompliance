@@ -57,6 +57,7 @@ import {
   type JiraRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const JIRA_MARK = { kind: "connector", id: "jira" } as const;
 
@@ -493,12 +494,7 @@ export default function JiraConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={JIRA_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Jira Cloud connection is not available"
-          description="Only an operator of this workspace can see the Jira Cloud connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

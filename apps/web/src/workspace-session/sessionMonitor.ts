@@ -10,9 +10,17 @@ export function monitorSession(
 ) {
   const controller = new AbortController();
   let activeSeq = 0;
+  // A check asked for while one is still out and may not be interrupted (the reader came back to the tab, or the
+  // interval fired) is owed, not dropped: exactly one more read follows once the read in flight settles.
+  let isCheckOwed = false;
 
   async function revalidate() {
-    if (controller.signal.aborted || (activeSeq !== 0 && !canInterrupt(activeSeq))) return;
+    if (controller.signal.aborted) return;
+    if (activeSeq !== 0 && !canInterrupt(activeSeq)) {
+      isCheckOwed = true;
+      return;
+    }
+    isCheckOwed = false;
     const requestSeq = nextSeq();
     activeSeq = requestSeq;
     try {
@@ -21,7 +29,10 @@ export function monitorSession(
     } catch (error) {
       if (!controller.signal.aborted) onFailure(error, requestSeq);
     } finally {
-      if (activeSeq === requestSeq) activeSeq = 0;
+      if (activeSeq === requestSeq) {
+        activeSeq = 0;
+        if (isCheckOwed && !controller.signal.aborted) void revalidate();
+      }
     }
   }
 

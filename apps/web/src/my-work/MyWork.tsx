@@ -72,6 +72,7 @@ import {
   type QueueRow,
   type WorkRowSelection,
 } from "./WorkTable";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
 
@@ -1023,7 +1024,7 @@ export default function MyWork({
     // The overlays stay: an action drawer that holds a refused save keeps what was entered.
     return (
       <Page type="overview" description={scopeDescription} headingRef={headingRef} overlays={overlays}>
-        <PageFailure kind="denied" title="My work is not available in this workspace" />
+        <PageUnavailable />
       </Page>
     );
   }

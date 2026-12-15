@@ -104,7 +104,8 @@ import {
   type IncidentSettings,
   type IncidentTimelineEntry,
 } from "./types";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { RecordNotFound } from "../ui/states";
 
 type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | null;
 
@@ -1050,12 +1051,7 @@ export default function IncidentDetailPage({
   if (detail.unavailable) {
     return (
       <Page type="record" title="Incident" breadcrumbs={crumbs("Unavailable")}>
-        <EmptyState
-          headingLevel={2}
-          title="Incident unavailable"
-          description="Your workspace access changed while reading this incident."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable back={{ href: backHref, label: "Back to incidents" }} />
       </Page>
     );
   }
@@ -1063,12 +1059,7 @@ export default function IncidentDetailPage({
   if (detail.notFound) {
     return (
       <Page type="record" title="Incident" breadcrumbs={crumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Incident not found"
-          description="It may not exist, or it may not be shared with you."
-          actions={<ActionLink href={backHref} label="Back to incidents" />}
-        />
+        <RecordNotFound title="Incident not found" back={{ href: backHref, label: "Back to incidents" }} />
       </Page>
     );
   }

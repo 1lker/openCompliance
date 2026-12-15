@@ -409,7 +409,7 @@ test("a malformed review is refused at the transport, not rendered", async ({ pa
   await mockControl(page, () => reviewsPage([malformed]));
 
   await page.goto("/controls?control=12&revision=2&tab=details");
-  await expect(page.getByRole("alert").filter({ hasText: "Control unavailable" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "View unavailable" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -674,9 +674,9 @@ const unloadable: { name: string; reply: Parameters<Route["fulfill"]>[0]; ends: 
   { name: "403", reply: { status: 403, json: { error: "role_not_allowed" } },
     ends: (page) => page.getByRole("alert").filter({ hasText: "View unavailable" }) },
   { name: "404", reply: { status: 404, json: { error: "not_found" } },
-    ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable" }) },
+    ends: (page) => page.getByRole("alert").filter({ hasText: "View unavailable" }) },
   { name: "a history that is not valid", reply: { json: { access: operator, revisions: [{ id: "12" }], nextBefore: null } },
-    ends: (page) => page.getByRole("alert").filter({ hasText: "Control unavailable" }) },
+    ends: (page) => page.getByRole("alert").filter({ hasText: "View unavailable" }) },
 ];
 
 test("a changed review whose latest revision cannot be loaded (401, 403, 404, or invalid history) ends in the access path, not the form", async ({ page }) => {

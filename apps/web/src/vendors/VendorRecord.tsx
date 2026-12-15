@@ -65,7 +65,7 @@ import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, NO_DOCUMENT, ReviewDue, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -185,13 +185,8 @@ export function VendorRecord({
   );
   if (state.status === "missing") {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {resolvedCrumbs}
-          <EmptyState headingLevel={1} title="Vendor not found"
-            description="It may not exist, or it may not be shared with you."
-            actions={<ActionLink href={backHref} label="Back to vendors" />} />
-        </ContentStack>
+      <Page type="record" title="Vendor" breadcrumbs={resolvedCrumbs} overlays={overlays}>
+        <RecordNotFound title="Vendor not found" back={{ href: backHref, label: "Back to vendors" }} />
       </Page>
     );
   }

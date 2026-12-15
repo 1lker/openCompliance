@@ -944,7 +944,7 @@ test("narrows capabilities when the connection payload is narrower than the sess
   await page.route(RULE_PATH, (route) => route.fulfill({ json: makeEmergencyRuleDetail(narrowedNoAdmin) }));
 
   await page.goto("/azure-devops");
-  await expect(page.getByRole("heading", { level: 2, name: /Workspace administration required/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /View unavailable/i })).toBeVisible();
   await expect(page.getByRole("button", { name: /Run (now|again)|Disconnect|Record retrospective approval/i })).toHaveCount(0);
 });
 

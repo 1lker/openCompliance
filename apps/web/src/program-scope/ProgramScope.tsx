@@ -26,6 +26,7 @@ import {
   reviseScopeEntry, type ScopeDefinition, type ScopeFilter, type ScopeOpenWork, type ScopeRegisterEntry,
 } from "./transport";
 import { usePagedScopeRecords } from "./useScopeRecords";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const filterOptions = [
   { value: "active", label: "Active and upcoming" },
@@ -359,13 +360,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   if (records.status === "unavailable") {
     return (
       <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Program scope unavailable"
-          description="Could not confirm program management access in this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
