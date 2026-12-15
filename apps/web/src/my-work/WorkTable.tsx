@@ -25,8 +25,8 @@ import {
 } from "./transport";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { FailedChecksPeek, type FailedGroup } from "./FailedChecksPeek";
-import { workTitleId } from "./useMyWork";
+import { FailedChecksPeek } from "./FailedChecksPeek";
+import { useCheckAccounts, workTitleId } from "./useMyWork";
 
 export const kindLabels: Record<WorkKind, string> = {
   control_review: "Control review",
@@ -329,25 +329,16 @@ export function WorkRows({
   isBusy?: boolean;
 }) {
   const { search, onNavigateSearch } = useWorkspaceRoute();
-  const groups = new Map<string, FailedGroup>();
-  const byRow = new Map<string, FailedGroup>();
-  for (const row of rows) {
-    const account = row.checkAccount;
-    if (headingId !== "my-work-waiting" || row.kind !== "failed_check" || !account || isBulkSelectable(row)) continue;
-    const key = JSON.stringify([account.provider, account.targetId]);
-    const group = groups.get(key) ?? { ...account, checks: [] as QueueRow[] };
-    group.checks.push(row);
-    groups.set(key, group);
-    byRow.set(row.rowKey, group);
-  }
+  const accounts = useCheckAccounts(access, headingId === "my-work-waiting"
+    ? rows : undefined);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const opened = openKey && !activePeekKey ? byRow.get(openKey) : undefined;
-  if (openKey && !byRow.has(openKey)) setOpenKey(null);
+  const opened = openKey && !activePeekKey ? accounts.get(openKey) : undefined;
+  if (openKey && !accounts.has(openKey)) setOpenKey(null);
   const groupHasSelectableRows = Boolean(selection) && rows.some(isBulkSelectable);
   const list = (
     <Rows aria-labelledby={headingId} aria-busy={isBusy}>
       {rows.map((item) => {
-        const account = byRow.get(item.rowKey);
+        const account = accounts.get(item.rowKey);
         if (account && account.checks.length > 1) {
           if (account.checks[0] !== item) return null;
           const connector = providerDisplay[account.provider].label;
