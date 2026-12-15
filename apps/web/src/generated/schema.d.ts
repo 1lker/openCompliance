@@ -20628,6 +20628,12 @@ export interface components {
             policies?: components["schemas"]["HandoffPolicy"][];
             /** @description Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package. */
             policyRosters?: components["schemas"]["HandoffPolicyRoster"][];
+            /**
+             * @description Populations the operator released to the audit team, oldest first, each with its draws
+             *     and the package paths of its rows as canonical JSON (whose SHA-256 is `digest`) and CSV.
+             *     Unreleased populations are left out.
+             */
+            populations?: components["schemas"]["HandoffPopulation"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /**
              * @description Ledger of redacted derivatives included in this package, linking each redacted digest to
@@ -20716,6 +20722,15 @@ export interface components {
             /** Format: date-time */
             selectedAt: string;
         };
+        /** @description A population the operator released to the audit team, as the handoff package carries it. */
+        HandoffPopulation: components["schemas"]["PopulationSummary"] & {
+            /** @description Package path of the same rows as CSV, each with the draw that sampled it. */
+            csvFile: string;
+            /** @description Every draw on this population, oldest first. */
+            draws: components["schemas"]["PopulationDraw"][];
+            /** @description Package path of the population's canonical JSON. Its SHA-256 is `digest`. */
+            jsonFile: string;
+        };
         /** @description Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on. */
         HandoffPreview: {
             access: components["schemas"]["Member"];
@@ -20788,6 +20803,16 @@ export interface components {
             policies: number;
             /** Format: int32 */
             policyRosters: number;
+            /**
+             * Format: int32
+             * @description Rows the audit team sampled from those populations.
+             */
+            populationSamples: number;
+            /**
+             * Format: int32
+             * @description Populations released to the audit team.
+             */
+            populations: number;
             /** Format: int32 */
             prowlerEvidence: number;
             /** Format: int32 */
