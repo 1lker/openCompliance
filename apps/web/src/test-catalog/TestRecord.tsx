@@ -222,12 +222,13 @@ function Runs({
   loadingPage: boolean;
   onPage: (target: number) => void;
 }) {
+  // A pull-request run's check title ("Change approval #712") only repeats the test and the pull request, so the
+  // meta line leaves it out.
   const runCell = (run: TestRun, result?: ReactNode) => (
     <ItemLines
       lead={<RunLink run={run} href={runHref(run.checkId)} />}
       supporting={(
         <InlineFacts>
-          {run.pullRequest != null && <InlineFact>{run.title}</InlineFact>}
           <InlineFact><MachineText as="span" type="supporting">{run.targetName}</MachineText></InlineFact>
           {run.pullRequest != null && <InlineFact><DateText value={run.checkedAt} withTime /></InlineFact>}
           <InlineFact>{runVersion(run)}</InlineFact>
@@ -251,6 +252,7 @@ function Runs({
     <RegisterTable
       kind="log"
       aria-label="Runs"
+      verticalAlign="top"
       data={runs}
       idKey="checkId"
       emptyState={<NoRuns entry={entry} connects={connects} screenHref={screenHref} reviewer={reviewer} setupNote={setupNote} />}
