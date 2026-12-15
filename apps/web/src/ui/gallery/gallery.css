@@ -35,7 +35,8 @@
 }
 
 .gallery-nav-link {
-  display: block;
+  display: flex;
+  align-items: center;
   padding: var(--spacing-1) var(--spacing-2);
   border-radius: var(--radius-element);
   color: var(--color-text-secondary);
