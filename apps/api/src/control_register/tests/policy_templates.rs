@@ -128,7 +128,10 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
             );
         }
 
-        assert_eq!(template["version"], 1, "{id}: every template starts at version 1");
+        assert_eq!(
+            template["version"], 1,
+            "{id}: every template starts at version 1"
+        );
         let guidance = template["guidance"].as_array().unwrap();
         assert!(!guidance.is_empty(), "{id}: expected guidance notes");
         for note in guidance {
@@ -211,7 +214,13 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     let (status, created) = call(&app, POLICIES, Some(&operator), Some(blank)).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let policy_id = created["revision"]["policyId"].as_str().unwrap();
-    let (_, detail) = call(&app, &format!("{POLICIES}/{policy_id}"), Some(&operator), None).await;
+    let (_, detail) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(detail["policy"]["template"], Value::Null);
     let (status, _) = call(
         &app,
@@ -220,10 +229,20 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "a policy without a template has nothing to compare");
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a policy without a template has nothing to compare"
+    );
 
     // The policy's text beside the template text this release ships: unchanged until edited.
-    let (_, list) = call(&app, &format!("{POLICIES}?q=Access%20Control"), Some(&operator), None).await;
+    let (_, list) = call(
+        &app,
+        &format!("{POLICIES}?q=Access%20Control"),
+        Some(&operator),
+        None,
+    )
+    .await;
     let from_template = list["policies"]
         .as_array()
         .unwrap()
@@ -244,7 +263,10 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     assert_eq!(compared["revision"]["revision"], 1);
     let changes = compared["changes"].as_array().unwrap();
     assert!(!changes.is_empty());
-    assert!(changes.iter().all(|change| change["kind"] == "unchanged"), "{compared}");
+    assert!(
+        changes.iter().all(|change| change["kind"] == "unchanged"),
+        "{compared}"
+    );
 
     let password_template = templates
         .iter()

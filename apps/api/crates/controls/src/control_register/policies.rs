@@ -332,9 +332,9 @@ struct PolicySummary {
     created_by: PersonRef,
     #[schema(required = true)]
     review_interval_months: Option<i32>,
-    /// The starter template this policy was started from, if any.
+    /// The starter template this policy was started from; absent for a policy written from scratch.
     #[sqlx(json(nullable))]
-    #[schema(required = true)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     template: Option<PolicyTemplateOrigin>,
     #[schema(required = true)]
     in_force_revision: Option<i32>,
@@ -1244,7 +1244,10 @@ async fn summary(
 
 /// Names each policy's starter template and the version this release ships of it.
 fn annotate_templates(policies: &mut [PolicySummary]) -> Result<(), AppError> {
-    for origin in policies.iter_mut().filter_map(|policy| policy.template.as_mut()) {
+    for origin in policies
+        .iter_mut()
+        .filter_map(|policy| policy.template.as_mut())
+    {
         origin.annotate()?;
     }
     Ok(())

@@ -155,7 +155,10 @@ pub fn shipped() -> Result<&'static PolicyTemplateLibrary, AppError> {
 
 /// The shipped template with this id, if this build still ships it.
 pub fn find(id: &str) -> Result<Option<&'static PolicyTemplate>, AppError> {
-    Ok(shipped()?.templates.iter().find(|template| template.id == id))
+    Ok(shipped()?
+        .templates
+        .iter()
+        .find(|template| template.id == id))
 }
 
 /// The placeholders of the shipped starter templates that the policy's `texts` (its title, then its
@@ -294,9 +297,7 @@ pub fn validate(
             problems.push(format!("{id}: version must be 1 or more"));
         }
         if template.guidance.is_empty() || template.guidance.len() > GUIDANCE_MAX {
-            problems.push(format!(
-                "{id}: needs 1 to {GUIDANCE_MAX} guidance notes"
-            ));
+            problems.push(format!("{id}: needs 1 to {GUIDANCE_MAX} guidance notes"));
         }
         for note in &mut template.guidance {
             match valid_plain_text(note, TEXT_MAX) {
