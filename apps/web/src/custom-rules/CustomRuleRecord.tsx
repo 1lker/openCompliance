@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef } from "react";
@@ -18,6 +17,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  CursorPagination,
   Facts,
   InlineFact,
   InlineFacts,
@@ -252,7 +252,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
             columns={columns}
             narrowColumns={narrowColumns}
             pagination={(page > 1 || detail.hasMore) ? (
-              <Pagination variant="none" page={page} hasMore={detail.hasMore} onChange={detail.goTo}
+              <CursorPagination page={page} hasMore={detail.hasMore} onChange={detail.goTo}
                 isDisabled={!detail.settled} label="Result pages" />
             ) : undefined}
           />

@@ -54,6 +54,7 @@ mod evidence_upload;
 mod external_findings;
 mod fleet;
 mod framework_packs;
+mod gdpr_profile;
 mod gdpr_readiness;
 mod github_remediation;
 mod github_repositories;

@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -18,14 +17,15 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFact,
   InlineFacts,
+  NarrowFilters,
   Page,
   PageFailure,
   RegisterTable,
   RowSummary,
-  NarrowFilters,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -679,8 +679,7 @@ export function DataSubjectRequestsPage({
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={clearSaved}
                 pagination={(route.before !== null || nextBefore !== null) ? (
-                  <Pagination
-                    variant="none"
+                  <CursorPagination
                     label="Data subject request pages"
                     page={pageNumber}
                     hasMore={nextBefore !== null}

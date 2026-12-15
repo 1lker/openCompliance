@@ -153,12 +153,14 @@ test("reads activity only after authorization and retries history by exact curso
 
   await expect(rows).toHaveCount(2);
   const pinned = rows.filter({ hasText: "Pinned check viewed" });
-  // The check is named by its title; an engagement the server could not name is an identifier, shortened with a copy button.
+  // The check is named by its title; an engagement the server could not name is an identifier, shortened, as plain
+  // monospace text in the row (its copy button is in the peek).
   await expect(pinned).toContainText("Check: Production change approval");
   await expect(pinned).not.toContainText(longCheckId);
   await expect(pinned).toContainText("Audit engagement");
   await expect(pinned).toContainText(truncateMiddle("engagement-fixture"));
-  await expect(pinned.getByRole("button", { name: "Copy audit engagement" })).toBeVisible();
+  await expect(pinned.getByRole("button", { name: "Copy audit engagement" })).toHaveCount(0);
+  await expect(pinned.locator(".oc-machine-text", { hasText: truncateMiddle("engagement-fixture") })).toBeVisible();
   await expect(pinned).not.toContainText("sha256:");
   const unnamed = rows.filter({ hasText: "Recorded activity" });
   await expect(unnamed).toContainText("External finding");
@@ -2157,7 +2159,7 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(goneIncidentRow).toContainText("Incident");
   await expect(goneIncidentRow).toContainText("55");
   await expect(goneIncidentRow).toContainText("No longer exists");
-  await expect(goneIncidentRow.getByRole("button", { name: "Copy incident", exact: true })).toBeVisible();
+  await expect(goneIncidentRow.getByRole("button", { name: "Copy incident", exact: true })).toHaveCount(0);
   await expect(goneIncidentRow.locator('a[href="/incidents/55"]')).toHaveCount(0);
   await expect(goneIncidentRow).not.toContainText("Audit item");
 
@@ -2167,7 +2169,13 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(goneExportRow).toContainText("Audit engagement");
   await expect(goneExportRow).toContainText("eng-gone");
   await expect(goneExportRow).toContainText("No longer exists");
-  await expect(goneExportRow.getByRole("button", { name: "Copy audit engagement", exact: true })).toBeVisible();
+  await expect(goneExportRow.getByRole("button", { name: "Copy audit engagement", exact: true })).toHaveCount(0);
+  // The peek is the details view: there the identifier keeps its copy button.
+  await table.locator('a[href*="peek=500"]').click();
+  const goneExportRowPeek = page.getByRole("dialog").filter({ hasText: "eng-gone" });
+  await expect(goneExportRowPeek.getByRole("button", { name: "Copy audit engagement", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(goneExportRowPeek).toHaveCount(0);
   await expect(goneExportRow.locator('a[href="/audits/engagements?engagement=eng-gone"]')).toHaveCount(0);
   await expect(goneExportRow.getByRole("link", { name: "Processing activities" })).toHaveCount(0);
   await expect(goneExportRow).not.toContainText("Audit item");

@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo, type ReactNode } from "react";
@@ -10,6 +9,7 @@ import { useIsCompact } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
+  CursorPagination,
   InlineFacts,
   ItemLines,
   MachineText,
@@ -265,8 +265,7 @@ export default function MigrationsView({
 
   const isPaged = list.page > 1 || list.hasMore;
   const pagination = isPaged ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       label="Import pages"
       page={list.page}
       hasMore={list.hasMore}

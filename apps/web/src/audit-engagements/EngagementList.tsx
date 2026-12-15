@@ -1,6 +1,5 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent, ReactNode } from "react";
@@ -8,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import { CalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
-import { ContentStack, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
+import { ContentStack, CursorPagination, InlineFacts, InlineRow, RegisterTable, TightStack } from "../ui/layout";
 import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
 import { dayBefore, engagementHref } from "./helpers";
@@ -230,8 +229,7 @@ export function EngagementList({
   ];
 
   const pagination = (page > 1 || hasMore) ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       label="Audit engagement pages"
       page={page}
       hasMore={hasMore}

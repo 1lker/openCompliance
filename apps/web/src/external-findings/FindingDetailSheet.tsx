@@ -5,7 +5,6 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode, Ref } from "react";
@@ -20,6 +19,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  CursorPagination,
   DividerRows,
   Facts,
   InlineFacts,
@@ -387,8 +387,7 @@ export function FindingDetailSheet({
             )}
 
             {(reportPage > 1 || details.nextBeforeRevision != null) && (
-              <Pagination
-                variant="none"
+              <CursorPagination
                 label="Report history pages"
                 page={reportPage}
                 hasMore={details.nextBeforeRevision != null}

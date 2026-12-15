@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
@@ -17,7 +16,16 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import {
-  ContentStack, FilterBar, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs, type ViewTab,
+  ContentStack,
+  CursorPagination,
+  FilterBar,
+  InlineFacts,
+  Page,
+  PageFailure,
+  RegisterTable,
+  RowSummary,
+  type ViewTab,
+  ViewTabs,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import type { MarkRef } from "../ui/marks/manifest";
@@ -460,8 +468,7 @@ export default function ApplicabilityStatements({
   );
 
   const pagination = isPaged ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       label="Applicability statement pages"
       page={register.page}
       hasMore={register.hasMore}
