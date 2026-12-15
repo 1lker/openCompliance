@@ -156,7 +156,9 @@ async function goHomeAndReadChecklist(page: Page): Promise<SetupChecklist> {
     await navigateTo(page, "Home", /\/$/);
   }
   const response = await checklistRead;
-  return (await response.json()) as SetupChecklist;
+  const checklist = (await response.json()) as SetupChecklist;
+  if (!checklist.complete) await showAllStages(page);
+  return checklist;
 }
 
 async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
@@ -218,13 +220,16 @@ async function expectMyWorkRead(page: Page) {
   ).toBeVisible();
 }
 
+async function showAllStages(page: Page) {
+  const toggle = checklistRegion(page).getByRole("button");
+  await expect(toggle).toBeVisible();
+  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 async function expectStageDone(page: Page, stageTitle: string) {
   const row = stageRow(page, stageTitle);
-  // A stage that is done leaves the open ones and sits folded behind the "stages done" trigger.
   await expect(async () => {
-    if (!(await row.isVisible())) {
-      await checklistRegion(page).getByRole("button", { name: /^\d+ stages? done$/ }).click({ timeout: 1_000 });
-    }
     await expect(row).toBeVisible({ timeout: 1_000 });
     await expect(row.getByRole("link"), `${stageTitle} should offer no action link once done`).toHaveCount(0, { timeout: 1_000 });
   }).toPass();
@@ -333,6 +338,7 @@ test(
 
       expect(fresh.complete).toBe(false);
       expect(fresh.stages).toHaveLength(9);
+      await showAllStages(page);
       await expect(checklistRegion(page).getByRole("listitem")).toHaveCount(9);
       for (const key of AVAILABLE_STEPS) {
         expect(stepOf(fresh, key).state, `${key} starts to_do`).toBe("to_do");
