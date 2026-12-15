@@ -3,7 +3,7 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import type { ReactNode } from "react";
 import { CatalogueCard, EmptyState, InlineFacts, InlineRow, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { formatPackEdition, OriginLabel, PackStatus } from "./pack-display";
+import { formatPackEdition, OriginLabel } from "./pack-display";
 import { packKey, type PackSummary } from "./transport";
 
 const categories = ["Security", "Privacy", "AI", "Sector", "Regional"] as const;
@@ -84,7 +84,7 @@ export function FrameworkCatalogue({
               key={packKey(pack)}
               mark={<Mark kind="framework" id={pack.framework}>{null}</Mark>}
               name={pack.name}
-              meta={<InlineFacts items={[formatPackEdition(pack), <PackStatus key="status" pack={pack} />]} />}
+              meta={formatPackEdition(pack)}
               description={(
                 <InlineFacts items={[
                   listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements"),
