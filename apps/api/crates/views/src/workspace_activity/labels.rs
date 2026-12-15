@@ -899,14 +899,11 @@ mod tests {
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = LATEST_ACCESS_EVENTS_MIGRATION;
-        let start = migration
-            .find("ALTER TABLE access_events ADD CHECK (kind IN (")
+        // The migration carries the installed check forward and lists only the new kinds.
+        let (_, body) = LATEST_ACCESS_EVENTS_MIGRATION
+            .split_once("kind IN (")
             .expect("kind check in latest migration");
-        let body = &migration[start..];
-        let open = body.find("IN (").expect("IN clause") + 4;
-        let close = body[open..].find("));").expect("closing parens");
-        let list = &body[open..open + close];
+        let (list, _) = body.split_once("))").expect("closing parens");
         let mut db_kinds = BTreeSet::new();
         let mut rest = list;
         while let Some(first) = rest.find('\'') {
@@ -915,6 +912,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
+        assert!(!db_kinds.is_empty(), "expected event kinds in migration");
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
