@@ -529,10 +529,6 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
   }, [canManageOverflow, hasOverflowButton, recomputeOverflow]);
 
   const hasEnd = sortItems.length > 0 || Boolean(countNode) || Boolean(endContent);
-  // Below 40rem a register's own bar folds its filters behind one "Filters" button on the search's line, so the first
-  // record stays near the top; the button counts the filters that narrow the list.
-  const foldNarrow = narrow && !insideFilterBar && filterItems.length > 0;
-  const activeFilterCount = filterActiveCounts.reduce<number>((sum, countForItem) => sum + countForItem, 0);
 
   return (
     <InsideFilterBarContext.Provider value={true}>
@@ -554,12 +550,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
               {enhanceToolbarControl(item)}
             </div>
           ))}
-          {foldNarrow && (
-            <div className="oc-filter-bar-item" data-oc-filter-slot="overflow">
-              <NarrowFilters activeCount={activeFilterCount}>{filterItems}</NarrowFilters>
-            </div>
-          )}
-          {!foldNarrow && visibleFilters.map((item, index) => (
+          {visibleFilters.map((item, index) => (
             <div
               key={isValidElement(item) && item.key != null ? item.key : `filter-${index}`}
               className="oc-filter-bar-item"
