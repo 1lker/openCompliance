@@ -15,7 +15,7 @@ use axum::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,8 @@ pub struct IsmsRegisterRevision {
     status: IsmsRegisterStatus,
     #[sqlx(json)]
     controls: Vec<IsmsRegisterControl>,
+    overdue: bool,
+    #[schema(required = true)]
     review_note: Option<String>,
     #[sqlx(json)]
     actor: PersonRef,
@@ -138,7 +140,9 @@ pub async fn list(
             WHERE workspace_id = $1 AND kind = $2 AND ($3::bigint IS NULL OR record_id = $3)
         )
         SELECT r.record_id::text AS id, r.revision, r.kind, r.title, r.details, r.response,
-               r.review_on, r.status, r.controls, r.review_note, r.recorded_at, ",
+               r.review_on, r.status, r.controls, r.review_note, r.recorded_at,
+               (r.position = 1 AND r.status <> 'retired'
+                AND r.review_on < (statement_timestamp() AT TIME ZONE 'UTC')::date) AS overdue, ",
         person_sql!("r.workspace_id", "r.owner_member_id"),
         " AS owner,",
         person_sql!("r.workspace_id", "r.actor_member_id"),
@@ -210,7 +214,8 @@ pub struct IsmsRegisterReceipt {
     operation_id = "createIsmsRegisterRecord",
     request_body = WriteIsmsRegister,
     responses(
-        (status = 200, description = "Record created or replayed", body = IsmsRegisterReceipt),
+        (status = 200, description = "Request replayed", body = IsmsRegisterReceipt),
+        (status = 201, description = "Record created", body = IsmsRegisterReceipt),
         (status = 400, description = "Invalid record", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Access denied", body = ApiError),
@@ -223,16 +228,24 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<WriteIsmsRegister>, JsonRejection>,
-) -> Result<Json<IsmsRegisterReceipt>, AppError> {
+) -> Result<(StatusCode, Json<IsmsRegisterReceipt>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    let (id, revision) = append(&mut tx, &member, None, input).await?;
+    let (id, revision, inserted) = append(&mut tx, &member, None, input).await?;
     tx.commit().await.map_err(database_unavailable)?;
-    Ok(Json(IsmsRegisterReceipt {
-        access: member,
-        id,
-        revision,
-    }))
+    let status = if inserted {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((
+        status,
+        Json(IsmsRegisterReceipt {
+            access: member,
+            id,
+            revision,
+        }),
+    ))
 }
 
 #[utoipa::path(
@@ -259,7 +272,7 @@ pub async fn revise(
 ) -> Result<Json<IsmsRegisterReceipt>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    let (id, revision) = append(&mut tx, &member, Some(positive_id(&id)?), input).await?;
+    let (id, revision, _) = append(&mut tx, &member, Some(positive_id(&id)?), input).await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(IsmsRegisterReceipt {
         access: member,
@@ -283,7 +296,7 @@ async fn append(
     member: &Member,
     id: Option<i64>,
     input: WriteIsmsRegister,
-) -> Result<(String, i32), AppError> {
+) -> Result<(String, i32, bool), AppError> {
     if input.workspace_id != member.workspace_id {
         return Err(not_found());
     }
@@ -324,7 +337,7 @@ async fn append(
     }
     // The original owner may have changed roles since the write succeeded.
     if let Some(id) = replay(db, member, &input.request_id, &digest).await? {
-        return Ok((id, revision));
+        return Ok((id, revision, false));
     }
     access::require_workspace_role(
         db,
@@ -333,11 +346,13 @@ async fn append(
         Role::Operator,
     )
     .await?;
-    let ids = input
+    let mut ids = input
         .linked_control_ids
         .iter()
         .map(|id| positive_id(id))
         .collect::<Result<Vec<_>, _>>()?;
+    ids.sort_unstable();
+    ids.dedup();
     let definitions = current_control_definitions_including_retired();
     let controls = sqlx::query_as::<_, IsmsRegisterControl>(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS id, c.definition->>'title' AS title
@@ -386,13 +401,23 @@ async fn append(
     .await
     .map_err(database_unavailable)?;
     if let Some(id) = inserted {
-        return Ok((id, revision));
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
+             VALUES ($1, $2, 'isms_register_recorded', $3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(&id)
+        .execute(db)
+        .await
+        .map_err(database_unavailable)?;
+        return Ok((id, revision, true));
     }
 
     // Another transaction may have committed the same request during the insert.
     replay(db, member, &input.request_id, &digest)
         .await?
-        .map(|id| (id, revision))
+        .map(|id| (id, revision, false))
         .ok_or_else(|| conflict(ErrorCode::RevisionChanged))
 }
 

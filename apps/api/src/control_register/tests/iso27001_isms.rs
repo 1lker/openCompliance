@@ -4438,15 +4438,22 @@ async fn isms_registers_snapshots_replay_and_isolation() {
         "workspaceId": workspace, "memberId": "cm", "requestId": "initial",
         "kind": "context", "title": "Expansion", "details": "New region",
         "response": "Plan capacity", "ownerMemberId": "owner", "reviewOn": "2027-03-20",
-        "status": "draft", "linkedControlIds": [control["control"]["id"]]
+        "status": "draft", "linkedControlIds": [control["control"]["id"], control["control"]["id"]]
     });
     let post = |body| req_json(&app, Method::POST, PATH, &cookie, Some(body));
     let (status, receipt) = post(original.clone()).await;
-    assert_eq!(status, StatusCode::OK, "{receipt}");
+    assert_eq!(status, StatusCode::CREATED, "{receipt}");
+    let mut foreign_link = original.clone();
+    foreign_link["workspaceId"] = json!(other);
+    foreign_link["ownerMemberId"] = json!("cm");
+    let (status, _) = req_json(&app, Method::POST, PATH, &foreign, Some(foreign_link)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     let id = receipt["id"].as_str().unwrap();
     let path = format!("{PATH}/{id}");
     let mut edit = original.clone();
     edit["expectedRevision"] = json!(1);
+    edit["status"] = json!("active");
+    edit["reviewOn"] = json!("2001-01-01");
     edit["title"] = json!("Growth");
     edit["reviewNote"] = json!("Approved");
     edit["requestId"] = json!("review");
@@ -4456,13 +4463,20 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     assert_eq!(reviewed["revision"], 2);
     assert_eq!(put(edit.clone()).await.1, reviewed);
     edit["requestId"] = json!("stale");
-    assert_eq!(put(edit.clone()).await.0, StatusCode::CONFLICT);
+    let (status, error) = put(edit.clone()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "revision_changed");
 
     let history = format!("{PATH}?kind=context&history={id}");
     let (_, page) = req_json(&app, Method::GET, &history, &cookie, None).await;
     assert_eq!(page["records"][0]["reviewNote"], "Approved");
     assert_eq!(page["records"][0]["actor"]["id"], "cm");
     assert_eq!(page["records"][1]["controls"][0]["title"], "Change checks");
+    assert_eq!(page["records"][0]["overdue"], true);
+    assert_eq!(page["records"][0]["controls"].as_array().unwrap().len(), 1);
+    let drafts = format!("{PATH}?kind=context&status=draft");
+    let (_, page) = req_json(&app, Method::GET, &drafts, &cookie, None).await;
+    assert_eq!(page["records"], json!([]));
     let search = format!("{PATH}?kind=context&q=Expansion");
     let (_, page) = req_json(&app, Method::GET, &search, &cookie, None).await;
     assert_eq!(page["records"], json!([]));
@@ -4486,8 +4500,18 @@ async fn isms_registers_snapshots_replay_and_isolation() {
         .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(post(original.clone()).await.1, receipt);
+    assert_eq!(post(original.clone()).await, (StatusCode::OK, receipt));
     let mut changed = original;
     changed["title"] = json!("Different");
-    assert_eq!(post(changed).await.0, StatusCode::CONFLICT);
+    let (status, error) = post(changed).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "request_id_reused");
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'isms_register_recorded'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 2);
 }

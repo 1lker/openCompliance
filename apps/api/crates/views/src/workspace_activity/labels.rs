@@ -680,6 +680,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("isms_register_recorded", "ISMS register recorded"),
     (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",

@@ -110,6 +110,7 @@ const labels = new Map<string, string>([
   ["risk_snapshot_created", "Risk assessment snapshot frozen"],
   ["risk_snapshot_exported", "Risk assessment snapshot exported"],
   ["isms_objective_recorded", "ISMS objective recorded"],
+  ["isms_register_recorded", "ISMS register recorded"],
   ["audit_iso27001_soa_selected", "ISO 27001 Statement of Applicability selected for audit"],
   ["audit_iso27001_soa_removed", "ISO 27001 Statement of Applicability removed from audit"],
   ["audit_iso27001_soa_read", "Selected ISO 27001 Statement of Applicability viewed"],

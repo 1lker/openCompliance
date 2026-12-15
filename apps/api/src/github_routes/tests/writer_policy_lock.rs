@@ -1482,7 +1482,7 @@ fn writers() -> [Writer; 176] {
             method: Method::POST,
             path: "/api/iso-27001/registers",
             body: register_body,
-            event: None,
+            event: Some("isms_register_recorded"),
         },
         Writer {
             name: "revise an ISMS register record",
@@ -1493,7 +1493,7 @@ fn writers() -> [Writer; 176] {
                 input["expectedRevision"] = json!(1);
                 input
             },
-            event: None,
+            event: Some("isms_register_recorded"),
         },
         Writer {
             name: "create an ISMS objective",
