@@ -1919,3 +1919,106 @@ async fn compliance_manager_reviewer_directory_reports_oidc_and_invites_with_sub
     })
     .await;
 }
+
+/// The feedback total and flag the engagement detail gives `cookie`.
+async fn detail_feedback(team: &Team, cookie: &str, id: &str) -> (Value, Value) {
+    let (status, detail) = call(&team.app, &format!("{ENGAGEMENTS}/{id}"), cookie, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    (
+        detail["feedbackCount"].clone(),
+        detail["hasFeedback"].clone(),
+    )
+}
+
+/// The events the feedback ledger lists to `cookie` across all its pages, and how many pages.
+async fn ledger_events(team: &Team, cookie: &str, id: &str) -> (usize, usize) {
+    let (mut events, mut pages) = (0, 0);
+    let mut path = format!("{ENGAGEMENTS}/{id}/feedback");
+    loop {
+        let (status, page) = call(&team.app, &path, cookie, None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        events += page["entries"].as_array().unwrap().len();
+        pages += 1;
+        let Some(before) = page["nextBefore"].as_str() else {
+            return (events, pages);
+        };
+        path = format!("{ENGAGEMENTS}/{id}/feedback?before={before}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn engagement_detail_counts_every_event_the_feedback_ledger_lists() {
+    let team = Team::new().await;
+    let lead = team.reviewer("lead", "Priya Shah").await;
+    let selection = team.check("approval").await;
+    let id = team
+        .create("counted", Some("lead"), std::slice::from_ref(&selection))
+        .await;
+    let other = team
+        .create("uncounted", None, std::slice::from_ref(&selection))
+        .await;
+    team.release(&id).await;
+    for cookie in [&team.operator, &lead] {
+        assert_eq!(
+            detail_feedback(&team, cookie, &id).await,
+            (json!(0), Value::Null)
+        );
+    }
+
+    // A follow-up, its answer and its resolution, then dispositions until the ledger needs more
+    // than one page.
+    let feedback = format!("{ENGAGEMENTS}/{id}/feedback");
+    let (status, follow_up) = team
+        .post(
+            &lead,
+            &feedback,
+            "lead",
+            json!({"requestId": "question", "action": "follow_up", "selection": selection, "prompt": "Who approved the final commit?"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{follow_up}");
+    let follow_up_id = follow_up["id"].as_str().unwrap();
+    for (cookie, member, action) in [
+        (
+            &team.operator,
+            "operator",
+            json!({"requestId": "answer", "action": "response", "followUpId": follow_up_id, "note": "Priya approved it."}),
+        ),
+        (
+            &lead,
+            "lead",
+            json!({"requestId": "resolved", "action": "resolution", "followUpId": follow_up_id, "note": "Confirmed with Priya."}),
+        ),
+    ] {
+        let (status, recorded) = team.post(cookie, &feedback, member, action).await;
+        assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    }
+    for n in 0..50 {
+        let (status, recorded) = team
+            .post(
+                &lead,
+                &feedback,
+                "lead",
+                json!({"requestId": format!("disposition-{n}"), "action": "disposition", "selection": selection, "disposition": "accepted", "rationale": "Reviewed the approval record."}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    }
+
+    // The operator and the audit team read the same total, and it is what the ledger's pages list.
+    for cookie in [&team.operator, &lead] {
+        let (events, pages) = ledger_events(&team, cookie, &id).await;
+        assert!(pages > 1, "the ledger fits one page: {events} events");
+        assert_eq!(events, 53);
+        assert_eq!(
+            detail_feedback(&team, cookie, &id).await,
+            (json!(events), json!(true))
+        );
+    }
+    // Another engagement of the workspace counts only its own ledger.
+    assert_eq!(
+        detail_feedback(&team, &team.operator, &other).await,
+        (json!(0), Value::Null)
+    );
+}

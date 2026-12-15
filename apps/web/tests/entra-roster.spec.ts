@@ -318,6 +318,10 @@ const differencesRegion = (page: Page) => section(page, "Differences");
 const rosterTable = (page: Page) => page.getByRole("table", { name: "Administrator roster", exact: true });
 const otherHoldersTable = (page: Page) => page.getByRole("table", { name: "Other role holders", exact: true });
 const banners = (page: Page) => page.getByRole("main").locator(".astryx-banner-message");
+/** The one refusal a 403 leaves in place of the screen. */
+const roleRefusal = (page: Page) => page.getByRole("main").getByRole("alert").filter({
+  has: page.getByRole("heading", { level: 2, name: "View unavailable" }),
+});
 const rowWith = (container: Locator, text: string) => container.getByRole("row").filter({ hasText: text });
 const submitButton = (drawer: Locator) => drawer.locator('button[type="submit"]');
 
@@ -1122,7 +1126,8 @@ test("preserves drawer input across 500, 400 and 409 failures, clears errors on 
   await expect(rosterRegion(page)).toHaveCount(0);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
+  await expect(roleRefusal(page)).toBeVisible();
+  await expect(banners(page)).toHaveCount(0);
 
   // 404 on a roster write transitions the screen to unavailable without wedging on loading.
   serve(makeConnection());

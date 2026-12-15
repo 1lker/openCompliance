@@ -221,9 +221,10 @@ test(
     await expect(roleDialog).toBeHidden();
     await expect(discard).toHaveCount(0);
 
-    // 4. Closed ConfirmDialogs leave no dangling aria-labelledby or aria-describedby IDREFs.
-    await page.goto("/evidence");
-    await expect(page.getByRole("heading", { level: 1, name: "Evidence", exact: true })).toBeVisible();
+    // 4. Closed ConfirmDialogs leave no dangling aria-labelledby or aria-describedby IDREFs. The engagement record keeps
+    // its command ConfirmDialogs mounted while closed; the Evidence list no longer mounts a closed record drawer.
+    await page.goto("/audits/engagements?engagement=eng-1&section=evidence");
+    await expect(page.getByRole("button", { name: `More actions for ${check.title}` })).toBeVisible();
     const closedAlertState = await page.evaluate(() => {
       const closed = Array.from(document.querySelectorAll('dialog[role="alertdialog"]:not([open])'));
       const dangling = closed.flatMap((el) => {

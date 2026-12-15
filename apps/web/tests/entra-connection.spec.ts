@@ -271,6 +271,10 @@ const holdersTable = (page: Page) => page.getByRole("table", { name: "Other role
 const rowOf = (table: Locator, name: string) => table.getByRole("row").filter({ hasText: name });
 /** Every Astryx banner on the page, whatever its status; the target class is stable across versions. */
 const banners = (page: Page) => page.getByRole("main").locator(".astryx-banner-message");
+/** The one refusal a 403 leaves in place of the screen. */
+const roleRefusal = (page: Page) => page.getByRole("main").getByRole("alert").filter({
+  has: page.getByRole("heading", { level: 2, name: "View unavailable" }),
+});
 const pageBanners = (page: Page) => page.getByRole("main").locator(".astryx-banner");
 const permissionList = (page: Page) => page.getByRole("list", { name: "Microsoft Entra ID permissions" });
 const permissionRow = (page: Page, permission: string) =>
@@ -1478,7 +1482,8 @@ test("withdraws the connection screen when the test catalog returns 403 or 401",
   await expect(testsTable(page)).toHaveCount(0);
   await expect(accountsTable(page)).toHaveCount(0);
   await expect(permissionList(page)).toHaveCount(0);
-  await expect(banners(page)).toHaveCount(1);
+  await expect(roleRefusal(page)).toBeVisible();
+  await expect(banners(page)).toHaveCount(0);
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockSession(page, operator);

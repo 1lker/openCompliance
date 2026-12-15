@@ -510,11 +510,9 @@ pub async fn read(
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     let review_summary =
         review_summary(&mut tx, &engagement, &selections, &document_versions).await?;
-    let has_feedback: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-             SELECT 1 FROM audit_engagement_feedback
-             WHERE workspace_id = $1 AND engagement_id = $2
-         )",
+    let feedback_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_engagement_feedback
+         WHERE workspace_id = $1 AND engagement_id = $2",
     )
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
@@ -610,7 +608,8 @@ pub async fn read(
         iso27001_soa,
         risk_snapshots,
         framework_readiness,
-        has_feedback,
+        feedback_count,
+        has_feedback: feedback_count > 0,
         review_summary,
     }))
 }
