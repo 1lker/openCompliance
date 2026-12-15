@@ -456,7 +456,7 @@ export default function VercelConnection({ access }: {
           provider="vercel"
           labelledBy={headingId}
           access={access}
-          consequence="Vercel security checks cannot run until the server administrator connects a Vercel team with a read-only Team-scoped Access Token."
+          consequence="Vercel security checks cannot run until an administrator connects a Vercel team with a read-only Team-scoped Access Token."
         />
       </Page>
     );

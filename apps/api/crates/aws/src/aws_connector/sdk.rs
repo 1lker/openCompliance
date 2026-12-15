@@ -235,6 +235,17 @@ impl Session {
         if let Some(profile) = &config.profile {
             loader = loader.profile_name(profile);
         }
+        if let Some(key) = &config.access_key {
+            // A key saved for the server replaces the default chain, so the host's own identity
+            // never stands in for it.
+            loader = loader.credentials_provider(Credentials::new(
+                &key.id,
+                &key.secret,
+                None,
+                None,
+                "open-compliance-access-key",
+            ));
+        }
         let mut base = loader.load().await;
         if base.region().is_none() {
             let region = config
