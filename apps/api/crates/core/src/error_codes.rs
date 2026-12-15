@@ -248,6 +248,7 @@ define_error_codes! {
     ExtensionReasonRequired => "extension_reason_required",
     FalsePositiveAlreadyDecided => "false_positive_already_decided",
     FalsePositivePending => "false_positive_pending",
+    FleetRunInProgress => "fleet_run_in_progress",
     FollowUpAlreadyCompleted => "follow_up_already_completed",
     FollowUpResolved => "follow_up_resolved",
     FrameworkPackNotActive => "framework_pack_not_active",

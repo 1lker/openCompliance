@@ -13,8 +13,13 @@ export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label:
 ];
 
 /** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
-export type ScreenlessConnectorProvider = "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr";
+export type ScreenlessConnectorProvider = "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr" | "fleet";
 export type ScreenConnectorProvider = Exclude<ConnectorProvider, ScreenlessConnectorProvider>;
+
+/** True for a connector that has no page of its own, so its row on Connectors carries its Connect. */
+export function isScreenless(provider: ConnectorProvider): provider is ScreenlessConnectorProvider {
+  return !Object.hasOwn(PROVIDER_VIEW, provider);
+}
 
 export const PROVIDER_VIEW = {
   github: "github",

@@ -95,6 +95,7 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::Snowflake => "Snowflake",
         Provider::TenableVm => "Tenable Vulnerability Management",
         Provider::QualysVmdr => "Qualys VMDR",
+        Provider::Fleet => "Fleet",
     }
 }
 
@@ -142,6 +143,7 @@ pub(crate) fn provider_connection_path(provider: Provider) -> &'static str {
         Provider::Snowflake => "/connectors",
         Provider::TenableVm => "/connectors",
         Provider::QualysVmdr => "/connectors",
+        Provider::Fleet => "/connectors",
     }
 }
 

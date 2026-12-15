@@ -15140,6 +15140,77 @@
       ]
     },
     {
+      "rule": "fleet.disk-encryption-enabled",
+      "source": {
+        "file": "tests-fleet.json",
+        "test": "fleet-disk-encryption-enabled"
+      },
+      "review": "Evidences that every Mac, Windows, and Linux computer Fleet manages (in the configured team, outside excluded platforms) reports disk encryption enabled (FileVault, BitLocker, or LUKS) and was seen within the operator's window. For the EU and UK packs, endpoint disk encryption directly evidences NIS2 cryptography (CIR-9.2), DORA encryption and endpoint data-loss protection (RTS-1774-ART-6, RTS-1774-ART-11, RTS-1774-ART-35) and UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1",
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.3.2.4",
+            "5.1.1.22"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-11",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "knowbe4-training-completion",
       "source": {
         "file": "tests-knowbe4.json",

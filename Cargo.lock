@@ -2939,6 +2939,7 @@ dependencies = [
  "open-compliance-digitalocean",
  "open-compliance-email-domain",
  "open-compliance-entra",
+ "open-compliance-fleet",
  "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-gitlab",
@@ -3212,6 +3213,7 @@ dependencies = [
  "open-compliance-digitalocean",
  "open-compliance-email-domain",
  "open-compliance-entra",
+ "open-compliance-fleet",
  "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-gitlab",
@@ -3377,6 +3379,27 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-fleet"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "open-compliance-google-workspace",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
  "utoipa",
 ]
 
@@ -4074,6 +4097,7 @@ dependencies = [
  "open-compliance-datadog",
  "open-compliance-digitalocean",
  "open-compliance-entra",
+ "open-compliance-fleet",
  "open-compliance-github",
  "open-compliance-gitlab",
  "open-compliance-google",

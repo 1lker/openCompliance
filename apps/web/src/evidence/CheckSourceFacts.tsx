@@ -122,6 +122,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   snowflake: { label: "Snowflake account", identifier: false },
   tenable_vm: { label: "Tenable VM deployment", identifier: false },
   qualys_vmdr: { label: "Qualys VMDR platform", identifier: false },
+  fleet: { label: "Fleet server", identifier: false },
   people_joins: { label: "People joins", identifier: false },
 };
 

@@ -167,6 +167,17 @@ impl OptionalConfiguration {
         }
     }
 
+    pub(super) async fn fleet(result: io::Result<Option<Arc<crate::fleet::Config>>>) -> Self {
+        let Ok(Some(config)) = result else {
+            return Self::from_result(result);
+        };
+        if live::fleet::token_readable(Path::new(&config.token_file())).await {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+
     pub(super) async fn crowdstrike_falcon(
         result: io::Result<Option<Arc<crate::crowdstrike_falcon::Config>>>,
     ) -> Self {

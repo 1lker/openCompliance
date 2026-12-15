@@ -1546,6 +1546,7 @@ mod tests {
                 "jamf-pro.filevault-enabled",
                 "jumpcloud.disk-encryption",
                 "kandji.filevault-enabled",
+                "fleet.disk-encryption-enabled",
                 "microsoft-intune.defender-protection-state",
                 "microsoft-intune.disk-encryption",
                 "github.default-code-security-configuration",

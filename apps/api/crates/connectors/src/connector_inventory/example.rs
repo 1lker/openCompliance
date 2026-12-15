@@ -20,7 +20,7 @@ pub const GITHUB_INSTALLATION: u64 = 4_242_001;
 const CREDENTIAL: &str = "example data, no credentials";
 
 /// Every provider, in the order the inventory lists them.
-pub const PROVIDERS: [Provider; 41] = [
+pub const PROVIDERS: [Provider; 42] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
@@ -62,6 +62,7 @@ pub const PROVIDERS: [Provider; 41] = [
     Provider::Snowflake,
     Provider::TenableVm,
     Provider::QualysVmdr,
+    Provider::Fleet,
 ];
 
 /// Whether the inventory reports on the provider. Slack, email domains and people joins report on
@@ -118,6 +119,7 @@ pub fn resources(provider: Provider) -> Vec<String> {
         Provider::Snowflake => &["EXAMPLE-ACCOUNT"],
         Provider::TenableVm => &["Open Compliance assets"],
         Provider::QualysVmdr => &["Open Compliance hosts"],
+        Provider::Fleet => &["fleet.example.com"],
     };
     names.iter().map(|name| (*name).to_owned()).collect()
 }
@@ -223,7 +225,8 @@ mod tests {
                 | Provider::SophosCentral
                 | Provider::Snowflake
                 | Provider::TenableVm
-                | Provider::QualysVmdr => PROVIDERS.contains(&provider),
+                | Provider::QualysVmdr
+                | Provider::Fleet => PROVIDERS.contains(&provider),
             }
         }
         for provider in PROVIDERS {

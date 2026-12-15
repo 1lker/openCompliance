@@ -38,6 +38,7 @@ pub(crate) mod deel;
 pub(crate) mod digitalocean;
 pub(crate) mod entra;
 mod evidence;
+pub(crate) mod fleet;
 pub(crate) mod github;
 pub(crate) mod gitlab;
 pub(crate) mod google;
@@ -128,6 +129,8 @@ pub(crate) enum ProbeId {
     JamfProWorkspace,
     KandjiConnection,
     KandjiWorkspace,
+    FleetConnection,
+    FleetWorkspace,
     AzureDevopsConnection,
     AzureDevopsWorkspace,
     BitbucketConnection,
@@ -364,6 +367,7 @@ pub(crate) struct Target {
     pub(crate) intune: ConnectorSetup<Arc<crate::intune::Config>, intune::Issue>,
     pub(crate) jamf_pro: ConnectorSetup<Arc<crate::jamf_pro::Config>, jamf_pro::Issue>,
     pub(crate) kandji: ConnectorSetup<Arc<crate::kandji::Config>, kandji::Issue>,
+    pub(crate) fleet: ConnectorSetup<Arc<crate::fleet::Config>, fleet::Issue>,
     pub(crate) azure_devops: ConnectorSetup<Arc<crate::azure_devops::Config>, azure_devops::Issue>,
     pub(crate) bitbucket: ConnectorSetup<Arc<crate::bitbucket::Config>, bitbucket::Issue>,
     pub(crate) gitlab: ConnectorSetup<Arc<crate::gitlab::Config>, gitlab::Issue>,
@@ -424,6 +428,7 @@ impl Target {
             intune: intune::load(policy, shared_oidc),
             jamf_pro: jamf_pro::load(policy, shared_oidc),
             kandji: kandji::load(policy, shared_oidc),
+            fleet: fleet::load(policy, shared_oidc),
             azure_devops: azure_devops::load(policy, shared_oidc),
             bitbucket: bitbucket::load(policy, shared_oidc),
             gitlab: gitlab::load(policy, shared_oidc),
@@ -572,6 +577,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         intune,
         jamf_pro,
         kandji,
+        fleet,
         azure_devops,
         bitbucket,
         gitlab,
@@ -583,6 +589,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         intune::probes(&target.intune, scope),
         jamf_pro::probes(&target.jamf_pro, scope),
         kandji::probes(&target.kandji, scope),
+        fleet::probes(&target.fleet, scope),
         azure_devops::probes(&target.azure_devops, scope),
         bitbucket::probes(&target.bitbucket, scope),
         gitlab::probes(&target.gitlab, scope),
@@ -595,6 +602,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(intune);
     probes.extend(jamf_pro);
     probes.extend(kandji);
+    probes.extend(fleet);
     probes.extend(azure_devops);
     probes.extend(bitbucket);
     probes.extend(gitlab);

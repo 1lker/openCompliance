@@ -72,6 +72,7 @@ open-compliance-mongodb-atlas.workspace = true
 open-compliance-intune.workspace = true
 open-compliance-jamf-pro.workspace = true
 open-compliance-kandji.workspace = true
+open-compliance-fleet.workspace = true
 open-compliance-azure-devops.workspace = true
 open-compliance-bitbucket.workspace = true
 open-compliance-gitlab.workspace = true
@@ -119,6 +120,7 @@ open-compliance-mongodb-atlas = { workspace = true, features = ["test-support"] 
 open-compliance-intune = { workspace = true, features = ["test-support"] }
 open-compliance-jamf-pro = { workspace = true, features = ["test-support"] }
 open-compliance-kandji = { workspace = true, features = ["test-support"] }
+open-compliance-fleet = { workspace = true, features = ["test-support"] }
 open-compliance-azure-devops = { workspace = true, features = ["test-support"] }
 open-compliance-bitbucket = { workspace = true, features = ["test-support"] }
 open-compliance-gitlab = { workspace = true, features = ["test-support"] }

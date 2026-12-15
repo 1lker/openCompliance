@@ -49,6 +49,7 @@ use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;
 use open_compliance_digitalocean::digitalocean_connector;
 use open_compliance_entra::entra;
+use open_compliance_fleet::fleet;
 use open_compliance_github::{
     github_inventory, github_repositories, github_routes, github_store, github_tests,
     portable_bundle,

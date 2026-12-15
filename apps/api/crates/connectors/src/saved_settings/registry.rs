@@ -308,6 +308,28 @@ pub const CONNECTIONS: &[Connection] = &[
         ),]
     ),
     connection!(
+        Fleet,
+        "Fleet",
+        "OPEN_COMPLIANCE_FLEET_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_FLEET_URL",
+                "Server address",
+                "Such as https://fleet.example.com"
+            ),
+            optional(
+                "OPEN_COMPLIANCE_FLEET_TEAM_ID",
+                "Team ID",
+                "Leave empty to check every host"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE",
+                "API token",
+                "Of an API-only user with the Observer role"
+            ),
+        ]
+    ),
+    connection!(
         Github,
         "GitHub",
         "OPEN_COMPLIANCE_GITHUB_WORKSPACE",

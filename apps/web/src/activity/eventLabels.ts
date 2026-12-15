@@ -184,6 +184,8 @@ const labels = new Map<string, string>([
   ["snyk_schedule_configured", "Snyk schedule updated"],
   ["sophos_central_collected", "Sophos Central check run"],
   ["sophos_central_schedule_configured", "Sophos Central schedule updated"],
+  ["fleet_collected", "Fleet check run"],
+  ["fleet_schedule_configured", "Fleet schedule updated"],
   ["snowflake_collected", "Snowflake check run"],
   ["snowflake_schedule_configured", "Snowflake schedule updated"],
   ["tenable_vm_collected", "Tenable VM check run"],

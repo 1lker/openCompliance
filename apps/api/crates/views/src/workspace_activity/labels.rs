@@ -542,6 +542,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "kandji_schedule_configured",
         "Kandji (Iru) schedule updated",
     ),
+    ("fleet_collected", "Fleet check run"),
+    ("fleet_schedule_configured", "Fleet schedule updated"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -864,7 +866,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0259_connector_settings.sql");
+        include_str!("../../../../migrations/0261_fleet_connector.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

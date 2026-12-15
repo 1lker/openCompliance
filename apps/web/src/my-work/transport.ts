@@ -195,6 +195,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   snowflake: "connectors",
   tenable_vm: "connectors",
   qualys_vmdr: "connectors",
+  fleet: "connectors",
   people_joins: "people-joins",
 };
 

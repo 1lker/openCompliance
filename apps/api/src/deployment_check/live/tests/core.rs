@@ -672,6 +672,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         intune: ConnectorSetup::Disabled,
         jamf_pro: ConnectorSetup::Disabled,
         kandji: ConnectorSetup::Disabled,
+        fleet: ConnectorSetup::Disabled,
         azure_devops: ConnectorSetup::Disabled,
         bitbucket: ConnectorSetup::Disabled,
         gitlab: ConnectorSetup::Disabled,
