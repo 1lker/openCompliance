@@ -962,7 +962,7 @@ test(
       route.fulfill({ json: { access: auditOperator, entries: [feedbackEntry], nextBefore: null } }),
     );
 
-    const openEngagementSection = async (sectionLabel: string) => {
+    const openEngagementSection = async (sectionLabel: string | RegExp) => {
       await page
         .getByRole("navigation", { name: "Audit engagement sections", exact: true })
         .getByRole("link", { name: sectionLabel, exact: true })
@@ -998,7 +998,7 @@ test(
     );
     await expectNoHorizontalOverflow();
 
-    await openEngagementSection("Feedback");
+    await openEngagementSection(/^Feedback/);
     const feedbackRegion = page.getByRole("region", { name: "Reviewer feedback" });
     await expect(feedbackRegion).toBeVisible();
     const feedbackRow = feedbackRegion.getByRole("listitem").first();
