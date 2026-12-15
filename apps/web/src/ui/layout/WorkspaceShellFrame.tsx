@@ -22,7 +22,14 @@ import { TopNav } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
-import { CommandMenu, CommandMenuTrigger, followRailHref, useCommandMenuShortcut, type ShellCommand } from "../CommandMenu";
+import {
+  CommandMenu,
+  CommandMenuTrigger,
+  followRailHref,
+  useCommandMenuShortcut,
+  type RecordCommand,
+  type ShellCommand,
+} from "../CommandMenu";
 import type { NavIcon } from "../../workspace-nav";
 import { RailItemIcon } from "../nav-icons";
 import "../shell.css";
@@ -115,7 +122,7 @@ function WorkspaceRailItemsSkeleton() {
     <VStack
       gap={compactRail ? 2 : 3}
       hAlign={compactRail ? "center" : undefined}
-      className="workspace-rail-skeleton"
+      className="workspace-rail-skeleton oc-skeleton-pulse"
       aria-hidden="true"
     >
       {RAIL_SKELETON_GROUPS.map((group, groupIndex) => (
@@ -145,7 +152,7 @@ function WorkspaceRailDockSkeleton() {
     <VStack
       gap={1}
       hAlign={compactRail ? "center" : undefined}
-      className="workspace-rail-dock-skeleton"
+      className="workspace-rail-dock-skeleton oc-skeleton-pulse"
       aria-hidden="true"
     >
       <Divider />
@@ -646,6 +653,7 @@ export function WorkspaceShellFrame({
   onNavigate,
   overlays,
   commands,
+  searchRecords,
   children,
 }: {
   headingHref: string;
@@ -662,6 +670,8 @@ export function WorkspaceShellFrame({
    * use; without it there is no command menu.
    */
   commands?: readonly ShellCommand[];
+  /** Finds records for the command menu's typed words; without it the menu lists pages and commands only. */
+  searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
 }) {
   const isCompact = useIsCompact();
@@ -943,7 +953,12 @@ export function WorkspaceShellFrame({
       {children}
       {overlays}
       {hasCommandMenu && (
-        <CommandMenu commands={allCommands} isOpen={commandMenuOpen} onOpenChange={handleCommandMenuOpenChange} />
+        <CommandMenu
+          commands={allCommands}
+          isOpen={commandMenuOpen}
+          onOpenChange={handleCommandMenuOpenChange}
+          searchRecords={searchRecords}
+        />
       )}
     </AppShell>
   );

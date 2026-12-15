@@ -72,3 +72,4 @@ export {
   usePageHeadingId,
   type PageHeaderProps,
 } from "../PageHeader";
+export { ProgressRing, RingStatCard } from "./RingStatCard";
