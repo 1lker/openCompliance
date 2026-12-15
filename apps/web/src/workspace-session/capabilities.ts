@@ -65,6 +65,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
   },
+  assets: { route: "GET /api/assets", requires: "workspace_administration:workspace | program_management:workspace" },
   tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | test_settings:workspace | reviewer" },
   "prowler-scans": {
     route: "GET /api/prowler-imports",
