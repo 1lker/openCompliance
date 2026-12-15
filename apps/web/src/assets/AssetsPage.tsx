@@ -52,6 +52,7 @@ import {
   type AssetCounts,
   type AssetKind,
   type AssetState,
+  scopeText,
 } from "./transport";
 
 const ALL = "all";
@@ -204,7 +205,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
             items={[
               assetKindText(asset),
               asset.owner ? personInSentence(asset.owner) : NO_OWNER_LABEL,
-              asset.scopeEntry?.name ?? "Not in scope",
+              scopeText(asset),
             ]}
           />
         )}

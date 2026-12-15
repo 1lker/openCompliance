@@ -57,6 +57,7 @@ import {
   type AssetDetail,
   type AssetEvent,
   type AssetState,
+  scopeText,
 } from "./transport";
 
 type Task = "scope" | "classification" | "description" | "review" | "retire";
@@ -408,7 +409,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
         },
         {
           label: "Scope entry",
-          value: asset.scopeEntry ? <Text>{asset.scopeEntry.name}</Text> : <Text color="secondary">Not in scope</Text>,
+          value: asset.scopeEntry ? <Text>{asset.scopeEntry.name}</Text> : <Text color="secondary">{scopeText(asset)}</Text>,
         },
         { label: "Classification", value: <Classification tags={asset.classification} /> },
         manual

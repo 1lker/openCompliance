@@ -79,6 +79,16 @@ export function sourceLabel(asset: Pick<Asset, "provider">): string | null {
   return providerDisplay[asset.provider as ConnectorProvider]?.label ?? asset.provider;
 }
 
+/**
+ * Where an asset sits in the program's scope, in words: its scope entry, or for a GitHub repository the decision on
+ * the GitHub repositories screen, which decides a repository's scope.
+ */
+export function scopeText(asset: Asset): string {
+  if (asset.scopeEntry) return asset.scopeEntry.name;
+  if (asset.kind === "repository") return asset.connectorScope?.decision === "out_of_scope" ? "Out of scope" : asset.connectorScope ? "Not in scope" : "Not decided";
+  return "Not in scope";
+}
+
 export function isManual(asset: Pick<Asset, "provider">): boolean {
   return !asset.provider;
 }
