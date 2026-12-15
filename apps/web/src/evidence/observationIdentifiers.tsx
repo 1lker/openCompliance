@@ -3,7 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import type { Observation } from "../api";
 import { Identifier } from "../ui/Identifier";
-import { Facts, InlineRow, TightStack } from "../ui/layout";
+import { Facts, InlineRow, Region, TightStack } from "../ui/layout";
 
 /**
  * What a copy control says it copies: the label as written, with a plain capitalised first word
@@ -38,19 +38,18 @@ export function observationIdentifierItems(observations: readonly Observation[])
 }
 
 /**
- * The identifiers of a check's observations under a heading of the caller's, for a pinned copy of
- * the check. Nothing when no observation has any.
+ * The identifiers of a check's observations in a region inside the caller's region, titled by the
+ * caller, for a pinned copy of the check. Nothing when no observation has any.
  */
 export function ObservationIdentifiers({ observations, title }: {
   observations: readonly Observation[];
-  title: ReactNode;
+  title: string;
 }) {
   const items = observationIdentifierItems(observations);
   if (items.length === 0) return null;
   return (
-    <TightStack>
-      {title}
+    <Region title={title} level={3}>
       <Facts placement="stack">{items}</Facts>
-    </TightStack>
+    </Region>
   );
 }
