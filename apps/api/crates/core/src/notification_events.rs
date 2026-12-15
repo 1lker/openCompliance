@@ -753,7 +753,7 @@ mod tests {
             sqlx::query(
                 "INSERT INTO member_notification_preferences
                      (workspace_id, member_id, category, in_app, email)
-                 VALUES ($1, 'admin-1', 'failed_checks', true, false)",
+                 VALUES ($1, 'admin-1', 'failed_checks', true, 'off')",
             )
             .bind(workspace)
             .execute(&pool)
@@ -762,7 +762,7 @@ mod tests {
             let bad_pref_cat = sqlx::query(
                 "INSERT INTO member_notification_preferences
                      (workspace_id, member_id, category, in_app, email)
-                 VALUES ($1, 'admin-1', 'check_failed', true, false)",
+                 VALUES ($1, 'admin-1', 'check_failed', true, 'off')",
             )
             .bind(workspace)
             .execute(&pool)

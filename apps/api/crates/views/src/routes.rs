@@ -226,6 +226,24 @@ pub fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/me/notifications/preferences",
+            route_guard::get(Members(ANY_MEMBER), notifications::preferences::read_mine)
+                .put(Members(ANY_MEMBER), notifications::preferences::save_mine)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/notifications/defaults",
+            route_guard::get(
+                Members(ADMINISTER),
+                notifications::preferences::read_workspace_defaults,
+            )
+            .put(
+                Members(ADMINISTER),
+                notifications::preferences::save_workspace_defaults,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/notifications/settings",
             route_guard::put(Members(ADMINISTER), notifications::routes::put_settings)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),

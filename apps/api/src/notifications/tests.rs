@@ -694,7 +694,12 @@ fn fixture_groups() -> WorkGroups {
 
 #[test]
 fn no_message_contains_evidence_text_a_digest_or_a_credential() {
-    let digest = Message::digest(DueWork::from_groups(fixture_groups(), Some(7))).unwrap();
+    let digest = Message::digest(
+        DueWork::from_groups(fixture_groups(), Some(7)),
+        Vec::new(),
+        0,
+    )
+    .unwrap();
     let messages = [
         digest,
         Message::CollectionIncomplete {
