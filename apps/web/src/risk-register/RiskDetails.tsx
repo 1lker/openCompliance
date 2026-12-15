@@ -13,6 +13,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { treatmentActivitySummary } from "./riskStatus";
 import type { Risk } from "./transport";
+import { useIso27001Active } from "./useIso27001Active";
 
 /**
  * The Details tab of a risk record page, in the order a reviewer reads it: the treatment plan's rationale, the scope
@@ -23,6 +24,8 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
   const canManage = reachesSection(access, "manageRisks") && !risk.closure;
   const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
   const annexACodes = risk.annexACodes ?? [];
+  // Annex A only matters where ISO 27001 is active; codes already recorded still show.
+  const isoActive = useIso27001Active(access);
   const treatmentActivity = treatmentActivitySummary(risk);
 
   return (
@@ -81,7 +84,7 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
           )}
         </Region>
       )}
-      {(annexACodes.length > 0 || canManage) && (
+      {(annexACodes.length > 0 || (canManage && isoActive)) && (
         <Region
           title="ISO 27001 Annex A references"
           mark={{ kind: "framework", id: "iso-iec-27001" }}

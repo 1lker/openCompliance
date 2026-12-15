@@ -5,7 +5,7 @@ The Jamf Pro connector reads managed Mac inventory from one Jamf Pro server thro
 ## Requirements
 
 - **Jamf Pro version:** Jamf Pro **11.30.0 or later** (cloud or on-premises). API roles and API clients started in Jamf Pro 10.49.0 (at `/api/oauth/token`), `POST /api/v1/oauth/token` starts in Jamf Pro 11.12.0 ([Jamf Pro v11.12.0 `postoauthtoken`](https://developer.jamf.com/jamf-pro/v11.12.0/reference/postoauthtoken)), and `GET /api/v4/computers-inventory` starts in Jamf Pro 11.30.0 ([Jamf Pro v11.30.0 `get_v4-computers-inventory`](https://developer.jamf.com/jamf-pro/v11.30.0/reference/get_v4-computers-inventory)). Open Compliance does not fall back to deprecated endpoints; a server below 11.30.0 returns HTTP `404`, degrades connection health, and records a reason naming the Jamf Pro 11.30.0+ requirement. No add-on licence is stated for `GET /api/v4/computers-inventory`.
-- **Shared sign-in:** Configure shared OIDC sign-in with MFA first. Because the connector holds provider credentials, the server refuses to start it without shared OIDC sign-in or in public demo mode.
+- **Public demo:** Because the connector holds provider credentials, the server refuses to start it in public demo mode.
 
 ## Create a dedicated read-only API role and API client
 

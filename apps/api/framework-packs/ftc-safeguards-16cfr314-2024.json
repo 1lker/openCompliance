@@ -4,7 +4,7 @@
   "name": "FTC Safeguards Rule",
   "edition": "16cfr314-2024",
   "sourceEdition": "16 CFR Part 314 (as amended 86 FR 70272 [2021] and 88 FR 77499 [2023], current as of 2026-12-03 on eCFR)",
-  "sourceNote": "Identifiers and headings follow the operative sections and paragraphs of 16 CFR Part 314 (§§ 314.3–314.4) from the Electronic Code of Federal Regulations (eCFR, https://www.ecfr.gov/current/title-16/chapter-I/subchapter-C/part-314, Title 16 XML up to date as of 2026-12-03, including amendments 86 FR 70272 and 88 FR 77499). Non-control purpose and scope (§ 314.1), definitions (§ 314.2), effective date (§ 314.5) and the <5,000-consumer partial exception (§ 314.6) are omitted. Paragraphs 314.4(a) (Qualified Individual designation) and 314.4(d)(2) (continuous monitoring or periodic testing) are marked mappable (section: false) above their conditional child clauses. Where paragraphs have no separate section heading, concise eCFR clause extracts are used. Notification-event requirements under § 314.4(j) carry appliesFrom: 2024-05-13 (16 CFR § 314.5). Consult eCFR for authoritative wording.",
+  "sourceNote": "Identifiers and headings follow the operative sections and paragraphs of 16 CFR Part 314 (§§ 314.3–314.4) from the Electronic Code of Federal Regulations (eCFR, https://www.ecfr.gov/current/title-16/chapter-I/subchapter-C/part-314, Title 16 XML up to date as of 2026-12-03, including amendments 86 FR 70272 and 88 FR 77499). Non-control purpose and scope (§ 314.1), definitions (§ 314.2), effective date (§ 314.5) and the <5,000-consumer partial exception (§ 314.6) are omitted. Paragraphs 314.4(a) (Qualified Individual designation) and 314.4(d)(2) (continuous monitoring or periodic testing) are marked mappable (section: false) above their conditional child clauses. Where paragraphs have no separate section heading, concise eCFR clause extracts are used. Notification-event requirements under § 314.4(j) carry appliesFrom: 2024-05-13 (16 CFR § 314.5). Consult eCFR for authoritative wording. Each item’s description carries the paragraph’s eCFR text; a clause that continues its parent’s lead-in repeats that lead-in. Provisions longer than the 2,000-character description limit are shortened at a sentence or clause boundary and marked with “[…]”.",
   "licenceNote": "16 CFR Part 314 is a United States federal regulation in the public domain under 17 U.S.C. § 105 and freely reproducible without restriction under 1 CFR § 2.6. Identifiers, headings and regulatory clause extracts are taken from the Electronic Code of Federal Regulations (https://www.ecfr.gov/current/title-16/chapter-I/subchapter-C/part-314).",
   "requiredPolicies": [
     {
@@ -69,92 +69,110 @@
     {
       "identifier": "314.3(a)",
       "title": "Information security program: develop, implement, and maintain a written comprehensive information security program",
-      "parent": "314.3"
+      "parent": "314.3",
+      "description": "Information security program. You shall develop, implement, and maintain a comprehensive information security program that is written in one or more readily accessible parts and contains administrative, technical, and physical safeguards that are appropriate to your size and complexity, the nature and scope of your activities, and the sensitivity of any customer information at issue. The information security program shall include the elements set forth in § 314.4 and shall be reasonably designed to achieve the objectives of this part, as set forth in paragraph (b) of this section."
     },
     {
       "identifier": "314.3(b)",
       "title": "Objectives: insure security and confidentiality, protect against anticipated threats or hazards, and protect against unauthorized access or use",
-      "parent": "314.3"
+      "parent": "314.3",
+      "description": "Objectives. The objectives of section 501(b) of the Act, and of this part, are to: (1) Insure the security and confidentiality of customer information; (2) Protect against any anticipated threats or hazards to the security or integrity of such information; and (3) Protect against unauthorized access to or use of such information that could result in substantial harm or inconvenience to any customer."
     },
     {
       "identifier": "314.4",
-      "title": "Elements"
+      "title": "Elements",
+      "description": "In order to develop, implement, and maintain your information security program, you shall:"
     },
     {
       "identifier": "314.4(a)",
       "title": "Designate a Qualified Individual responsible for overseeing, implementing, and enforcing your information security program",
       "parent": "314.4",
+      "description": "Designate a qualified individual responsible for overseeing and implementing your information security program and enforcing your information security program (for purposes of this part, “Qualified Individual”). The Qualified Individual may be employed by you, an affiliate, or a service provider. To the extent the requirement in this paragraph (a) is met using a service provider or an affiliate, you shall:",
       "section": false
     },
     {
       "identifier": "314.4(a)(1)",
       "title": "Retain responsibility for compliance with 16 CFR Part 314 when using a service provider or an affiliate as Qualified Individual",
-      "parent": "314.4(a)"
+      "parent": "314.4(a)",
+      "description": "Retain responsibility for compliance with this part;"
     },
     {
       "identifier": "314.4(a)(2)",
       "title": "Designate a senior member of your personnel responsible for direction and oversight of the Qualified Individual",
-      "parent": "314.4(a)"
+      "parent": "314.4(a)",
+      "description": "Designate a senior member of your personnel responsible for direction and oversight of the Qualified Individual; and"
     },
     {
       "identifier": "314.4(a)(3)",
       "title": "Require the service provider or affiliate to maintain an information security program that protects you in accordance with Part 314",
-      "parent": "314.4(a)"
+      "parent": "314.4(a)",
+      "description": "Require the service provider or affiliate to maintain an information security program that protects you in accordance with the requirements of this part."
     },
     {
       "identifier": "314.4(b)",
       "title": "Base your information security program on a risk assessment identifying reasonably foreseeable internal and external risks",
-      "parent": "314.4"
+      "parent": "314.4",
+      "description": "Base your information security program on a risk assessment that identifies reasonably foreseeable internal and external risks to the security, confidentiality, and integrity of customer information that could result in the unauthorized disclosure, misuse, alteration, destruction, or other compromise of such information, and assesses the sufficiency of any safeguards in place to control these risks."
     },
     {
       "identifier": "314.4(b)(1)",
       "title": "The risk assessment shall be written (exempt under § 314.6 if maintaining customer information concerning fewer than 5,000 consumers)",
-      "parent": "314.4(b)"
+      "parent": "314.4(b)",
+      "description": "The risk assessment shall be written and shall include:"
     },
     {
       "identifier": "314.4(b)(1)(i)",
       "title": "Criteria for the evaluation and categorization of identified security risks or threats you face",
-      "parent": "314.4(b)(1)"
+      "parent": "314.4(b)(1)",
+      "description": "Criteria for the evaluation and categorization of identified security risks or threats you face;"
     },
     {
       "identifier": "314.4(b)(1)(ii)",
       "title": "Criteria for the assessment of confidentiality, integrity, and availability of information systems and customer information and adequacy of existing controls",
-      "parent": "314.4(b)(1)"
+      "parent": "314.4(b)(1)",
+      "description": "Criteria for the assessment of the confidentiality, integrity, and availability of your information systems and customer information, including the adequacy of the existing controls in the context of the identified risks or threats you face; and"
     },
     {
       "identifier": "314.4(b)(1)(iii)",
       "title": "Requirements describing how identified risks will be mitigated or accepted based on the risk assessment and addressed by the information security program",
-      "parent": "314.4(b)(1)"
+      "parent": "314.4(b)(1)",
+      "description": "Requirements describing how identified risks will be mitigated or accepted based on the risk assessment and how the information security program will address the risks."
     },
     {
       "identifier": "314.4(b)(2)",
       "title": "Periodically perform additional risk assessments reexamining reasonably foreseeable internal and external risks and reassessing safeguard sufficiency",
-      "parent": "314.4(b)"
+      "parent": "314.4(b)",
+      "description": "You shall periodically perform additional risk assessments that reexamine the reasonably foreseeable internal and external risks to the security, confidentiality, and integrity of customer information that could result in the unauthorized disclosure, misuse, alteration, destruction, or other compromise of such information, and reassess the sufficiency of any safeguards in place to control these risks."
     },
     {
       "identifier": "314.4(c)",
       "title": "Design and implement safeguards to control the risks you identify through risk assessment",
-      "parent": "314.4"
+      "parent": "314.4",
+      "description": "Design and implement safeguards to control the risks you identify through risk assessment, including by:"
     },
     {
       "identifier": "314.4(c)(1)",
       "title": "Implement and periodically review access controls, including technical and, as appropriate, physical controls",
-      "parent": "314.4(c)"
+      "parent": "314.4(c)",
+      "description": "Implementing and periodically reviewing access controls, including technical and, as appropriate, physical controls to:"
     },
     {
       "identifier": "314.4(c)(1)(i)",
       "title": "Authenticate and permit access only to authorized users to protect against the unauthorized acquisition of customer information",
-      "parent": "314.4(c)(1)"
+      "parent": "314.4(c)(1)",
+      "description": "Authenticate and permit access only to authorized users to protect against the unauthorized acquisition of customer information; and"
     },
     {
       "identifier": "314.4(c)(1)(ii)",
       "title": "Limit authorized users’ access only to customer information needed to perform their duties and functions, or for customers, their own information",
-      "parent": "314.4(c)(1)"
+      "parent": "314.4(c)(1)",
+      "description": "Limit authorized users' access only to customer information that they need to perform their duties and functions, or, in the case of customers, to access their own information;"
     },
     {
       "identifier": "314.4(c)(2)",
       "title": "Identify and manage the data, personnel, devices, systems, and facilities in accordance with relative importance to business objectives and risk strategy",
-      "parent": "314.4(c)"
+      "parent": "314.4(c)",
+      "description": "Identify and manage the data, personnel, devices, systems, and facilities that enable you to achieve business purposes in accordance with their relative importance to business objectives and your risk strategy;"
     },
     {
       "identifier": "314.4(c)(3)",
@@ -165,12 +183,14 @@
     {
       "identifier": "314.4(c)(4)",
       "title": "Adopt secure development practices for in-house applications and procedures for evaluating, assessing, or testing security of externally developed applications",
-      "parent": "314.4(c)"
+      "parent": "314.4(c)",
+      "description": "Adopt secure development practices for in-house developed applications utilized by you for transmitting, accessing, or storing customer information and procedures for evaluating, assessing, or testing the security of externally developed applications you utilize to transmit, access, or store customer information;"
     },
     {
       "identifier": "314.4(c)(5)",
       "title": "Implement multi-factor authentication for any individual accessing any information system, unless Qualified Individual approves equivalent controls in writing",
-      "parent": "314.4(c)"
+      "parent": "314.4(c)",
+      "description": "Implement multi-factor authentication for any individual accessing any information system, unless your Qualified Individual has approved in writing the use of reasonably equivalent or more secure access controls;"
     },
     {
       "identifier": "314.4(c)(6)",
@@ -180,22 +200,26 @@
     {
       "identifier": "314.4(c)(6)(i)",
       "title": "Procedures for secure disposal of customer information within two years of last use unless needed for business, required by law, or not reasonably feasible",
-      "parent": "314.4(c)(6)"
+      "parent": "314.4(c)(6)",
+      "description": "Develop, implement, and maintain procedures for the secure disposal of customer information in any format no later than two years after the last date the information is used in connection with the provision of a product or service to the customer to which it relates, unless such information is necessary for business operations or for other legitimate business purposes, is otherwise required to be retained by law or regulation, or where targeted disposal is not reasonably feasible due to the manner in which the information is maintained; and"
     },
     {
       "identifier": "314.4(c)(6)(ii)",
       "title": "Periodically review your data retention policy to minimize the unnecessary retention of data",
-      "parent": "314.4(c)(6)"
+      "parent": "314.4(c)(6)",
+      "description": "Periodically review your data retention policy to minimize the unnecessary retention of data;"
     },
     {
       "identifier": "314.4(c)(7)",
       "title": "Adopt procedures for change management",
-      "parent": "314.4(c)"
+      "parent": "314.4(c)",
+      "description": "Adopt procedures for change management; and"
     },
     {
       "identifier": "314.4(c)(8)",
       "title": "Implement policies, procedures, and controls designed to monitor and log authorized user activity and detect unauthorized access, use, or tampering",
-      "parent": "314.4(c)"
+      "parent": "314.4(c)",
+      "description": "Implement policies, procedures, and controls designed to monitor and log the activity of authorized users and detect unauthorized access or use of, or tampering with, customer information by such users."
     },
     {
       "identifier": "314.4(d)",
@@ -205,133 +229,159 @@
     {
       "identifier": "314.4(d)(1)",
       "title": "Regularly test or monitor key controls, systems, and procedures, including those to detect actual and attempted attacks on, or intrusions into, systems",
-      "parent": "314.4(d)"
+      "parent": "314.4(d)",
+      "description": "Regularly test or otherwise monitor the effectiveness of the safeguards' key controls, systems, and procedures, including those to detect actual and attempted attacks on, or intrusions into, information systems."
     },
     {
       "identifier": "314.4(d)(2)",
       "title": "Include continuous monitoring or periodic penetration testing and vulnerability assessments (exempt under § 314.6 if fewer than 5,000 consumers)",
       "parent": "314.4(d)",
+      "description": "For information systems, the monitoring and testing shall include continuous monitoring or periodic penetration testing and vulnerability assessments. Absent effective continuous monitoring or other systems to detect, on an ongoing basis, changes in information systems that may create vulnerabilities, you shall conduct:",
       "section": false
     },
     {
       "identifier": "314.4(d)(2)(i)",
       "title": "Annual penetration testing of information systems based on relevant identified risks in accordance with the risk assessment (absent continuous monitoring)",
-      "parent": "314.4(d)(2)"
+      "parent": "314.4(d)(2)",
+      "description": "Annual penetration testing of your information systems determined each given year based on relevant identified risks in accordance with the risk assessment; and"
     },
     {
       "identifier": "314.4(d)(2)(ii)",
       "title": "Vulnerability assessments at least every six months and upon material changes or circumstances affecting the security program (absent continuous monitoring)",
-      "parent": "314.4(d)(2)"
+      "parent": "314.4(d)(2)",
+      "description": "Vulnerability assessments, including any systemic scans or reviews of information systems reasonably designed to identify publicly known security vulnerabilities in your information systems based on the risk assessment, at least every six months; and whenever there are material changes to your operations or business arrangements; and whenever there are circumstances you know or have reason to know may have a material impact on your information security program."
     },
     {
       "identifier": "314.4(e)",
       "title": "Implement policies and procedures to ensure that personnel are able to enact your information security program",
-      "parent": "314.4"
+      "parent": "314.4",
+      "description": "Implement policies and procedures to ensure that personnel are able to enact your information security program by:"
     },
     {
       "identifier": "314.4(e)(1)",
       "title": "Provide your personnel with security awareness training updated as necessary to reflect risks identified by the risk assessment",
-      "parent": "314.4(e)"
+      "parent": "314.4(e)",
+      "description": "Providing your personnel with security awareness training that is updated as necessary to reflect risks identified by the risk assessment;"
     },
     {
       "identifier": "314.4(e)(2)",
       "title": "Utilize qualified information security personnel employed by you, an affiliate, or service provider sufficient to manage risks and perform or oversee program",
-      "parent": "314.4(e)"
+      "parent": "314.4(e)",
+      "description": "Utilizing qualified information security personnel employed by you or an affiliate or service provider sufficient to manage your information security risks and to perform or oversee the information security program;"
     },
     {
       "identifier": "314.4(e)(3)",
       "title": "Provide information security personnel with security updates and training sufficient to address relevant security risks",
-      "parent": "314.4(e)"
+      "parent": "314.4(e)",
+      "description": "Providing information security personnel with security updates and training sufficient to address relevant security risks; and"
     },
     {
       "identifier": "314.4(e)(4)",
       "title": "Verify that key information security personnel take steps to maintain current knowledge of changing information security threats and countermeasures",
-      "parent": "314.4(e)"
+      "parent": "314.4(e)",
+      "description": "Verifying that key information security personnel take steps to maintain current knowledge of changing information security threats and countermeasures."
     },
     {
       "identifier": "314.4(f)",
       "title": "Oversee service providers",
-      "parent": "314.4"
+      "parent": "314.4",
+      "description": "Oversee service providers, by:"
     },
     {
       "identifier": "314.4(f)(1)",
       "title": "Take reasonable steps to select and retain service providers capable of maintaining appropriate safeguards for the customer information at issue",
-      "parent": "314.4(f)"
+      "parent": "314.4(f)",
+      "description": "Taking reasonable steps to select and retain service providers that are capable of maintaining appropriate safeguards for the customer information at issue;"
     },
     {
       "identifier": "314.4(f)(2)",
       "title": "Require your service providers by contract to implement and maintain appropriate safeguards",
-      "parent": "314.4(f)"
+      "parent": "314.4(f)",
+      "description": "Requiring your service providers by contract to implement and maintain such safeguards; and"
     },
     {
       "identifier": "314.4(f)(3)",
       "title": "Periodically assess your service providers based on the risk they present and the continued adequacy of their safeguards",
-      "parent": "314.4(f)"
+      "parent": "314.4(f)",
+      "description": "Periodically assessing your service providers based on the risk they present and the continued adequacy of their safeguards."
     },
     {
       "identifier": "314.4(g)",
       "title": "Evaluate and adjust your information security program based on testing and monitoring, material changes, periodic risk assessments, or other circumstances",
-      "parent": "314.4"
+      "parent": "314.4",
+      "description": "Evaluate and adjust your information security program in light of the results of the testing and monitoring required by paragraph (d) of this section; any material changes to your operations or business arrangements; the results of risk assessments performed under paragraph (b)(2) of this section; or any other circumstances that you know or have reason to know may have a material impact on your information security program."
     },
     {
       "identifier": "314.4(h)",
       "title": "Establish a written incident response plan (exempt under § 314.6 if fewer than 5,000 consumers)",
-      "parent": "314.4"
+      "parent": "314.4",
+      "description": "Establish a written incident response plan designed to promptly respond to, and recover from, any security event materially affecting the confidentiality, integrity, or availability of customer information in your control. Such incident response plan shall address the following areas:"
     },
     {
       "identifier": "314.4(h)(1)",
       "title": "The goals of the incident response plan",
-      "parent": "314.4(h)"
+      "parent": "314.4(h)",
+      "description": "The goals of the incident response plan;"
     },
     {
       "identifier": "314.4(h)(2)",
       "title": "The internal processes for responding to a security event",
-      "parent": "314.4(h)"
+      "parent": "314.4(h)",
+      "description": "The internal processes for responding to a security event;"
     },
     {
       "identifier": "314.4(h)(3)",
       "title": "The definition of clear roles, responsibilities, and levels of decision-making authority",
-      "parent": "314.4(h)"
+      "parent": "314.4(h)",
+      "description": "The definition of clear roles, responsibilities, and levels of decision-making authority;"
     },
     {
       "identifier": "314.4(h)(4)",
       "title": "External and internal communications and information sharing",
-      "parent": "314.4(h)"
+      "parent": "314.4(h)",
+      "description": "External and internal communications and information sharing;"
     },
     {
       "identifier": "314.4(h)(5)",
       "title": "Identification of requirements for the remediation of any identified weaknesses in information systems and associated controls",
-      "parent": "314.4(h)"
+      "parent": "314.4(h)",
+      "description": "Identification of requirements for the remediation of any identified weaknesses in information systems and associated controls;"
     },
     {
       "identifier": "314.4(h)(6)",
       "title": "Documentation and reporting regarding security events and related incident response activities",
-      "parent": "314.4(h)"
+      "parent": "314.4(h)",
+      "description": "Documentation and reporting regarding security events and related incident response activities; and"
     },
     {
       "identifier": "314.4(h)(7)",
       "title": "The evaluation and revision as necessary of the incident response plan following a security event",
-      "parent": "314.4(h)"
+      "parent": "314.4(h)",
+      "description": "The evaluation and revision as necessary of the incident response plan following a security event."
     },
     {
       "identifier": "314.4(i)",
       "title": "Qualified Individual reports in writing at least annually to the board of directors or a senior officer (exempt under § 314.6 if fewer than 5,000 consumers)",
-      "parent": "314.4"
+      "parent": "314.4",
+      "description": "Require your Qualified Individual to report in writing, regularly and at least annually, to your board of directors or equivalent governing body. If no such board of directors or equivalent governing body exists, such report shall be timely presented to a senior officer responsible for your information security program. The report shall include the following information:"
     },
     {
       "identifier": "314.4(i)(1)",
       "title": "The overall status of the information security program and your compliance with 16 CFR Part 314",
-      "parent": "314.4(i)"
+      "parent": "314.4(i)",
+      "description": "The overall status of the information security program and your compliance with this part; and"
     },
     {
       "identifier": "314.4(i)(2)",
       "title": "Material matters related to the information security program, including risk assessment, control decisions, service providers, testing, events, and changes",
-      "parent": "314.4(i)"
+      "parent": "314.4(i)",
+      "description": "Material matters related to the information security program, addressing issues such as risk assessment, risk management and control decisions, service provider arrangements, results of testing, security events or violations and management's responses thereto, and recommendations for changes in the information security program."
     },
     {
       "identifier": "314.4(j)",
       "title": "Notify the Federal Trade Commission about notification events",
       "parent": "314.4",
+      "description": "Notify the Federal Trade Commission about notification events in accordance with paragraphs (j)(1) and (2) of this section.",
       "appliesFrom": "2024-05-13"
     },
     {
@@ -345,6 +395,7 @@
       "identifier": "314.4(j)(2)",
       "title": "Notification event treated as discovered: treated as discovered on the first day known to any employee, officer, or agent other than the perpetrator",
       "parent": "314.4(j)",
+      "description": "Notification event treated as discovered. A notification event shall be treated as discovered as of the first day on which such event is known to you. You shall be deemed to have knowledge of a notification event if such event is known to any person, other than the person committing the breach, who is your employee, officer, or other agent.",
       "appliesFrom": "2024-05-13"
     }
   ]

@@ -407,6 +407,9 @@ ol.oc-rows:has(> .oc-list-row-item) {
 
 .oc-list-row-meta-line {
   align-items: baseline;
+  /* claude.ai's row meta line: 13 px on a 17 px line, the theme's meta step, in place of Astryx's 12 / 20 supporting step. */
+  --text-supporting-size: var(--oc-text-meta-size);
+  --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
 .oc-list-row-title {

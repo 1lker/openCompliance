@@ -4,209 +4,251 @@
   "name": "SOC 2 Security (Common Criteria)",
   "edition": "2017",
   "legacyFramework": "soc2",
-  "sourceNote": "Identifiers follow the Common Criteria CC1.1 to CC9.2 of the AICPA 2017 Trust Services Criteria. Consult the official source for the requirement wording.",
-  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA.",
+  "sourceNote": "Identifiers follow the Common Criteria CC1.1 to CC9.2 of the AICPA 2017 Trust Services Criteria (with revised points of focus, 2022). Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the criteria and does not replace it. Consult the official source for the requirement wording.",
+  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA. This pack reproduces none of their text: the descriptions are summaries in this project's own words.",
   "requirements": [
     {
       "identifier": "CC1",
-      "title": "Control environment"
+      "title": "Control environment",
+      "description": "The tone and structure the organisation sets for internal control: ethics, oversight, structure, competence and accountability."
     },
     {
       "identifier": "CC1.1",
       "title": "Integrity and ethical values",
-      "parent": "CC1"
+      "parent": "CC1",
+      "description": "Show that the organisation is committed to integrity and ethical values, for example through a code of conduct people acknowledge and a way to deal with breaches of it."
     },
     {
       "identifier": "CC1.2",
       "title": "Independent oversight by the governing body",
-      "parent": "CC1"
+      "parent": "CC1",
+      "description": "The board or an equivalent body is independent of management and oversees how internal control is designed and run."
     },
     {
       "identifier": "CC1.3",
       "title": "Structure, reporting lines and authority",
-      "parent": "CC1"
+      "parent": "CC1",
+      "description": "Management sets up structures, reporting lines and the right authorities and responsibilities, with board oversight, to pursue its objectives."
     },
     {
       "identifier": "CC1.4",
       "title": "Competent people",
-      "parent": "CC1"
+      "parent": "CC1",
+      "description": "Attract, develop and keep competent people, for example through job descriptions, hiring checks, training and performance reviews."
     },
     {
       "identifier": "CC1.5",
       "title": "Accountability for internal control",
-      "parent": "CC1"
+      "parent": "CC1",
+      "description": "Hold people accountable for their internal control responsibilities."
     },
     {
       "identifier": "CC2",
-      "title": "Communication and information"
+      "title": "Communication and information",
+      "description": "Getting and sharing the information people need to run internal control."
     },
     {
       "identifier": "CC2.1",
       "title": "Relevant, quality information",
-      "parent": "CC2"
+      "parent": "CC2",
+      "description": "Obtain or produce relevant, good-quality information to support how internal control works, such as system inventories and data flows."
     },
     {
       "identifier": "CC2.2",
       "title": "Internal communication",
-      "parent": "CC2"
+      "parent": "CC2",
+      "description": "Share information internally, including control objectives and responsibilities, so people can do their part, and give staff a way to report concerns."
     },
     {
       "identifier": "CC2.3",
       "title": "External communication",
-      "parent": "CC2"
+      "parent": "CC2",
+      "description": "Communicate with outside parties (customers, vendors, regulators) about matters that affect internal control, such as commitments, system changes and how to report issues."
     },
     {
       "identifier": "CC3",
-      "title": "Risk assessment"
+      "title": "Risk assessment",
+      "description": "How the organisation identifies and analyses risks to its objectives."
     },
     {
       "identifier": "CC3.1",
       "title": "Clear objectives",
-      "parent": "CC3"
+      "parent": "CC3",
+      "description": "Set objectives clearly enough that the risks to them can be identified and assessed."
     },
     {
       "identifier": "CC3.2",
       "title": "Risk identification and analysis",
-      "parent": "CC3"
+      "parent": "CC3",
+      "description": "Identify risks to your objectives across the organisation and analyse them to decide how to manage them."
     },
     {
       "identifier": "CC3.3",
       "title": "Fraud risk",
-      "parent": "CC3"
+      "parent": "CC3",
+      "description": "Consider the potential for fraud when assessing risks."
     },
     {
       "identifier": "CC3.4",
       "title": "Assessing significant change",
-      "parent": "CC3"
+      "parent": "CC3",
+      "description": "Identify and assess changes, inside or outside the organisation, that could significantly affect internal control."
     },
     {
       "identifier": "CC4",
-      "title": "Monitoring activities"
+      "title": "Monitoring activities",
+      "description": "Checking that controls are present and working, and acting on what you find."
     },
     {
       "identifier": "CC4.1",
       "title": "Ongoing and separate evaluations",
-      "parent": "CC4"
+      "parent": "CC4",
+      "description": "Run ongoing or separate evaluations, such as internal audits or continuous monitoring, to confirm controls are in place and working."
     },
     {
       "identifier": "CC4.2",
       "title": "Communicating deficiencies",
-      "parent": "CC4"
+      "parent": "CC4",
+      "description": "Evaluate control deficiencies and report them in time to those responsible for fixing them, including senior management and the board when needed."
     },
     {
       "identifier": "CC5",
-      "title": "Control activities"
+      "title": "Control activities",
+      "description": "The actions, set out in policies and procedures, that reduce risks to acceptable levels."
     },
     {
       "identifier": "CC5.1",
       "title": "Selecting control activities",
-      "parent": "CC5"
+      "parent": "CC5",
+      "description": "Select and develop control activities that bring risks down to an acceptable level."
     },
     {
       "identifier": "CC5.2",
       "title": "General technology controls",
-      "parent": "CC5"
+      "parent": "CC5",
+      "description": "Select and develop general controls over technology to support your objectives."
     },
     {
       "identifier": "CC5.3",
       "title": "Policies and procedures in practice",
-      "parent": "CC5"
+      "parent": "CC5",
+      "description": "Put control activities into practice through policies that say what is expected and procedures that make it happen."
     },
     {
       "identifier": "CC6",
-      "title": "Logical and physical access"
+      "title": "Logical and physical access",
+      "description": "Controls over who and what can reach systems, data and facilities."
     },
     {
       "identifier": "CC6.1",
       "title": "Logical access protection",
-      "parent": "CC6"
+      "parent": "CC6",
+      "description": "Use logical access security software, infrastructure and architecture to protect information assets, for example inventories, authentication, network segmentation and encryption keys."
     },
     {
       "identifier": "CC6.2",
       "title": "Registering and authorising users",
-      "parent": "CC6"
+      "parent": "CC6",
+      "description": "Register and authorise new internal and external users before giving them credentials, and remove credentials when no longer needed."
     },
     {
       "identifier": "CC6.3",
       "title": "Changing and removing access",
-      "parent": "CC6"
+      "parent": "CC6",
+      "description": "Grant, change and remove access based on roles and least privilege, with approval and regular reviews."
     },
     {
       "identifier": "CC6.4",
       "title": "Physical access restriction",
-      "parent": "CC6"
+      "parent": "CC6",
+      "description": "Restrict physical access to facilities and protected assets, such as data centres and backup media, to authorised people."
     },
     {
       "identifier": "CC6.5",
       "title": "Disposal of assets and data",
-      "parent": "CC6"
+      "parent": "CC6",
+      "description": "Stop protecting assets only after the data on them can no longer be recovered, for example through secure disposal of devices and media."
     },
     {
       "identifier": "CC6.6",
       "title": "Protection at system boundaries",
-      "parent": "CC6"
+      "parent": "CC6",
+      "description": "Protect against threats from outside your system boundaries, for example with firewalls, VPNs and multi-factor authentication for remote access."
     },
     {
       "identifier": "CC6.7",
       "title": "Protecting data in transit and movement",
-      "parent": "CC6"
+      "parent": "CC6",
+      "description": "Restrict and protect the transmission, movement and removal of information to authorised users and processes, for example with encryption in transit and controls on removable media."
     },
     {
       "identifier": "CC6.8",
       "title": "Preventing unauthorised software",
-      "parent": "CC6"
+      "parent": "CC6",
+      "description": "Prevent or detect unauthorised or malicious software, for example with anti-malware and controls over software installation."
     },
     {
       "identifier": "CC7",
-      "title": "System operations"
+      "title": "System operations",
+      "description": "Running systems so that problems and security events are found and handled."
     },
     {
       "identifier": "CC7.1",
       "title": "Detecting configuration changes and vulnerabilities",
-      "parent": "CC7"
+      "parent": "CC7",
+      "description": "Use detection and monitoring to find configuration changes that introduce weaknesses and newly discovered vulnerabilities."
     },
     {
       "identifier": "CC7.2",
       "title": "Monitoring for anomalies",
-      "parent": "CC7"
+      "parent": "CC7",
+      "description": "Monitor system components for anomalies that could indicate malicious acts, natural disasters or errors, and analyse them to see whether they are security events."
     },
     {
       "identifier": "CC7.3",
       "title": "Evaluating security events",
-      "parent": "CC7"
+      "parent": "CC7",
+      "description": "Evaluate security events to decide whether they are incidents that could stop you meeting your objectives, and act to prevent or address them."
     },
     {
       "identifier": "CC7.4",
       "title": "Responding to incidents",
-      "parent": "CC7"
+      "parent": "CC7",
+      "description": "Respond to identified security incidents with a defined incident response programme to understand, contain, fix and communicate about them."
     },
     {
       "identifier": "CC7.5",
       "title": "Recovering from incidents",
-      "parent": "CC7"
+      "parent": "CC7",
+      "description": "Identify, develop and carry out activities to recover from security incidents."
     },
     {
       "identifier": "CC8",
-      "title": "Change management"
+      "title": "Change management",
+      "description": "Controlling changes to systems."
     },
     {
       "identifier": "CC8.1",
       "title": "Authorising and testing changes",
-      "parent": "CC8"
+      "parent": "CC8",
+      "description": "Authorise, design, develop or buy, configure, document, test, approve and implement changes to infrastructure, data, software and procedures in a controlled way."
     },
     {
       "identifier": "CC9",
-      "title": "Risk mitigation"
+      "title": "Risk mitigation",
+      "description": "Reducing risks from business disruption and from vendors and partners."
     },
     {
       "identifier": "CC9.1",
       "title": "Business disruption risk",
-      "parent": "CC9"
+      "parent": "CC9",
+      "description": "Identify, select and develop risk mitigation activities for risks from potential business disruptions, such as backups, continuity planning and insurance."
     },
     {
       "identifier": "CC9.2",
       "title": "Vendor and partner risk",
-      "parent": "CC9"
+      "parent": "CC9",
+      "description": "Assess and manage risks from vendors and business partners, for example through due diligence, contracts and ongoing reviews."
     }
   ],
   "requiredPolicies": [

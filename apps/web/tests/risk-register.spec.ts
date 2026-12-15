@@ -384,6 +384,51 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await expect(page.getByRole("dialog", { name: "Replication can fall behind", exact: true })).toBeVisible();
 });
 
+test("asks for ISO 27001 Annex A only while ISO 27001 is active, and still shows codes a risk already has", async ({ page }) => {
+  await mockSession(page);
+  let isoActive = false;
+  const isoPack = (active: boolean) => ({
+    origin: "shipped", framework: "iso-iec-27001", edition: "2022", name: "ISO/IEC 27001", sourceNote: "", licenceNote: "",
+    requirementCount: 1, mappedRequirementCount: 0, active,
+    activation: active ? { active, recordedByMemberId: operator.memberId, recordedAt: original.createdAt } : null,
+    recorded: { recordedByMemberId: operator.memberId, recordedAt: original.createdAt },
+  });
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [isoPack(isoActive)] } }));
+  let risk: Risk = { ...original, ownerMemberId: owner, ownerActive: true, owner: person(owner, "Lena Fischer") };
+  await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks: [risk], nextBefore: null } }));
+  await page.route(riskDetailPath, (route) => route.fulfill({ json: { access: operator, risk } }));
+  await page.route("**/api/program/risks/29/treatment-controls*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  const annexRegion = page.getByRole("region", { name: "ISO 27001 Annex A references", exact: true });
+
+  // ISO 27001 not active: no empty Annex A region and no Annex A field.
+  await page.goto("/risk-register?risk=29&tab=details");
+  await expect(page.getByRole("heading", { name: risk.title, level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Record details", exact: true })).toBeVisible();
+  await expect(annexRegion).toHaveCount(0);
+  await page.goto("/?view=risk-register");
+  let form = await openForm(page);
+  await expect(form.getByRole("textbox", { name: /^Title/ })).toBeVisible();
+  await expect(form.getByRole("combobox", { name: /^ISO 27001 Annex A codes/ })).toHaveCount(0);
+
+  // Codes recorded earlier still show while ISO 27001 is not active.
+  risk = { ...risk, annexACodes: ["A.5.1"] };
+  await page.goto("/risk-register?risk=29&tab=details");
+  await expect(annexRegion).toBeVisible();
+  await expect(annexRegion).toContainText("A.5.1");
+
+  // ISO 27001 active: the empty region invites a reassessment and Add risk asks for codes.
+  isoActive = true;
+  risk = { ...risk, annexACodes: [] };
+  await page.goto("/risk-register?risk=29&tab=details");
+  await expect(annexRegion).toBeVisible();
+  await expect(annexRegion).toContainText("No Annex A references linked");
+  await page.goto("/?view=risk-register");
+  form = await openForm(page);
+  await expect(form.getByRole("combobox", { name: /^ISO 27001 Annex A codes/ })).toBeVisible();
+});
+
 test("a refused Add risk keeps the drawer with what was typed, and the retry after signing in again saves it", async ({ page }) => {
   await mockSession(page);
   const refusal = await refusedSave(page, operator);

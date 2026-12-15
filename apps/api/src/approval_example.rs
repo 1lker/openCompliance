@@ -19,6 +19,7 @@ mod connectors;
 pub(crate) mod content;
 mod program;
 mod program_content;
+mod samples;
 pub(crate) mod switch;
 #[cfg(test)]
 mod tests;

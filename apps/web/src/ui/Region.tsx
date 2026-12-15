@@ -9,18 +9,18 @@ import type { MarkRef } from "./marks/manifest";
 import "./ui.css";
 
 /**
- * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2, decision D6 of 12 Dec 2026):
+ * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2):
  * - Title: claude.ai's section heading, 15 / 20 at weight 520 (`cds:font-size-heading`). Astryx has no 15 px step, so the
- *   title is the `label` step (14 / 20 / medium), the quiet form D6 names. The element is still an `h2` (or `h3` for a
+ *   title is the `label` step (14 / 20 / medium), the quiet form chosen on 12 Dec 2026. The element is still an `h2` (or `h3` for a
  *   region inside a region); only the size and weight differ from Astryx's `Heading` levels (20 / 28 semibold).
- * - A title that only repeats the tab right above it (`isTitleHidden`, layouts.md "never sits together") stays the
+ * - A title that only repeats the tab right above it (`isTitleHidden`: a tab and a heading with the same words never sit together) stays the
  *   region's heading and accessible name in an Astryx `VisuallyHidden`, so the heading outline holds; the count,
  *   description and actions of the heading row stay where they are, and with none of them the content starts at once.
  * - Heading row → content: `gap={3}` (claude.ai 8 to 12)
  * - Title → description: `gap={1}` ([T:settings:143], [spacing] Rhythm)
  * - Heading row: single stable DOM structure inside `.oc-region-title-row` ([T:work-item-detail:349])
  *   with `.oc-region-heading` (title/meta + optional description) and `.oc-region-tools` (actions + menu).
- * - Controls in `.oc-region-tools`: the page header's height (decision D1), 28 at a fine pointer from 640 px.
+ * - Controls in `.oc-region-tools`: the page header's height, 28 at a fine pointer from 640 px.
  * - Description: `<Text color="secondary">` at body size (LAYOUT-SPEC §4)
  * - Absorbs `ActionRegion`: a wrapping flexbox at every width, so whatever `actions` holds (one button, several, a
  *   SegmentedControl) sits at the end of the title's row when it fits and takes its own line under the title when it

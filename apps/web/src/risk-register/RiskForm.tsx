@@ -14,6 +14,7 @@ import { ContentStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import RiskScopePicker from "./RiskScopePicker";
+import { useIso27001Active } from "./useIso27001Active";
 import {
   ANNEX_A_CODES, normalizeRisk, riskLevels, treatmentStrategies,
   type Risk, type RiskDefinition, type RiskField, type RiskScopeSelection,
@@ -60,6 +61,8 @@ export default function RiskForm({
   const [residualLikelihood, setResidualLikelihood] = useState<string | null>(initial?.residualLikelihood ?? null);
   const [residualImpact, setResidualImpact] = useState<string | null>(initial?.residualImpact ?? null);
   const [annexACodes, setAnnexACodes] = useState<string[]>(initial?.annexACodes ?? []);
+  // Annex A codes are asked for only where ISO 27001 is active, or when this risk already carries some.
+  const asksAnnexA = useIso27001Active(access) || (initial?.annexACodes?.length ?? 0) > 0;
   const [strategy, setStrategy] = useState<string | null>(initial?.treatment?.strategy ?? null);
   const [rationale, setRationale] = useState(initial?.treatment?.rationale ?? "");
   const [problems, setProblems] = useState<FieldProblems<RiskField>>({});
@@ -240,7 +243,7 @@ export default function RiskForm({
           isDisabled={locked}
           status={fieldStatus(problems, "residualImpact")}
         />
-        <MultiSelector
+        {asksAnnexA && <MultiSelector
           label="ISO 27001 Annex A codes"
           description="ISO/IEC 27001:2022 Annex A control identifiers (A.5.1–A.8.34)."
           placeholder="Choose Annex A codes"
@@ -250,7 +253,7 @@ export default function RiskForm({
           isOptional
           isDisabled={locked}
           status={fieldStatus(problems, "annexACodes")}
-        />
+        />}
       </ContentStack>
       <ContentStack as="section" aria-labelledby="risk-treatment-heading">
         <Heading id="risk-treatment-heading" level={3} accessibilityLevel={2}>Treatment plan</Heading>

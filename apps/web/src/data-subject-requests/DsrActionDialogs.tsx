@@ -240,7 +240,7 @@ export type PauseClockDialogProps = {
   onAccessChange: (error?: ApiError) => void;
 };
 
-/** Pauses the statutory clock solely for a recorded identity-verification wait (2 fields -> Dialog width 480). */
+/** Pauses the statutory clock solely for a recorded identity-verification wait (2 fields -> Dialog width 520). */
 export function PauseClockDialog(props: PauseClockDialogProps) {
   return (
     <OverlayPresence value={props.isOpen}>
@@ -331,7 +331,7 @@ export type ResumeClockDialogProps = {
   onAccessChange: (error?: ApiError) => void;
 };
 
-/** Resumes an active identity-verification pause and adds verified wait days to the deadline (1 field -> Dialog width 480). */
+/** Resumes an active identity-verification pause and adds verified wait days to the deadline (1 field -> Dialog width 520). */
 export function ResumeClockDialog(props: ResumeClockDialogProps) {
   return (
     <OverlayPresence value={props.isOpen}>
@@ -883,7 +883,7 @@ export type DsrSettingsDialogProps = {
 };
 
 /**
- * Single-field workspace retention settings dialog (Dialog width 480).
+ * Single-field workspace retention settings dialog (Dialog width 520).
  * Retention has no default (`null` when unset); the server enforces its upper bound.
  */
 export function DsrSettingsDialog(props: DsrSettingsDialogProps) {

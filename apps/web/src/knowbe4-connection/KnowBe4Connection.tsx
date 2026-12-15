@@ -247,7 +247,7 @@ export default function KnowBe4Connection({ access }: {
           provider="knowbe4"
           labelledBy={headingId}
           access={access}
-          consequence="Security awareness training completion checks cannot run until the server administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token file."
+          consequence="Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token file."
           permissions={(
             <KnowBe4AccessRegion
               scopes={connection.scopes}

@@ -35,7 +35,7 @@ export type PageHostOverrides = {
   /** Cross-area arrival back link metadata supplied by the workspace shell. */
   arrivalBack?: ArrivalBackLinkData;
   /**
-   * The step the page's `<h1>` is drawn at. `"section"` draws it at the section-heading step (D6), for a page hosted in
+   * The step the page's `<h1>` is drawn at. `"section"` draws it at the section-heading step (the `label` step a `Region` title uses), for a page hosted in
    * a pane under a frame that already carries the large title, such as a section in the Settings dialog.
    */
   titleSize?: "page" | "section";
