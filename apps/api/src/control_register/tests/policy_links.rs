@@ -1507,14 +1507,28 @@ fn listed_titles(page: &Value) -> Vec<(String, String)> {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn packs_without_policies_add_no_row_and_shared_rows_ignore_activation_order() {
-    // Essential Eight and KVKK list no policy: the list stays empty with them active.
+    // Essential Eight lists no policy: the list stays empty with it active.
     let only = setup().await;
-    for pack in [ESSENTIAL_EIGHT, KVKK] {
-        only.set_active(pack, true).await;
-        let page = only.required_page().await;
-        assert!(page["required"].as_array().unwrap().is_empty(), "{page}");
-        assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
-    }
+    only.set_active(ESSENTIAL_EIGHT, true).await;
+    let page = only.required_page().await;
+    assert!(page["required"].as_array().unwrap().is_empty(), "{page}");
+    assert!(page["notAdopted"].as_array().unwrap().is_empty(), "{page}");
+    // KVKK adds only its own three policies beside it.
+    only.set_active(KVKK, true).await;
+    let page = only.required_page().await;
+    let entries: Vec<String> = listed_titles(&page)
+        .into_iter()
+        .map(|(entry, _)| entry)
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            "breach-notification",
+            "data-storage-and-disposal-governance",
+            "special-category-data-security"
+        ],
+        "{page}"
+    );
 
     // The guide lists four policies on starter controls ISO/IEC 27001 lists too (acceptable-use,
     // access-control-rules, backup-policy, incident-response); each row reads the same whichever
