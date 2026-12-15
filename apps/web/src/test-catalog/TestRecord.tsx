@@ -20,6 +20,7 @@ import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -27,7 +28,6 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
-  CursorPagination,
   DetailRegion,
   Facts,
   InlineFact,
@@ -44,6 +44,7 @@ import {
   useTabPanelIds,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -262,9 +263,11 @@ function Runs({
       columns={columns}
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
-        <CursorPagination
+        <Pager
           label="Run pages"
           page={page}
+          pageSize={REGISTER_PAGE_SIZE}
+          itemCount={runs.length}
           hasMore={hasMore}
           isDisabled={loadingPage}
           onChange={onPage}

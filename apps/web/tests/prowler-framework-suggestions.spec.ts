@@ -236,7 +236,7 @@ test("filters suggestions by framework and status, pages with cursor parameters,
 
   // Cursor paging forward writes suggestionsAfter=102 to the URL and survives page reload.
   const pager = region.getByRole("navigation", { name: "Framework suggestion pages" });
-  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await pager.getByRole("button", { name: "Next page" }).click();
   await expect(page).toHaveURL(/suggestionsAfter=102/);
   await expect(region.getByRole("row").filter({ hasText: "A.8.24" })).toBeVisible();
   await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toHaveCount(0);
@@ -252,7 +252,7 @@ test("filters suggestions by framework and status, pages with cursor parameters,
   // Navigating back to page 1 clears suggestionsAfter from the URL.
   await region
     .getByRole("navigation", { name: "Framework suggestion pages" })
-    .getByRole("button", { name: "Go to previous page" })
+    .getByRole("button", { name: "Previous page" })
     .click();
   await expect(page).not.toHaveURL(/suggestionsAfter=/);
   await expect(region.getByRole("row").filter({ hasText: "CC6.1" })).toBeVisible();
@@ -260,7 +260,7 @@ test("filters suggestions by framework and status, pages with cursor parameters,
   // Advancing to page 2 and applying a filter clears suggestionsAfter and sends framework param.
   await region
     .getByRole("navigation", { name: "Framework suggestion pages" })
-    .getByRole("button", { name: "Go to next page" })
+    .getByRole("button", { name: "Next page" })
     .click();
   await expect(page).toHaveURL(/suggestionsAfter=102/);
   await region.getByRole("combobox", { name: /^Framework/ }).click();

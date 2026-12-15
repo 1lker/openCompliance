@@ -25,7 +25,6 @@ import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
   CountLinks,
-  CursorPagination,
   EmptyState as EmptyLine,
   FilterBar,
   FilterSelector,
@@ -47,6 +46,7 @@ import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBa
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { Pager } from "../ui/states";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -573,11 +573,12 @@ function CatalogList({
           emptyState={emptyTable}
           pagination={showPagination ? (
             <NavigationRoot onClick={onPaginationClick}>
-              <CursorPagination
+              <Pager
                 label="Tests pages"
                 page={filters.page}
+                pageSize={CATALOG_PAGE_SIZE}
+                totalItems={filtered.length}
                 hasMore={hasMore}
-                onChange={() => undefined}
                 getPageHref={(target) => catalogHref({ ...filters, page: target }, null)}
               />
             </NavigationRoot>

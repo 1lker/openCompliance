@@ -159,14 +159,14 @@ test("assigned reviewer reads only the pinned statement and loses it on a later 
   await expect(details).toContainText(entry.controlTitle);
   await expect(pinned.getByRole("button", { name: "Export statement" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
-  await details.getByRole("button", { name: "Go to next page" }).click();
+  await details.getByRole("button", { name: "Next page" }).click();
   await expect(details).toContainText(older.controlTitle);
   await expect(details).not.toContainText(entry.controlTitle);
   await pinned.getByRole("button", { name: "Hide pinned statement" }).click();
   await pinned.getByRole("button", { name: "View pinned statement" }).click();
   await expect(details).toContainText(entry.controlTitle);
   revoked = true;
-  await details.getByRole("button", { name: "Go to next page" }).click();
+  await details.getByRole("button", { name: "Next page" }).click();
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expect(details).toHaveCount(0);
   await expect(page.getByText(entry.controlScope, { exact: true })).toHaveCount(0);
@@ -198,9 +198,9 @@ test("a pinned statement's controls page by number, and a page that fails offers
   const details = pinned.getByRole("region", { name: "Pinned statement details" });
   const rows = details.getByRole("list", { name: "Statement controls" }).getByRole("listitem");
   await expect(rows).toHaveCount(30);
-  await expect(details.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
+  await expect(details.getByRole("button", { name: "Previous page" })).toBeDisabled();
 
-  await details.getByRole("button", { name: "Go to next page" }).click();
+  await details.getByRole("button", { name: "Next page" }).click();
   const retry = details.getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
   await expect(rows).toHaveCount(30);
@@ -208,9 +208,9 @@ test("a pinned statement's controls page by number, and a page that fails offers
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(older.controlTitle);
   await expect(retry).toHaveCount(0);
-  await expect(details.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(details.getByRole("button", { name: "Next page" })).toBeDisabled();
 
-  await details.getByRole("button", { name: "Go to previous page" }).click();
+  await details.getByRole("button", { name: "Previous page" }).click();
   await expect(rows).toHaveCount(30);
   expect(reads).toEqual([null, "2", "2", null]);
 });

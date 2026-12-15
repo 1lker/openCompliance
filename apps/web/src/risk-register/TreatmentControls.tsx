@@ -12,6 +12,7 @@ import type { Control } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -309,6 +310,7 @@ export default function TreatmentControls({
             isRetrying={links.busy} />
         )}
         <RecordPages label="Treatment control pages" page={links.pageNumber} hasMore={links.hasNext}
+          pageSize={REGISTER_PAGE_SIZE} itemCount={all.length}
           isDisabled={busy || formOpen || links.busy} onChange={links.goTo}
           failure={links.pageFailed
             ? { title: "Could not load more treatment controls.", onRetry: links.retryPage, isRetrying: links.busy }

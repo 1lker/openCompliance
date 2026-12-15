@@ -18,7 +18,6 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
-  CursorPagination,
   DividerRows,
   Facts,
   InlineFacts,
@@ -34,11 +33,12 @@ import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
+import { Pager } from "../ui/states";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
 import { FindingRemediationSection } from "./FindingRemediationSection";
 import { findingStatus, type DetailState, type FindingsTab } from "./helpers";
 import type { RecordReportDrawerProps } from "./RecordReportDrawer";
-import { reportFileHref, type Report } from "./transport";
+import { EXTERNAL_FINDINGS_PAGE_SIZE, reportFileHref, type Report } from "./transport";
 import type { FindingRemediation } from "./useFindingRemediation";
 
 function recorderFact(
@@ -375,9 +375,11 @@ export function FindingDetailSheet({
             )}
 
             {(reportPage > 1 || details.nextBeforeRevision != null) && (
-              <CursorPagination
+              <Pager
                 label="Report history pages"
                 page={reportPage}
+                pageSize={EXTERNAL_FINDINGS_PAGE_SIZE}
+                itemCount={details.reports.length}
                 hasMore={details.nextBeforeRevision != null}
                 isDisabled={loadingOlderReports}
                 onChange={onReportPageChange}

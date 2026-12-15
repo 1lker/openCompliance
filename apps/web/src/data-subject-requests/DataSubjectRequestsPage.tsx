@@ -12,12 +12,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
 import { PrivacyListTabs } from "../privacy/PrivacyShell";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   FilterBar,
   InlineFact,
   InlineFacts,
@@ -32,6 +32,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PersonFact } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { dsrKeys, hasPrivacyAccess, listDataSubjectRequests } from "./api";
@@ -679,11 +680,12 @@ export function DataSubjectRequestsPage({
                 recentlySavedRowId={recentlySavedRowId}
                 onRecentlySavedEnd={clearSaved}
                 pagination={(route.before !== null || nextBefore !== null) ? (
-                  <CursorPagination
+                  <Pager
                     label="Data subject request pages"
                     page={pageNumber}
+                    pageSize={REGISTER_PAGE_SIZE}
+                    totalItems={page.total}
                     hasMore={nextBefore !== null}
-                    onChange={() => undefined}
                     getPageHref={(target) =>
                       dsrListHref(filters, target < pageNumber ? previousCursor : nextBefore)
                     }

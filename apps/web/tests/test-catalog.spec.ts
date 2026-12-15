@@ -1234,8 +1234,8 @@ test("pages a test record's runs forward and backward, scopes paging errors to t
 
   const runsSection = page.getByRole("region", { name: "Runs" });
   const runPages = runsSection.getByRole("navigation", { name: "Run pages" });
-  const next = runPages.getByRole("button", { name: "Go to next page" });
-  const previous = runPages.getByRole("button", { name: "Go to previous page" });
+  const next = runPages.getByRole("button", { name: "Next page" });
+  const previous = runPages.getByRole("button", { name: "Previous page" });
 
   await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
   await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toHaveCount(0);

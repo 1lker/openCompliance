@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { WorkspaceAccess } from "../api";
 import { useNumberedPages } from "../data/useNumberedPages";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
@@ -232,6 +233,7 @@ export default function ControlDocumentPins({
         />
       )}
       <RecordPages label="Pinned document pages" page={list.page} hasMore={list.hasMore}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={page?.pins.length ?? 0}
         isDisabled={listBusy} onChange={list.goTo}
         failure={list.failedPage !== null && list.failedPage > 1
           ? { title: "Could not load more pinned documents.", onRetry: list.retry, isRetrying: listBusy }

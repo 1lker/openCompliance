@@ -19,7 +19,6 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   EmptyState,
   InlineFacts,
   Page,
@@ -29,6 +28,7 @@ import {
   SelectionToolbarSlot,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { workspaceHref } from "../routes/paths";
@@ -359,9 +359,11 @@ function WorkGroupSection({
   const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
   const showPagination = !view.isRestoring && (view.page > 1 || view.group.nextCursor !== null);
   const pagination = showPagination ? (
-    <CursorPagination
+    <Pager
       label={`${title} pages`}
       page={view.page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={rows.length}
       hasMore={view.group.nextCursor !== null}
       isDisabled={Boolean(isBusy) || view.status === "loading"}
       onChange={(target) => onPageChange(groupKey, target)}

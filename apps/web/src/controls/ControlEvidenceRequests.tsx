@@ -16,6 +16,7 @@ import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { usePagedScopeRecords } from "../program-scope/useScopeRecords";
 import type { ScopePage } from "../program-scope/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -691,6 +692,7 @@ export default function ControlEvidenceRequests({
             <PageFailure kind="load" title="Could not load evidence requests." onRetry={records.retry} />
           )}
           <RecordPages label="Evidence request pages" page={records.pageNumber} hasMore={!requiresRefresh && records.hasMore}
+            pageSize={REGISTER_PAGE_SIZE} itemCount={records.page?.items.length ?? 0}
             isDisabled={Boolean(action) || busy || !records.settled} onChange={records.goTo}
             failure={records.page && !requiresRefresh && records.status === "error"
               ? { title: "Could not load more evidence requests.", onRetry: records.retry }

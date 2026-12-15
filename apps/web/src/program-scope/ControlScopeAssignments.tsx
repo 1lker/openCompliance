@@ -8,6 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 import type { Control } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -238,6 +239,7 @@ export default function ControlScopeAssignments({
         <PageFailure kind="load" title="Could not load scope assignments." onRetry={records.retry} />
       )}
       <RecordPages label="Scope assignment pages" page={records.pageNumber} hasMore={records.hasMore}
+        pageSize={REGISTER_PAGE_SIZE} itemCount={records.page?.items.length ?? 0}
         isDisabled={busy || formOpen || !records.settled} onChange={records.goTo}
         failure={records.page && records.status === "error"
           ? { title: "Could not load more scope assignments.", onRetry: records.retry }
