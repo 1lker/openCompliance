@@ -285,7 +285,9 @@ async fn update_engagement(
     dates: &[NaiveDate],
 ) {
     let sql = format!("UPDATE audit_engagements SET {columns} WHERE workspace_id=$1 AND id=$2");
-    let mut query = sqlx::query(&sql).bind(workspace).bind(engagement);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(&sql[..]))
+        .bind(workspace)
+        .bind(engagement);
     for date in dates {
         query = query.bind(*date);
     }

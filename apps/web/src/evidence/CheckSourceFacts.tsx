@@ -188,7 +188,7 @@ export function CheckSourceFacts({
         {settingsHref ? (
           <TightStack>
             <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
-            <Link href={settingsHref} color="inherit">Open test settings</Link>
+            <Link href={settingsHref} color="inherit" hasUnderline>Open test settings</Link>
           </TightStack>
         ) : (
           <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />

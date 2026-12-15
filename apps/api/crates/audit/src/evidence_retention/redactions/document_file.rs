@@ -71,7 +71,7 @@ pub async fn list_document_redactions(
     .map_err(database_unavailable)?
     .ok_or_else(not_found)?;
 
-    let mut rows: Vec<RedactionRow> = sqlx::query_as(&format!(
+    let mut rows: Vec<RedactionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {REDACTION_COLUMNS}
          FROM evidence_redactions r
          WHERE r.workspace_id = $1
@@ -82,7 +82,7 @@ pub async fn list_document_redactions(
            AND ($4::bigint IS NULL OR r.id < $4)
          ORDER BY r.id DESC
          LIMIT $5"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(document_id)
     .bind(version)

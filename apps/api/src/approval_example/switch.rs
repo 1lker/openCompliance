@@ -23,6 +23,9 @@ use crate::{
 pub(crate) struct ExampleRoster {
     workspace_id: &'static str,
     members: Vec<RosterMember>,
+    /// The example is served to the public: it refuses every change except a role switch and
+    /// sign-out, with `example_read_only`.
+    read_only: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -83,6 +86,7 @@ pub(crate) async fn roster_list(
     Ok(Json(ExampleRoster {
         workspace_id: WORKSPACE,
         members: ROSTER.to_vec(),
+        read_only: state.access.read_only,
     }))
 }
 

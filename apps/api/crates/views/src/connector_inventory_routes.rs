@@ -26,10 +26,10 @@ use crate::{
     crowdstrike_falcon, datadog, deel, device_roster, digitalocean_connector, entra, errors,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
-    gitlab, google_routes, heroku_connector, intune, jamf_pro, jira, jumpcloud_connector, kandji,
-    knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector,
-    onepassword, pagerduty_connector, qualys_vmdr, render_connector, rippling, snowflake, snyk,
-    sophos_central, supabase, tenable_vm,
+    gitlab, google_cloud, google_routes, heroku_connector, intune, jamf_pro, jira,
+    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    mongodb_atlas_connector, netlify, okta_connector, onepassword, pagerduty_connector,
+    qualys_vmdr, render_connector, rippling, snowflake, snyk, sophos_central, supabase, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     vercel,
 };
@@ -39,6 +39,10 @@ const OPENAPI_TAG: &str = "connector_inventory::routes";
 
 /// How the inventory names the Azure CLI login, which has no secret file.
 const AZURE_CLI_LOGIN: &str = "Azure CLI login";
+/// The settings that name a Google Cloud credential with no key file: Application Default
+/// Credentials impersonating this service account, or the host's metadata identity.
+const GCP_SERVICE_ACCOUNT: &str = "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT";
+const GCP_HOST_IDENTITY: &str = "OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY";
 
 const SCOPE_CHANGED: &str = "connector_scope_changed";
 const SECRET_ROTATED: &str = "connector_secret_rotated";
@@ -209,6 +213,35 @@ async fn bootstraps(
             resources,
             selected_by_id: false,
             secret: SecretReference::setting(config.credential_source()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+            has_connection: true,
+        });
+    }
+    if let Some(Extension(config)) = platforms.google_cloud.as_ref()
+        && config.workspace == workspace
+    {
+        items.push(Bootstrap {
+            provider: Provider::GoogleCloud,
+            resources: match &config.scope {
+                google_cloud::Scope::Projects(projects) => projects.clone(),
+                google_cloud::Scope::Organization(organization) => vec![organization.clone()],
+            },
+            selected_by_id: false,
+            secret: match &config.credentials {
+                google_cloud::auth::Credentials::KeyFile(file) => {
+                    SecretReference::file(file.display().to_string())
+                }
+                google_cloud::auth::Credentials::Impersonate { .. } => {
+                    SecretReference::setting(GCP_SERVICE_ACCOUNT)
+                }
+                google_cloud::auth::Credentials::HostImpersonate { .. }
+                | google_cloud::auth::Credentials::HostIdentity => {
+                    SecretReference::setting(GCP_HOST_IDENTITY)
+                }
+            },
             runtime_changes: false,
             collected: None,
             rotatable: false,
@@ -870,6 +903,7 @@ fn provider(value: &str) -> Result<Provider, AppError> {
         "google_workspace" => Ok(Provider::GoogleWorkspace),
         "azure" => Ok(Provider::Azure),
         "aws" => Ok(Provider::Aws),
+        "google_cloud" => Ok(Provider::GoogleCloud),
         "entra" => Ok(Provider::Entra),
         "okta" => Ok(Provider::Okta),
         "rippling" => Ok(Provider::Rippling),
@@ -1049,7 +1083,7 @@ pub async fn list(
     path = "/api/connectors/inventory/{provider}/validate",
     operation_id = "validateConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
     responses(
         (status = 200, description = "Which selected resources the current credential reaches and which permissions are missing, or whether the GitHub App installation is reachable when no repository is selected", body = Validation),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -1155,7 +1189,7 @@ fn unreadable(error: ReferenceError) -> AppError {
     path = "/api/connectors/inventory/{provider}/scope",
     operation_id = "changeConnectorScope",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
     request_body = ScopeRequest,
     responses(
         (status = 200, description = "The connector with its new resource selection", body = Change),
@@ -1255,7 +1289,7 @@ pub async fn change_scope(
     path = "/api/connectors/inventory/{provider}/secret-reference",
     operation_id = "rotateConnectorSecretReference",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
     request_body = SecretReferenceRequest,
     responses(
         (status = 200, description = "The new reference passed a dry read and serves the next run; the replaced one is kept until then", body = Validation),
@@ -1577,7 +1611,8 @@ async fn set_connected(
         if !connected
             && matches!(
                 bootstrap.provider,
-                Provider::Snyk
+                Provider::GoogleCloud
+                    | Provider::Snyk
                     | Provider::SophosCentral
                     | Provider::Snowflake
                     | Provider::TenableVm
@@ -1711,7 +1746,7 @@ async fn entra_next_run(
     path = "/api/connectors/inventory/{provider}/disconnect",
     operation_id = "disconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
     responses(
         (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Heroku, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
@@ -1755,7 +1790,7 @@ pub async fn disconnect(
     path = "/api/connectors/inventory/{provider}/reconnect",
     operation_id = "reconnectConnector",
     tag = OPENAPI_TAG,
-    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
+    params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, heroku, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm or qualys_vmdr")),
     responses(
         (status = 200, description = "Collection may start again with the recorded selection and secret reference", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),

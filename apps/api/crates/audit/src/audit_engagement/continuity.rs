@@ -216,10 +216,10 @@ pub async fn read(
     let workspace = &member.workspace_id;
     let mut github_connected = false;
     let mut unchecked_connectors = Vec::new();
-    for (provider, connected) in sqlx::query_as::<_, (String, bool)>(&format!(
+    for (provider, connected) in sqlx::query_as::<_, (String, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT ON (provider) provider, state IN {CONNECTED_STATES} FROM connector_health_events
          WHERE workspace_id = $1 ORDER BY provider, recorded_at DESC, id DESC"
-    ))
+    )))
     .bind(workspace)
     .fetch_all(&mut *tx)
     .await
@@ -292,7 +292,7 @@ pub async fn read(
         .await
         .map_err(errors::database_unavailable)?;
         // Before its first health event GitHub was never set up: not connected.
-        let health = sqlx::query_as::<_, (DateTime<Utc>, bool)>(&format!(
+        let health = sqlx::query_as::<_, (DateTime<Utc>, bool)>(sqlx::AssertSqlSafe(format!(
             "SELECT recorded_at, state IN {CONNECTED_STATES} FROM connector_health_events
              WHERE workspace_id = $1 AND provider = 'github' AND recorded_at < $2
                AND recorded_at >= COALESCE((
@@ -300,7 +300,7 @@ pub async fn read(
                    WHERE workspace_id = $1 AND provider = 'github' AND recorded_at <= $3
                ), '-infinity')
              ORDER BY recorded_at, id"
-        ))
+        )))
         .bind(workspace)
         .bind(until)
         .bind(from)

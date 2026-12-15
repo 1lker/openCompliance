@@ -8,6 +8,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -201,7 +202,8 @@ export default function OffboardingSetupDrawer({
               : code === "offboarding_system_limit" ? "Archive a system before adding another." : "Could not add the system. Try again.")}
           submitLabel="Add system"
           isSubmitting={busy}
-          disabledReason={!name.trim() ? "Name the system." : name.trim().length > 160 ? "Keep the name to 160 characters." : undefined}
+          disabledReason={!name.trim() ? "Name the system."
+            : name.trim().length > TITLE_MAX ? `Keep the name to ${TITLE_MAX} characters.` : undefined}
           error={error || undefined}
         >
           <TextInput label="Name" placeholder="For example Payroll portal" value={name} onChange={setName} isDisabled={busy} />

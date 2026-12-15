@@ -12,6 +12,7 @@ import {
   type UpdateTrustCenterSettingsBody,
 } from "../src/trust-center/types";
 import { person } from "./support/people";
+import { refusedSave } from "./support/refusedSave";
 import { expectOneToastOnly, notifications } from "./support/toast";
 
 const operator: WorkspaceAccess = {
@@ -466,6 +467,62 @@ test("blocks publishing while the selected document's versions are loading or fa
   } finally {
     releasePendingVersions();
   }
+});
+
+test("a refused publish keeps the drawer with what was typed, and the retry after signing in again publishes it", async ({ page }) => {
+  let overview = makeOverview();
+  const version: components["schemas"]["DocumentVersion"] = {
+    version: 2, fileName: "soc2-type-ii-2026.pdf", contentType: "application/pdf", sizeBytes: 245760,
+    digest: publishedDoc.digest, uploadedAt: "2026-12-04T09:00:00Z", uploadedByMemberId: operator.memberId, uploadedBy: priya,
+    retentionDueAt: null, tombstonedAt: null,
+  };
+  const document: components["schemas"]["Document"] = {
+    id: "42", title: "SOC 2 Type II Report", classification: "internal", ownerMemberId: operator.memberId, owner: priya,
+    createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId, createdBy: priya, versionCount: 2,
+    currentVersion: version,
+  };
+  const limits: components["schemas"]["DocumentLimits"] = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf"] };
+  await signedInAs(page, operator);
+  const refusal = await refusedSave(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, limits, documents: [document], total: 1, nextBefore: null,
+  } satisfies components["schemas"]["DocumentPage"] }));
+  await page.route(/\/api\/documents\/42(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, limits, document, versions: [version], nextBefore: null,
+  } satisfies components["schemas"]["DocumentDetail"] }));
+  await page.route("**/api/trust-center/documents", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    return refusal.answer(route, () => {
+      overview = makeOverview({ documents: [publishedDoc] });
+      return route.fulfill({ status: 201, json: { access: operator, document: publishedDoc } });
+    });
+  });
+
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Publish document" });
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+  await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
+  await expect(drawer.getByRole("combobox", { name: "Version", exact: true })).toContainText("Version 2");
+  const title = drawer.getByLabel("Public title");
+  await title.fill(publishedDoc.publicTitle);
+
+  await refusal.run({
+    drawer,
+    submit: async () => {
+      await drawer.getByRole("button", { name: "Publish document", exact: true }).click();
+      await page.getByRole("alertdialog", { name: /publicly\?$/ }).getByRole("button", { name: "Publish publicly", exact: true }).click();
+    },
+    expectKept: async () => {
+      await expect(title).toHaveValue(publishedDoc.publicTitle);
+      await expect(drawer.getByRole("combobox", { name: "Version", exact: true })).toContainText("Version 2");
+    },
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({
+    documentId: "42", version: 2, publicTitle: publishedDoc.publicTitle, confirmNonPublicDisclosure: true,
+  });
+  await expect(page.getByRole("dialog", { name: publishedDoc.publicTitle })).toBeVisible();
 });
 
 test("requires disclosure confirmation before sending publish requests for internal and restricted documents", async ({ page }) => {

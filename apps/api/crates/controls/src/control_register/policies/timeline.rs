@@ -240,7 +240,7 @@ pub(crate) async fn load_published_revision_lifecycle(
     revision: i32,
     require_in_force_day: bool,
 ) -> Result<PublishedRevisionLifecycle, AppError> {
-    let row = sqlx::query_as::<_, PublishedRevisionLifecycleRow>(&format!(
+    let row = sqlx::query_as::<_, PublishedRevisionLifecycleRow>(sqlx::AssertSqlSafe(format!(
         "SELECT draft.title,
                 draft.content,
                 publication.effective_from,
@@ -252,7 +252,7 @@ pub(crate) async fn load_published_revision_lifecycle(
            ON (publication.workspace_id, publication.policy_id, publication.revision)
               = (draft.workspace_id, draft.policy_id, draft.revision)
          WHERE draft.workspace_id = $1 AND draft.policy_id = $2 AND draft.revision = $3",
-    ))
+    )))
     .bind(workspace_id)
     .bind(policy_id)
     .bind(revision)
@@ -308,13 +308,14 @@ pub async fn versions_for_policy(
     policy_id: i64,
     mode: TimelineQueryMode,
 ) -> Result<Vec<VersionTimelineEntry>, AppError> {
-    let rows =
-        sqlx::query_as::<_, TimelineRow>(&format!("{TIMELINE_SELECT} ORDER BY draft.revision ASC"))
-            .bind(workspace_id)
-            .bind(policy_id)
-            .fetch_all(connection)
-            .await
-            .map_err(errors::database_unavailable)?;
+    let rows = sqlx::query_as::<_, TimelineRow>(sqlx::AssertSqlSafe(format!(
+        "{TIMELINE_SELECT} ORDER BY draft.revision ASC"
+    )))
+    .bind(workspace_id)
+    .bind(policy_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
 
     let mut versions = Vec::with_capacity(rows.len());
     for row in rows {
@@ -351,9 +352,9 @@ pub async fn published_version_detail(
     policy_id: i64,
     revision: i32,
 ) -> Result<Option<PublishedVersionDetail>, AppError> {
-    let row = sqlx::query_as::<_, TimelineRow>(&format!(
+    let row = sqlx::query_as::<_, TimelineRow>(sqlx::AssertSqlSafe(format!(
         "{TIMELINE_SELECT} AND draft.revision = $3 AND publication.revision IS NOT NULL"
-    ))
+    )))
     .bind(workspace_id)
     .bind(policy_id)
     .bind(revision)

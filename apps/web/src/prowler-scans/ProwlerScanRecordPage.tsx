@@ -32,6 +32,7 @@ import {
 } from "./prowlerRecordTransport";
 import { ProwlerSourceRegion } from "./ProwlerSourceRegion";
 import { useProwlerScanRecord } from "./useProwlerScanRecord";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export type ProwlerScanRecordPageProps = {
   access: WorkspaceAccess;
@@ -296,7 +297,7 @@ export function ProwlerScanRecordPage({
           headingLevel={2}
           title="Prowler scan not found"
           description="This scan does not exist in the current workspace or is no longer available."
-          actions={<Link href={registerHref} hasUnderline>Back to Prowler scans</Link>}
+          actions={<ActionLink href={registerHref} label="Back to Prowler scans" />}
         />
       </Page>
     );

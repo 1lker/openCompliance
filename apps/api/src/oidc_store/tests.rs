@@ -88,9 +88,9 @@ async fn seed_credentials(
 }
 
 async fn stored(pool: &PgPool, table: &str, digest: &[u8]) -> bool {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT 1 FROM {table} WHERE digest = $1)"
-    ))
+    )))
     .bind(digest)
     .fetch_one(pool)
     .await

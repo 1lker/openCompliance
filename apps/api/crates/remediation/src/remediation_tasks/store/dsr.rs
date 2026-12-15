@@ -40,7 +40,7 @@ pub(super) async fn complete_dsr_system_on_task_close(
     note: Option<&str>,
     overwrite_note: bool,
 ) -> Result<(), Error> {
-    let updated = sqlx::query_as::<_, (i64, i64)>(&format!(
+    let updated = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
         "UPDATE dsr_affected_systems s
          SET execution_status = 'completed',
              completed_on = GREATEST(d.received_on, {TODAY_UTC}),
@@ -50,7 +50,7 @@ pub(super) async fn complete_dsr_system_on_task_close(
            AND s.workspace_id = $1
            AND s.remediation_task_id = $2
          RETURNING s.dsr_id, s.scope_entry_id"
-    ))
+    )))
     .bind(workspace)
     .bind(task_id)
     .bind(note)

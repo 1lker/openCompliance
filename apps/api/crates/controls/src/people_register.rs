@@ -315,7 +315,7 @@ pub async fn list(
 
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
 
-    let rows = sqlx::query_as::<_, PersonRow>(&format!(
+    let rows = sqlx::query_as::<_, PersonRow>(sqlx::AssertSqlSafe(format!(
         "{PEOPLE_CTE}
          SELECT people.*, count(*) OVER () AS total
          FROM people
@@ -332,7 +332,7 @@ pub async fn list(
                   AND membership.removed_at IS NULL))
          ORDER BY lower(people.display_name), people.id
          LIMIT $6 OFFSET $7"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(match status {
         PeopleStatusFilter::Active => "active",
@@ -348,7 +348,7 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let summary = sqlx::query_as::<_, PeopleSummary>(&format!(
+    let summary = sqlx::query_as::<_, PeopleSummary>(sqlx::AssertSqlSafe(format!(
         "{PEOPLE_CTE}
          SELECT count(*) AS active,
                 count(*) FILTER (WHERE policies_overdue > 0 AND excluded_reason IS NULL)
@@ -357,7 +357,7 @@ pub async fn list(
                 count(*) FILTER (WHERE excluded_reason IS NOT NULL) AS excluded
          FROM people
          WHERE people.active"
-    ))
+    )))
     .bind(&member.workspace_id)
     .fetch_one(&mut *tx)
     .await

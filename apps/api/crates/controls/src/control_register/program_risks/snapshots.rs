@@ -386,11 +386,11 @@ async fn read_snapshot_raw(
     workspace_id: &str,
     id: i64,
 ) -> Result<RiskAssessmentSnapshot, AppError> {
-    let row: SnapshotRow = sqlx::query_as(&format!(
+    let row: SnapshotRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_SELECT}, s.method_snapshot, s.risks_snapshot
          FROM program_risk_assessment_snapshots s
          WHERE s.workspace_id = $1 AND s.id = $2"
-    ))
+    )))
     .bind(workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -405,13 +405,13 @@ async fn by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<RiskAssessmentSnapshot>, AppError> {
-    let row: Option<SnapshotRow> = sqlx::query_as(&format!(
+    let row: Option<SnapshotRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_SELECT}, s.method_snapshot, s.risks_snapshot
          FROM program_risk_assessment_snapshots s
          WHERE s.workspace_id = $1
            AND s.captured_by_member_id = $2
            AND s.request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
@@ -427,11 +427,11 @@ pub async fn read_snapshot_header(
     workspace_id: &str,
     id: i64,
 ) -> Result<RiskAssessmentSnapshotHeader, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_SELECT}
          FROM program_risk_assessment_snapshots s
          WHERE s.workspace_id = $1 AND s.id = $2"
-    ))
+    )))
     .bind(workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -463,17 +463,18 @@ pub async fn list_snapshot_headers_by_ids(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let mut headers: Vec<RiskAssessmentSnapshotHeader> = sqlx::query_as(&format!(
-        "SELECT {HEADER_SELECT}
+    let mut headers: Vec<RiskAssessmentSnapshotHeader> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {HEADER_SELECT}
          FROM program_risk_assessment_snapshots s
          WHERE s.workspace_id = $1 AND s.id = ANY($2)
          ORDER BY s.id DESC"
-    ))
-    .bind(workspace_id)
-    .bind(ids)
-    .fetch_all(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+        )))
+        .bind(workspace_id)
+        .bind(ids)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
     people::as_seen_by(viewer_role, headers.iter_mut());
     Ok(headers)
 }
@@ -483,13 +484,13 @@ pub async fn read_latest_snapshot_header(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<(Option<RiskAssessmentSnapshotHeader>, i64), AppError> {
-    let latest = sqlx::query_as::<_, RiskAssessmentSnapshotHeader>(&format!(
+    let latest = sqlx::query_as::<_, RiskAssessmentSnapshotHeader>(sqlx::AssertSqlSafe(format!(
         "SELECT {HEADER_SELECT}
          FROM program_risk_assessment_snapshots s
          WHERE s.workspace_id = $1
          ORDER BY s.id DESC
          LIMIT 1"
-    ))
+    )))
     .bind(workspace_id)
     .fetch_optional(&mut *connection)
     .await
@@ -509,7 +510,7 @@ async fn freeze_workspace_risks(
     workspace_id: &str,
     captured_on: NaiveDate,
 ) -> Result<Vec<FrozenRiskEntry>, AppError> {
-    let live_risks: Vec<LiveRiskRow> = sqlx::query_as(&format!(
+    let live_risks: Vec<LiveRiskRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         concat!(
             "SELECT risk.id AS risk_id,
                     snapshot.revision AS risk_revision,
@@ -543,13 +544,13 @@ async fn freeze_workspace_risks(
              ORDER BY risk.id ASC"
         ),
         scope_join = SCOPE_JOIN
-    ))
+    )))
     .bind(workspace_id)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
 
-    let treatment_rows: Vec<LiveTreatmentItemRow> = sqlx::query_as(&format!(
+    let treatment_rows: Vec<LiveTreatmentItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         concat!(
             "SELECT item.risk_id, item.id, item.title, item.description, item.owner_member_id, ",
             person_sql!("item.workspace_id", "item.owner_member_id"),
@@ -571,7 +572,7 @@ async fn freeze_workspace_risks(
              ORDER BY item.risk_id ASC, item.due_on ASC, item.id ASC"
         ),
         latest_control = LATEST_CONTROL_REVISION
-    ))
+    )))
     .bind(workspace_id)
     .fetch_all(&mut *connection)
     .await
@@ -746,19 +747,20 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let mut snapshots = sqlx::query_as::<_, RiskAssessmentSnapshotHeader>(&format!(
-        "SELECT {HEADER_SELECT}
+    let mut snapshots =
+        sqlx::query_as::<_, RiskAssessmentSnapshotHeader>(sqlx::AssertSqlSafe(format!(
+            "SELECT {HEADER_SELECT}
          FROM program_risk_assessment_snapshots s
          WHERE s.workspace_id = $1 AND ($2::bigint IS NULL OR s.id < $2)
          ORDER BY s.id DESC
          LIMIT $3"
-    ))
-    .bind(&member.workspace_id)
-    .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+        )))
+        .bind(&member.workspace_id)
+        .bind(before)
+        .bind((PAGE_SIZE + 1) as i64)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
 
     let next_before = if snapshots.len() > PAGE_SIZE {
         snapshots.truncate(PAGE_SIZE);
@@ -825,10 +827,11 @@ pub async fn create(
         ));
     }
 
-    let captured_on: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let captured_on: NaiveDate =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
 
     let method_snapshot = method::read_method(&mut tx, &member.workspace_id).await?;
     let risks_snapshot = freeze_workspace_risks(&mut tx, &member.workspace_id, captured_on).await?;

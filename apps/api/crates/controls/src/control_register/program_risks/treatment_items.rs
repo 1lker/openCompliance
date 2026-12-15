@@ -248,14 +248,14 @@ async fn read_one(
     risk_id: i64,
     item_id: i64,
 ) -> Result<RiskTreatmentItem, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS}
          FROM program_risk_treatment_items item
          LEFT JOIN program_controls c
            ON (c.workspace_id, c.id) = (item.workspace_id, item.control_id)
          {LATEST_CONTROL_REVISION}
          WHERE item.workspace_id = $1 AND item.risk_id = $2 AND item.id = $3"
-    ))
+    )))
     .bind(workspace_id)
     .bind(risk_id)
     .bind(item_id)
@@ -295,7 +295,7 @@ async fn by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<RequestTreatmentItemRow>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS}, item.request_digest
          FROM program_risk_treatment_items item
          LEFT JOIN program_controls c
@@ -304,7 +304,7 @@ async fn by_request(
          WHERE item.workspace_id = $1
            AND item.created_by_member_id = $2
            AND item.request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
@@ -347,7 +347,7 @@ pub async fn list(
         None => (None, None),
     };
 
-    let mut items = sqlx::query_as::<_, RiskTreatmentItem>(&format!(
+    let mut items = sqlx::query_as::<_, RiskTreatmentItem>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS}
          FROM program_risk_treatment_items item
          LEFT JOIN program_controls c
@@ -357,7 +357,7 @@ pub async fn list(
            AND ($3::date IS NULL OR (item.due_on, item.id) > ($3::date, $4::bigint))
          ORDER BY item.due_on ASC, item.id ASC
          LIMIT $5"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(risk_id)
     .bind(after_due_on)

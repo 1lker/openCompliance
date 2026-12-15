@@ -12,6 +12,7 @@ const tester: WorkspaceAccess = { workspaceId, memberId: "lena-fischer", role: "
 
 const exampleWorkspaceId = "approval-example";
 const roster: ExampleRoster = {
+  readOnly: false,
   workspaceId: exampleWorkspaceId,
   members: [
     { memberId: "example-operator", displayName: "Priya Shah", role: "operator" },

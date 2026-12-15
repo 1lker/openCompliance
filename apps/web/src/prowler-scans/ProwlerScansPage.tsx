@@ -15,6 +15,7 @@ import {
   ContentStack,
   Facts,
   InlineFact,
+  ActionLink,
   InlineFacts,
   InlineRow,
   MachineText,
@@ -494,11 +495,7 @@ export function ProwlerScansPage({
                           onClick={() => setSettingsOpen(true)}
                         />
                         {canOpenAws && (
-                          <Button
-                            label="Open AWS connector"
-                            variant="ghost"
-                            href={workspaceHref("aws")}
-                          />
+                          <ActionLink href={workspaceHref("aws")} label="Open AWS connector" />
                         )}
                       </Actions>
                     )}

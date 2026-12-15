@@ -2435,9 +2435,9 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
         "gitlab_observed_mrs",
         "gitlab_retrospective_approvals",
     ] {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await
@@ -4532,9 +4532,9 @@ async fn db_decide_project_production_branch_switch_purges_windows_checkpoints_a
         "gitlab_collection_windows",
         "gitlab_open_emergency_mrs",
     ] {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table} WHERE workspace_id = $1 AND project_id = 101"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await

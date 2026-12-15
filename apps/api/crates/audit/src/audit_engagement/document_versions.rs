@@ -530,11 +530,11 @@ pub async fn download(
     let Query(query) = query.map_err(|_| invalid())?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let selected = sqlx::query_as::<_, SelectedDocumentVersionRow>(&format!(
+    let selected = sqlx::query_as::<_, SelectedDocumentVersionRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
          WHERE s.workspace_id = $1 AND s.engagement_id = $2 AND s.document_id = $3
          ORDER BY s.document_version = $4 DESC LIMIT 1"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(document)
@@ -832,10 +832,10 @@ pub async fn withdraw(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    let row = sqlx::query_as::<_, SelectedDocumentVersionRow>(&format!(
+    let row = sqlx::query_as::<_, SelectedDocumentVersionRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
          WHERE (s.workspace_id, s.engagement_id, s.document_id, s.document_version) = ($1, $2, $3, $4)"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(document)
@@ -882,11 +882,11 @@ pub(super) async fn selections(
     is_reviewer: bool,
     for_handoff: bool,
 ) -> Result<Vec<SelectedDocumentVersion>, AppError> {
-    let rows: Vec<SelectedDocumentVersionRow> = sqlx::query_as(&format!(
+    let rows: Vec<SelectedDocumentVersionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SELECTED_FIELDS} FROM audit_engagement_document_versions s {SELECTED_JOINS}
          WHERE s.workspace_id = $1 AND s.engagement_id = $2
          ORDER BY s.document_id, s.document_version LIMIT $3"
-    ))
+    )))
     .bind(&engagement.workspace_id)
     .bind(&engagement.id)
     .bind((MAX_SELECTIONS + 1) as i64)
@@ -1006,18 +1006,20 @@ pub(super) async fn governing_request_upload(
            AND s.document_id IS NOT NULL
            AND rev.decision IN ({ACCEPTING_DECISIONS})"
     );
-    Ok(sqlx::query_scalar::<_, NaiveDate>(&query)
-        .bind(workspace_id)
-        .bind(control)
-        .bind(request_id)
-        .bind(attempt)
-        .fetch_optional(connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .map(|date| Governing {
-            date,
-            kind: GoverningDateKind::EvidenceDated,
-        }))
+    Ok(
+        sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(&query[..]))
+            .bind(workspace_id)
+            .bind(control)
+            .bind(request_id)
+            .bind(attempt)
+            .fetch_optional(connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .map(|date| Governing {
+                date,
+                kind: GoverningDateKind::EvidenceDated,
+            }),
+    )
 }
 
 /// Freezes an accepted evidence-request uploaded document version and digest into the engagement.
@@ -1042,15 +1044,16 @@ pub(super) async fn attach_request_upload(
            AND rev.decision IN ({ACCEPTING_DECISIONS})
          FOR SHARE OF s, v"
     );
-    let (evidence_on, tombstoned_at): (NaiveDate, Option<DateTime<Utc>>) = sqlx::query_as(&query)
-        .bind(&engagement.workspace_id)
-        .bind(control)
-        .bind(request_id)
-        .bind(attempt)
-        .fetch_optional(&mut *connection)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(selection_unavailable)?;
+    let (evidence_on, tombstoned_at): (NaiveDate, Option<DateTime<Utc>>) =
+        sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
+            .bind(&engagement.workspace_id)
+            .bind(control)
+            .bind(request_id)
+            .bind(attempt)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(selection_unavailable)?;
     if tombstoned_at.is_some() {
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }

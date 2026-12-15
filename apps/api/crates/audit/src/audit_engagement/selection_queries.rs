@@ -386,14 +386,14 @@ pub(super) async fn selected_report(
     if withdrawn.withdrawn_at.is_some() {
         return Err(errors::forbidden(ErrorCode::AuditRecordWithdrawn));
     }
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {REPORT_COLUMNS}, {RECORDED_BY} FROM audit_engagement_reports selection
          JOIN external_finding_reports r ON (r.workspace_id, r.finding_id, r.id) =
              (selection.workspace_id, selection.finding_id, selection.report_id)
          WHERE selection.workspace_id = $1 AND selection.engagement_id = $2
            AND selection.finding_id = $3 AND selection.report_id = $4
            AND ($5::date IS NULL OR r.assessed_on >= $5) AND r.assessed_on < $6"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(finding_id)

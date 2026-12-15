@@ -84,6 +84,7 @@ pub(crate) type QualysVmdrConfig = Option<Extension<Arc<qualys_vmdr::Config>>>;
 /// extractor so handlers stay within Axum's extractor limit.
 #[derive(Clone, Default)]
 pub struct PlatformConfigs {
+    pub google_cloud: GoogleCloudConfig,
     pub supabase: SupabaseConfig,
     pub vercel: VercelConfig,
     pub cloudflare: CloudflareConfig,
@@ -120,6 +121,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         Ok(Self {
+            google_cloud: parts
+                .extensions
+                .get::<Arc<google_cloud::Config>>()
+                .cloned()
+                .map(Extension),
             supabase: parts
                 .extensions
                 .get::<Arc<supabase::Config>>()
@@ -296,9 +302,9 @@ async fn inventory_connector_health_and_schedule(
         HealthState::NotConfigured
     };
     let interval = if state != HealthState::NotConfigured {
-        sqlx::query_scalar::<_, i32>(&format!(
+        sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(format!(
             "SELECT interval_hours FROM {schedule_table} WHERE workspace_id = $1 AND enabled"
-        ))
+        )))
         .bind(workspace)
         .fetch_optional(&mut **tx)
         .await
@@ -375,30 +381,16 @@ pub(crate) async fn sources(
     .fetch_optional(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let google_cloud = google_cloud
-        .as_ref()
-        .map(|Extension(config)| config)
-        .filter(|config| config.workspace == workspace);
-    let cloud = match google_cloud {
-        Some(_) => match health::current(tx, workspace, Provider::GoogleCloud)
-            .await
-            .map_err(errors::database_unavailable)?
-        {
-            HealthState::NotConfigured => HealthState::Configured,
-            recorded => recorded,
-        },
-        None => HealthState::NotConfigured,
-    };
-    let google_cloud_interval_hours = match google_cloud {
-        Some(_) => sqlx::query_scalar::<_, i32>(
-            "SELECT interval_hours FROM google_cloud_schedules WHERE workspace_id = $1 AND enabled",
-        )
-        .bind(workspace)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(errors::database_unavailable)?,
-        None => None,
-    };
+    let (cloud, google_cloud_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::GoogleCloud,
+        google_cloud
+            .as_ref()
+            .is_some_and(|Extension(config)| config.workspace == workspace),
+        "google_cloud_schedules",
+    )
+    .await?;
     let email_domain = health::current(tx, workspace, Provider::EmailDomain)
         .await
         .map_err(errors::database_unavailable)?;

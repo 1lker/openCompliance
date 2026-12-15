@@ -707,9 +707,9 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
         "bitbucket_pr_authors",
     ];
     for table in target_tables {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await
@@ -772,9 +772,9 @@ async fn bitbucket_workspace_switch_refused_while_connected_and_purges_after_dis
     assert_eq!(switched["repositories"][0]["repositoryUuid"], contoso_repo);
 
     for table in target_tables {
-        let count: i64 = sqlx::query_scalar(&format!(
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-        ))
+        )))
         .bind(&workspace)
         .fetch_one(&pool)
         .await

@@ -80,10 +80,10 @@ pub(super) async fn attach(
 ) -> Result<(), AppError> {
     let control = positive_id(&selection.control_id)?;
     let id = positive_id(&selection.prowler_evidence_id)?;
-    let evidence = sqlx::query_as::<_, ProwlerEvidence>(&format!(
+    let evidence = sqlx::query_as::<_, ProwlerEvidence>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM control_prowler_evidence
          WHERE workspace_id=$1 AND control_id=$2 AND id=$3 AND control_revision=$4 FOR SHARE"
-    ))
+    )))
     .bind(&engagement.workspace_id)
     .bind(control)
     .bind(id)

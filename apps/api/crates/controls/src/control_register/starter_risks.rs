@@ -240,13 +240,13 @@ async fn adopted_controls(
     lock: bool,
 ) -> Result<HashMap<String, i64>, AppError> {
     let lock = if lock { "FOR SHARE OF c" } else { "" };
-    let rows = sqlx::query_as::<_, (String, i64)>(&format!(
+    let rows = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(format!(
         "SELECT e.library_entry_id, e.control_id
          FROM control_adoption_entries e
          JOIN program_controls c ON (c.workspace_id, c.id) = (e.workspace_id, e.control_id)
          WHERE e.workspace_id = $1 AND e.library_entry_id IS NOT NULL AND c.retired_at IS NULL
          {lock}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .fetch_all(connection)
     .await

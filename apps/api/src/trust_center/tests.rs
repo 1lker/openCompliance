@@ -112,10 +112,11 @@ async fn fixture() -> Fixture {
     .execute(&pool)
     .await
     .unwrap();
-    let today: chrono::NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     Fixture {
         pool,
         app,

@@ -141,7 +141,7 @@ async fn read_current_control(
 ) -> Result<Control, AppError> {
     let fields = control_fields("$3::int");
     let derived = control_derived_joins();
-    sqlx::query_as::<_, Control>(&format!(
+    sqlx::query_as::<_, Control>(sqlx::AssertSqlSafe(format!(
         "{fields}
          FROM program_controls c
          {LATEST_CONTROL_REVISION}
@@ -153,7 +153,7 @@ async fn read_current_control(
          ) snapshot
          {derived}
          WHERE c.workspace_id = $1 AND c.id = $2"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(due_soon)

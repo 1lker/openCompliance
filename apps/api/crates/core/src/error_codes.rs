@@ -224,6 +224,7 @@ define_error_codes! {
     EvidenceSubmissionUnchanged => "evidence_submission_unchanged",
     EvidenceTombstoned => "evidence_tombstoned",
     EvidenceUnavailable => "evidence_unavailable",
+    ExampleReadOnly => "example_read_only",
     ExampleRosterMember => "example_roster_member",
     ExceptionAlreadyDecided => "exception_already_decided",
     ExceptionAlreadyExists => "exception_already_exists",

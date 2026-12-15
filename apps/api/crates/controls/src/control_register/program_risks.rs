@@ -687,7 +687,7 @@ pub async fn list(
     let snapshot_join = snapshot_join_sql();
     let facets = facets_sql(4, 5, 6, 7, 8, 10);
     let status = status_sql(9);
-    let mut risks = sqlx::query_as::<_, ProgramRisk>(&format!(
+    let mut risks = sqlx::query_as::<_, ProgramRisk>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM (
              SELECT risk.id
              FROM program_risks risk
@@ -706,7 +706,7 @@ pub async fn list(
              ORDER BY revision DESC LIMIT 1
          ) snapshot ON TRUE
          {SCOPE_JOIN} ORDER BY {order}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
@@ -728,7 +728,7 @@ pub async fn list(
     let next_before = (has_more && sort == RiskSort::Newest)
         .then(|| risks.last().map(|risk| risk.id.clone()))
         .flatten();
-    let owners = sqlx::query_scalar::<_, DbJson<PersonRef>>(&format!(
+    let owners = sqlx::query_scalar::<_, DbJson<PersonRef>>(sqlx::AssertSqlSafe(format!(
         "SELECT person FROM (
              SELECT {owner} AS person
              FROM (
@@ -753,7 +753,7 @@ pub async fn list(
          ) named
          ORDER BY lower(named.person->>'displayName') ASC, named.person->>'id' ASC",
         owner = person_json("$1", "held.owner_member_id"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(owner_scope)
     .bind(include_acceptances)
@@ -771,14 +771,14 @@ pub async fn list(
         .map(RiskStatusFilter::as_str);
     let count_facets = facets_sql(2, 3, 4, 5, 6, 7);
     let count_status = status_sql(8);
-    let (open, closed) = sqlx::query_as::<_, (i64, i64)>(&format!(
+    let (open, closed) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
         "SELECT
              count(*) FILTER (WHERE risk.closed_at IS NULL AND {count_status}),
              count(*) FILTER (WHERE risk.closed_at IS NOT NULL)
          FROM program_risks risk
          {snapshot_join}
          WHERE risk.workspace_id=$1 AND {count_facets}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(owner_scope)
     .bind(include_acceptances)
@@ -827,7 +827,7 @@ pub async fn read(
         RiskReadScope::OwnedOrAcceptance(owner) => (Some(owner), true),
         RiskReadScope::Owned(owner) => (Some(owner), false),
     };
-    let mut risk = sqlx::query_as::<_, ProgramRisk>(&format!(
+    let mut risk = sqlx::query_as::<_, ProgramRisk>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN LATERAL (
              SELECT * FROM program_risk_snapshots
@@ -845,7 +845,7 @@ pub async fn read(
                        = (risk.workspace_id, risk.id)
                ))
            )"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(owner_scope)
@@ -962,13 +962,13 @@ async fn by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<ProgramRisk>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN program_risk_snapshots snapshot
            ON (snapshot.workspace_id,snapshot.risk_id,snapshot.revision)=(risk.workspace_id,risk.id,1)
          {SCOPE_JOIN}
          WHERE risk.workspace_id=$1 AND risk.created_by_member_id=$2 AND risk.request_id=$3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)

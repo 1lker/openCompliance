@@ -133,7 +133,7 @@ async fn entries(
     selection: Selection<'_>,
     limit: usize,
 ) -> Result<Vec<CustomEntry>, sqlx::Error> {
-    let rows: Vec<EntryRow> = sqlx::query_as(&format!(
+    let rows: Vec<EntryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT seen.*, counts.*
          FROM (
              SELECT {columns}, latest.at AS latest_reported_at,
@@ -163,7 +163,7 @@ async fn entries(
         columns = definition_columns(),
         seen = seen_rules(),
         reported = reported_at("latest.at", "rule.cadence_hours", "statement_timestamp()"),
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
     .bind(selection.rule_id)
@@ -191,14 +191,17 @@ async fn total(
     search: Option<&str>,
     retired: bool,
 ) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar(&format!("SELECT count(*) {}", seen_rules()))
-        .bind(viewer.workspace)
-        .bind(viewer.reviewer)
-        .bind(None::<&str>)
-        .bind(search)
-        .bind(retired)
-        .fetch_one(connection)
-        .await
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) {}",
+        seen_rules()
+    )))
+    .bind(viewer.workspace)
+    .bind(viewer.reviewer)
+    .bind(None::<&str>)
+    .bind(search)
+    .bind(retired)
+    .fetch_one(connection)
+    .await
 }
 
 #[derive(Deserialize)]
@@ -369,10 +372,10 @@ pub async fn read(
     let cursor = match after {
         None => None,
         Some(after) => Some(
-            sqlx::query_as::<_, (DateTime<Utc>, String)>(&format!(
+            sqlx::query_as::<_, (DateTime<Utc>, String)>(sqlx::AssertSqlSafe(format!(
                 "SELECT checks.checked_at, checks.id {RESULTS}
                  WHERE {VISIBLE} AND record.rule_id = $3 AND record.check_id = $4"
-            ))
+            )))
             .bind(viewer.workspace)
             .bind(viewer.reviewer)
             .bind(&rule_id)
@@ -383,7 +386,7 @@ pub async fn read(
             .ok_or_else(errors::invalid)?,
         ),
     };
-    let mut results = sqlx::query_as::<_, ResultRow>(&format!(
+    let mut results = sqlx::query_as::<_, ResultRow>(sqlx::AssertSqlSafe(format!(
         "SELECT record.check_id, record.subject, checks.status AS result, record.reported_outcome,
                 record.coverage, record.coverage_reason, checks.checked_at, token.name AS token_name
          {RESULTS}
@@ -391,7 +394,7 @@ pub async fn read(
            AND ($4::timestamptz IS NULL OR (checks.checked_at, checks.id) < ($4, $5))
          ORDER BY checks.checked_at DESC, checks.id DESC
          LIMIT $6"
-    ))
+    )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
     .bind(&rule_id)
@@ -410,7 +413,7 @@ pub async fn read(
     let controls = if viewer.reviewer.is_some() {
         Vec::new()
     } else {
-        sqlx::query_as::<_, PinnedControl>(&format!(
+        sqlx::query_as::<_, PinnedControl>(sqlx::AssertSqlSafe(format!(
             "SELECT DISTINCT ON (link.control_id)
                     link.control_id::text AS control_id, link.control_revision, link.check_id,
                     COALESCE(latest.definition, {ORIGINAL_DEFINITION})->>'title' AS title
@@ -424,7 +427,7 @@ pub async fn read(
              {LATEST_CONTROL_REVISION}
              WHERE link.workspace_id = $1 AND record.rule_id = $2
              ORDER BY link.control_id, link.linked_at DESC, link.id DESC"
-        ))
+        )))
         .bind(viewer.workspace)
         .bind(&rule_id)
         .fetch_all(&mut *tx)

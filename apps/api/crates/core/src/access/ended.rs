@@ -103,10 +103,10 @@ pub async fn has_ended(
     workspace: &str,
     member: &str,
 ) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT 1 FROM workspace_members m
          WHERE m.workspace_id = $1 AND m.member_id = $2 AND {ENDED})"
-    ))
+    )))
     .bind(workspace)
     .bind(member)
     .fetch_one(connection)
@@ -120,7 +120,7 @@ pub(crate) async fn explanation(
     member: &str,
 ) -> Result<Option<AccessEnded>, sqlx::Error> {
     let inviter_name = profile_display_name_sql!("inviter");
-    sqlx::query_as::<_, AccessEnded>(&format!(
+    sqlx::query_as::<_, AccessEnded>(sqlx::AssertSqlSafe(format!(
         "SELECT CASE WHEN e.released_at IS NOT NULL AND r.removed_at IS NULL THEN e.title END AS engagement_title,
                 CASE WHEN r.removed_at IS NOT NULL THEN 'removed'
                      WHEN e.completed_at IS NOT NULL THEN 'completed'
@@ -141,7 +141,7 @@ pub(crate) async fn explanation(
          WHERE m.workspace_id = $1 AND m.member_id = $2 AND {ENDED}
          ORDER BY ended_on DESC NULLS LAST, e.id
          LIMIT 1"
-    ))
+    )))
     .bind(workspace)
     .bind(member)
     .fetch_optional(connection)
@@ -154,12 +154,12 @@ pub async fn end_sessions(
     workspace: &str,
     member: &str,
 ) -> Result<(), sqlx::Error> {
-    let ended = sqlx::query_scalar::<_, Vec<u8>>(&format!(
+    let ended = sqlx::query_scalar::<_, Vec<u8>>(sqlx::AssertSqlSafe(format!(
         "DELETE FROM sessions s WHERE s.workspace_id = $1 AND s.member_id = $2 AND EXISTS (
              SELECT 1 FROM workspace_members m
              WHERE m.workspace_id = s.workspace_id AND m.member_id = s.member_id AND {ENDED}
          ) RETURNING s.digest"
-    ))
+    )))
     .bind(workspace)
     .bind(member)
     .fetch_all(&mut *connection)

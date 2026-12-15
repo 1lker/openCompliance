@@ -613,7 +613,7 @@ async fn fixture_with_store() -> (Fixture, TempDir) {
     .execute(&pool)
     .await
     .unwrap();
-    let today = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    let today = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(&pool)
         .await
         .unwrap();

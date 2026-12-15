@@ -320,11 +320,14 @@ pub(crate) async fn verify(
         return Err(Error::NotFixed);
     };
     if fixer.as_deref() == Some(member.member_id.as_str())
-        && sqlx::query_scalar::<_, bool>(&format!("SELECT {}", another_verifier("$2")))
-            .bind(workspace)
-            .bind(&member.member_id)
-            .fetch_one(&mut **tx)
-            .await?
+        && sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
+            "SELECT {}",
+            another_verifier("$2")
+        )))
+        .bind(workspace)
+        .bind(&member.member_id)
+        .fetch_one(&mut **tx)
+        .await?
     {
         return Err(Error::SelfVerification);
     }

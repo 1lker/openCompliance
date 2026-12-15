@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -24,6 +23,7 @@ import type {
   MicrosoftDefenderEndpointConnection,
   MicrosoftDefenderEndpointUnmatchedMachine,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function computerCell(item: MicrosoftDefenderEndpointComputerResult) {
   const named = item.name?.trim() || item.serialNumber?.trim() || null;
@@ -248,7 +248,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
       title="Managed computers"
       meta={regionMeta}
       description="Matched against the device roster by Entra device ID or hostname."
-      actions={<Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>Test settings</Link>}
+      actions={<ActionLink href={testHref(SENSOR_COVERAGE_RULE_ID)} label="Test settings" />}
     >
       <Facts placement="page" aria-label="Sensor coverage settings">
         <MetadataListItem label="Last-seen window">

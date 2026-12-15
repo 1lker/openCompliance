@@ -10,10 +10,10 @@ use crate::{
 };
 
 async fn person(pool: &PgPool, workspace: &str, member: Option<&str>) -> Value {
-    sqlx::query_scalar::<_, Option<Value>>(&format!(
+    sqlx::query_scalar::<_, Option<Value>>(sqlx::AssertSqlSafe(format!(
         "SELECT {}",
         person_json("$1::text", "$2::text")
-    ))
+    )))
     .bind(workspace)
     .bind(member)
     .fetch_one(pool)

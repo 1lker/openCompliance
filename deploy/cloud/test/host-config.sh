@@ -116,8 +116,17 @@ fi
 render demo "$base
 OC_DEMO='true'
 OC_TRUST_DOMAIN='trust.example.com'"
-check "the demo serves fictional records" \
-    test "$(jq -r '.services.app.environment | .DEMO_DATA + " " + .PUBLIC_DEMO' "$work/demo/config.json")" = "true true"
+if [ -f "$repo/compose.public-example.yaml" ]; then
+    check "the demo serves the example read-only" \
+        test "$(jq -r '.services.app.environment | .APPROVAL_EXAMPLE + " " + .PUBLIC_EXAMPLE' "$work/demo/config.json")" = "true true"
+    check "the demo is not the minimal sample-data demo" \
+        test "$(jq -r '.services.app.environment | (.PUBLIC_DEMO // "unset") + " " + (.PUBLIC_DEMO_HOSTED // "unset")' "$work/demo/config.json")" = "unset unset"
+else
+    check "the demo serves fictional records" \
+        test "$(jq -r '.services.app.environment | .DEMO_DATA + " " + .PUBLIC_DEMO' "$work/demo/config.json")" = "true true"
+    check "the demo may answer on its HTTPS address" \
+        test "$(jq -r '.services.app.environment.PUBLIC_DEMO_HOSTED' "$work/demo/config.json")" = true
+fi
 check "the demo keeps the deployment's project name" test "$(jq -r '.name' "$work/demo/config.json")" = opencompliance
 check "the demo publishes no Trust Center site" \
     test "$(jq -r '.services.app.environment.OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN // ""' "$work/demo/config.json")" = ""

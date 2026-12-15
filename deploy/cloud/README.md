@@ -112,10 +112,12 @@ From the CLI, put `tenancy_ocid`, `compartment_ocid`, `region` and `admin_email`
 ## A public demo
 
 Every package has a demo option (`demo` in Terraform, `Demo` in CloudFormation, **Public demo with
-fictional records** on Oracle). It runs
-`compose.demo.yaml`: anyone can look around the fictional workspace, nobody can sign up, and nothing
-is backed up. Use it to show Open Compliance, never for real records. The demo cannot also publish a
-separate Trust Center site; its Trust Center is at `/trust/<workspace>` on the demo's own address.
+fictional records** on Oracle). It runs `compose.public-example.yaml`: the
+[change approval example](../../docs/approval-example.md), Open Compliance's own synthetic
+compliance program, with the same sign-in page, role switch and pages as a local example. Anyone
+can pick a role and look around; every change other than a role switch or sign-out is refused
+(`example_read_only`), nobody can sign up, and nothing is backed up. Use it to show Open
+Compliance, never for real records. The demo cannot also publish a separate Trust Center site.
 
 ## Run the server
 

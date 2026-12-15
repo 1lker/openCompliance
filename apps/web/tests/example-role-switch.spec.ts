@@ -8,6 +8,7 @@ type ExampleRoster = components["schemas"]["ExampleRoster"];
 const workspaceId = "approval-example";
 const roster = {
   workspaceId,
+  readOnly: false,
   members: [
     { memberId: "example-operator", displayName: "Priya Shah", role: "operator" },
     { memberId: "example-reviewer", displayName: "Daniel Okafor", role: "reviewer" },

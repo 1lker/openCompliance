@@ -2,8 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
-import { googleCloudConnectionQuery } from "../google-cloud/queries";
-import type { GoogleCloudConnection } from "../google-cloud/transport";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { peopleJoinsSummary } from "../people-joins/transport";
 import { slackConnectionQuery } from "../slack-connection/queries";
@@ -13,8 +11,6 @@ import { isInventoryProvider, type Connector, type ConnectorProvider, type Inven
 
 /** What a connector's own read says of its credential, for the Secret reference column. */
 export type OwnCredential =
-  /** The read says where the credential comes from. */
-  | { kind: "named"; text: string }
   /** The connector has no credential, or none is stored yet. */
   | { kind: "none" }
   /** The connector has one, and only its own page shows it. */
@@ -46,13 +42,6 @@ export type ConnectorRow =
 
 type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 
-/** The Google Cloud page says "Key file on the server" for a key file; the setup guide names the other source. */
-const googleCloudCredentialText: Record<NonNullable<GoogleCloudConnection["credentialSource"]>, string> = {
-  key_file: "Key file on the server",
-  application_default: "Application default credentials",
-  host_identity: "Host metadata identity",
-};
-
 function readOf<T>(query: { data: T | undefined; isError: boolean }, describe: (data: T) => OwnConnection): OwnRead {
   if (query.data) return { status: "ready", connection: describe(query.data) };
   return { status: query.isError ? "failed" : "loading" };
@@ -71,20 +60,11 @@ const notEnabledRead: OwnRead = {
  */
 function useOwnConnections(access: WorkspaceAccess) {
   const enabled = access.workspaceId !== "demo";
-  const googleCloud = useQuery({ ...googleCloudConnectionQuery(access), enabled });
   const slack = useQuery({ ...slackConnectionQuery(access), enabled });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
   const peopleJoins = useQuery({ ...peopleJoinsQuery(access), enabled });
 
   const reads: Record<OwnProvider, OwnRead> = enabled ? {
-    google_cloud: readOf(googleCloud, (data) => ({
-      enabled: data.configured,
-      health: data.health,
-      lastRunAt: data.lastRun?.finishedAt ?? null,
-      credential: data.credentialSource
-        ? { kind: "named", text: googleCloudCredentialText[data.credentialSource] }
-        : { kind: "on_its_page" },
-    })),
     slack: readOf(slack, (data) => ({
       enabled: data.configured,
       health: data.health,
@@ -109,13 +89,12 @@ function useOwnConnections(access: WorkspaceAccess) {
       credential: { kind: "none" },
     })),
   } : {
-    google_cloud: notEnabledRead,
     slack: notEnabledRead,
     email_domain: notEnabledRead,
     people_joins: notEnabledRead,
   };
   const names: [OwnProvider, { isError: boolean; refetch: () => Promise<unknown> }][] = [
-    ["google_cloud", googleCloud], ["slack", slack], ["email_domain", emailDomains], ["people_joins", peopleJoins],
+    ["slack", slack], ["email_domain", emailDomains], ["people_joins", peopleJoins],
   ];
   return {
     reads,

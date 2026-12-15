@@ -24,6 +24,8 @@ use crate::{
     },
 };
 
+mod inventory;
+
 const PROJECT: &str = "northwind-prod-421";
 const PROJECT_NUMBER: &str = "415104041262";
 const ZONE: &str = "australia-southeast1-a";
@@ -7032,9 +7034,9 @@ mod routes {
         let count = |table: &'static str| {
             let (pool, workspace) = (pool.clone(), workspace.clone());
             async move {
-                sqlx::query_scalar::<_, i64>(&format!(
+                sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
                     "SELECT count(*) FROM {table} WHERE workspace_id = $1"
-                ))
+                )))
                 .bind(workspace)
                 .fetch_one(&pool)
                 .await

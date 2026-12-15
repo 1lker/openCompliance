@@ -9,6 +9,7 @@ import { Fragment, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
+import { TRAINING_REFERENCE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -237,7 +238,8 @@ export default function TrainingPeek({
             submitLabel="Record completion"
             isSubmitting={record.isPending}
             disabledReason={!completedOn ? "Enter the day it was completed."
-              : reference.trim().length > 160 ? "Keep the reference to 160 characters." : undefined}
+              : reference.trim().length > TRAINING_REFERENCE_MAX
+                ? `Keep the reference to ${TRAINING_REFERENCE_MAX} characters.` : undefined}
             error={error || undefined}
           >
             <DateField label="Completed on" value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />

@@ -112,7 +112,7 @@ export default function ControlPeek({
       </MetadataListItem>
     )] : []),
     ...(control.health || control.freshness ? [(
-      <MetadataListItem key="health" label="Health">
+      <MetadataListItem key="health" label="Evidence health">
         <ControlEvidenceState control={control} stacked />
       </MetadataListItem>
     )] : []),

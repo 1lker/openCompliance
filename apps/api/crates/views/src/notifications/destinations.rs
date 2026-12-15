@@ -392,11 +392,11 @@ pub(crate) async fn list(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<NotificationDestination>, sqlx::Error> {
-    let rows: Vec<DestinationSummaryRow> = sqlx::query_as(&format!(
+    let rows: Vec<DestinationSummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{DESTINATION_SUMMARY_SELECT}
          WHERE d.workspace_id = $1
          ORDER BY d.id DESC"
-    ))
+    )))
     .bind(workspace)
     .fetch_all(connection)
     .await?;
@@ -411,10 +411,10 @@ pub(crate) async fn get_summary(
     workspace: &str,
     id: i64,
 ) -> Result<Option<NotificationDestination>, sqlx::Error> {
-    let row: Option<DestinationSummaryRow> = sqlx::query_as(&format!(
+    let row: Option<DestinationSummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{DESTINATION_SUMMARY_SELECT}
          WHERE d.workspace_id = $1 AND d.id = $2"
-    ))
+    )))
     .bind(workspace)
     .bind(id)
     .fetch_optional(connection)

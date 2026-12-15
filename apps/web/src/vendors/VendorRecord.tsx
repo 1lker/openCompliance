@@ -65,6 +65,7 @@ import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -189,7 +190,7 @@ export function VendorRecord({
           {resolvedCrumbs}
           <EmptyState headingLevel={1} title="Vendor not found"
             description="It may not exist, or it may not be shared with you."
-            actions={<Link href={backHref} hasUnderline>Back to vendors</Link>} />
+            actions={<ActionLink href={backHref} label="Back to vendors" />} />
         </ContentStack>
       </Page>
     );

@@ -339,10 +339,17 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
 
     let migrations = &open_compliance_migrations::MIGRATOR;
     let mut conn = pool.acquire().await.unwrap();
-    conn.ensure_migrations_table().await.unwrap();
+    conn.ensure_migrations_table(&open_compliance_migrations::MIGRATOR.table_name)
+        .await
+        .unwrap();
     read("empty", 1);
     assert_eq!(ledger(&pool).await, Value::Null);
-    conn.apply(migrations.iter().next().unwrap()).await.unwrap();
+    conn.apply(
+        &open_compliance_migrations::MIGRATOR.table_name,
+        migrations.iter().next().unwrap(),
+    )
+    .await
+    .unwrap();
     let pending = ledger(&pool).await;
     let pending_schema = schema(&pool).await;
     read("pending", 1);
@@ -358,7 +365,9 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
         })
         .skip(1)
     {
-        conn.apply(migration).await.unwrap();
+        conn.apply(&open_compliance_migrations::MIGRATOR.table_name, migration)
+            .await
+            .unwrap();
     }
     read("pending", 1);
     migrations.run(&pool).await.unwrap();

@@ -14,7 +14,13 @@ use super::{
 };
 use open_compliance_google_workspace::REQUEST_TIMEOUT;
 
-use crate::connector_contract::schedule::{LEASE_SECONDS, POLL_INTERVAL};
+use crate::{
+    connector_contract::{
+        Provider,
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+    },
+    connector_inventory,
+};
 
 /// Serializes run starts of one workspace across server instances.
 const LOCK_KEY: &str = "google_cloud_runs:";
@@ -46,12 +52,20 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
         .map(|_| ())
 }
 
-/// Starts a scheduled run when the saved schedule is due and no run is in progress, and
-/// moves the next due time one interval on. A run whose lease has expired is closed first, so
-/// it no longer counts as in progress. Returns the new run's ID.
+/// Starts a scheduled run when the saved schedule is due, no run is in progress and the
+/// connector is not disconnected in the inventory, and moves the next due time one interval
+/// on. While it is disconnected the due time stays where it is, so reconnecting starts one
+/// run. A run whose lease has expired is closed first, so it no longer counts as in progress.
+/// Returns the new run's ID.
 pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<i64>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
+    connector_inventory::lock_provider(&mut tx, &config.workspace, Provider::GoogleCloud).await?;
+    if connector_inventory::disconnected_held(&mut tx, &config.workspace, Provider::GoogleCloud)
+        .await?
+    {
         return Ok(None);
     }
     lock(&mut tx, &config.workspace).await?;
@@ -216,6 +230,12 @@ pub async fn execute_logged(pool: &PgPool, config: &Config, client: &reqwest::Cl
         }
         Err(RunError::Closed) => {
             tracing::warn!("Google Cloud run was closed as incomplete while it was reading");
+        }
+        Err(RunError::Disconnected) => {
+            tracing::info!("Google Cloud run stopped: the connector is disconnected");
+            if close(pool, config, Some(id)).await.is_err() {
+                tracing::warn!("Google Cloud run could not be closed as incomplete");
+            }
         }
         Err(RunError::Database(error)) => {
             tracing::error!(%error, "Google Cloud run could not be recorded");

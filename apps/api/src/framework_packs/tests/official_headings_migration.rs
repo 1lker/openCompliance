@@ -438,7 +438,7 @@ async fn official_pack_headings_migration_updates_unchanged_shipped_copies_only(
         for run in 0..2 {
             if run > 0 {
                 let sql = headings_sql
-                    .as_deref()
+                    .clone()
                     .expect("official_pack_headings migration must exist");
                 let rerun = sqlx::raw_sql(sql).execute(&pool).await.unwrap();
                 assert_eq!(

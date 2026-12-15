@@ -319,7 +319,7 @@ fn internal_corrupt() -> AppError {
 }
 
 pub async fn today_utc(connection: &mut PgConnection) -> Result<NaiveDate, AppError> {
-    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(connection)
         .await
         .map_err(errors::database_unavailable)
@@ -453,14 +453,14 @@ pub async fn record_reviewer_read(
     if reader != Reader::Reviewer {
         return Ok(());
     }
-    let recorded = sqlx::query(&format!(
+    let recorded = sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, audit_item_id)
          SELECT selected.workspace_id, $3::text, 'audit_dsr_read', selected.engagement_id, selected.dsr_id::text
          FROM audit_engagement_data_subject_requests selected
          WHERE (selected.workspace_id, selected.dsr_id) = ($1, $2) AND {reviewed}
          ORDER BY selected.engagement_id",
         reviewed = reviewed_by("selected", "$3"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(dsr_id)
     .bind(&member.member_id)
@@ -518,7 +518,7 @@ pub async fn list(
     let qstate = queue_state_sql("d", "$3");
     let pause_join = pause_aggregate_join("d");
 
-    let raw_counts = sqlx::query_as::<_, RawCounts>(&format!(
+    let raw_counts = sqlx::query_as::<_, RawCounts>(sqlx::AssertSqlSafe(format!(
         "SELECT
             COUNT(*)::bigint AS total,
             COUNT(*) FILTER (WHERE d.closed_at IS NULL)::bigint AS open,
@@ -536,7 +536,7 @@ pub async fn list(
          FROM data_subject_requests d
          {pause_join}
          WHERE {scope_where}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(reviewer)
     .bind(settings.due_soon_days.map(i32::from))
@@ -576,12 +576,12 @@ pub async fn list(
          AND ($8::text IS NULL OR strpos(lower(d.requester_ref), lower($8)) > 0 OR strpos(lower(d.summary), lower($8)) > 0)"
     );
 
-    let total: i64 = sqlx::query_scalar(&format!(
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*)::bigint
          FROM data_subject_requests d
          {pause_join}
          WHERE {filter_where}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(reviewer)
     .bind(settings.due_soon_days.map(i32::from))
@@ -594,7 +594,7 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let raw_rows = sqlx::query_as::<_, RawDsrRow>(&format!(
+    let raw_rows = sqlx::query_as::<_, RawDsrRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {cols}
          FROM data_subject_requests d
          {pause_join}
@@ -602,7 +602,7 @@ pub async fn list(
          ORDER BY d.id DESC
          LIMIT $10",
         cols = dsr_select_columns(),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(reviewer)
     .bind(settings.due_soon_days.map(i32::from))
@@ -695,7 +695,7 @@ async fn load_event_page(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let raw_events = sqlx::query_as::<_, RawEventRow>(&format!(
+    let raw_events = sqlx::query_as::<_, RawEventRow>(sqlx::AssertSqlSafe(format!(
         "SELECT e.id, e.kind, {actor} AS actor, e.occurred_at, e.detail
          FROM dsr_events e
          WHERE e.workspace_id = $1 AND e.dsr_id = $2
@@ -703,7 +703,7 @@ async fn load_event_page(
          ORDER BY e.id DESC
          LIMIT $4",
         actor = person_json("e.workspace_id", "e.actor_member_id"),
-    ))
+    )))
     .bind(workspace_id)
     .bind(dsr_id)
     .bind(before)
@@ -742,14 +742,14 @@ pub async fn list_events(
     before: Option<i64>,
 ) -> Result<(Vec<DsrAuditEvent>, i64, Option<String>), AppError> {
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
-    let visible: bool = sqlx::query_scalar(&format!(
+    let visible: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
             SELECT 1 FROM data_subject_requests d
             WHERE d.workspace_id = $1 AND d.id = $2
               AND ($3::text IS NULL OR {selected})
         )",
         selected = selected_for("d", "$3"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(dsr_id)
     .bind(reviewer)
@@ -811,7 +811,7 @@ pub async fn load_detail(
 ) -> Result<DataSubjectRequestDetail, AppError> {
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let pause_join = pause_aggregate_join("d");
-    let raw = sqlx::query_as::<_, RawDsrRow>(&format!(
+    let raw = sqlx::query_as::<_, RawDsrRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {cols}
          FROM data_subject_requests d
          {pause_join}
@@ -819,7 +819,7 @@ pub async fn load_detail(
            AND ($3::text IS NULL OR {selected})",
         cols = dsr_select_columns(),
         selected = selected_for("d", "$3"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(dsr_id)
     .bind(reviewer)
@@ -861,7 +861,7 @@ pub async fn load_detail(
         add_pause_days(base.initial_due_on, completed_pause_days_for_notice)
             .map_err(deadline_error)?;
 
-    let raw_pauses = sqlx::query_as::<_, RawPauseRow>(&format!(
+    let raw_pauses = sqlx::query_as::<_, RawPauseRow>(sqlx::AssertSqlSafe(format!(
         "SELECT p.id, p.note, p.paused_on, p.resumed_on, p.paused_days,
                 {paused_by} AS paused_by, {resumed_by} AS resumed_by, p.created_at
          FROM dsr_clock_pauses p
@@ -869,7 +869,7 @@ pub async fn load_detail(
          ORDER BY p.id ASC",
         paused_by = person_json("p.workspace_id", "p.paused_by_member_id"),
         resumed_by = person_json("p.workspace_id", "p.resumed_by_member_id"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(dsr_id)
     .fetch_all(&mut *connection)
@@ -895,7 +895,7 @@ pub async fn load_detail(
         .find(|pause| pause.resumed_on.is_none())
         .cloned();
 
-    let raw_systems = sqlx::query_as::<_, RawSystemRow>(&format!(
+    let raw_systems = sqlx::query_as::<_, RawSystemRow>(sqlx::AssertSqlSafe(format!(
         "SELECT s.scope_entry_id, entry.name, entry.kind::text AS kind,
                 s.execution_status, s.completed_on, s.note,
                 {remediation_task} AS remediation_task
@@ -905,7 +905,7 @@ pub async fn load_detail(
          WHERE s.workspace_id = $1 AND s.dsr_id = $2
          ORDER BY entry.name ASC, s.scope_entry_id ASC",
         remediation_task = finding_remediation_json("s"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(dsr_id)
     .fetch_all(&mut *connection)
@@ -2863,7 +2863,7 @@ pub async fn build_period_export(
 ) -> Result<DsrPeriodExport, AppError> {
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let pause_join = pause_aggregate_join("d");
-    let raw_rows = sqlx::query_as::<_, RawDsrRow>(&format!(
+    let raw_rows = sqlx::query_as::<_, RawDsrRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {cols}
          FROM data_subject_requests d
          {pause_join}
@@ -2873,7 +2873,7 @@ pub async fn build_period_export(
          ORDER BY d.received_on ASC, d.id ASC",
         cols = dsr_select_columns(),
         selected = selected_for("d", "$4"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(period_from)
     .bind(period_until)
@@ -3027,7 +3027,7 @@ async fn load_dsr_tombstones(
     workspace_id: &str,
     dsr_id: i64,
 ) -> Result<Vec<RetentionTombstone>, AppError> {
-    let rows: Vec<TombstoneRow> = sqlx::query_as(&format!(
+    let rows: Vec<TombstoneRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT t.id::text AS id, t.evidence_class, t.record_id, t.original_digest,
                 t.recorded_at, t.retention_due_at, t.deleted_at,
                 {deleted_by} AS deleted_by, t.deletion_trigger, t.deletion_reason,
@@ -3036,7 +3036,7 @@ async fn load_dsr_tombstones(
          WHERE t.workspace_id = $1 AND t.dsr_request_id = $2
          ORDER BY t.id DESC",
         deleted_by = person_json("t.workspace_id", "t.deleted_by_member_id"),
-    ))
+    )))
     .bind(workspace_id)
     .bind(dsr_id)
     .fetch_all(connection)
@@ -3053,7 +3053,7 @@ async fn load_tombstones_by_ids(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let rows: Vec<TombstoneRow> = sqlx::query_as(&format!(
+    let rows: Vec<TombstoneRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT t.id::text AS id, t.evidence_class, t.record_id, t.original_digest,
                 t.recorded_at, t.retention_due_at, t.deleted_at,
                 {deleted_by} AS deleted_by, t.deletion_trigger, t.deletion_reason,
@@ -3062,7 +3062,7 @@ async fn load_tombstones_by_ids(
          WHERE t.workspace_id = $1 AND t.id = ANY($2)
          ORDER BY t.id ASC",
         deleted_by = person_json("t.workspace_id", "t.deleted_by_member_id"),
-    ))
+    )))
     .bind(workspace_id)
     .bind(ids)
     .fetch_all(connection)
@@ -3076,14 +3076,14 @@ async fn load_dsr_retained_items(
     workspace_id: &str,
     dsr_id: i64,
 ) -> Result<Vec<DsrErasureRetainedItem>, AppError> {
-    let rows: Vec<RawRetainedItemRow> = sqlx::query_as(&format!(
+    let rows: Vec<RawRetainedItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id::text AS id, i.evidence_class, i.record_id, i.original_digest,
                 i.hold_blockers, i.legal_basis, {recorded_by} AS recorded_by, i.recorded_at
          FROM dsr_erasure_retained_items i
          WHERE i.workspace_id = $1 AND i.dsr_id = $2
          ORDER BY i.id DESC",
         recorded_by = person_json("i.workspace_id", "i.recorded_by_member_id"),
-    ))
+    )))
     .bind(workspace_id)
     .bind(dsr_id)
     .fetch_all(connection)
@@ -3100,14 +3100,14 @@ async fn load_retained_items_by_ids(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let rows: Vec<RawRetainedItemRow> = sqlx::query_as(&format!(
+    let rows: Vec<RawRetainedItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id::text AS id, i.evidence_class, i.record_id, i.original_digest,
                 i.hold_blockers, i.legal_basis, {recorded_by} AS recorded_by, i.recorded_at
          FROM dsr_erasure_retained_items i
          WHERE i.workspace_id = $1 AND i.id = ANY($2)
          ORDER BY i.id ASC",
         recorded_by = person_json("i.workspace_id", "i.recorded_by_member_id"),
-    ))
+    )))
     .bind(workspace_id)
     .bind(ids)
     .fetch_all(connection)
@@ -3354,7 +3354,7 @@ pub async fn execute_erasure(
             .map_err(errors::database_unavailable)?
             .ok_or_else(not_found)?;
 
-            let row: RawRetainedItemRow = sqlx::query_as(&format!(
+            let row: RawRetainedItemRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO dsr_erasure_retained_items (
                      workspace_id, dsr_id, evidence_class, record_id,
                      original_digest, hold_blockers, legal_basis, recorded_by_member_id
@@ -3374,7 +3374,7 @@ pub async fn execute_erasure(
                     "dsr_erasure_retained_items.workspace_id",
                     "dsr_erasure_retained_items.recorded_by_member_id",
                 ),
-            ))
+            )))
             .bind(&member.workspace_id)
             .bind(dsr_id)
             .bind(plan.target.evidence_class)

@@ -200,7 +200,7 @@ async fn complete(
 }
 
 async fn count(pool: &PgPool, query: &str, workspace: &str) -> i64 {
-    sqlx::query_scalar(query)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(query))
         .bind(workspace)
         .fetch_one(pool)
         .await

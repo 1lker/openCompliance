@@ -31,7 +31,7 @@ use crate::{
         health::{self, HealthChange, HealthState},
         schedule::INTERVAL_HOURS,
     },
-    errors,
+    connector_inventory, errors,
 };
 
 /// The activity event an operator's schedule change records.
@@ -618,7 +618,7 @@ pub struct RunStarted {
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Cross-origin request refused", body = ApiError),
         (status = 404, description = "The connector is not configured for this workspace", body = ApiError),
-        (status = 409, description = "A run is already in progress", body = ApiError)
+        (status = 409, description = "A run is already in progress (google_cloud_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected)", body = ApiError)
     )
 )]
 pub async fn run_now(
@@ -631,6 +631,11 @@ pub async fn run_now(
     let config = configured_for(config, &member.workspace_id).ok_or_else(errors::not_found)?;
     let client =
         schedule::client().map_err(|_| AppError::internal(ErrorCode::ConnectorUnavailable))?;
+    connector_inventory::lock_provider(&mut tx, &member.workspace_id, Provider::GoogleCloud)
+        .await
+        .map_err(errors::database_unavailable)?;
+    connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::GoogleCloud)
+        .await?;
     let id = schedule::claim_requested(&mut tx, &config, &member.member_id)
         .await
         .map_err(errors::database_unavailable)?

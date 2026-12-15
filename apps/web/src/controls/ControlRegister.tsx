@@ -84,6 +84,7 @@ import { isReviewState, REVIEW_FILTER_OPTIONS } from "./reviewFilter";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
 import { isFreshnessState, listControlsPage, type BulkControlOwnerOutcome, type Control } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The page header's "New control" button; cancelling the form returns focus to it. */
 export const NEW_CONTROL_BUTTON_ID = "new-control";
@@ -933,7 +934,7 @@ export default function ControlRegister({
             title="No controls on this page"
             headingLevel={2}
             description="The controls changed since this page was read; they start again on the first page."
-            actions={<Link href={controlsRegisterHref({ ...route, page: 1, peek: undefined })}>Go to the first page</Link>}
+            actions={<ActionLink href={controlsRegisterHref({ ...route, page: 1, peek: undefined })} label="Go to the first page" />}
           />
         ) : filtered ? (
           <EmptyState

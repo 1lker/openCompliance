@@ -102,10 +102,12 @@ where
     Fut: Future<Output = ()> + Send + 'static,
 {
     let mut tx_holder = pool.begin().await.map_err(|err| err.to_string())?;
-    sqlx::query(&format!("SELECT 1 FROM {table} LIMIT 1"))
-        .fetch_optional(&mut *tx_holder)
-        .await
-        .map_err(|err| format!("failed to acquire AccessShareLock on `{table}`: {err}"))?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT 1 FROM {table} LIMIT 1"
+    )))
+    .fetch_optional(&mut *tx_holder)
+    .await
+    .map_err(|err| format!("failed to acquire AccessShareLock on `{table}`: {err}"))?;
 
     let stop = Arc::new(AtomicBool::new(false));
     let probe_count = Arc::new(AtomicUsize::new(0));
@@ -118,7 +120,7 @@ where
         loop {
             let read = tokio::time::timeout(
                 probe_timeout,
-                sqlx::query(&query).fetch_optional(&reader_pool),
+                sqlx::query(sqlx::AssertSqlSafe(&query[..])).fetch_optional(&reader_pool),
             )
             .await;
             match read {
@@ -206,7 +208,7 @@ where
 
     let leftovers: Option<Result<i64, sqlx::Error>> = if failure.is_none() {
         Some(
-            sqlx::query_scalar(leftover_check_sql)
+            sqlx::query_scalar(sqlx::AssertSqlSafe(leftover_check_sql))
                 .fetch_one(&pool)
                 .await,
         )

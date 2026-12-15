@@ -7,7 +7,7 @@ import { check as pinnedCheck, digest as pinnedDigest, mockReviewerWorld, priya,
 import { routeChecks } from "./support/checkRoutes";
 import { fieldError } from "./support/fields";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -295,6 +295,7 @@ test("an internal approver decides while Failed and the legacy disposition remai
   const section = governance(page);
   await expect(notifications(page).getByText("Exception decision recorded")).toBeVisible();
   await expect(form).toHaveCount(0);
+  await dismissToasts(page);
   await page.getByRole("button", { name: "Disposition history (1 revision)" }).click();
   await page.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
   await expect(page.getByRole("button", { name: "Hide snapshot", exact: true })).toBeVisible();

@@ -263,7 +263,7 @@ async fn member(pool: &PgPool, workspace: &str, member: &str, role: Role, email:
 }
 
 async fn today(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
         .fetch_one(pool)
         .await
         .unwrap()
@@ -1056,10 +1056,10 @@ async fn collection_alerts_raised_before_a_channel_was_set_up_are_skipped_and_la
             ),
             (7, "statement_timestamp()"),
         ] {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
                  VALUES ($1, 'github', 'consecutive_incomplete_runs', $2, 2, 'source_timeout', {raised_at})"
-            ))
+            )))
             .bind(&workspace)
             .bind(run)
             .execute(&pool)

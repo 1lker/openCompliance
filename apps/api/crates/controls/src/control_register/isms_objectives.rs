@@ -221,9 +221,9 @@ async fn read_one(
     workspace_id: &str,
     id: i64,
 ) -> Result<IsmsObjective, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM isms_objectives o WHERE o.workspace_id = $1 AND o.id = $2"
-    ))
+    )))
     .bind(workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -262,10 +262,10 @@ async fn by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<RequestObjectiveRow>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS}, o.request_digest FROM isms_objectives o
          WHERE o.workspace_id = $1 AND o.created_by_member_id = $2 AND o.request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
@@ -315,12 +315,12 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let mut objectives = sqlx::query_as::<_, IsmsObjective>(&format!(
+    let mut objectives = sqlx::query_as::<_, IsmsObjective>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM isms_objectives o
          WHERE o.workspace_id = $1 AND ($2::bigint IS NULL OR o.id < $2)
          ORDER BY o.id DESC
          LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)

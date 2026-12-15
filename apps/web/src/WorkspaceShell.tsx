@@ -180,7 +180,9 @@ function WorkspaceRailDock({
           role={roleLabel}
           workspace={names.workspaceName}
           isExampleWorkspace={isExampleWorkspace}
-          workspaceTag={isExampleWorkspace ? <ExampleWorkspaceTag /> : undefined}
+          workspaceTag={isExampleWorkspace
+            ? <ExampleWorkspaceTag readOnly={roles.state.kind === "ready" && roles.state.roster.readOnly} />
+            : undefined}
           layout={compactRail ? "collapsed" : "rail"}
           submenuPresentation={isInDrawer ? "drill-in" : "adaptive"}
           switchRole={switchRole}

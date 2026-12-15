@@ -94,6 +94,10 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   ),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
   aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
+  // Project IDs start with a letter; an organization scope lists the numeric organization ID alone.
+  google_cloud: ({ resources }) => (
+    resources.length === 1 && /^[0-9]+$/.test(resources[0]!) ? "Every project in the organization" : count(resources.length, "project", "projects")
+  ),
   supabase: ({ resources }) => count(resources.length, "organization", "organizations"),
   vercel: ({ resources }) => count(resources.length, "team", "teams"),
   cloudflare: ({ resources }) => count(resources.length, "account", "accounts"),
@@ -251,7 +255,6 @@ function OwnSecretReference({ provider, read }: { provider: ConnectorProvider; r
   if (read.status === "loading") return <Pending />;
   if (read.status === "failed") return <Text color="secondary">{NOT_AVAILABLE}</Text>;
   const { credential } = read.connection;
-  if (credential.kind === "named") return <Text>{credential.text}</Text>;
   if (credential.kind === "none") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
   const { label, setup } = providerDisplay[provider];
   if (setup.href === null) return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;

@@ -31,11 +31,11 @@ pub(super) async fn earlier_page(
 ) -> Result<(Vec<CheckException>, Option<String>), AppError> {
     let reviewer =
         (!(member.is_operator() || member.has_approval())).then_some(member.member_id.as_str());
-    let mut earlier = sqlx::query_as::<_, CheckException>(&format!(
+    let mut earlier = sqlx::query_as::<_, CheckException>(sqlx::AssertSqlSafe(format!(
         "{} AND ($3::bigint IS NULL OR p.id < $3) AND {} ORDER BY p.id DESC LIMIT $5",
         subject_exception_select(),
         coverage::reviewer_sees("$4"),
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -75,10 +75,10 @@ pub(super) async fn not_independent(
         .as_ref()
         .map(|control| positive_id(&control.control_id))
         .transpose()?;
-    let owns_control = sqlx::query_scalar::<_, bool>(&format!(
+    let owns_control = sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT {}",
         owns_control("$3", "$2", "$4::bigint")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(check)
     .bind(&member.member_id)
@@ -255,14 +255,17 @@ pub(super) async fn require_renewable(
     id: &str,
     renewed: i64,
 ) -> Result<String, AppError> {
-    sqlx::query_as::<_, CheckException>(&format!("{} AND p.id=$3", subject_exception_select()))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(renewed)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(not_found)?;
+    sqlx::query_as::<_, CheckException>(sqlx::AssertSqlSafe(format!(
+        "{} AND p.id=$3",
+        subject_exception_select()
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(renewed)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(not_found)?;
     let newest = newest_of_subject(tx, member, id)
         .await?
         .ok_or_else(not_found)?;
@@ -317,14 +320,14 @@ pub(super) async fn newest_of_subject(
     member: &Member,
     id: &str,
 ) -> Result<Option<NewestException>, AppError> {
-    let newest = sqlx::query_as::<_, (String, i64, String, ExceptionState)>(&format!(
+    let newest = sqlx::query_as::<_, (String, i64, String, ExceptionState)>(sqlx::AssertSqlSafe(format!(
         "SELECT p.check_id,p.id,p.evidence_revision_digest,{EXCEPTION_STATE}
          FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
          WHERE p.workspace_id=$1 AND p.withdrawn_at IS NULL AND {}
          ORDER BY p.id DESC LIMIT 1",
         of_subject("$2")
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -367,9 +370,9 @@ pub async fn on_revision(
     check: &str,
     digest: &str,
 ) -> Result<Option<CheckException>, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY (p.withdrawn_at IS NOT NULL) ASC, p.id DESC LIMIT 1"
-    ))
+    )))
     .bind(workspace)
     .bind(check)
     .bind(digest)
@@ -383,9 +386,9 @@ pub(super) async fn by_revision(
     id: &str,
     digest: &str,
 ) -> Result<Option<CheckException>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY (p.withdrawn_at IS NOT NULL) ASC, p.id DESC LIMIT 1"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(digest)

@@ -190,7 +190,7 @@ pub async fn read(
     if !known {
         return Err(not_found());
     }
-    let controls: Vec<MappedControl> = sqlx::query_as(&format!(
+    let controls: Vec<MappedControl> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id::text AS control_id, COALESCE(latest.revision, 1) AS control_revision,
                 snapshot.definition->>'title' AS title,
                 snapshot.definition->>'automatedRule' AS rule_version,
@@ -210,7 +210,7 @@ pub async fn read(
            AND m.unmapped_at IS NULL
            AND c.retired_at IS NULL
          ORDER BY m.id"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(&path.identifier)

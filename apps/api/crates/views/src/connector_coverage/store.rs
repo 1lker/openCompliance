@@ -77,13 +77,13 @@ async fn count(
     with_test: &[String],
     covered: &[String],
 ) -> Result<Counts, sqlx::Error> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) AS requirement_count,
                 count(*) FILTER (WHERE r.identifier = ANY($3)) AS with_test,
                 count(*) FILTER (WHERE r.identifier = ANY($4)) AS covered
          FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND NOT {REQUIREMENT_IS_SECTION}"
-    ))
+    )))
     .bind(workspace)
     .bind(pack)
     .bind(with_test)

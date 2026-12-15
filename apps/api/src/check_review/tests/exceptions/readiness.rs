@@ -226,20 +226,20 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     .unwrap();
 
     let state_expression = crate::check_review::exceptions::EXCEPTION_STATE;
-    let at_boundary: String = sqlx::query_scalar(&format!(
+    let at_boundary: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT ({state_expression})::text
          FROM (SELECT statement_timestamp() AS expires_at, NULL::timestamptz AS withdrawn_at) p,
               (SELECT 'approved'::check_exception_decision AS decision) d"
-    ))
+    )))
     .fetch_one(&pool)
     .await
     .unwrap();
     assert_eq!(at_boundary, "expired");
-    let undecided_at_boundary: String = sqlx::query_scalar(&format!(
+    let undecided_at_boundary: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT ({state_expression})::text
          FROM (SELECT statement_timestamp() AS expires_at, NULL::timestamptz AS withdrawn_at) p,
               (SELECT NULL::check_exception_decision AS decision) d"
-    ))
+    )))
     .fetch_one(&pool)
     .await
     .unwrap();

@@ -120,6 +120,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
         policy: mut access,
         seed_demo,
         seed_example,
+        public_example,
         trust_center_bind,
     } = startup.runtime_access;
     let evidence_store = startup.evidence_store;
@@ -190,8 +191,12 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<(), Bo
             "Installation collection is paused until an administrator confirms this instance"
         );
     }
+    let mut state = state;
     if seed_example {
         approval_example::content::seed(&state).await?;
+        // The example's content goes in through the routes; only then does the public example
+        // start refusing changes.
+        state.access.read_only = public_example;
     } else if !state.access.public_demo
         && let Some(link) = first_setup::new_link(&state.pool, state.access.origin()).await?
     {

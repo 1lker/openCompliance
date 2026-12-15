@@ -42,7 +42,7 @@ pub(crate) async fn list(
         Some(RemediationListStatus::Closed) => format!(" AND NOT ({TASK_OPEN})"),
     };
     let organization_rules = github_inventory::organization_rule_ids();
-    let mut tasks = sqlx::query_as::<_, RemediationTask>(&format!(
+    let mut tasks = sqlx::query_as::<_, RemediationTask>(sqlx::AssertSqlSafe(format!(
         "{} AND ($2::bigint IS NULL OR task.id < $2)
            AND ($4::text IS NULL OR {follows})
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
@@ -65,7 +65,7 @@ pub(crate) async fn list(
             "$8",
             "$9",
         ),
-    ))
+    )))
     .bind(workspace)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
@@ -189,14 +189,16 @@ pub(super) async fn source(
                 github_inventory::current_organization_record("earlier_record", "$3", "$4"),
         );
         let (subject, discovered_on, first_failure, eligible) =
-            sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool)>(&sql)
-                .bind(workspace)
-                .bind(source)
-                .bind(&organization_rules)
-                .bind(github_installation.map(|installation| installation.to_string()))
-                .fetch_optional(&mut **tx)
-                .await?
-                .ok_or(Error::NotFound)?;
+            sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool)>(sqlx::AssertSqlSafe(
+                &sql[..],
+            ))
+            .bind(workspace)
+            .bind(source)
+            .bind(&organization_rules)
+            .bind(github_installation.map(|installation| installation.to_string()))
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or(Error::NotFound)?;
         return if eligible {
             Ok(Source {
                 subject,
@@ -284,7 +286,7 @@ pub(super) async fn source(
         }
     };
     let (subject, discovered_on, first_failure, eligible) =
-        sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool)>(sql)
+        sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool)>(sqlx::AssertSqlSafe(sql))
             .bind(workspace)
             .bind(source)
             .fetch_optional(&mut **tx)
@@ -310,9 +312,10 @@ pub(crate) async fn due_date_defaults(
     github_installation: Option<NonZeroU64>,
 ) -> Result<DueDateDefaults, Error> {
     let found = source(tx, workspace, kind, id, github_installation).await?;
-    let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
-        .fetch_one(&mut **tx)
-        .await?;
+    let today =
+        sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
+            .fetch_one(&mut **tx)
+            .await?;
     let defaults = Severity::ALL
         .into_iter()
         .map(|severity| {
@@ -402,7 +405,7 @@ pub async fn closures_without_proof(
          ORDER BY task.verified_at, task.id",
         closed_by = person_json("$1", "task.verified_by"),
     );
-    sqlx::query_as::<_, RemediationClosureWithoutProof>(&sql)
+    sqlx::query_as::<_, RemediationClosureWithoutProof>(sqlx::AssertSqlSafe(&sql[..]))
         .bind(workspace)
         .bind(check_id)
         .fetch_all(&mut **tx)
@@ -414,10 +417,13 @@ pub(super) async fn task(
     workspace: &str,
     id: i64,
 ) -> Result<RemediationTask, Error> {
-    sqlx::query_as(&format!("{} AND task.id = $2", task_select()))
-        .bind(workspace)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(Error::NotFound)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{} AND task.id = $2",
+        task_select()
+    )))
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)
 }

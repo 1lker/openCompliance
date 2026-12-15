@@ -90,6 +90,7 @@ import {
   type ChangeRecordTab,
 } from "./route";
 import type { ChangeEvidenceDocument, ChangeHistoryEvent, ChangeRecord } from "./types";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function renderTimeFact(record: ChangeRecord) {
   if (
@@ -486,7 +487,7 @@ export default function ChangeRecordPage({
           headingLevel={2}
           title="Change record not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Link href={registerHref} color="inherit">Back to changes</Link>}
+          actions={<ActionLink href={registerHref} label="Back to changes" />}
         />
       </Page>
     );

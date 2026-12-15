@@ -149,7 +149,7 @@ async fn read_gate(
 ) -> Result<Gate, sqlx::Error> {
     // Once a repository is selected by ID, the selection is the repositories table and the
     // inventory row only says whether GitHub is connected.
-    let row = sqlx::query_as::<_, (bool, Vec<String>, bool)>(&format!(
+    let row = sqlx::query_as::<_, (bool, Vec<String>, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT inventory.disconnected_at IS NOT NULL, inventory.resources,
                 EXISTS (SELECT 1 FROM github_repositories repo
                         WHERE repo.workspace_id = inventory.workspace_id
@@ -157,7 +157,7 @@ async fn read_gate(
                           AND repo.decision = 'selected')
          FROM connector_inventory inventory
          WHERE inventory.workspace_id = $1 AND inventory.provider = $2 {locking}"
-    ))
+    )))
     .bind(connection.workspace())
     .bind(Provider::Github.as_str())
     .bind(connection.installation_id().to_string())

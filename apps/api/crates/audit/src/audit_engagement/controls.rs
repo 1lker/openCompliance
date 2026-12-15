@@ -252,7 +252,7 @@ pub(super) async fn selected(
         "{} ORDER BY s.control_id LIMIT $3",
         select_control_sql("s.workspace_id = $1 AND s.engagement_id = $2")
     );
-    let rows: Vec<SelectedControlRow> = sqlx::query_as(&query)
+    let rows: Vec<SelectedControlRow> = sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
         .bind(&engagement.workspace_id)
         .bind(&engagement.id)
         .bind((MAX_SELECTIONS + 1) as i64)

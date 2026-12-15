@@ -1854,7 +1854,7 @@ impl ScratchDbs {
         let mut urls = Vec::with_capacity(labels.len());
         for label in labels {
             let name = format!("oc_31814_{label}_{suffix}");
-            sqlx::query(&format!(r#"CREATE DATABASE "{name}""#))
+            sqlx::query(sqlx::AssertSqlSafe(format!(r#"CREATE DATABASE "{name}""#)))
                 .execute(&admin_pool)
                 .await
                 .unwrap();
@@ -1884,9 +1884,11 @@ impl ScratchDbs {
                 .bind(name)
                 .execute(&admin_pool)
                 .await;
-                let _ = sqlx::query(&format!(r#"DROP DATABASE IF EXISTS "{name}""#))
-                    .execute(&admin_pool)
-                    .await;
+                let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
+                    r#"DROP DATABASE IF EXISTS "{name}""#
+                )))
+                .execute(&admin_pool)
+                .await;
             }
             admin_pool.close().await;
         }

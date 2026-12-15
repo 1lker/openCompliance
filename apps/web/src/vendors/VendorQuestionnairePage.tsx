@@ -7,7 +7,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -80,6 +79,7 @@ import {
   type DocumentVersionChoice,
 } from "../controls/DocumentVersionPicker";
 import { ReviewDrawer, TierDrawer } from "./VendorDrawers";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const QUESTIONNAIRE_DOCUMENT_FIELD_ID = "vendor-questionnaire-document";
 
@@ -377,7 +377,7 @@ export function VendorQuestionnairePage({
             headingLevel={1}
             title="Vendor not found"
             description="It may not exist, or it may not be shared with you."
-            actions={<Link href={listHref} hasUnderline>Back to vendors</Link>}
+            actions={<ActionLink href={listHref} label="Back to vendors" />}
           />
         </ContentStack>
       </Page>
@@ -878,7 +878,7 @@ function LoadedQuestionnairePage({
           headingLevel={2}
           title="Vendor not found"
           description="It may not exist, or it may not be shared with you."
-          actions={<Link href={listHref} hasUnderline>Back to vendors</Link>}
+          actions={<ActionLink href={listHref} label="Back to vendors" />}
         />
       ) : effectivePhase === "failed" || !vm.data ? (
         <PageFailure

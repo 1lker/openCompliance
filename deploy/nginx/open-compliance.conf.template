@@ -75,6 +75,18 @@ http {
         proxy_request_buffering off;
         proxy_buffering off;
 
+        # Hashed build files (JS, CSS, fonts) are compressed. They hold no secrets or request
+        # data, so compression here cannot leak anything (BREACH); API responses stay uncompressed.
+        location /assets/ {
+            gzip on;
+            gzip_proxied any;
+            gzip_vary on;
+            gzip_comp_level 6;
+            gzip_min_length 1024;
+            gzip_types text/css application/javascript text/javascript image/svg+xml application/json font/ttf;
+            proxy_pass http://open_compliance_app;
+        }
+
         location / {
             proxy_pass http://open_compliance_app;
         }

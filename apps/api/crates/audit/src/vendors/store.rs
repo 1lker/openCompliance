@@ -26,12 +26,12 @@ pub(super) async fn insert_revision(
     request_id: &str,
     digest: &[u8; 32],
 ) -> Result<(), AppError> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
              reopen_reason,revised_by_member_id,request_id,request_digest)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
                  $23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37)"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(revision)
@@ -131,9 +131,9 @@ pub(super) async fn begin_revision(
     if revision != binding.expected_revision {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
-    let draft = sqlx::query_as::<_, Draft>(&format!(
+    let draft = sqlx::query_as::<_, Draft>(sqlx::AssertSqlSafe(format!(
         "SELECT {DRAFT_COLUMNS} FROM vendor_revisions WHERE (workspace_id,vendor_id,revision)=($1,$2,$3)"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(revision)

@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { ApiError } from "../shared/apiError";
+import { collectionRefusals } from "../connectors/CollectionNotice";
+import { ApiError, apiErrorCode } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { googleCloudConnectionQuery, googleCloudKeys } from "./queries";
 import {
@@ -67,6 +68,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
     mutateRun(undefined, {
       onError: (error) => {
         if (error instanceof ControlScopeError) onAccessChange();
+        else if (apiErrorCode(error) === "connector_disconnected") toast.failed(collectionRefusals.get("connector_disconnected")!);
         else if (error instanceof ApiError && error.status === 409) toast.failed("A run is already in progress");
         else toast.failed("Run not started", { retry: run });
       },

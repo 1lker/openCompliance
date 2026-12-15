@@ -134,7 +134,7 @@ pub async fn list(
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
     require_risk(&mut tx, &member, id, false).await?;
-    let mut revisions = sqlx::query_as::<_, ProgramRisk>(&format!(
+    let mut revisions = sqlx::query_as::<_, ProgramRisk>(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN LATERAL (
              SELECT * FROM program_risk_snapshots
@@ -145,7 +145,7 @@ pub async fn list(
          {SCOPE_JOIN}
          WHERE risk.workspace_id=$1 AND risk.id=$2
          ORDER BY snapshot.revision DESC",
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -402,9 +402,9 @@ pub(super) async fn require_risk(
     lock: bool,
 ) -> Result<(), AppError> {
     let lock = if lock { "FOR UPDATE" } else { "" };
-    sqlx::query_scalar::<_, bool>(&format!(
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
         "SELECT true FROM program_risks WHERE workspace_id=$1 AND id=$2 {lock}"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .fetch_optional(connection)
@@ -459,12 +459,12 @@ async fn by_request(
     id: i64,
     request_id: &str,
 ) -> Result<Option<ProgramRisk>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {FIELDS} FROM program_risks risk
          JOIN program_risk_revisions snapshot ON (snapshot.workspace_id,snapshot.risk_id)=(risk.workspace_id,risk.id)
          {SCOPE_JOIN} WHERE risk.workspace_id=$1 AND risk.id=$2
           AND snapshot.revised_by_member_id=$3 AND snapshot.request_id=$4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)

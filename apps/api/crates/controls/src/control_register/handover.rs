@@ -76,7 +76,7 @@ pub async fn revision_notes(
         return Ok(BTreeMap::new());
     }
     let (table, id_column, actor_column, kind) = record.history();
-    let rows = sqlx::query_as::<_, (i32, String)>(&format!(
+    let rows = sqlx::query_as::<_, (i32, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT history.revision, item.reason
          FROM {table} history
          JOIN member_handover_items item
@@ -87,7 +87,7 @@ pub async fn revision_notes(
           AND history.request_id = item.request_id || ':handover:{kind}:' || item.item_id::text
          WHERE history.workspace_id = $1 AND history.{id_column} = $2
            AND history.revision = ANY($3)"
-    ))
+    )))
     .bind(workspace_id)
     .bind(id)
     .bind(revisions)

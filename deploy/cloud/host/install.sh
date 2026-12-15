@@ -309,10 +309,20 @@ ensure_placeholder_certificate() {
     chmod 0444 "$dir/fullchain.pem"
 }
 
+# The demo's overlay. Older versions have only the minimal sample-data demo.
+demo_overlay() {
+    if [ -f "$SRC/compose.public-example.yaml" ]; then
+        printf 'compose.public-example.yaml'
+    else
+        printf 'compose.demo.yaml'
+    fi
+}
+
 compose_files() {
     local files="compose.yaml:compose.image.yaml"
-    # The public demo serves fictional records from its own database volume.
-    [ "$OC_DEMO" != true ] || files="$files:compose.demo.yaml"
+    # The public demo serves synthetic records from its own database volume: the read-only
+    # approval example (sign-in page, role switch, every page) where this version has it.
+    [ "$OC_DEMO" != true ] || files="$files:$(demo_overlay)"
     files="$files:compose.evidence-store.yaml:compose.encryption-secret.yaml:compose.https.yaml"
     if trust_site; then
         files="$files:compose.trust-center.yaml"
@@ -349,6 +359,10 @@ write_compose_env() {
         printf 'OPEN_COMPLIANCE_TLS_CERT_FILE=%s\n' "$DATA/tls/app/fullchain.pem"
         printf 'OPEN_COMPLIANCE_TLS_KEY_FILE=%s\n' "$DATA/tls/app/privkey.pem"
         printf 'OPEN_COMPLIANCE_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_PROXY_IPS"
+        if [ "$OC_DEMO" = true ] && [ "$(demo_overlay)" = compose.demo.yaml ]; then
+            # The demo holds only the sample data; this lets it answer on the HTTPS address.
+            printf 'PUBLIC_DEMO_HOSTED=true\n'
+        fi
         if trust_site; then
             printf 'OPEN_COMPLIANCE_TRUST_HTTPS_AUTHORITY=%s\n' "$OC_TRUST_DOMAIN"
             printf 'OPEN_COMPLIANCE_TRUST_TLS_CERT_FILE=%s\n' "$DATA/tls/trust/fullchain.pem"
@@ -437,17 +451,25 @@ install_units() {
     fi
 }
 
+# The checkout is public source, but this script and cloud-init run with umask 077. The proxy
+# (UID 101) reads its configuration and entrypoint from deploy/nginx, so make the tracked files
+# readable; .env keeps its own mode.
+readable_checkout() {
+    find "$SRC" -path "$SRC/.git" -prune -o -type d -exec chmod go+rx {} +
+    find "$SRC" -path "$SRC/.git" -prune -o -type f ! -name .env ! -name '.env.*' -exec chmod go+r {} +
+}
+
 start_stack() {
     log "starting Open Compliance"
     block_metadata_from_containers
     compose up -d --remove-orphans --wait --wait-timeout 600 \
-        || { compose ps; compose logs --tail 80 app; fail "the stack did not become healthy"; }
+        || { compose ps; compose logs --tail 80; log "the stack did not become healthy"; return 1; }
 }
 
 announce() {
     console "Open Compliance is running at https://$OC_DOMAIN"
     if [ "$OC_DEMO" = true ]; then
-        console "This is the public demo: it shows fictional records and needs no sign-in."
+        console "This is the public demo: pick a role on the sign-in page to look around. It shows synthetic records and saves no changes."
         return 0
     fi
     if trust_site; then console "The Trust Center is published at https://$OC_TRUST_DOMAIN"; fi
@@ -476,12 +498,16 @@ main() {
     ensure_secrets
     ensure_placeholder_certificate app "$OC_DOMAIN"
     if trust_site; then ensure_placeholder_certificate trust "$OC_TRUST_DOMAIN"; fi
+    readable_checkout
     write_compose_env
     install_units
-    start_stack
+    local started=true
+    start_stack || started=false
+    # Certificates come from certbot on port 80, which needs no running stack.
     /usr/local/bin/opencompliance certs || log "Let's Encrypt is not ready yet; the server retries every 15 minutes"
     # Started only now, so a retry never runs while the stack is still starting.
     systemctl enable --quiet --now opencompliance-certs.timer
+    [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
     announce
 }
 

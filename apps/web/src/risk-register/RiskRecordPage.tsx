@@ -37,6 +37,7 @@ import TreatmentControls from "./TreatmentControls";
 import TreatmentItemsSection from "./TreatmentItemsSection";
 import type { Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /**
  * Full record page for a risk (DESIGN.md pattern 1; Astryx detail-page / table-page frame):
@@ -119,7 +120,7 @@ export default function RiskRecordPage({
       <Page type="record" title="Risk" breadcrumbs={crumbs("Not found")} overlays={overlays}>
         <EmptyState headingLevel={2} title="Risk not found"
           description="It may not exist in this workspace."
-          actions={<Link href={listHref}>Back to risks</Link>} />
+          actions={<ActionLink href={listHref} label="Back to risks" />} />
       </Page>
     );
   }

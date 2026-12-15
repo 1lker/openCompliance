@@ -264,9 +264,9 @@ async fn existing_drill_by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<RestoreDrill>, AppError> {
-    sqlx::query_as::<_, RestoreDrill>(&format!(
+    sqlx::query_as::<_, RestoreDrill>(sqlx::AssertSqlSafe(format!(
         "{DRILL_SELECT} AND restore_drills.performed_by_member_id = $2 AND restore_drills.request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
@@ -281,9 +281,9 @@ async fn existing_control_link(
     control_id: i64,
     restore_drill_id: i64,
 ) -> Result<Option<ControlRestoreDrillLink>, AppError> {
-    sqlx::query_as::<_, ControlRestoreDrillLink>(&format!(
+    sqlx::query_as::<_, ControlRestoreDrillLink>(sqlx::AssertSqlSafe(format!(
         "{CONTROL_LINK_SELECT} AND link.restore_drill_id = $3"
-    ))
+    )))
     .bind(workspace_id)
     .bind(control_id)
     .bind(restore_drill_id)
@@ -313,10 +313,10 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let mut drills = sqlx::query_as::<_, RestoreDrill>(&format!(
+    let mut drills = sqlx::query_as::<_, RestoreDrill>(sqlx::AssertSqlSafe(format!(
         "{DRILL_SELECT} AND ($2::bigint IS NULL OR restore_drills.id < $2)
          ORDER BY restore_drills.id DESC LIMIT $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
@@ -359,14 +359,15 @@ pub async fn read(
 ) -> Result<Json<RestoreDrillResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
-    let mut drill =
-        sqlx::query_as::<_, RestoreDrill>(&format!("{DRILL_SELECT} AND restore_drills.id = $2"))
-            .bind(&member.workspace_id)
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?
-            .ok_or_else(not_found)?;
+    let mut drill = sqlx::query_as::<_, RestoreDrill>(sqlx::AssertSqlSafe(format!(
+        "{DRILL_SELECT} AND restore_drills.id = $2"
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
     people::as_seen_by(member.role, [&mut drill]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RestoreDrillResponse {
@@ -523,10 +524,10 @@ pub async fn list_for_control(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, control_id, false).await?;
-    let mut links = sqlx::query_as::<_, ControlRestoreDrillLink>(&format!(
+    let mut links = sqlx::query_as::<_, ControlRestoreDrillLink>(sqlx::AssertSqlSafe(format!(
         "{CONTROL_LINK_SELECT} AND ($3::bigint IS NULL OR link.id < $3)
          ORDER BY link.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(control_id)
     .bind(before)

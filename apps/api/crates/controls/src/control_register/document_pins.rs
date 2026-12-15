@@ -138,11 +138,11 @@ pub async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let mut pins = sqlx::query_as::<_, DocumentPin>(&format!(
+    let mut pins = sqlx::query_as::<_, DocumentPin>(sqlx::AssertSqlSafe(format!(
         "SELECT {PIN_FIELDS} FROM control_document_pins p {PIN_JOINS}
          WHERE p.workspace_id = $1 AND p.control_id = $2 AND ($3::bigint IS NULL OR p.id < $3)
          ORDER BY p.id DESC LIMIT $4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
@@ -322,10 +322,10 @@ async fn by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<DocumentPin>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {PIN_FIELDS} FROM control_document_pins p {PIN_JOINS}
          WHERE p.workspace_id = $1 AND p.pinned_by_member_id = $2 AND p.request_id = $3"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)

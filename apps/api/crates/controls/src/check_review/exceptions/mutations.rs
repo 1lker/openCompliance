@@ -92,9 +92,9 @@ pub async fn propose(
         .await
         .map_err(database_error)?;
     require_check(&mut tx, &member, &id, CheckLock::Write).await?;
-    let previous = sqlx::query_as::<_, CheckException>(&format!(
+    let previous = sqlx::query_as::<_, CheckException>(sqlx::AssertSqlSafe(format!(
         "{EXCEPTION_SELECT} AND p.proposed_by_member_id=$3 AND p.request_id=$4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&member.member_id)
@@ -242,22 +242,24 @@ pub async fn decide(
         &input.evidence_revision_digest,
     )?;
     let number = positive_id(&exception_id)?;
-    let target = sqlx::query_as::<_, CheckException>(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
-        .bind(&member.workspace_id)
-        .bind(&id)
-        .bind(number)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(not_found)?;
+    let target = sqlx::query_as::<_, CheckException>(sqlx::AssertSqlSafe(format!(
+        "{EXCEPTION_SELECT} AND p.id=$3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(number)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(not_found)?;
     if input.single_operator && input.decision != ExceptionDecisionKind::Approved {
         return Err(invalid());
     }
     let digest = input.evidence_revision_digest;
     let reason = multiline_text(&input.reason, limits::TEXT_MAX, ErrorCode::InvalidReason)?;
-    let previous = sqlx::query_as::<_, CheckException>(&format!(
+    let previous = sqlx::query_as::<_, CheckException>(sqlx::AssertSqlSafe(format!(
         "{EXCEPTION_SELECT} AND d.decided_by_member_id=$3 AND d.request_id=$4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&member.member_id)
@@ -401,9 +403,9 @@ pub async fn withdraw(
     )?;
     let number = positive_id(&exception_id)?;
     let digest = input.evidence_revision_digest;
-    let previous = sqlx::query_as::<_, CheckException>(&format!(
+    let previous = sqlx::query_as::<_, CheckException>(sqlx::AssertSqlSafe(format!(
         "{EXCEPTION_SELECT} AND p.withdrawn_by_member_id=$3 AND p.withdraw_request_id=$4"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&member.member_id)
@@ -423,14 +425,16 @@ pub async fn withdraw(
             respond(tx, member, id, digest, current, Some(saved)).await?,
         ));
     }
-    let target = sqlx::query_as::<_, CheckException>(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
-        .bind(&member.workspace_id)
-        .bind(&id)
-        .bind(number)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(not_found)?;
+    let target = sqlx::query_as::<_, CheckException>(sqlx::AssertSqlSafe(format!(
+        "{EXCEPTION_SELECT} AND p.id=$3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(number)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(not_found)?;
     if target.proposed_by_member_id != member.member_id {
         return Err(forbidden(ErrorCode::NotExceptionProposer));
     }
@@ -488,14 +492,16 @@ pub async fn withdraw(
     .execute(&mut *tx)
     .await
     .map_err(database_error)?;
-    let saved = sqlx::query_as::<_, CheckException>(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
-        .bind(&member.workspace_id)
-        .bind(&id)
-        .bind(number)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(database_error)?
-        .ok_or_else(not_found)?;
+    let saved = sqlx::query_as::<_, CheckException>(sqlx::AssertSqlSafe(format!(
+        "{EXCEPTION_SELECT} AND p.id=$3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(number)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(not_found)?;
     Ok(Json(
         respond(tx, member, id, digest, true, Some(saved)).await?,
     ))

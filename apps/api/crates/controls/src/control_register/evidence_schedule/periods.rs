@@ -243,7 +243,7 @@ pub async fn list(
     let judged = period_revision("$1", "$2", "periods.range");
     let answer = period_answer("$1", "$2", "periods.range");
     let evidence = period_evidence("$1", "$2", "periods.range");
-    let snapshot = sqlx::query_as::<_, PeriodSnapshot>(&format!(
+    let snapshot = sqlx::query_as::<_, PeriodSnapshot>(sqlx::AssertSqlSafe(format!(
         "WITH control AS MATERIALIZED ({current}),
          periods AS (
             SELECT period AS range
@@ -292,7 +292,7 @@ pub async fn list(
                     'otherRevisionEvidence',other_revision_evidence,'request',request
                 ) ORDER BY start DESC) FROM described),'[]'::jsonb) AS periods
          FROM control"
-    ))
+    )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(query.from)
@@ -491,7 +491,7 @@ async fn requested(
     requested_by: &str,
     request_id: &str,
 ) -> Result<Option<RequestedPeriod>, AppError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT request.id::text AS id,request.control_revision,period.period_start,period.period_end,
                 {} AS assignee,COALESCE({},'null'::jsonb) AS reassigned_from,request.due_on
          FROM control_evidence_requests request
@@ -501,7 +501,7 @@ async fn requested(
            AND request.requested_by_member_id=$3 AND request.request_id=$4",
         person("request.assignee_member_id"),
         person("period.reassigned_from_member_id"),
-    ))
+    )))
     .bind(workspace)
     .bind(id)
     .bind(requested_by)
@@ -646,7 +646,7 @@ async fn request_period_inner(
     input: PeriodRequestInput<'_>,
 ) -> Result<PeriodRequestOutcome, PeriodRequestError> {
     let current = current_definition();
-    let plan = sqlx::query_as::<_, PeriodPlan>(&format!(
+    let plan = sqlx::query_as::<_, PeriodPlan>(sqlx::AssertSqlSafe(format!(
         "WITH control AS ({current}),
          schedule AS (
             SELECT control.*,
@@ -677,7 +677,7 @@ async fn request_period_inner(
          ) assignee",
         named_active = active_operator("schedule.named"),
         answer = period_answer("$1", "$2", "schedule.range"),
-    ))
+    )))
     .bind(input.workspace)
     .bind(input.control)
     .bind(input.day)
