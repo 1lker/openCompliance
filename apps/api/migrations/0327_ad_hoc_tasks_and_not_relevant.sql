@@ -47,7 +47,7 @@ ALTER TABLE remediation_tasks
             AND source_kind IN ('vendor_finding', 'control_review', 'data_subject_request'))
     );
 
--- Restate access_events_kind_check with the exact union of 0306_asset_inventory.sql plus the
+-- Restate access_events_kind_check with the exact union of 0308_ai_drafting.sql plus the
 -- ad-hoc task writes and the not-relevant closures.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
@@ -176,5 +176,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_request_attachment_read', 'fleet_collected', 'fleet_schedule_configured',
     'program_profile_updated', 'finding_template_created', 'finding_template_updated',
     'finding_template_deleted', 'isms_register_recorded', 'asset_recorded',
-    'asset_updated', 'asset_retired', 'ad_hoc_task_recorded', 'work_marked_not_relevant'
+    'asset_updated', 'asset_retired', 'ai_answer_requested', 'ai_drafting_settings_read',
+    'ai_drafting_settings_saved', 'ai_drafting_test_requested', 'ai_policy_draft_requested',
+    'ad_hoc_task_recorded', 'work_marked_not_relevant'
 ));
