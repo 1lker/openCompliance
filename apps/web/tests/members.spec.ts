@@ -1315,7 +1315,7 @@ test("with identity sign-in, a member added without a subject gets an invitation
   expect(writes.at(-1)?.body).toMatchObject({ displayName: "Iris Identity", oidcSubject: null });
 });
 
-test("the directory and member details include the custom role", { tag: "@matrix" }, async ({ page }) => {
+test("the directory and member details include the custom role", async ({ page }) => {
   await mockSession(page);
   await mockDirectory(page, [owner, { ...omar, customRoleName: "Decisions" }]);
   await page.goto("/?view=members");

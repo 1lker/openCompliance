@@ -122,7 +122,6 @@ function RoleDialog({ dialog, after, access, options, available, onClose }: {
   const title = { create: "Create role", delete: "Delete role", assign: "Assign role", remove: "Remove role" }[dialog.action];
   function submit() {
     if (save.isPending) return;
-    const { action } = dialog;
     if (dialog.action === "create") {
       const message = workspaceNameProblem(name);
       if (message) return setProblem(message);
@@ -130,13 +129,13 @@ function RoleDialog({ dialog, after, access, options, available, onClose }: {
       const grants = options.filter((grant) => selected.includes(permission(grant)));
       if (!grants.length) return setProblem("Choose at least one permission.");
       if (new Set(grants.map((grant) => grant.capability)).size !== grants.length) return setProblem("Choose only one reach per permission.");
-      save.mutate({ action, name, grants });
+      save.mutate({ action: dialog.action, name, grants });
     } else if (dialog.action === "delete") {
-      save.mutate({ action, id: dialog.role.id });
+      save.mutate({ action: dialog.action, id: dialog.role.id });
     } else {
       const id = dialog.holder.roleId ?? roleId;
       if (!id) return setProblem("Choose a role.");
-      save.mutate({ action, id, member: dialog.holder.person.id });
+      save.mutate({ action: dialog.action, id, member: dialog.holder.person.id });
     }
   }
   return (

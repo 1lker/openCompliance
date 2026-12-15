@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
 });
 
-test("a retry keeps the same request and shows the saved role", { tag: "@matrix" }, async ({ page }) => {
+test("a retry keeps the same request and shows the saved role", async ({ page }) => {
   const writes: unknown[] = [];
   await page.route("**/api/workspace/roles*", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: catalog });
@@ -23,7 +23,7 @@ test("a retry keeps the same request and shows the saved role", { tag: "@matrix"
   await page.getByRole("button", { name: "Create role", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Create role", exact: true });
   await dialog.getByRole("textbox", { name: /^Name/ }).fill(role.name);
-  await dialog.getByText("Workspace administration · workspace", { exact: true }).click();
+  await dialog.getByRole("checkbox", { name: /Workspace administration/ }).check();
   const save = dialog.getByRole("button", { name: "Create role", exact: true });
   await save.click();
   await expect(dialog.getByText(/Could not save/)).toBeVisible();
@@ -53,7 +53,7 @@ test("roles retry in the page banner and page through assignments without offeri
   const banner = page.getByRole("alert").filter({ hasText: /custom roles/i });
   await expect(banner).toBeVisible();
   failed = false;
-  await banner.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByText("Alex Lin")).toBeVisible();
   await expect(page.getByRole("button", { name: /Delete role|Assign role/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Next operators" }).click();
