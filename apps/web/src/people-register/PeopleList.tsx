@@ -36,7 +36,9 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { Token } from "@astryxdesign/core/Token";
-import { peoplePageQuery } from "./queries";
+import { DeviceStandingMark, deviceName } from "./DeviceList";
+import { deviceKey } from "./devicesTransport";
+import { devicesPageQuery, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
 import type { PersonTaskCounts, RegisterPerson } from "./transport";
 
@@ -355,6 +357,7 @@ function PersonPeek({
               </OverlayPresence>
             </PeekBlock>
           )}
+          {person.active && <PersonDevices access={access} personId={person.id} />}
           {person.groups.length > 0 && (
             <PeekBlock title="Groups">
               <TokenList>
@@ -375,5 +378,26 @@ function PersonPeek({
         </>
       )}
     </PeekPanel>
+  );
+}
+
+/** A person's managed devices in their peek, each linking to its own peek on the Devices tab; nothing when they have none. */
+function PersonDevices({ access, personId }: { access: WorkspaceAccess; personId: string }) {
+  const query = useQuery(devicesPageQuery(access, { q: "", standing: "all", person: personId, page: 1 }));
+  const devices = query.data?.devices ?? [];
+  if (devices.length === 0) return null;
+  return (
+    <PeekBlock title="Devices">
+      <ContentStack>
+        {devices.map((device) => (
+          <RowSummary
+            key={deviceKey(device)}
+            title={<Link href={peopleHref({ tab: "devices", peek: deviceKey(device) })}><bdi>{deviceName(device)}</bdi></Link>}
+            status={<DeviceStandingMark device={device} />}
+            meta={device.source}
+          />
+        ))}
+      </ContentStack>
+    </PeekBlock>
   );
 }

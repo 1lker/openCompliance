@@ -26,6 +26,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/audit-engagements/{id}/export-preview": "returns fixed section, redaction, omission and blocking counts plus the engagement's restricted export classes from the fixed set of two classes",
   "/api/audit-engagements/{id}/iso-27001-soa": "the engagement's selected approved Statement of Applicability returns the fixed set of 93 ISO/IEC 27001:2022 Annex A control entries",
   "/api/checks/{id}/exceptions": "a check returns the newest page of the earlier exceptions of its rule and target; older ones page through /exceptions/earlier",
+  "/api/devices/mine": "the devices the connected device managers assign to the signed-in member's work email",
   "/api/connector-coverage": "the connectors and the tests of each are the fixed set the release ships; a framework appears once per active pack",
   "/api/connectors/google-cloud": "the projects are the configured ones or the organization's, which every run reads in full; each lists the fixed set of Google Cloud tests",
   "/api/connectors/inventory":"one entry per enabled connector, from the fixed set the release supports",
@@ -110,6 +111,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
 /** Lists that use fixed-size numbered pages and report a total or whether more rows remain. */
 const PAGED_BY_NUMBER: Record<string, string> = {
   "/api/iso-27001/registers": "30 current records or revisions per zero-based page, with hasMore for the next page",
+  "/api/program/devices": "50 devices a page, by person, then device name",
   "/api/program/people": "50 people a page, by name",
   "/api/program/people/org-chart": "50 active people a page, by manager and department",
   "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",

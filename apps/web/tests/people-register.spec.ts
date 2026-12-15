@@ -149,6 +149,71 @@ test("the People tab lists the directory with what each person owes, filters ove
 
 });
 
+function device(id: string, name: string, extra: Partial<Schemas["PostureDevice"]> = {}): Schemas["PostureDevice"] {
+  return {
+    provider: "jamf_pro", source: "Jamf Pro", deviceId: id, name, serialNumber: `C02${id}`, platform: "macos",
+    osVersion: "15.2", lastSeenAt: "2026-12-14T08:00:00Z", owner: null, diskEncrypted: true, firewallEnabled: null,
+    screenLockEnabled: null, antivirusActive: null, standing: "meets", sourceComplete: true, ...extra,
+  };
+}
+
+test("the Devices tab lists each person's devices, filters those needing attention, and opens one", async ({ page }) => {
+  await routeBasics(page, operator);
+  const reads: string[] = [];
+  const ada = { id: "11", displayName: "Ada Lin", email: "ada@northwind.example" };
+  const unencrypted = device("2", "ada-mbp", { owner: ada, diskEncrypted: false, standing: "attention" });
+  await page.route(/\/api\/program\/devices(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const devices = url.searchParams.get("standing") === "attention"
+      ? [unencrypted]
+      : [unencrypted, device("1", "spare-mac", { diskEncrypted: null, standing: "not_reported" })];
+    return route.fulfill({
+      json: {
+        access: operator, devices, total: devices.length, page: 1, pageSize: 50,
+        sources: [{ provider: "jamf_pro", label: "Jamf Pro", asOf: "2026-12-14T09:00:00Z", complete: true }],
+        summary: { total: 2, meets: 0, attention: 1, notReported: 1, unassigned: 1 },
+      },
+    });
+  });
+
+  await page.goto("/people?tab=devices");
+  const list = page.getByRole("table", { name: "Devices" });
+  await expect(list.getByRole("link")).toHaveText(["ada-mbp", "spare-mac"]);
+  await expect(list.getByText("Not encrypted")).toBeVisible();
+
+  await page.getByRole("link", { name: /Needs attention/ }).click();
+  await expect(list.getByRole("link")).toHaveText(["ada-mbp"]);
+  expect(reads.at(-1)).toBe("?standing=attention");
+  await expect(page).toHaveURL(/\/people\?tab=devices&standing=attention$/);
+
+  await list.getByRole("link", { name: "ada-mbp" }).click();
+  const peek = page.getByRole("dialog", { name: "ada-mbp" });
+  await expect(peek.getByText("Ada Lin")).toBeVisible();
+  await expect(peek.getByText("Jamf Pro does not report firewall, screen lock or antivirus for this device.")).toBeVisible();
+});
+
+test("a participant sees how many of their devices meet their checks on My work", async ({ page }) => {
+  await routeBasics(page, participant);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: participant, asOf: "2026-12-14T09:00:00Z", dueSoonDays: 7, asked: ["policy_acknowledgement"],
+      groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+    } satisfies MyWork,
+  }));
+  await page.route("**/api/devices/mine", (route) => route.fulfill({
+    json: {
+      access: participant,
+      devices: [device("1", "jonas-mbp"), device("2", "jonas-old", { diskEncrypted: false, standing: "attention" })],
+      sources: [{ provider: "jamf_pro", label: "Jamf Pro", asOf: "2026-12-14T09:00:00Z", complete: true }],
+    },
+  }));
+
+  await page.goto("/my-work");
+  const progress = page.getByRole("group", { name: "Your progress" });
+  await expect(progress.getByText("1 of 2 meet checks")).toBeVisible();
+});
+
 test("adds a training for everyone, then records a completion made elsewhere", async ({ page }) => {
   await routeBasics(page, operator);
   const writes: Array<{ path: string; body: Record<string, unknown> }> = [];

@@ -352,8 +352,8 @@ async fn a_device_of_an_incomplete_read_never_meets_its_checks() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn another_workspaces_devices_and_a_disconnected_source_are_not_listed() {
-    let fixture = fixture().await;
     let other = fixture().await;
+    let fixture = fixture().await;
     other
         .record(
             Provider::Intune,
