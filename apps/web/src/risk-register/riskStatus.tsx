@@ -19,6 +19,17 @@ export function formatRatingPair(risk: Partial<Risk>, assessment: "inherent" | "
   return `${left} × ${right}`;
 }
 
+/** A frozen snapshot's rating, which records the low, medium or high levels only. */
+export function formatLevelPair(
+  likelihood: Risk["likelihood"] | undefined,
+  impact: Risk["impact"] | undefined,
+): string | null {
+  if (!likelihood && !impact) return null;
+  const left = likelihood ? `${riskLevels[likelihood]} likelihood` : "Likelihood not assessed";
+  const right = impact ? `${riskLevels[impact]} impact` : "impact not assessed";
+  return `${left} × ${right}`;
+}
+
 /** Concise rating phrase for single-fact slots, in the peek's `Likelihood × Impact` form. */
 export function riskRatingCompact(risk: Pick<Risk, "likelihood" | "impact">): string | null {
   if (risk.likelihood && risk.impact) return `${riskLevels[risk.likelihood]} × ${riskLevels[risk.impact]}`;

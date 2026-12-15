@@ -609,12 +609,11 @@ test("assessing a vendor's risk records inherent and residual scores and the tre
   }
   await choose(/^Inherent likelihood/, "4 Likely");
   await choose(/^Inherent impact/, "3 Moderate");
-  // 5 × 3 is above the inherent 4 × 3: nothing is sent.
+  // 5 × 3 is above the inherent 4 × 3: the assessment cannot be saved.
   await choose(/^Residual likelihood/, "5 Almost certain");
   await choose(/^Residual impact/, "3 Moderate");
   const save = drawer.getByRole("button", { name: "Save assessment", exact: true });
-  await save.click();
-  expect(writes).toHaveLength(0);
+  await expect(save).toBeDisabled();
   await choose(/^Residual likelihood/, "2 Unlikely");
   await choose(/^Residual impact/, "2 Minor");
   await choose(/^Treatment/, "Mitigate");
