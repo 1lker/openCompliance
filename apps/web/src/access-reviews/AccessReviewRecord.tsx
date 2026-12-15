@@ -22,6 +22,7 @@ import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personFact, UNNAMED_PERSON_LABEL } from "../ui/Person";
+import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reviewState } from "./AccessReviewList";
@@ -29,7 +30,6 @@ import { DecideAccountDialog, RecordRemovalDialog } from "./AccountDialogs";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
 import { accessReviewsHref } from "./route";
 import { signOffAccessReview, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 type AccountTab = "to_decide" | "revoked" | "kept";
 type Opened = { kind: "decide" | "removal"; account: AccessReviewAccount } | { kind: "sign_off" } | null;
@@ -115,7 +115,7 @@ export default function AccessReviewRecord({
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState("");
   const detail = query.data;
-  useRecordTitle(detail?.review.systemName);
+  useRecordTitle(!detail && query.error instanceof ApiError && query.error.status === 404 ? "Access review not found" : detail?.review.systemName);
 
   useLayoutEffect(() => {
     if (detail) heading.current?.focus();
@@ -139,12 +139,7 @@ export default function AccessReviewRecord({
     if (failure instanceof ApiError && failure.status === 404) {
       return (
         <Page type="record" title="Access review" breadcrumbs={crumbs("Access review")}>
-          <EmptyState
-            headingLevel={2}
-            title="Access review unavailable"
-            description="It does not exist in this workspace, or you are not its reviewer."
-            actions={<ActionLink href={accessReviewsHref()} label="Back to access reviews" />}
-          />
+          <RecordNotFound title="Access review not found" back={{ href: accessReviewsHref(), label: "Back to access reviews" }} />
         </Page>
       );
     }

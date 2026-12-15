@@ -1914,6 +1914,7 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
     .await;
 
     let mut selected_body = fx.vendor_body("stripe", "Stripe", "none", "processor");
+    selected_body["contacts"] = json!([{"name":"Alex","email":"alex@example.invalid"}]);
     selected_body["catalogVendorId"] = json!("stripe");
     selected_body["securityPageUrl"] = json!("https://docs.stripe.com/security");
     let (status, selected) = call(&fx.app, VENDORS, Some(&fx.operator), Some(selected_body)).await;
@@ -2037,6 +2038,11 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
         "https://docs.stripe.com/security"
     );
     assert_eq!(reviewer_revs["revisions"][0]["catalogVendorId"], "stripe");
+    assert_eq!(selected["contacts"][0]["name"], "Alex");
+    assert_eq!(reviewer_stripe["vendors"][0]["contacts"], json!([]));
+    assert_eq!(reviewer_detail["vendor"]["contacts"], json!([]));
+    assert_eq!(reviewer_detail["revisions"][0]["contacts"], json!([]));
+    assert_eq!(reviewer_revs["revisions"][0]["contacts"], json!([]));
 
     let unselected_path = format!("{VENDORS}/{}", unselected["id"].as_str().unwrap());
     assert_eq!(

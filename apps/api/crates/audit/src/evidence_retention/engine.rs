@@ -14,14 +14,14 @@
 //!   in class rank order: `0: connector_receipts (CR) < 1: uploaded_documents (UD) < 2: people_records (PR) < 3: activity_log (AL)`.
 //!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`,
 //!     `people_joins::store::{insert_screening_import,insert_training_import}(PR)`.
-//!   - `S`: `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
+//!   - `S`: `vendors::store::revision_contacts(PR)`, `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
 //!     `github_remediation_store::{assign,verify}(CR)`, `check_review::exceptions::retest::link(CR)`,
 //!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
 //!     `change_records(UD)`, `platform_migration::execute(UD)`.
 //! - **L3(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-rule:' || ws || ':' || class, 0))`
 //!   in class rank order `CR < UD < PR < AL`.
 //!   - `X`: `rules::update_rule(class)`.
-//!   - `S`: `set_evidence_retention_due_at` triggers, retention/DSR phased class loops,
+//!   - `S`: `vendors::store::revision_contacts(PR)`, `set_evidence_retention_due_at` triggers, retention/DSR phased class loops,
 //!     `place_hold(AL)`, `platform_migration::execute(UD)`, `google_routes`/`google_schedule`(CR, PR).
 //!   - Any transaction that writes `access_events` (`L3(S, AL)`) MUST acquire all `CR`/`UD`/`PR`
 //!     locks (`L2`/`L3`/`L4`) BEFORE its first `INSERT INTO access_events` (including
@@ -56,6 +56,10 @@
 //!   - `PR.10`: `training_completion_snapshots` — `(provider COLLATE "C" ASC)`
 //!   - `PR.11`: `people_joins_screening_imports` — `(id ASC)`
 //!   - `PR.12`: `people_joins_training_imports` — `(id ASC)`
+//!   - `PR.13`: `vendor_contacts` — `(id ASC)`
+//!   - `PR.14`: `assets` of kind `account` — `(id ASC)`; `asset_inventory::reconcile` takes
+//!     `L3(S, PR)` before it locks account rows, and the Google collections reconcile accounts
+//!     after their `google_admin_accounts` (`PR.2`) writes
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
@@ -713,6 +717,56 @@ async fn due_candidates(
                         lock_key: CanonicalLockKey::PeopleJoinsTrainingImport(row.pk_int),
                     });
                 }
+                let contacts: Vec<IntPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_int,
+                            ('Vendor contact #' || id::text) AS label,
+                            recorded_at AS recorded_at,
+                            retention_due_at
+                     FROM vendor_contacts
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, id ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in contacts {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("vendor_contact:{}", row.pk_int),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::VendorContact(row.pk_int),
+                    });
+                }
+
+                let account_assets: Vec<IntPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_int,
+                            name AS label,
+                            last_seen_at AS recorded_at,
+                            retention_due_at
+                     FROM assets
+                     WHERE workspace_id = $1
+                       AND kind = 'account'
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, id ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in account_assets {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("account_asset:{}", row.pk_int),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::AccountAsset(row.pk_int),
+                    });
+                }
             }
             EvidenceRetentionClass::ActivityLog => {
                 let rows: Vec<IntPkCandidateRow> = sqlx::query_as(
@@ -868,6 +922,22 @@ struct PeopleJoinsImportHashRow {
     records: Value,
     imported_by_member_id: String,
     imported_at: DateTime<Utc>,
+    retention_due_at: Option<DateTime<Utc>>,
+}
+
+#[derive(FromRow)]
+struct AccountAssetHashRow {
+    provider: Option<String>,
+    source: Option<String>,
+    provider_id: Option<String>,
+    name: String,
+    state: String,
+    owner_member_id: Option<String>,
+    classification: Vec<String>,
+    details: Value,
+    first_seen_at: DateTime<Utc>,
+    last_seen_at: DateTime<Utc>,
+    history: Value,
     retention_due_at: Option<DateTime<Utc>>,
 }
 
@@ -1417,6 +1487,68 @@ pub async fn compute_original_digest(
                     "importedAt": row.imported_at,
                 }));
                 Ok(Some((digest, row.imported_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::VendorContact(id)) => {
+                let row = sqlx::query_as::<_, (Value, DateTime<Utc>, Option<DateTime<Utc>>)>(
+                    "SELECT to_jsonb(c) - 'retention_due_at', recorded_at, retention_due_at
+                     FROM vendor_contacts c WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(id)
+                .fetch_optional(connection)
+                .await?;
+                Ok(row.map(|(contact, recorded, due)| {
+                    (
+                        canonical_sha256_prefixed(
+                            &json!({"table":"vendor_contacts","contact":contact}),
+                        ),
+                        recorded,
+                        due,
+                    )
+                }))
+            }
+            Some(PeopleRecordRef::AccountAsset(asset_id)) => {
+                let Some(row) = sqlx::query_as::<_, AccountAssetHashRow>(
+                    "SELECT asset.provider, asset.source, asset.provider_id, asset.name,
+                            asset.state, asset.owner_member_id, asset.classification,
+                            asset.details, asset.first_seen_at, asset.last_seen_at,
+                            asset.retention_due_at,
+                            COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                                                 'at', event.at, 'event', event.event,
+                                                 'before', event.before, 'after', event.after,
+                                                 'memberId', event.member_id)
+                                             ORDER BY event.id)
+                                      FROM asset_events event
+                                      WHERE (event.workspace_id, event.asset_id)
+                                          = (asset.workspace_id, asset.id)),
+                                     '[]'::jsonb) AS history
+                     FROM assets asset
+                     WHERE asset.workspace_id = $1 AND asset.id = $2 AND asset.kind = 'account'",
+                )
+                .bind(workspace_id)
+                .bind(asset_id)
+                .fetch_optional(connection)
+                .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(&json!({
+                    "workspaceId": workspace_id,
+                    "table": "assets",
+                    "id": asset_id,
+                    "provider": row.provider,
+                    "source": row.source,
+                    "providerId": row.provider_id,
+                    "name": row.name,
+                    "state": row.state,
+                    "ownerMemberId": row.owner_member_id,
+                    "classification": row.classification,
+                    "details": row.details,
+                    "firstSeenAt": row.first_seen_at,
+                    "lastSeenAt": row.last_seen_at,
+                    "history": row.history,
+                }));
+                Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
             }
             None => Ok(None),
         },
@@ -2840,15 +2972,25 @@ pub async fn delete_record_to_tombstone(
                     },
                 )))
             }
-            Some(PeopleRecordRef::PeopleJoinsTrainingImport(import_id)) => {
-                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+            Some(
+                record @ (PeopleRecordRef::PeopleJoinsTrainingImport(_)
+                | PeopleRecordRef::VendorContact(_)),
+            ) => {
+                let (table, id) = match record {
+                    PeopleRecordRef::VendorContact(id) => ("vendor_contacts", id),
+                    PeopleRecordRef::PeopleJoinsTrainingImport(id) => {
+                        ("people_joins_training_imports", id)
+                    }
+                    _ => unreachable!(),
+                };
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(sqlx::AssertSqlSafe(format!(
                     "SELECT retention_due_at, statement_timestamp() AS now_ts
-                     FROM people_joins_training_imports
+                     FROM {table}
                      WHERE workspace_id = $1 AND id = $2
-                     FOR UPDATE",
-                )
+                     FOR UPDATE"
+                )))
                 .bind(params.workspace_id)
-                .bind(import_id)
+                .bind(id)
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(database_unavailable)?
@@ -2887,15 +3029,82 @@ pub async fn delete_record_to_tombstone(
                     insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
                         .await
                         .map_err(database_unavailable)?;
-                sqlx::query(
-                    "DELETE FROM people_joins_training_imports
-                     WHERE workspace_id = $1 AND id = $2",
-                )
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "DELETE FROM {table}
+                     WHERE workspace_id = $1 AND id = $2"
+                )))
                 .bind(params.workspace_id)
-                .bind(import_id)
+                .bind(id)
                 .execute(&mut *tx)
                 .await
                 .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::AccountAsset(asset_id)) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM assets
+                     WHERE workspace_id = $1 AND id = $2 AND kind = 'account'
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(asset_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                // The account's history repeats its name and details, so it goes with it.
+                sqlx::query("DELETE FROM asset_events WHERE workspace_id = $1 AND asset_id = $2")
+                    .bind(params.workspace_id)
+                    .bind(asset_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?;
+                sqlx::query("DELETE FROM assets WHERE workspace_id = $1 AND id = $2")
+                    .bind(params.workspace_id)
+                    .bind(asset_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?;
                 Ok(DeleteRecordOutcome::Deleted(Box::new(
                     DeletedRecordOutcome {
                         tombstone,

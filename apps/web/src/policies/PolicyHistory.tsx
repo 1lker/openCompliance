@@ -2,7 +2,6 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +15,7 @@ import { formatDate } from "../ui/format";
 import {
   ContentStack,
   DividerRows,
+  EmptyState,
   FilterBar,
   InlineFacts,
   InlineRow,
@@ -298,11 +298,12 @@ export default function PolicyHistory({
             ) : (
               records.page && (
                 <EmptyState
-                  title="No saved revisions"
-                  headingLevel={3}
-                  isCompact
-                  description="Revisions appear here once this policy has been saved."
-                />
+                  variant="first-use"
+                  placement="region"
+                  hint="Revisions appear here once this policy has been saved."
+                >
+                  No saved revisions
+                </EmptyState>
               )
             )}
             <ScopePageActions
@@ -357,11 +358,12 @@ export default function PolicyHistory({
           />
         ) : incompleteQuery ? (
           <EmptyState
-            title="Choose a date to look up"
-            headingLevel={3}
-            isCompact
-            description="Select the date or period to see which revision was in force then."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Select the date or period to see which revision was in force then."
+          >
+            Choose a date to look up
+          </EmptyState>
         ) : timelineStatus === "loading" && !timeline ? (
           <RegionSkeleton label="Loading version history" rows={2} />
         ) : timelineStatus === "error" ? (
@@ -372,15 +374,16 @@ export default function PolicyHistory({
           />
         ) : displayedTimelineVersions.length === 0 ? (
           <EmptyState
-            title="No revision was in force then"
-            headingLevel={3}
-            isCompact
-            description={
+            variant="first-use"
+            placement="region"
+            hint={
               mode === "as_of" && asOfDate
                 ? `No revision of this policy was in force on ${formatDate(asOfDate)}.`
                 : "No revision of this policy was in force during that period."
             }
-          />
+          >
+            No revision was in force then
+          </EmptyState>
         ) : (
           <Rows aria-label="Policy versions in force">
             {displayedTimelineVersions.map(versionRow)}

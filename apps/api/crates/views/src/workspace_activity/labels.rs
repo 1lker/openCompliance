@@ -6,6 +6,7 @@
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_status_read",
     "ai_assistant_read",
+    "ai_drafting_settings_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -51,12 +52,26 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("custom_role_deleted", "Custom role deleted"),
     ("custom_role_assigned", "Custom role assigned"),
     ("custom_role_removed", "Custom role removed"),
+    ("finding_template_created", "Message template created"),
+    ("finding_template_updated", "Message template updated"),
+    ("finding_template_deleted", "Message template deleted"),
     ("workspace_name_changed", "Workspace name changed"),
     ("api_token_created", "API token created"),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_drafting_settings_read", "AI drafting settings viewed"),
+    ("ai_drafting_settings_saved", "AI drafting settings saved"),
+    (
+        "ai_drafting_test_requested",
+        "AI drafting connection test requested",
+    ),
+    ("ai_policy_draft_requested", "Policy draft requested"),
+    (
+        "ai_answer_requested",
+        "Security answer suggestion requested",
+    ),
     (
         "ai_assistant_access_changed",
         "AI assistant access turned on or off",
@@ -289,6 +304,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("connector_turned_off", "Connector turned off"),
     ("connector_turned_on", "Connector turned on"),
     ("gdpr_profile_updated", "GDPR role updated"),
+    ("program_profile_updated", "Company profile updated"),
     ("dsr_created", "Data subject request created"),
     ("dsr_updated", "Data subject request updated"),
     (
@@ -554,6 +570,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("fleet_collected", "Fleet check run"),
     ("fleet_schedule_configured", "Fleet schedule updated"),
+    ("asset_recorded", "Asset recorded"),
+    ("asset_updated", "Asset updated"),
+    ("asset_retired", "Asset retired"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -684,6 +703,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("isms_register_recorded", "ISMS register recorded"),
     (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
@@ -895,7 +915,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0291_custom_roles.sql");
+        include_str!("../../../../migrations/0310_custom_roles.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

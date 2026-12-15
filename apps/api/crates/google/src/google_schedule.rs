@@ -283,6 +283,7 @@ pub async fn run_once(state: &AppState, config: &Config) -> Result<bool, sqlx::E
         config.customer(),
         collect::Trigger::Schedule,
         &collection,
+        &reading.users,
         &granted,
         health,
         started_at,

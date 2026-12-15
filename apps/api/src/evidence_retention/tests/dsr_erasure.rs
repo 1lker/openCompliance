@@ -1670,3 +1670,540 @@ async fn privacy_only_compliance_manager_cannot_erase_unreadable_activity_or_peo
     assert_eq!(st, StatusCode::OK, "{admin_ok}");
     assert_eq!(admin_ok["tombstones"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_contacts_are_erased_across_history_and_retained_individually() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+    let mut body = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"vendor-new",
+        "name":"Hosting","service":"Hosting","country":"Canada","ownerMemberId":"operator",
+        "dataShared":"none","processingRole":"none",
+        "contacts":[{"name":"Alex","email":"alex@example.invalid"},{"name":"Sam","phone":"123"}]
+    });
+    let (status, created) = send_json(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        &operator,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let vendor = &created["vendor"];
+    let id = vendor["id"].as_str().unwrap();
+    let path = format!("/api/vendors/{id}");
+    let target = &vendor["contacts"][0]["recordId"];
+    let other = &vendor["contacts"][1]["recordId"];
+    assert_ne!(target, other);
+    body["requestId"] = json!("vendor-reorder");
+    body["expectedRevision"] = json!(1);
+    body["contacts"].as_array_mut().unwrap().reverse();
+    let (status, edited) = send_json(
+        &app,
+        Method::POST,
+        &format!("{path}/revisions"),
+        &operator,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert_eq!(&edited["vendor"]["contacts"][1]["recordId"], target);
+
+    let (status, dsr) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,"memberId":"operator","requestId":"vendor-dsr",
+            "receivedOn":"2026-03-10","intakeChannel":"email","processingRole":"controller",
+            "requesterType":"employee","requestTypes":["erasure"],"summary":"Erase vendor contact",
+            "ownerMemberId":"operator"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dsr}");
+    let dsr_id = dsr["request"]["id"].as_str().unwrap();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"erase-contact",
+            "targets":[{"evidenceClass":"people_records","recordId":target}]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(&erased["tombstones"][0]["recordId"], target);
+    for url in [
+        "/api/vendors".to_owned(),
+        path.clone(),
+        format!("{path}/revisions"),
+    ] {
+        let (status, result) = send_json(&app, Method::GET, &url, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{result}");
+        assert!(!result.to_string().contains("alex@example.invalid"));
+        assert!(result.to_string().contains("Sam"));
+    }
+
+    // A live contact that predates the rule by more than its entire window stays live.
+    sqlx::query(
+        "UPDATE vendor_contacts SET recorded_at = statement_timestamp() - interval '120 days'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rule = |days: i32| {
+        json!({
+            "workspaceId":workspace,"memberId":"operator","retentionDays":days
+        })
+    };
+    let rules_path = "/api/retention/rules/people_records";
+    let (status, result) =
+        send_json(&app, Method::PUT, rules_path, &operator, Some(rule(90))).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    let run = |request: &str| {
+        json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":request,
+            "evidenceClass":"people_records"
+        })
+    };
+    let (status, result) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(run("live-contact")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    assert_eq!(result["deletedCount"], 0);
+    assert_contact_clock(&pool, &workspace, None).await;
+
+    // Offboarding starts the clock at the transition, even with a backdated end date.
+    let (status, ended) = send_json(
+        &app,
+        Method::POST,
+        &format!("{path}/offboarding"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId":"operator", "requestId":"end-contact",
+            "expectedRevision":2, "endedOn":"2025-01-01","dataDisposition":"deleted",
+            "confirmation":"Deletion confirmed"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{ended}");
+    assert_contact_clock(&pool, &workspace, Some(90)).await;
+    let (status, reopened) = send_json(
+        &app,
+        Method::POST,
+        &format!("{path}/reopen"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId":"operator","requestId":"reopen-contact",
+            "expectedRevision":3,"reason":"Renewed contract"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reopened}");
+    assert_eq!(&reopened["vendor"]["contacts"][0]["recordId"], other);
+    assert_contact_clock(&pool, &workspace, None).await;
+
+    let revisions = format!("{path}/revisions");
+    for (revision, contacts, days) in [
+        (4, json!([]), Some(90)),
+        (5, json!([{"name":"Sam","phone":"123"}]), None),
+        (6, json!([]), Some(90)),
+    ] {
+        body["requestId"] = json!(format!("contact-list-{revision}"));
+        body["expectedRevision"] = json!(revision);
+        body["contacts"] = contacts;
+        let (status, result) = send_json(
+            &app,
+            Method::POST,
+            &revisions,
+            &operator,
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{result}");
+        if days.is_none() {
+            assert_eq!(&result["vendor"]["contacts"][0]["recordId"], other);
+        }
+        assert_contact_clock(&pool, &workspace, days).await;
+    }
+
+    // Shortening the rule makes a contact removed 60 days ago eligible.
+    sqlx::query(
+        "UPDATE vendor_contacts SET inactive_at = statement_timestamp() - interval '60 days'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, result) =
+        send_json(&app, Method::PUT, rules_path, &operator, Some(rule(30))).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    let (status, result) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(run("expire-contact")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{result}");
+    assert_eq!(&result["tombstones"][0]["recordId"], other);
+    let (status, detail) = send_json(&app, Method::GET, &path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["vendor"]["contacts"], json!([]));
+    let history = detail["revisions"].as_array().unwrap();
+    assert_eq!(history.len(), 7);
+    assert!(
+        history
+            .iter()
+            .all(|revision| revision["contacts"] == json!([]))
+    );
+}
+
+async fn assert_contact_clock(pool: &PgPool, workspace: &str, days: Option<i32>) {
+    let valid: bool = sqlx::query_scalar(
+        "SELECT CASE WHEN $2::integer IS NULL THEN inactive_at IS NULL AND retention_due_at IS NULL
+                ELSE inactive_at > statement_timestamp() - interval '1 day'
+                    AND retention_due_at = inactive_at + make_interval(days => $2)
+                END FROM vendor_contacts WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .bind(days)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert!(valid, "expected contact retention window {days:?}");
+}
+
+/// Reconciles the Google Workspace accounts a complete sync listed at `at`: provider ID, primary
+/// email, full name.
+async fn sync_inventory_accounts(
+    pool: &PgPool,
+    workspace: &str,
+    at: DateTime<Utc>,
+    accounts: &[(&str, &str, &str)],
+) {
+    use open_compliance_connectors::{
+        asset_inventory::{self, Kind, Observed, Source},
+        connector_contract::Provider,
+    };
+    let listing: Vec<Observed> = accounts
+        .iter()
+        .map(|(id, email, full_name)| Observed {
+            provider_id: (*id).into(),
+            name: (*email).into(),
+            details: json!({ "fullName": full_name, "orgUnit": "/Sales" })
+                .as_object()
+                .cloned()
+                .unwrap(),
+        })
+        .collect();
+    let mut tx = pool.begin().await.unwrap();
+    asset_inventory::reconcile(
+        &mut tx,
+        workspace,
+        Source {
+            provider: Provider::GoogleWorkspace,
+            source: "C1",
+            kind: Kind::Account,
+        },
+        at,
+        Some(&listing),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// How many rows of the asset inventory, or entries of its history, still name `text`.
+async fn inventory_rows_naming(pool: &PgPool, workspace: &str, text: &str) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT
+             (SELECT count(*) FROM assets
+              WHERE workspace_id = $1 AND (name ILIKE '%' || $2 || '%'
+                                           OR details::text ILIKE '%' || $2 || '%')),
+             (SELECT count(*) FROM asset_events
+              WHERE workspace_id = $1 AND (before::text ILIKE '%' || $2 || '%'
+                                           OR after::text ILIKE '%' || $2 || '%'))",
+    )
+    .bind(workspace)
+    .bind(text)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn inventory_accounts_are_people_records_that_retention_and_erasure_delete() {
+    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let pool = test_pool().await;
+    let (_dir, _store, app) = build_signed_app(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in_as(&pool, &app, &workspace, "operator", Role::Operator, &[]).await;
+
+    // Jane left 40 days ago: the last sync that listed her ran then. Omar is listed today, under
+    // a new name, so his history repeats both names.
+    let now = Utc::now();
+    sync_inventory_accounts(
+        &pool,
+        &workspace,
+        now - chrono::Duration::days(40),
+        &[
+            ("u-jane", "jane@northwind.example", "Jane Doe"),
+            ("u-omar", "omar@northwind.example", "Omar Ali"),
+        ],
+    )
+    .await;
+    sync_inventory_accounts(
+        &pool,
+        &workspace,
+        now,
+        &[("u-omar", "omar@northwind.example", "Omar Ali-Khan")],
+    )
+    .await;
+    // A device is not a people record.
+    {
+        use open_compliance_connectors::{
+            asset_inventory::{self, Kind, Observed, Source},
+            connector_contract::Provider,
+        };
+        let mut tx = pool.begin().await.unwrap();
+        asset_inventory::reconcile(
+            &mut tx,
+            &workspace,
+            Source {
+                provider: Provider::Fleet,
+                source: "",
+                kind: Kind::Device,
+            },
+            now - chrono::Duration::days(40),
+            Some(&[Observed {
+                provider_id: "d-1".into(),
+                name: "build-mac-mini".into(),
+                details: serde_json::Map::new(),
+            }]),
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let id_of = |provider_id: &'static str| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM assets WHERE workspace_id = $1 AND provider_id = $2",
+            )
+            .bind(&workspace)
+            .bind(provider_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let jane = id_of("u-jane").await;
+    let omar = id_of("u-omar").await;
+    let jane_record = format!("account_asset:{jane}");
+    let omar_record = format!("account_asset:{omar}");
+    assert_eq!(
+        inventory_rows_naming(&pool, &workspace, "jane").await,
+        (1, 1)
+    );
+    assert_eq!(
+        inventory_rows_naming(&pool, &workspace, "Omar Ali").await.1,
+        2
+    );
+
+    // A 30-day people_records rule dates both accounts from when a sync last listed them, and
+    // nothing else in the inventory.
+    let (status, rule) = send_json(
+        &app,
+        Method::PUT,
+        "/api/retention/rules/people_records",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "retentionDays": 30,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rule}");
+    assert_eq!(rule["updatedRecordCount"], 2, "{rule}");
+    assert_eq!(rule["rule"]["recordCount"], 2, "{rule}");
+    let device_due: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT retention_due_at FROM assets WHERE workspace_id = $1 AND kind = 'device'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(device_due, None);
+
+    // Only Jane's account is due, and a retention run deletes it with its history.
+    let (status, preview) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/preview?evidenceClass=people_records",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let eligible: BTreeSet<&str> = preview["eligible"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["recordId"].as_str())
+        .collect();
+    assert_eq!(
+        eligible,
+        BTreeSet::from([jane_record.as_str()]),
+        "{preview}"
+    );
+    let (status, run) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/run",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "asset-retention-run-1",
+            "evidenceClass": "people_records",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{run}");
+    assert_eq!(run["deletedCount"], 1, "{run}");
+    assert_eq!(run["tombstones"][0]["recordId"], jane_record, "{run}");
+    let (status, accounts) = send_json(
+        &app,
+        Method::GET,
+        "/api/assets?kind=account",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{accounts}");
+    let names: Vec<&str> = accounts["assets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|asset| asset["name"].as_str())
+        .collect();
+    assert_eq!(names, vec!["omar@northwind.example"], "{accounts}");
+    let (status, _) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/assets/{jane}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        inventory_rows_naming(&pool, &workspace, "jane").await,
+        (0, 0)
+    );
+
+    // A data subject erasure deletes Omar's account and both of his names from its history.
+    let (status, dsr) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "asset-dsr-1",
+            "receivedOn": "2026-03-10",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "employee",
+            "requestTypes": ["erasure"],
+            "summary": "Erase an inventory account",
+            "ownerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{dsr}");
+    let dsr_id = dsr["request"]["id"].as_str().unwrap().to_owned();
+    let (status, erased) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/data-subject-requests/{dsr_id}/erasure/execute"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "asset-dsr-exec-1",
+            "targets": [{ "evidenceClass": "people_records", "recordId": omar_record }],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    assert_eq!(erased["tombstones"][0]["recordId"], omar_record, "{erased}");
+    assert_eq!(
+        erased["tombstones"][0]["deletionTrigger"], "dsr_erasure",
+        "{erased}"
+    );
+    let (status, after) = send_json(&app, Method::GET, "/api/assets", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    let kinds: Vec<&str> = after["assets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|asset| asset["kind"].as_str())
+        .collect();
+    assert_eq!(kinds, vec!["device"], "{after}");
+    assert_eq!(after["counts"]["accounts"], 0, "{after}");
+    let (status, _) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/assets/{omar}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        inventory_rows_naming(&pool, &workspace, "omar").await,
+        (0, 0)
+    );
+
+    // A later sync that still lists Omar records him as a new account, dated under the rule.
+    sync_inventory_accounts(
+        &pool,
+        &workspace,
+        Utc::now(),
+        &[("u-omar", "omar@northwind.example", "Omar Ali-Khan")],
+    )
+    .await;
+    let due: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT retention_due_at FROM assets WHERE workspace_id = $1 AND provider_id = 'u-omar'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(due.is_some_and(|due| due > Utc::now()));
+}

@@ -1,0 +1,197 @@
+{
+  "formatVersion": 2,
+  "framework": "ca-pipeda",
+  "name": "PIPEDA",
+  "edition": "2025-03-04",
+  "sourceEdition": "Personal Information Protection and Electronic Documents Act, S.C. 2000, c. 5, amended March 4, 2025",
+  "sourceNote": "Canada, Part 1 and Schedule 1. Check whether the activity falls within sections 4 and 4.01 and any provincial exemption under section 26(2)(b). Schedule 1 recommendations remain guidance under section 5(2). See https://laws-lois.justice.gc.ca/eng/acts/P-8.6/ and the Breach of Security Safeguards Regulations at https://laws-lois.justice.gc.ca/eng/regulations/SOR-2018-64/.",
+  "licenceNote": "Original summaries of selected federal privacy duties. Section references point to the official Canadian legislation. No text from the CSA model code is reproduced.",
+  "requirements": [
+    {
+      "identifier": "S1",
+      "title": "Managing personal information"
+    },
+    {
+      "identifier": "4.1",
+      "title": "Assign responsibility for privacy",
+      "parent": "S1",
+      "description": "Schedule 1, 4.1–4.1.2. Designate who oversees compliance and tell people who that is on request. Keep responsibility clear when colleagues carry out privacy tasks."
+    },
+    {
+      "identifier": "4.1.3",
+      "title": "Protect information sent to processors",
+      "parent": "S1",
+      "description": "Schedule 1, 4.1.3. Use contracts or other arrangements to give information comparable protection while another party processes it for you."
+    },
+    {
+      "identifier": "4.1.4",
+      "title": "Put privacy procedures into practice",
+      "parent": "S1",
+      "description": "Schedule 1, 4.1.4. Establish procedures for handling information, complaints and inquiries. Train staff and prepare materials that explain your practices."
+    },
+    {
+      "identifier": "4.2",
+      "title": "Explain why each item is needed",
+      "parent": "S1",
+      "description": "Schedule 1, 4.2. Record the purposes before or during collection. Tell the person what you intend to do and identify any new purpose before using the information for it."
+    },
+    {
+      "identifier": "4.3",
+      "title": "Obtain consent people can understand",
+      "parent": "S1",
+      "description": "Schedule 1, 4.3 and section 6.1. Unless an exception applies, obtain consent for collection, use and disclosure. Explain the nature, purpose and consequences in terms the intended audience can understand. Match the form of consent to sensitivity and reasonable expectations."
+    },
+    {
+      "identifier": "4.3.3",
+      "title": "Keep optional uses optional",
+      "parent": "S1",
+      "description": "Schedule 1, 4.3.3. When providing a product or service, require consent only for handling information needed for the stated legitimate purposes."
+    },
+    {
+      "identifier": "4.3.8",
+      "title": "Allow people to withdraw consent",
+      "parent": "S1",
+      "description": "Schedule 1, 4.3.8. Explain what withdrawal will mean and honour it with reasonable notice, subject to legal and contractual limits."
+    },
+    {
+      "identifier": "4.4",
+      "title": "Collect only what serves the stated purpose",
+      "parent": "S1",
+      "description": "Schedule 1, 4.4. Limit both the kinds and amount of information gathered. Use fair, lawful collection methods and avoid misleading people."
+    },
+    {
+      "identifier": "4.5",
+      "title": "Limit later use and sharing",
+      "parent": "S1",
+      "description": "Schedule 1, 4.5. Check each use and disclosure against the original purposes. Obtain fresh consent for a different purpose unless the law permits it without consent."
+    },
+    {
+      "identifier": "4.5.2",
+      "title": "Set retention periods and dispose of old records",
+      "parent": "S1",
+      "description": "Schedule 1, 4.5, 4.5.2 and 4.5.3. Keep information only while needed. Give people time to access records used to decide matters about them. Set disposal procedures for records that can be erased, destroyed or anonymized."
+    },
+    {
+      "identifier": "4.6",
+      "title": "Keep records fit for their use",
+      "parent": "S1",
+      "description": "Schedule 1, 4.6. Check accuracy, completeness and currency in light of the decision or service involved. Avoid routine updates that serve no purpose."
+    },
+    {
+      "identifier": "4.7",
+      "title": "Match protection to sensitivity",
+      "parent": "S1",
+      "description": "Schedule 1, 4.7–4.7.3. Guard paper and digital records against loss, theft, unauthorized access, copying, alteration, use and disclosure. Choose physical, organizational and technical measures appropriate to the information."
+    },
+    {
+      "identifier": "4.7.4",
+      "title": "Prevent exposure during handling and disposal",
+      "parent": "S1",
+      "description": "Schedule 1, 4.7.4–4.7.5. Make staff aware of confidentiality duties and prevent unauthorized access when discarding or destroying records."
+    },
+    {
+      "identifier": "4.8",
+      "title": "Publish accessible privacy information",
+      "parent": "S1",
+      "description": "Schedule 1, 4.8. Make it easy to find privacy contacts, access instructions, the types of information held, their uses and what is shared with related organizations."
+    },
+    {
+      "identifier": "4.9",
+      "title": "Account for information held and shared",
+      "parent": "S1",
+      "description": "Schedule 1, 4.9 and section 9. On request, confirm what you hold, provide understandable access and explain uses and third-party disclosures, subject to statutory restrictions."
+    },
+    {
+      "identifier": "4.9.5",
+      "title": "Correct errors and record disputes",
+      "parent": "S1",
+      "description": "Schedule 1, 4.9.5–4.9.6. Correct demonstrated inaccuracies or omissions. Record unresolved challenges and, where appropriate, pass corrections or disputes to recipients."
+    },
+    {
+      "identifier": "4.10",
+      "title": "Investigate privacy complaints",
+      "parent": "S1",
+      "description": "Schedule 1, 4.10. Explain how to challenge compliance, provide an accessible complaint process, investigate complaints and remedy substantiated problems, including changes to procedures."
+    },
+    {
+      "identifier": "S2",
+      "title": "Statutory limits and access requests"
+    },
+    {
+      "identifier": "5(3)",
+      "title": "Assess whether the purpose is appropriate",
+      "parent": "S2",
+      "description": "Section 5(3). Even with consent, collect, use or disclose information only for purposes a reasonable person would find appropriate in the circumstances."
+    },
+    {
+      "identifier": "7",
+      "title": "Check the precise exception to consent",
+      "parent": "S2",
+      "description": "Sections 7–7.4. Match the proposed activity to a specific exception and satisfy its conditions. Permission to collect information does not by itself authorize later disclosure."
+    },
+    {
+      "identifier": "7.2",
+      "title": "Restrict information shared in a business transaction",
+      "parent": "S2",
+      "description": "Section 7.2. When relying on this exception, agree on permitted uses and safeguards, limit transfers to necessary information and arrange return or destruction if the deal fails. After completion, meet the continuing conditions and ensure one party informs affected people within a reasonable time."
+    },
+    {
+      "identifier": "8",
+      "title": "Help people submit requests and respond on time",
+      "parent": "S2",
+      "description": "Section 8(1)–(5). Assist people who need help preparing a written request. Respond promptly within 30 days of receipt. Extend only on statutory grounds and send the new deadline, reasons and complaint rights within the initial notice period."
+    },
+    {
+      "identifier": "8(6)",
+      "title": "Agree costs in advance",
+      "parent": "S2",
+      "description": "Section 8(6). Before charging for a response, give an approximate cost and wait for confirmation that the person wants to proceed."
+    },
+    {
+      "identifier": "8(7)",
+      "title": "Explain refusals and preserve records",
+      "parent": "S2",
+      "description": "Section 8(7)–(8). Give written reasons and available avenues of recourse for refusals, subject to applicable disclosure restrictions. Preserve requested records until the person can exhaust those avenues."
+    },
+    {
+      "identifier": "9",
+      "title": "Separate restricted material from releasable records",
+      "parent": "S2",
+      "description": "Section 9. Check mandatory and discretionary grounds for withholding information, including third-party privacy. Remove protected portions and release the balance where required. Observe special consultation and secrecy rules for government disclosures."
+    },
+    {
+      "identifier": "10",
+      "title": "Provide access in an accessible format",
+      "parent": "S2",
+      "description": "Section 10. When a person with a sensory disability requests an alternative format, supply it if available or if conversion is reasonable and necessary for them to exercise their rights."
+    },
+    {
+      "identifier": "S3",
+      "title": "Responding to breaches"
+    },
+    {
+      "identifier": "10.1(1)",
+      "title": "Assess harm and report qualifying breaches",
+      "parent": "S3",
+      "description": "Section 10.1(1)–(2), (7)–(8) and Regulations, section 2. Consider sensitivity and likelihood of misuse. If there is a real risk of significant harm, send the Commissioner the prescribed written report as soon as feasible after determining a breach occurred."
+    },
+    {
+      "identifier": "10.1(3)",
+      "title": "Warn affected people promptly",
+      "parent": "S3",
+      "description": "Section 10.1(3)–(6) and Regulations, sections 3–5. When there is a real risk of significant harm, notify affected people as soon as feasible unless legally prohibited. Explain what happened, what was involved, protective steps and who can help. Use direct notice unless indirect notice is permitted."
+    },
+    {
+      "identifier": "10.2",
+      "title": "Alert others who can reduce harm",
+      "parent": "S3",
+      "description": "Section 10.2. When notifying a person, also alert organizations or government bodies that could help reduce the risk or harm, or when otherwise prescribed. Limit disclosures without consent under this provision to that purpose."
+    },
+    {
+      "identifier": "10.3",
+      "title": "Keep a record of every breach",
+      "parent": "S3",
+      "description": "Section 10.3 and Regulations, section 6. Record every breach involving information under your control, including those below the reporting threshold. Keep enough detail to assess compliance for 24 months after determining the breach occurred and provide records to the Commissioner on request."
+    }
+  ]
+}

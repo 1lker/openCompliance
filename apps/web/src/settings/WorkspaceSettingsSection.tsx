@@ -8,16 +8,17 @@ import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, InlineRow, SettingRow, SettingRows } from "../ui/layout";
 import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
+import { MessageTemplateRegister } from "./MessageTemplateRegister";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
+import AiDraftingSettings from "./AiDraftingSettings";
 import RolesSection from "./RolesSection";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import { useWorkspaceRead } from "./workspaceReads";
 
 /**
- * Workspace identity and sign-in policy summary hosted above Setup check on `/settings/workspace` (IAN-601,
- * IAN-731). An administrator names the workspace here; the sign-in method is set by the server. The loading
- * skeleton matches single-line body height so the page never shifts layout as `/api/authentication` resolves.
+ * An administrator names the workspace here. The server sets the sign-in method.
+ * The loading skeleton matches the row height while authentication resolves.
  */
 export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
   const { isExampleWorkspace } = useExampleIdentity(access);
@@ -83,6 +84,10 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
         </SettingRows>
       </ContentStack>
+      <AiDraftingSettings access={access} />
+      {access.workspaceId !== "demo" && meets(access, "workspace_administration:workspace") && (
+        <MessageTemplateRegister access={access} />
+      )}
       {nameDialog}
       {access.capabilities && meets(access, "workspace_administration:workspace") && <RolesSection access={access} />}
     </>

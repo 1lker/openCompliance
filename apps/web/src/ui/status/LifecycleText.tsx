@@ -165,6 +165,19 @@ export const LIFECYCLES = {
     removal_open: attention("Removal open"),
     removed: done("Removed"),
   },
+  asset: {
+    active: on("Active"),
+    not_seen: attention("Not seen"),
+    removed: attention("Removed"),
+    retired: plain("Retired"),
+  },
+  questionnaire: { open: progress("Open"), overdue: attention("Overdue"), completed: done("Completed") },
+  questionnaire_question: {
+    open: plain("Unanswered"),
+    suggested: progress("Suggested"),
+    drafted: progress("Draft"),
+    approved: done("Approved"),
+  },
   repository: {
     selected: on("Selected"),
     out_of_scope: plain("Out of scope"),
@@ -457,6 +470,12 @@ export const LIFECYCLES = {
   },
   hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
   directory_person: { active: on("Active"), left: plain("Left"), excluded: plain("Excluded") },
+  offboarding_checklist: {
+    on_time: done("On time"),
+    late: failure("Late"),
+    open: progress("Open"),
+    overdue: attention("Overdue"),
+  },
   offboarding: {
     on_time: done("Removed on time"),
     late: failure("Removed late"),

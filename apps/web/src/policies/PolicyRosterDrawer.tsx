@@ -1,5 +1,4 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -12,7 +11,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
+import { ContentStack, EmptyState, Facts, InlineFacts, InlineRow, ItemLines, PageFailure, RegisterTable } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
@@ -351,11 +350,12 @@ export default function PolicyRosterDrawer({
         <PeekBlock title={`Recipients (${roster.rows.length})`} actions={exportActions}>
           {roster.rows.length === 0 ? (
             <EmptyState
-              isCompact
-              headingLevel={3}
-              title="No recipients on this date"
-              description="No distribution round or direct assignment was recorded for this version on or before the selected date."
-            />
+              variant="first-use"
+              placement="region"
+              hint="No distribution round or direct assignment was recorded for this version on or before the selected date."
+            >
+              No recipients on this date
+            </EmptyState>
           ) : (
             <RegisterTable
               kind="log"

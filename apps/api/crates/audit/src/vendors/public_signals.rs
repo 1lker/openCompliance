@@ -6,7 +6,7 @@
 //! Reading reaches the network, so the writing handlers read with no transaction open and check
 //! the member again in the transaction that stores the result.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use axum::{
     Extension, Json,
@@ -259,6 +259,102 @@ async fn respond(
     })
 }
 
+/// How long recording a review waits for a domain read: well under the browser's 10-second
+/// request timeout, so a vendor host that does not answer never fails the review. A read that
+/// takes longer is dropped and the review keeps the stored read, whose time shows its age.
+const REVIEW_READ_BUDGET: Duration = Duration::from_secs(4);
+
+/// Reads again, with no transaction open, every domain of `listed` not read in the last minute.
+/// With a `budget`, a read that does not finish within it is left out.
+async fn read_due(
+    reader: &Arc<dyn PublicSignalReader>,
+    listed: Vec<VendorSignalDomain>,
+    budget: Option<Duration>,
+) -> HashMap<String, DomainSignals> {
+    let now = Utc::now();
+    let due = listed
+        .into_iter()
+        .filter(|domain| {
+            domain
+                .signals
+                .as_ref()
+                .is_none_or(|signals| now - signals.read_at >= REREAD_AFTER)
+        })
+        .map(|domain| domain.domain);
+    join_all(due.map(|domain| {
+        let reader = Arc::clone(reader);
+        async move {
+            let signals = match budget {
+                Some(budget) => tokio::time::timeout(budget, reader.read(&domain))
+                    .await
+                    .ok()?,
+                None => reader.read(&domain).await,
+            };
+            Some((domain, signals))
+        }
+    }))
+    .await
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// Stores `reads` for the vendor. A domain removed while it was read is not listed again: the
+/// update finds no row.
+pub(super) async fn store_reads(
+    connection: &mut PgConnection,
+    workspace: &str,
+    vendor_id: i64,
+    reads: &HashMap<String, DomainSignals>,
+) -> Result<(), AppError> {
+    for (domain, signals) in reads {
+        store_read(connection, workspace, vendor_id, domain, signals).await?;
+    }
+    Ok(())
+}
+
+/// The vendor's listed domains, in the transaction that checks a review before its reads.
+pub(super) async fn listed(
+    connection: &mut PgConnection,
+    workspace: &str,
+    vendor_id: i64,
+) -> Result<Vec<VendorSignalDomain>, AppError> {
+    domains(connection, workspace, vendor_id).await
+}
+
+/// Before a review is recorded, with no transaction open: the domains of `listed` not read in
+/// the last minute, read again so the review keeps fresh signals, each within
+/// [`REVIEW_READ_BUDGET`].
+pub(super) async fn read_for_review(
+    reader: &Arc<dyn PublicSignalReader>,
+    listed: Vec<VendorSignalDomain>,
+) -> HashMap<String, DomainSignals> {
+    read_due(reader, listed, Some(REVIEW_READ_BUDGET)).await
+}
+
+/// SQL for what a review records of the public signals of the vendor at `vendor` (as
+/// [`summary_sql`] takes it): the summary with the time the oldest listed domain was read, as
+/// JSON, or NULL while the vendor lists no domain.
+pub(crate) fn review_snapshot_sql(vendor: &str) -> String {
+    format!(
+        "({summary} || jsonb_build_object('readAt', (
+            SELECT min(d.read_at) FROM vendor_signal_domains d
+            WHERE (d.workspace_id,d.vendor_id)=({vendor}.workspace_id,{vendor}.vendor_id))))",
+        summary = summary_sql(vendor),
+    )
+}
+
+/// What the vendor's public signals showed when a review was recorded.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSignals {
+    pub met: i32,
+    pub total: i32,
+    /// When the oldest listed domain was last read; null when one had never been read.
+    #[schema(required = true)]
+    pub read_at: Option<DateTime<Utc>>,
+}
+
 async fn store_read(
     connection: &mut PgConnection,
     workspace: &str,
@@ -500,27 +596,7 @@ pub async fn read_again(
         .await
         .map_err(errors::database_unavailable)?;
 
-    let now = Utc::now();
-    let due: Vec<String> = listed
-        .into_iter()
-        .filter(|domain| {
-            domain
-                .signals
-                .as_ref()
-                .is_none_or(|signals| now - signals.read_at >= REREAD_AFTER)
-        })
-        .map(|domain| domain.domain)
-        .collect();
-    let reads: HashMap<String, DomainSignals> = join_all(due.into_iter().map(|domain| {
-        let reader = Arc::clone(&reader);
-        async move {
-            let signals = reader.read(&domain).await;
-            (domain, signals)
-        }
-    }))
-    .await
-    .into_iter()
-    .collect();
+    let reads = read_due(&reader, listed, None).await;
 
     let mut tx = state
         .pool
@@ -532,10 +608,7 @@ pub async fn read_again(
     if scope.status == VendorStatus::Ended {
         return Err(conflict(ErrorCode::VendorEnded));
     }
-    // A domain removed while it was read is not listed again: the update finds no row.
-    for (domain, signals) in &reads {
-        store_read(&mut tx, &member.workspace_id, vendor_id, domain, signals).await?;
-    }
+    store_reads(&mut tx, &member.workspace_id, vendor_id, &reads).await?;
     let response = respond(&mut tx, member, vendor_id, scope.trust_page).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))

@@ -1,4 +1,3 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -10,7 +9,7 @@ import { useState } from "react";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { Actions, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, EmptyState, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -162,13 +161,14 @@ export function GitlabProjectsRegion({
     >
       {projects.length === 0 ? (
         <EmptyState
-          headingLevel={3}
-          isCompact
-          title="No projects discovered yet"
-          description={connected
+          variant="first-use"
+          placement="region"
+          hint={connected
             ? "Verify the GitLab connection from the connection menu to list projects visible to the server token."
             : "Connect GitLab to discover groups and projects visible to the server token."}
-        />
+        >
+          No projects discovered yet
+        </EmptyState>
       ) : (
         <>
           <Facts placement="page" aria-label="Project scope summary">

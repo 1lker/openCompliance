@@ -1,4 +1,3 @@
-import { Code } from "@astryxdesign/core/Code";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,6 +8,7 @@ import {
   type ReportedCoverage,
 } from "./prowlerEvidenceTransport";
 import type { PreparedProwlerPayload } from "./useControlProwlerEvidence";
+import { MachineText } from "../ui/layout";
 
 export default function ProwlerEvidenceForm({
   revision,
@@ -58,8 +58,8 @@ export default function ProwlerEvidenceForm({
       error={submitError || undefined}
     >
       <Text as="p" color="secondary">
-        Configured AWS account <Code size="inherit">{configuredAccountId}</Code> · Prowler{" "}
-        {PROWLER_SCANNER_VERSION_RANGE} <Code size="inherit">{PROWLER_CHECK_ID}</Code>
+        Configured AWS account <MachineText as="span" color="secondary">{configuredAccountId}</MachineText> · Prowler{" "}
+        {PROWLER_SCANNER_VERSION_RANGE} <MachineText as="span" color="secondary">{PROWLER_CHECK_ID}</MachineText>
       </Text>
       <FileInput
         label="Prowler JSON-OCSF report file"

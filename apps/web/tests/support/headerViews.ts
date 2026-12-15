@@ -1444,6 +1444,9 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   const ok = (pathname: string, json: unknown) => replies.set(pathname, { json });
   const connPath = (pattern: string) => pattern.replace(/^\*\*/, "");
 
+  ok("/api/ai-drafting/settings", {
+    access: operator, enabled: false, model: "", baseUrl: "", version: 0, hasKey: false,
+  });
   ok("/api/authentication", { oidc: false });
   ok("/api/session", operator);
   // A workspace that is not an example has no roster.
@@ -1462,6 +1465,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     ["/api/program/scope", { entries: [], nextBefore: null }],
     ["/api/program/applicability-statements", { statements: [], nextBefore: null }],
     ["/api/program/policies", { policies: [], nextBefore: null }],
+    ["/api/program/profile", { profile: null }],
     ["/api/program/policies/required", { required: [], notAdopted: [], nextAfter: null }],
     ["/api/program/policies/templates", { sourceNote: "", licenceNote: "", templates: [] }],
     ["/api/starter-controls", { version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] }],
@@ -1632,6 +1636,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     }],
   ];
   for (const [path, body] of pages) ok(path, { access: operator, ...body });
+  ok("/api/external-findings/message-templates", []);
   ok("/api/workspace/setup-check", {
     access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, probes, nextStep: "open_github_connection",
   });

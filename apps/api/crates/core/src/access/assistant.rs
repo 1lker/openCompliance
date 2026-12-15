@@ -48,6 +48,11 @@ pub(super) fn current() -> Option<Assistant> {
     ASSISTANT.try_with(Clone::clone).ok()
 }
 
+/// Whether a read is running with an MCP token instead of a browser session.
+pub fn is_token_read() -> bool {
+    ASSISTANT.try_with(|_| ()).is_ok()
+}
+
 /// Refuses an assistant on a route that changes state.
 pub(super) fn refuse_write(write: bool) -> Result<(), AppError> {
     if write && current().is_some() {

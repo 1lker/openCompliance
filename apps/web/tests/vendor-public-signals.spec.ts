@@ -229,3 +229,40 @@ test("the vendor list counts the public signals of a vendor that lists a domain,
   await expect(rows.filter({ hasText: "Ledger Payroll" })).toContainText("2 of 4 signals");
   await expect(rows.filter({ hasText: "Courier Mail" })).not.toContainText("signals");
 });
+
+test("a review shows what the vendor's public signals showed when it was recorded, and one recorded without them shows none", async ({ page }) => {
+  type VendorReview = components["schemas"]["VendorReview"];
+  const review = (id: string, reviewedOn: string, publicSignals: VendorReview["publicSignals"]): VendorReview => ({
+    id,
+    vendorId: vendor.id,
+    vendorRevision: Number(id),
+    reviewedOn,
+    reviewerMemberId: "priya",
+    reviewer: priya,
+    report: null,
+    questionnaire: null,
+    certificate: null,
+    documentsNotShared: 0,
+    decision: "continue",
+    decisionNotes: null,
+    publicSignals,
+    findings: [],
+    recordedAt: `${reviewedOn}T10:00:00Z`,
+  });
+  await routeVendor(page, operator);
+  await page.route(/\/api\/vendors\/9$/, (route) => route.fulfill({
+    json: {
+      ...detail(operator),
+      reviews: [
+        review("5", "2026-11-20", { met: 3, total: 4, readAt: "2026-11-20T09:58:00Z" }),
+        review("4", "2025-11-20", null),
+      ],
+    },
+  }));
+
+  await page.goto(`/vendors?vendor=${vendor.id}&tab=reviews`);
+  const reviews = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /^Review of/ }) });
+  await expect(reviews).toHaveCount(2);
+  await expect(reviews.nth(0).getByText("3 of 4 signals", { exact: false })).toBeVisible();
+  await expect(reviews.nth(1).getByText("of 4 signals", { exact: false })).toHaveCount(0);
+});

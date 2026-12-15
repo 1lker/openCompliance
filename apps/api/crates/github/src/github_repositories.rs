@@ -18,6 +18,7 @@ use sqlx::{PgConnection, types::Json};
 use utoipa::ToSchema;
 
 use crate::{
+    asset_inventory,
     connector_contract::health::HealthState,
     connector_inventory::Health,
     github_inventory::run_health,
@@ -283,7 +284,45 @@ pub(crate) async fn record_listing(
     .bind(workspace)
     .bind(installation.to_string())
     .bind(&listed_ids)
-    .execute(database)
+    .execute(&mut *database)
+    .await?;
+    reconcile_assets(database, workspace, installation, Some(listed)).await
+}
+
+/// Reconciles the installation's repositories in the asset inventory: every repository a
+/// listing returned, or, when the listing failed (`None`), only the note that it did.
+pub(crate) async fn reconcile_assets(
+    database: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+    listed: Option<&[InstalledRepository]>,
+) -> Result<(), sqlx::Error> {
+    let observed: Option<Vec<asset_inventory::Observed>> = listed.map(|listed| {
+        listed
+            .iter()
+            .map(|repository| {
+                let mut details = serde_json::Map::new();
+                details.insert("archived".into(), serde_json::json!(repository.archived));
+                asset_inventory::Observed {
+                    provider_id: repository.id.to_string(),
+                    name: repository.full_name.clone(),
+                    details,
+                }
+            })
+            .collect()
+    });
+    let source = installation.to_string();
+    asset_inventory::reconcile(
+        database,
+        workspace,
+        asset_inventory::Source {
+            provider: crate::connector_contract::Provider::Github,
+            source: &source,
+            kind: asset_inventory::Kind::Repository,
+        },
+        Utc::now(),
+        observed.as_deref(),
+    )
     .await?;
     Ok(())
 }

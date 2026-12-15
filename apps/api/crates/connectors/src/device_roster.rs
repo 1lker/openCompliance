@@ -341,8 +341,9 @@ pub async fn record(
     .bind(stored.as_of)
     .bind(stored.complete)
     .bind(Json(stored))
-    .execute(connection)
+    .execute(&mut *connection)
     .await?;
+    crate::asset_inventory::reconcile_devices(connection, workspace, provider, roster).await?;
     Ok(())
 }
 
@@ -392,10 +393,11 @@ pub async fn record_incomplete(
     .bind(workspace)
     .bind(provider.as_str())
     .bind(as_of)
-    .bind(Json(empty))
+    .bind(Json(&empty))
     .bind(Json(as_of))
-    .execute(connection)
+    .execute(&mut *connection)
     .await?;
+    crate::asset_inventory::reconcile_devices(connection, workspace, provider, &empty).await?;
     Ok(())
 }
 

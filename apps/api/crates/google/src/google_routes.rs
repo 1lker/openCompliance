@@ -846,6 +846,7 @@ async fn complete_run(
             member: &current.member_id,
         },
         &collection,
+        &reading.users,
         &scopes,
         collect::health_after(&collection),
         started_at,

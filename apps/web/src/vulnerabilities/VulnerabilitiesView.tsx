@@ -28,7 +28,6 @@ import { useActionToast } from "../ui/feedback";
 import {
   Actions,
   ContentStack,
-  CursorPagination,
   FilterBar,
   InlineFact,
   InlineFacts,
@@ -49,6 +48,7 @@ import { PageHeaderMenu } from "../ui/PageHeader";
 import { personFact } from "../ui/Person";
 import { OwnerField } from "../ui/people/OwnerField";
 import { SortMenu } from "../ui/SortMenu";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
@@ -80,6 +80,7 @@ import {
   VulnerabilityStatusText,
 } from "./status";
 import { useVulnerabilityStatusToggle } from "./statusToggle";
+import { VULNERABILITY_PAGE_SIZE } from "./transport";
 import type {
   BulkVulnerabilityResult,
   Vulnerability,
@@ -855,11 +856,12 @@ export default function VulnerabilitiesView({
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
               pagination={(route.page > 1 || hasMore) ? (
-                <CursorPagination
+                <Pager
                   label="Vulnerability pages"
                   page={route.page}
+                  pageSize={VULNERABILITY_PAGE_SIZE}
+                  itemCount={rows.length}
                   hasMore={hasMore}
-                  onChange={() => undefined}
                   getPageHref={getPageHref}
                   isDisabled={!list.settled}
                 />

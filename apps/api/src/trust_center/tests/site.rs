@@ -589,3 +589,83 @@ async fn while_the_database_is_down_the_site_answers_503_with_its_own_page_not_t
     );
     assert!(page.contains("<meta name=\"robots\" content=\"noindex, nofollow\" />"));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_site_approves_a_request_from_an_approved_domain_and_emails_its_link() {
+    use std::sync::Arc;
+
+    use open_compliance_core::outbound_mail::Mailer;
+
+    let fx = site_fixture().await;
+    let mailer = Arc::new(super::extras::RecordingMailer::default());
+    let site = crate::route_guard_app::with_mailer(
+        fx.site.clone(),
+        Some(&(Arc::clone(&mailer) as Mailer)),
+    );
+    let uploaded = upload_pdf(
+        &UploadActor {
+            app: &fx.app,
+            workspace: &fx.workspace,
+            member: "priya",
+            cookie: &fx.operator,
+        },
+        "upload-report",
+        "SOC 2",
+        "soc2.pdf",
+        b"%PDF-1.7 synthetic",
+    )
+    .await;
+    let (status, published) = call_json(
+        &fx.app,
+        Method::POST,
+        "/api/trust-center/documents",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace, "memberId": "priya", "requestId": "publish-report",
+            "documentId": uploaded["document"]["id"], "publicTitle": "SOC 2 report",
+            "confirmNonPublicDisclosure": true, "access": "on_request",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{published}");
+    let document = published["document"]["id"].as_str().unwrap().to_owned();
+    let (status, saved) = call_json(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
+            "autoApproveDomains": ["buyer.example"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    let (status, body) = call_json(
+        &site,
+        Method::POST,
+        &format!("/api/public/trust-center/{}/access-requests", fx.workspace),
+        None,
+        Some(json!({
+            "name": "Ana Lopez", "email": "ana@buyer.example", "organisation": "Example Buyer Ltd",
+            "documentIds": [document],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let sent = mailer.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "ana@buyer.example");
+    let status: String = sqlx::query_scalar(
+        "SELECT status FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND requester_email = $2",
+    )
+    .bind(&fx.workspace)
+    .bind("ana@buyer.example")
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(status, "approved");
+}

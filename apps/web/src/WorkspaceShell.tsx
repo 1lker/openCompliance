@@ -381,7 +381,7 @@ export default function WorkspaceShell({
   );
   const inboxUnread = useInboxUnread(access, Boolean(access) && !isRoleRestricted(access!, "inbox"));
   const navGroups = access
-    ? resolveWorkflowNavGroups(access, view, { privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
+    ? resolveWorkflowNavGroups(access, view, { search, privacyActive: privacyActive || rememberedPrivacy, hasPrivacyRecords })
     : [];
   const inbox = access && !isRoleRestricted(access, "inbox") ? {
     key: "inbox",

@@ -15,12 +15,12 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { documentSearch } from "../evidence-documents/route";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import { hrefForViewSearch } from "../routes/paths";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   DetailRegion,
   Facts,
   InlineFact,
@@ -90,7 +90,7 @@ import {
   type ChangeRecordTab,
 } from "./route";
 import type { ChangeEvidenceDocument, ChangeHistoryEvent, ChangeRecord } from "./types";
-import { RecordNotFound } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 
 function renderTimeFact(record: ChangeRecord) {
   if (
@@ -900,9 +900,11 @@ export default function ChangeRecordPage({
                   ))}
                 </Rows>
                 {historyPaginated && (
-                  <CursorPagination
+                  <Pager
                     label="Change history pages"
                     page={historyPage}
+                    pageSize={REGISTER_PAGE_SIZE}
+                    itemCount={historyCount}
                     hasMore={detail.nextHistoryBefore !== null}
                     isDisabled={fetching}
                     onChange={goToHistoryPage}
