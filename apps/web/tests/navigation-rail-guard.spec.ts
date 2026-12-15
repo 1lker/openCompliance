@@ -100,7 +100,7 @@ const CANONICAL_NAV_MAP = [
     id: "program",
     title: "Program",
     isHeaderHidden: false,
-    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "privacy"],
+    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "access-reviews", "internal-audits", "privacy"],
   },
   { id: "audits", title: "Audits", isHeaderHidden: false, items: ["audits", "trust-center"] },
 ] as const;
@@ -119,6 +119,8 @@ const EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY = [
   "Vendors",
   "Incidents",
   "Changes",
+  "Access reviews",
+  "Corrective actions",
   "Audits",
   "Trust Center",
 ];
@@ -137,6 +139,8 @@ const EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY = [
   "Vendors",
   "Incidents",
   "Changes",
+  "Access reviews",
+  "Corrective actions",
   "Privacy",
   "Audits",
   "Trust Center",
@@ -194,12 +198,12 @@ test("workflowNavGroups and pinnedFooterItem match the canonical IAN-601 navigat
 
   const scrollableNoPrivacy = withoutPrivacy.flatMap((group) => group.items.map((item) => item.label));
   expect(scrollableNoPrivacy).toEqual(EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY);
-  expect(scrollableNoPrivacy.length + (pinnedSettings ? 1 : 0)).toBe(16);
+  expect(scrollableNoPrivacy.length + (pinnedSettings ? 1 : 0)).toBe(18);
 
   const withPrivacy = resolveWorkflowNavGroups(fullOperator, "overview", { privacyActive: true });
   const scrollableWithPrivacy = withPrivacy.flatMap((group) => group.items.map((item) => item.label));
   expect(scrollableWithPrivacy).toEqual(EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY);
-  expect(scrollableWithPrivacy.length + (pinnedSettings ? 1 : 0)).toBe(17);
+  expect(scrollableWithPrivacy.length + (pinnedSettings ? 1 : 0)).toBe(19);
 
   const withPrivacyRecords = resolveWorkflowNavGroups(fullOperator, "overview", {
     privacyActive: false,
@@ -231,7 +235,7 @@ test("role and capability subsets preserve exact group order, never expose dead 
   ).toEqual([
     { id: "primary", items: ["My work"] },
     { id: "evidence", items: ["Evidence", "Tests", "Vulnerabilities"] },
-    { id: "program", items: ["Vendors", "Incidents", "Changes", "Privacy"] },
+    { id: "program", items: ["Vendors", "Incidents", "Changes", "Corrective actions", "Privacy"] },
     { id: "audits", items: ["Audits"] },
   ]);
   expect(resolvePinnedSettingsItem(reviewer, "my-work")?.label).toBe("Settings");
@@ -302,7 +306,7 @@ test("role and capability subsets preserve exact group order, never expose dead 
   }
 });
 
-test("live operator rail renders 16 items with Settings pinned above the account dock, and toggles Privacy on GDPR activation", async ({ page }) => {
+test("live operator rail renders 18 items with Settings pinned above the account dock, and toggles Privacy on GDPR activation", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, operator);
 
@@ -332,9 +336,9 @@ test("live operator rail renders 16 items with Settings pinned above the account
 
   const initialLabels = await readRailLinkLabels(page);
   expect(initialLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
-  expect(initialLabels).toHaveLength(16);
+  expect(initialLabels).toHaveLength(18);
 
-  // Activate GDPR on /frameworks -> Privacy immediately appears in the rail (17 items) without reload.
+  // Activate GDPR on /frameworks -> Privacy immediately appears in the rail (19 items) without reload.
   await nav.getByRole("link", { name: "Frameworks", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 
@@ -348,9 +352,9 @@ test("live operator rail renders 16 items with Settings pinned above the account
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeVisible();
   const activeLabels = await readRailLinkLabels(page);
   expect(activeLabels).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_WITH_PRIVACY, "Settings"]);
-  expect(activeLabels).toHaveLength(17);
+  expect(activeLabels).toHaveLength(19);
 
-  // Deactivate GDPR -> Privacy immediately disappears from the rail (back to 16 items) without reload.
+  // Deactivate GDPR -> Privacy immediately disappears from the rail (back to 18 items) without reload.
   await gdprRow.getByRole("button", { name: "Actions for GDPR", exact: true }).click();
   await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
   const deactivateDialog = page.getByRole("alertdialog");
@@ -395,7 +399,7 @@ test("live operator rail renders 16 items with Settings pinned above the account
 });
 
 test(
-  "17-item rail with privacy records keeps the active last item, Settings, and account dock reachable",
+  "19-item rail with privacy records keeps the active last item, Settings, and account dock reachable",
   { tag: "@matrix" },
   async ({ page }) => {
     const viewport = page.viewportSize() ?? { width: 1440, height: 1000 };
@@ -600,6 +604,7 @@ test("live non-operator rails match exact role subsets, with Settings pinned for
     "Vendors",
     "Incidents",
     "Changes",
+    "Corrective actions",
     "Privacy",
     "Audits",
     "Settings",
@@ -607,6 +612,8 @@ test("live non-operator rails match exact role subsets, with Settings pinned for
 
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   await nav.getByRole("link", { name: "Changes", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Corrective actions", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -779,7 +786,7 @@ async function spaNavigate(page: Page, href: string) {
   }, href);
 }
 
-async function mock17ItemDesktopRail(page: Page) {
+async function mock19ItemDesktopRail(page: Page) {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, fullOperator);
 
@@ -866,11 +873,11 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
 }
 
 test(
-  "desktop 17-item rail at 1440x900 keeps 20 px above section labels and fits both audit links without scrolling",
+  "desktop 19-item rail at 1440x900 keeps 20 px above section labels and fits both audit links without scrolling",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await mock17ItemDesktopRail(page);
+    await mock19ItemDesktopRail(page);
 
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
@@ -920,9 +927,9 @@ test(
   },
 );
 
-test("desktop 17-item rail scrolls cleanly with no stranded headings and no floating chip at laptop heights", async ({ page }) => {
+test("desktop 19-item rail scrolls cleanly with no stranded headings and no floating chip at laptop heights", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await mock17ItemDesktopRail(page);
+  await mock19ItemDesktopRail(page);
 
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
@@ -1014,11 +1021,11 @@ test("desktop 17-item rail scrolls cleanly with no stranded headings and no floa
 });
 
 test(
-  "desktop 17-item rail clears scroll fades on aligned active items",
+  "desktop 19-item rail clears scroll fades on aligned active items",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await mock17ItemDesktopRail(page);
+    await mock19ItemDesktopRail(page);
 
     await page.goto("/privacy/requests");
     await expect(page.getByRole("heading", { level: 1, name: "Privacy", exact: true })).toBeVisible();
@@ -1060,11 +1067,11 @@ test(
 );
 
 test(
-  "desktop 17-item rail keeps live overflow cues attached across sidebar collapse",
+  "desktop 19-item rail keeps live overflow cues attached across sidebar collapse",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 560 });
-    await mock17ItemDesktopRail(page);
+    await mock19ItemDesktopRail(page);
 
     await page.goto("/trust-center");
     await expect(page.getByRole("heading", { level: 1, name: "Trust Center", exact: true })).toBeVisible();

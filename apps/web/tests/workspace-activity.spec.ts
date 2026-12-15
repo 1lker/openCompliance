@@ -2149,7 +2149,7 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(rowById("505")).not.toContainText("Audit item");
   await expect(rowById("503").locator('a[href="/audits/internal?section=audits&audit=61"]')).toBeVisible();
   await expect(rowById("502").locator('a[href="/audits/internal?section=reviews&review=62"]')).toBeVisible();
-  await expect(rowById("501").locator('a[href="/audits/internal?section=corrective-actions&nonconformity=63"]'))
+  await expect(rowById("501").locator('a[href="/corrective-actions?nonconformity=63"]'))
     .toBeVisible();
 
   // Gone-incident audit_incident_read renders unlinked Incident ID + No longer exists, zero Audit item, zero dead link.

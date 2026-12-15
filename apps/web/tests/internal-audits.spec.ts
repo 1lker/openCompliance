@@ -1187,7 +1187,7 @@ test("auditor exception noted disposition raises a linked nonconformity and enga
   })]);
   await expect(feedbackSection.getByRole("link", { name: "View nonconformity" })).toHaveAttribute(
     "href",
-    /\/audits\/internal\?nonconformity=44/,
+    "/corrective-actions?nonconformity=44",
   );
 
   // Pin internal audits, management reviews and corrective actions to the engagement.
@@ -1355,7 +1355,7 @@ test("overdue management reviews and corrective actions appear in Overview and M
   );
   await expect(homeQueue.getByRole("link", { name: "Stale admin sessions not revoked within SLA" })).toHaveAttribute(
     "href",
-    "/audits/internal?nonconformity=31",
+    "/corrective-actions?nonconformity=31",
   );
 
   await page.goto("/my-work");
@@ -1366,7 +1366,7 @@ test("overdue management reviews and corrective actions appear in Overview and M
   );
   await expect(overdueRegion.getByRole("link", { name: "Stale admin sessions not revoked within SLA" })).toHaveAttribute(
     "href",
-    "/audits/internal?nonconformity=31",
+    "/corrective-actions?nonconformity=31",
   );
 });
 
@@ -1741,8 +1741,8 @@ test("fails closed on mismatched person payloads or unknown enum values and rend
 
   // Sub-check 1: Every linked corrective action on a finding renders its own link.
   await page.goto("/internal-audits?audit=1&tab=findings");
-  await expect(page.locator('a[href="/audits/internal?nonconformity=401"]')).toBeVisible();
-  await expect(page.locator('a[href="/audits/internal?nonconformity=402"]')).toBeVisible();
+  await expect(page.locator('a[href="/corrective-actions?nonconformity=401"]')).toBeVisible();
+  await expect(page.locator('a[href="/corrective-actions?nonconformity=402"]')).toBeVisible();
 
   // Sub-check 2: Mismatched person payload never displays the mismatched person's name.
   await page.goto("/internal-audits?nonconformity=1");
@@ -2451,7 +2451,7 @@ test("raising and updating a nonconformity linked to an internal audit invalidat
   expect(currentNc).not.toBeNull();
   expect("internalAuditId" in currentNc!).toBe(false);
   const viewActionLink = page.getByRole("link", { name: "Corrective action NC-45" });
-  await expect(viewActionLink).toHaveAttribute("href", "/audits/internal?nonconformity=45");
+  await expect(viewActionLink).toHaveAttribute("href", "/corrective-actions?nonconformity=45");
   expect(auditDetailReads).toBe(2);
 
   // Navigate to the linked nonconformity, update it, and return to verify audit detail refreshes again.
@@ -2685,7 +2685,7 @@ test("assigned owner saves edits to a corrective action that already has a due r
   })]);
 });
 
-test("Audits inner sidebar lists all seven sections and switches governance sections without a stacked switcher", async ({ page }) => {
+test("Audits keeps five sections and Program links to both moved registers", async ({ page }) => {
   await mockBaseWorkspace(page, operator);
   await page.route(/\/api\/internal-audits(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, audits: [], total: 0, nextBefore: null } }));
@@ -2701,7 +2701,7 @@ test("Audits inner sidebar lists all seven sections and switches governance sect
   await expect(auditsNav).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "Internal audit sections" })).toHaveCount(0);
-  await expect(auditsNav.getByRole("link")).toHaveCount(7);
+  await expect(auditsNav.getByRole("link")).toHaveCount(5);
   await expect(auditsNav.getByRole("link", { name: "Audit engagements", exact: true })).toHaveAttribute(
     "href",
     "/audits/engagements",
@@ -2718,18 +2718,10 @@ test("Audits inner sidebar lists all seven sections and switches governance sect
     "href",
     "/audits/internal?section=reviews",
   );
-  await expect(auditsNav.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute(
-    "href",
-    "/audits/internal?section=corrective-actions",
-  );
-  await expect(auditsNav.getByRole("link", { name: "Access reviews", exact: true })).toHaveAttribute(
-    "href",
-    "/audits/access-reviews",
-  );
-  await expect(auditsNav.getByRole("link", { name: "Questionnaires", exact: true })).toHaveAttribute(
-    "href",
-    "/audits/questionnaires",
-  );
+  const actions = page.getByRole("link", { name: "Corrective actions", exact: true });
+  await expect(actions).toHaveAttribute("href", "/corrective-actions");
+  await expect(page.getByRole("link", { name: "Access reviews", exact: true })).toHaveAttribute("href", "/access-reviews");
+  await expect(auditsNav.getByRole("link", { name: "Questionnaires", exact: true })).toHaveAttribute("href", "/audits/questionnaires");
   await expect(auditsNav.getByRole("link", { name: "External findings", exact: true })).toHaveAttribute(
     "href",
     "/audits/findings",
@@ -2740,10 +2732,13 @@ test("Audits inner sidebar lists all seven sections and switches governance sect
   await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
   await expect(auditsNav.getByRole("link", { name: "Management reviews", exact: true })).toHaveAttribute("aria-current", "page");
 
-  await auditsNav.getByRole("link", { name: "Corrective actions", exact: true }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("corrective-actions");
-  await expect(page.getByRole("heading", { level: 1, name: "Audits", exact: true })).toBeVisible();
-  await expect(auditsNav.getByRole("link", { name: "Corrective actions", exact: true })).toHaveAttribute("aria-current", "page");
+  await actions.click();
+  await expect(page).toHaveURL("/corrective-actions");
+  await expect(page.getByRole("heading", { level: 1, name: "Corrective actions", exact: true })).toBeVisible();
+  await expect(actions).toHaveAttribute("aria-current", "page");
+  await expect(auditsNav).toHaveCount(0);
+  await page.goto("/audits/internal?section=corrective-actions&status=open&q=owner");
+  await expect(page).toHaveURL("/corrective-actions?status=open&q=owner");
 });
 
 test("a governance record opened from an engagement links back to it, and every trail names Internal audits", async ({ page }) => {

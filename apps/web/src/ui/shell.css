@@ -254,6 +254,14 @@ dialog.oc-command-menu {
   padding-inline: var(--spacing-2);
 }
 
+/* Keep both Audits links in view on the full desktop rail without shrinking the section gaps. */
+@media (pointer: fine) and (width >= 64rem) and (height > 800px) {
+  .workspace-rail-items:has(a[href="/access-reviews"]):has(a[href="/corrective-actions"]) .workspace-sidebar-link {
+    min-block-size: var(--size-element-sm);
+    padding-block: var(--spacing-1);
+  }
+}
+
 .workspace-rail-nav-scope,
 .workspace-rail-items,
 .workspace-rail-footer {

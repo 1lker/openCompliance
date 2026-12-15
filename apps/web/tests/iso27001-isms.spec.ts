@@ -2491,7 +2491,7 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
   await expect(clausesRegion.getByRole("link", { name: /Internal audits & reviews/ })).toHaveAttribute("href", "/audits/internal");
   await expect(clausesRegion.getByRole("link", { name: /Corrective actions/ })).toHaveAttribute(
     "href",
-    "/audits/internal?section=corrective-actions",
+    "/corrective-actions",
   );
 
   const objectivesTable = page.getByRole("table", { name: "Clause 6.2 ISMS objectives" });

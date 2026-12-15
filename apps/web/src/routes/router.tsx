@@ -27,7 +27,10 @@ import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { GuardedReloadButton } from "./GuardedReloadButton";
 import {
+  correctiveActionsPath,
   homePath,
+  isCorrectiveActionQuery,
+  workspaceHref,
   hrefForViewSearch,
   isKnownLegacyViewSearch,
   isUnknownLegacyViewSearch,
@@ -237,12 +240,28 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("finding", "peek", "tab", "q", "status", "after"),
     ...screenOptions("findings", START_SCREEN_LOADERS["findings"]),
   });
+  const governanceSearch = searchParams("section", "audit", "review", "nonconformity", "peek", "tab", "status", "source", "q", "before", "page", "revision", "engagementId", "new");
+  const loadGovernance = () => import("./screens/InternalAuditsScreen");
   const internalAuditsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["internal-audits"],
-    validateSearch: searchParams("section", "audit", "review", "nonconformity", "peek", "tab", "status", "source", "q", "before", "page", "revision", "engagementId", "new"),
-    ...screenOptions("internal-audits", () => import("./screens/InternalAuditsScreen")),
+    validateSearch: governanceSearch,
+    ...screenOptions("internal-audits", loadGovernance),
+    beforeLoad: (args) => {
+      const query = new URLSearchParams(args.location.searchStr);
+      if (isCorrectiveActionQuery(query)) {
+        throw redirect({ href: workspaceHref("internal-audits", query) + hashSuffix(args.location.hash), replace: true });
+      }
+      guardView("internal-audits")(args);
+    },
   });
+  const correctiveActionsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: correctiveActionsPath,
+    validateSearch: governanceSearch,
+    ...screenOptions("internal-audits", loadGovernance),
+  });
+  const legacyAccessReviewsRoute = legacyRedirectRoute("/audits/access-reviews", viewPaths["access-reviews"]);
   const accessReviewsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["access-reviews"],
@@ -893,6 +912,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       engagementsRoute,
       findingsRoute,
       internalAuditsRoute,
+      correctiveActionsRoute,
+      legacyAccessReviewsRoute,
       accessReviewsRoute,
       questionnairesRoute,
       controlsRoute,
