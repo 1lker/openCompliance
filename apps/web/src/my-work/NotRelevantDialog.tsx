@@ -55,7 +55,6 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
         description="Auditors read this with the task. It stays in the task's record."
         value={justification}
         onChange={setJustification}
-        onBlur={() => setTouched(true)}
         maxLength={TEXT_MAX}
         rows={4}
         hasAutoFocus

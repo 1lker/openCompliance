@@ -150,7 +150,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         value={details}
         onChange={(next) => { setDetails(next); requestId.current = createRequestId(); }}
         maxLength={TEXT_MAX}
-        rows={4}
+        rows={3}
         isOptional
         isDisabled={busy}
         status={submitted && detailsError ? { type: "error", message: detailsError } : undefined}

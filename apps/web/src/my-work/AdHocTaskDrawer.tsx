@@ -169,7 +169,9 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
           {task.details && (
             <MetadataListItem label="Details"><WrittenText>{task.details}</WrittenText></MetadataListItem>
           )}
-          <MetadataListItem label="Created by"><TaskActor person={task.createdBy} at={task.createdAt} /></MetadataListItem>
+          {task.createdBy.id !== task.owner.id && (
+            <MetadataListItem label="Created by"><TaskActor person={task.createdBy} at={task.createdAt} /></MetadataListItem>
+          )}
           {!open && (
             <MetadataListItem label={task.outcome === "not_relevant" ? "Closed by" : "Completed by"}>
               <TaskActor person={task.closedBy} at={task.closedAt} />
@@ -188,7 +190,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
             value={note}
             onChange={setNote}
             maxLength={TEXT_MAX}
-            rows={3}
+            rows={2}
             isOptional
             isDisabled={busy}
             status={submitted && noteError ? { type: "error", message: noteError } : undefined}
