@@ -21364,6 +21364,11 @@ export interface components {
              */
             redactions?: components["schemas"]["HandoffRedactionEntry"][];
             reports: components["schemas"]["HandoffReport"][];
+            /**
+             * @description The audit team's request list as the audit team sees it: each request with its sent
+             *     answers and decisions, and the shared thread. Internal owners, dates and notes stay out.
+             */
+            requests?: components["schemas"]["HandoffAuditRequest"][];
             /** @description Record types restricted to redacted derivatives only at export time. */
             restrictedExportClasses?: components["schemas"]["RestrictedExportClass"][];
             /**
@@ -21381,6 +21386,15 @@ export interface components {
             risks?: components["schemas"]["SelectedRisk"][];
             /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
+        };
+        /**
+         * @description One request as the audit team sees it, for the handoff package: its sent answers with their
+         *     decisions, and the shared thread. Owners, internal dates, unsent answers and the internal
+         *     thread stay out.
+         */
+        HandoffAuditRequest: components["schemas"]["AuditRequest"] & {
+            answers: components["schemas"]["AuditRequestAnswer"][];
+            messages: components["schemas"]["AuditRequestMessage"][];
         };
         HandoffCheck: components["schemas"]["SelectedCheck"] | components["schemas"]["OmittedSelectedCheck"];
         HandoffControl: components["schemas"]["SelectedControl"] & {
@@ -21540,6 +21554,11 @@ export interface components {
             prowlerEvidence: number;
             /** Format: int32 */
             reports: number;
+            /**
+             * Format: int32
+             * @description Requests on the audit team's request list.
+             */
+            requests: number;
             /** Format: int32 */
             riskSnapshots: number;
             /** Format: int32 */

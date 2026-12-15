@@ -1,4 +1,11 @@
+use std::io::Cursor;
+
 use super::*;
+use crate::handoff_package::{
+    format::{HANDOFF_FILE, MANIFEST_FILE},
+    test_support::files,
+    verify::verify,
+};
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
@@ -387,4 +394,66 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
             .iter()
             .all(|request| request["importKey"].is_null())
     );
+
+    // The handoff package carries the request list as the audit team sees it.
+    let root = format!("{ENGAGEMENTS}/{id}");
+    let (status, preview) = call(&app, &format!("{root}/export-preview"), &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["sections"]["requests"], 3, "{preview}");
+    let response = super::send(
+        &app,
+        &format!("{root}/export"),
+        Some(&reviewer),
+        Some(by("reviewer")),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let package = to_bytes(response.into_body(), 64 * 1024 * 1024)
+        .await
+        .unwrap()
+        .to_vec();
+    let (status, history) = call(&app, &format!("{root}/exports"), &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    let fingerprint = history["signingFingerprint"].as_str().unwrap().to_owned();
+    let report = verify(&mut Cursor::new(&package), Some(&fingerprint));
+    assert!(report.passed(), "{}", report.render());
+    let entries = files(&package);
+    let entry = |name: &str| {
+        entries
+            .iter()
+            .find(|(path, _)| path == name)
+            .unwrap_or_else(|| panic!("missing archive entry {name}"))
+            .1
+            .clone()
+    };
+    let manifest: Value = serde_json::from_slice(&entry(MANIFEST_FILE)).unwrap();
+    let section = manifest["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| section["name"] == "requestList")
+        .unwrap();
+    assert_eq!(section["status"], "included", "{section}");
+    let handoff_bytes = entry(HANDOFF_FILE);
+    let handoff: Value = serde_json::from_slice(&handoff_bytes).unwrap();
+    let packaged = handoff["requests"].as_array().unwrap();
+    assert_eq!(packaged.len(), 3, "{packaged:?}");
+    let first = &packaged[0];
+    assert_eq!(first["number"], 1);
+    assert_eq!(first["state"], "accepted");
+    assert_eq!(first["owner"], Value::Null);
+    assert_eq!(first["internalDueOn"], Value::Null);
+    assert_eq!(first["answers"].as_array().unwrap().len(), 2);
+    assert_eq!(first["answers"][0]["decision"], "returned");
+    assert_eq!(first["answers"][1]["decision"], "accepted");
+    assert!(
+        first["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|message| message["thread"] == "shared")
+    );
+    // Internal notes never reach the package.
+    let text = String::from_utf8(handoff_bytes).unwrap();
+    assert!(!text.contains("Pulling the sign-off from the drive"));
 }

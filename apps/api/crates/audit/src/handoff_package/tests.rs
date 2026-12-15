@@ -46,6 +46,7 @@ async fn package(key: &ActiveKey, secret: &SigningSecret, handoff: &[u8]) -> Vec
             redacted: false,
             policy_rosters: false,
             populations: false,
+            requests: false,
             withheld_feedback_attachments: 0,
         },
         handoff.to_vec(),
@@ -313,6 +314,7 @@ async fn exported_with_document() -> (Vec<u8>, String) {
             redacted: false,
             policy_rosters: false,
             populations: false,
+            requests: false,
             withheld_feedback_attachments: 0,
         },
         br#"{"formatVersion":1,"checks":["genuine"]}"#.to_vec(),
@@ -561,6 +563,7 @@ async fn a_manifest_title_with_control_characters_is_printed_escaped() {
             redacted: false,
             policy_rosters: false,
             populations: false,
+            requests: false,
             withheld_feedback_attachments: 0,
         },
         b"{}".to_vec(),
@@ -647,6 +650,7 @@ async fn policy_and_roster_artifacts_verify_offline_and_detect_tampering() {
             redacted: false,
             policy_rosters: true,
             populations: false,
+            requests: false,
             withheld_feedback_attachments: 0,
         },
         br#"{"formatVersion":1}"#.to_vec(),
@@ -739,6 +743,7 @@ fn duplicate_or_reserved_artifact_paths_are_refused() {
         redacted: false,
         policy_rosters: false,
         populations: false,
+        requests: false,
         withheld_feedback_attachments: 0,
     };
     assert!(matches!(
@@ -981,6 +986,7 @@ async fn signed_redacted_package() -> (Vec<u8>, String, ActiveKey, SigningSecret
             redacted: true,
             policy_rosters: false,
             populations: false,
+            requests: false,
             withheld_feedback_attachments: 0,
         },
         serde_json::to_vec(&handoff).unwrap(),
@@ -2050,6 +2056,7 @@ async fn population_files_verify_offline_and_the_digest_must_match() {
                 redacted: false,
                 policy_rosters: false,
                 populations,
+                requests: false,
                 withheld_feedback_attachments: 0,
             },
             serde_json::to_vec(handoff).unwrap(),
@@ -2126,4 +2133,78 @@ async fn population_files_verify_offline_and_the_digest_must_match() {
         .unwrap();
     assert_eq!(section.status, SectionStatus::NotSelected);
     assert_eq!(section.note, None);
+}
+
+#[tokio::test]
+async fn a_request_list_needs_its_section_and_verifies_offline() {
+    let secret = SigningSecret::derive(&[9; SHA256_OUTPUT_LEN]);
+    let key = test_key(&secret, "northwind");
+    let fp = fingerprint(&key.public_key);
+    let handoff = json!({"formatVersion":1,"requests":[{
+        "id":"7","number":1,"title":"Access review evidence","state":"accepted",
+        "answers":[],"messages":[]
+    }]});
+    let build = |requests: bool| {
+        package::sign(
+            header(),
+            &Selected {
+                documents: false,
+                statement_of_applicability: false,
+                redacted: false,
+                policy_rosters: false,
+                populations: false,
+                requests,
+                withheld_feedback_attachments: 0,
+            },
+            serde_json::to_vec(&handoff).unwrap(),
+            Vec::new(),
+            Vec::new(),
+            Signer {
+                key: &key,
+                secret: &secret,
+                workspace: "northwind",
+            },
+        )
+        .unwrap()
+    };
+    let collect = |signed: package::SignedPackage| async move {
+        let mut bytes = Vec::new();
+        let mut stream = Box::pin(signed.into_stream(None));
+        while let Some(chunk) = stream.next().await {
+            bytes.extend_from_slice(&chunk.unwrap());
+        }
+        bytes
+    };
+
+    let bytes = collect(build(true)).await;
+    let section = manifest(&bytes)
+        .sections
+        .into_iter()
+        .find(|section| section.name == "requestList")
+        .unwrap();
+    assert_eq!(section.status, SectionStatus::Included);
+    assert_eq!(section.note, None);
+    let report = check(&bytes, Some(&fp));
+    assert!(report.passed(), "{}", report.render());
+
+    // Requests in handoff.json need the manifest to include the section.
+    let report = check(&collect(build(false)).await, Some(&fp));
+    assert!(!report.passed());
+    assert!(
+        report
+            .problems
+            .iter()
+            .any(|line| line.contains("requestList")),
+        "{}",
+        report.render()
+    );
+
+    // An engagement without requests leaves the section not selected.
+    let without = package(&key, &secret, br#"{"formatVersion":1}"#).await;
+    let section = manifest(&without)
+        .sections
+        .into_iter()
+        .find(|section| section.name == "requestList")
+        .unwrap();
+    assert_eq!(section.status, SectionStatus::NotSelected);
 }
