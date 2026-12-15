@@ -463,6 +463,7 @@ fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
 }
 
 pub mod applicability_statements;
+pub mod audit_request_lists;
 pub mod document_pins;
 pub mod evidence_items;
 pub mod evidence_links;

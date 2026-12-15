@@ -213,3 +213,63 @@ test("the audit team returns an answer with what is missing", async ({ page }) =
   }]);
   await expect(panel.getByText("Returned: The sign-off page is missing.")).toBeVisible();
 });
+
+test("the operator adds requests from a starter list, seeing how ready each is, and is not offered ones already added", async ({ page }) => {
+  await routeEngagement(page, operator);
+  let requests: AuditRequest[] = [request({ importKey: "soc2-security/org-chart", title: "Organisation chart", dueState: "none", auditorDueOn: null })];
+  const imported: unknown[] = [];
+  await page.route(/\/api\/audit-engagements\/eng-1\/requests(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, requests },
+  }));
+  await page.route("**/api/audit-engagements/eng-1/requests/import", async (route: Route) => {
+    imported.push(route.request().postDataJSON());
+    requests = [...requests, request({ id: "32", number: 2, title: "Access reviews", importKey: "soc2-security/access-reviews", dueState: "none", auditorDueOn: null })];
+    await route.fulfill({ json: { access: operator, created: 1, skipped: 0 } });
+  });
+  const counts = { ready: 1, dueSoon: 0, stale: 0, missing: 1, notApplicable: 0, notSetUp: 1 };
+  const summary = {
+    id: "soc2-security", version: "2026.12", name: "SOC 2 security examination", note: "Requests an auditor commonly makes.",
+    frameworks: ["aicpa-soc2-security"], frameworkActive: true, requestCount: 3, counts,
+  };
+  const item = (libraryItemId: string, name: string, state: string | null) => ({
+    libraryItemId, name, state, dueOn: null,
+    controlId: state ? "101" : null, controlTitle: state ? "Access review" : null, itemId: state ? "7" : null,
+  });
+  await page.route("**/api/audit-request-lists", (route) => route.fulfill({ json: { access: operator, lists: [summary] } }));
+  await page.route("**/api/audit-request-lists/soc2-security", (route) => route.fulfill({
+    json: {
+      access: operator, ...summary,
+      requests: [
+        { id: "org-chart", key: "soc2-security/org-chart", title: "Organisation chart", detail: "", kind: "point_in_time",
+          readiness: "ready", items: [item("leadership-oversight/organisation-chart", "Organisation chart", "current")] },
+        { id: "access-reviews", key: "soc2-security/access-reviews", title: "Access reviews", detail: "Reviews held during the period.",
+          kind: "sample", readiness: "missing",
+          items: [item("access-review/access-review-records", "Access review records", "current"), item("access-review/review-removals", "Removals", "missing")] },
+        { id: "fraud-risk", key: "soc2-security/fraud-risk", title: "Fraud risk considered", detail: "", kind: "point_in_time",
+          readiness: "not_set_up", items: [item("risk-assessment/fraud-risk-assessment", "Fraud risk assessment", null)] },
+      ],
+    },
+  }));
+
+  await page.goto("/audit-engagements?engagement=eng-1&section=requests");
+  const region = page.getByRole("region", { name: "Requests" });
+  await region.getByRole("button", { name: "Add from starter list" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add from a starter list" });
+  await expect(drawer.getByText("1 request from this list is already on the engagement")).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: /Organisation chart/ })).toHaveCount(0);
+  const reviews = drawer.getByRole("checkbox", { name: /Access reviews/ });
+  await expect(reviews).toBeChecked();
+  await expect(drawer.getByText("Evidence missing")).toBeVisible();
+  await expect(drawer.getByText("1 of 2 evidence items current")).toBeVisible();
+  await expect(drawer.getByText("No control covers it")).toBeVisible();
+
+  await drawer.getByRole("checkbox", { name: /Fraud risk considered/ }).uncheck();
+  await drawer.getByRole("button", { name: "Add 1 request" }).click();
+  expect(imported).toEqual([{
+    workspaceId: operator.workspaceId,
+    memberId: operator.memberId,
+    rows: [{ key: "soc2-security/access-reviews", title: "Access reviews", detail: "Reviews held during the period." }],
+  }]);
+  await expect(drawer).toBeHidden();
+  await expect(region.getByRole("button", { name: "Open R-2 Access reviews" })).toBeVisible();
+});

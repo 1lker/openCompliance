@@ -29,6 +29,7 @@ pub fn configure() -> std::io::Result<Option<import::ImportBodyLimit>> {
     super::starter_risks::require_valid()?;
     super::responsibilities::require_valid()?;
     super::evidence_items::shipped::require_valid()?;
+    super::audit_request_lists::require_valid()?;
     import::configure()
 }
 

@@ -2271,3 +2271,82 @@ async fn explicitly_linked_check_is_scoped_to_current_control_revision_and_exclu
         "never_provided"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_starter_request_list_reads_how_ready_each_request_is_from_adopted_items() {
+    let f = fixture().await;
+    let read = |path: String| {
+        let app = f.app.clone();
+        let operator = f.operator.clone();
+        async move {
+            let (status, body) = call(&app, &path, Some(&operator), None).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            body
+        }
+    };
+    let request = |list: &Value, id: &str| {
+        list["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|request| request["id"] == id)
+            .unwrap()
+            .clone()
+    };
+
+    // Nothing adopted: every request is not set up, and SOC 2 is active.
+    let lists = read("/api/audit-request-lists".to_owned()).await;
+    let soc2 = &lists["lists"][0];
+    assert_eq!(soc2["id"], "soc2-security");
+    assert_eq!(soc2["frameworkActive"], true);
+    assert_eq!(soc2["counts"]["notSetUp"], soc2["requestCount"]);
+
+    // Adopting the access review entry makes its request missing, item by item.
+    let control = f.adopt("adopt-review", &[ACCESS_REVIEW]).await[0].1.clone();
+    let list = read("/api/audit-request-lists/soc2-security".to_owned()).await;
+    let reviews = request(&list, "access-reviews");
+    assert_eq!(reviews["key"], "soc2-security/access-reviews");
+    assert_eq!(reviews["readiness"], "missing");
+    for item in reviews["items"].as_array().unwrap() {
+        assert_eq!(item["state"], "missing");
+        assert_eq!(item["controlId"], control.as_str());
+    }
+    assert_eq!(list["counts"]["missing"], 1);
+    assert_eq!(request(&list, "org-chart")["readiness"], "not_set_up");
+    assert_eq!(request(&list, "org-chart")["items"][0]["state"], Value::Null);
+
+    // Evidence for every item makes it ready.
+    let document = f.upload("q4-access-review").await;
+    for (index, item) in f.items(&control).await.iter().enumerate() {
+        if reviews["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|listed| listed["itemId"] == item["id"])
+        {
+            let (status, body) = f
+                .link(
+                    &control,
+                    item["id"].as_str().unwrap(),
+                    &format!("link-{index}"),
+                    &document,
+                    today(),
+                )
+                .await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+        }
+    }
+    let list = read("/api/audit-request-lists/soc2-security".to_owned()).await;
+    assert_eq!(request(&list, "access-reviews")["readiness"], "ready");
+    assert_eq!(list["counts"]["ready"], 1);
+
+    let (status, body) = call(
+        &f.app,
+        "/api/audit-request-lists/no-such-list",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}

@@ -7915,6 +7915,129 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-request-lists": {
+      "get": {
+        "tags": [
+          "control_register::audit_request_lists"
+        ],
+        "operationId": "listAuditRequestLists",
+        "responses": {
+          "200": {
+            "description": "The shipped starter request lists, each with how many of its requests the workspace is ready for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestLists"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The lists could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-request-lists/{id}": {
+      "get": {
+        "tags": [
+          "control_register::audit_request_lists"
+        ],
+        "operationId": "readAuditRequestList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Starter request list ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every request of the list with how ready the workspace is to answer it and the evidence items behind it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestListReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The list could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/authentication": {
       "get": {
         "tags": [
@@ -79785,6 +79908,163 @@
         },
         "additionalProperties": false
       },
+      "AuditRequestKind": {
+        "type": "string",
+        "description": "What an auditor wants for a request.",
+        "enum": [
+          "point_in_time",
+          "population",
+          "sample"
+        ]
+      },
+      "AuditRequestListItem": {
+        "type": "object",
+        "description": "A shipped item a request names, and the workspace item adopted from it.",
+        "required": [
+          "libraryItemId",
+          "name",
+          "state",
+          "dueOn",
+          "controlId",
+          "controlTitle",
+          "itemId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When periodic evidence falls due again."
+          },
+          "itemId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "libraryItemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The adopted item's name, or the shipped name when no control adopted it."
+          },
+          "state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItemState",
+                "description": "The adopted item's state; null when no control adopted it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AuditRequestListReadiness": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AuditRequestListSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "access",
+              "requests"
+            ],
+            "properties": {
+              "access": {
+                "$ref": "#/components/schemas/Member"
+              },
+              "requests": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReadyRequest"
+                },
+                "description": "In the list's order."
+              }
+            }
+          }
+        ]
+      },
+      "AuditRequestListSummary": {
+        "type": "object",
+        "description": "A shipped list with how ready the workspace is for it.",
+        "required": [
+          "id",
+          "version",
+          "name",
+          "note",
+          "frameworks",
+          "frameworkActive",
+          "requestCount",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/AuditRequestReadinessCounts"
+          },
+          "frameworkActive": {
+            "type": "boolean",
+            "description": "Whether the workspace has an active pack of one of the list's frameworks."
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "requestCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditRequestLists": {
+        "type": "object",
+        "required": [
+          "access",
+          "lists"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRequestListSummary"
+            }
+          }
+        }
+      },
       "AuditRequestMessage": {
         "type": "object",
         "required": [
@@ -79814,6 +80094,56 @@
           },
           "thread": {
             "$ref": "#/components/schemas/AuditRequestThread"
+          }
+        }
+      },
+      "AuditRequestReadiness": {
+        "type": "string",
+        "description": "How ready the workspace is to answer a request, from the evidence items its controls adopted\nfrom the request's shipped items. Items no control adopted are left out of the rule while at\nleast one was adopted.",
+        "enum": [
+          "missing",
+          "stale",
+          "due_soon",
+          "ready",
+          "not_applicable",
+          "not_set_up"
+        ]
+      },
+      "AuditRequestReadinessCounts": {
+        "type": "object",
+        "description": "How many of a list's requests stand at each readiness.",
+        "required": [
+          "ready",
+          "dueSoon",
+          "stale",
+          "missing",
+          "notApplicable",
+          "notSetUp"
+        ],
+        "properties": {
+          "dueSoon": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notApplicable": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notSetUp": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stale": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -143491,6 +143821,46 @@
           },
           "readiness": {
             "$ref": "#/components/schemas/FrameworkReadiness"
+          }
+        }
+      },
+      "ReadyRequest": {
+        "type": "object",
+        "description": "One request of a list with how ready the workspace is to answer it.",
+        "required": [
+          "id",
+          "key",
+          "title",
+          "detail",
+          "kind",
+          "readiness",
+          "items"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditRequestListItem"
+            }
+          },
+          "key": {
+            "type": "string",
+            "description": "The key that adds the request to an engagement through its request import."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AuditRequestKind"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/AuditRequestReadiness"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
