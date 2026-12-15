@@ -153,7 +153,7 @@ async function goHomeAndReadChecklist(page: Page): Promise<SetupChecklist> {
   if (new URL(page.url()).pathname === "/") {
     await page.reload();
   } else {
-    await navigateTo(page, "Home", /\/$/);
+    await navigateTo(page, "Home", /\/(?:#setup-stages)?$/);
   }
   const response = await checklistRead;
   const checklist = (await response.json()) as SetupChecklist;
@@ -185,7 +185,7 @@ async function loadCompletedHome(page: Page): Promise<SetupChecklist> {
   if (new URL(page.url()).pathname === "/") {
     await page.reload();
   } else {
-    await navigateTo(page, "Home", /\/$/);
+    await navigateTo(page, "Home", /\/(?:#setup-stages)?$/);
   }
   const [checklistResponse] = await pending;
   const checklist = (await checklistResponse.json()) as SetupChecklist;

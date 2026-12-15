@@ -422,7 +422,7 @@ test("a framework with nothing to count yet is not done, and its stages lead to 
   });
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeHome(page, operator, customUnmapped);
-  await page.goto("/#setup-stages");
+  await page.reload();
   for (const stage of ["Policies", "Evidence"]) {
     const row = stageRow(page, stage);
     await expect(row.getByText("Not started", { exact: true }), stage).toBeVisible();
@@ -433,9 +433,8 @@ test("a framework with nothing to count yet is not done, and its stages lead to 
   // and opens where one is added instead of sending the operator back to Map controls.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeHome(page, operator, customMapped);
-  await page.goto("/");
+  await page.reload();
   await expect(region(page).getByText("1 of 9 stages done", { exact: true })).toBeVisible();
-  await showAllStages(page);
   await expect(stageRow(page, "Controls and owners").getByText("Done", { exact: true })).toBeVisible();
   const policiesRow = stageRow(page, "Policies");
   await expect(policiesRow.getByText("Not started", { exact: true })).toBeVisible();
@@ -503,7 +502,7 @@ test("with several frameworks active, each stage summarizes across frameworks an
   });
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeHome(page, operator, fiveFrameworks);
-  await page.goto("/#setup-stages");
+  await page.reload();
   for (const row of [stageRow(page, "Controls and owners"), stageRow(page, "Policies"), stageRow(page, "Evidence")]) {
     await expect(row).toContainText("1 of 5");
     for (const fw of [soc2, iso, gdpr, nis2, dora]) {
@@ -530,7 +529,7 @@ test("with several frameworks active, each stage summarizes across frameworks an
   });
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await routeHome(page, operator, editions);
-  await page.goto("/#setup-stages");
+  await page.reload();
   const row = stageRow(page, "Controls and owners");
   await expect(row).toContainText("0 of 2");
   await expect(row).not.toContainText(internal.name);
