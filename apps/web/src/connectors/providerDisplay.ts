@@ -305,6 +305,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "qualys-vmdr-setup" },
   },
+  fleet: {
+    label: "Fleet",
+    resources: "Hosts and disk encryption",
+    category: "devices",
+    setup: { view: null, href: null, label: "Open setup guide", guideAnchor: "fleet-setup" },
+  },
   people_joins: {
     label: "People joins",
     resources: "HR roster, screening and training imports",

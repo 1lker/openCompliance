@@ -12,9 +12,9 @@ use crate::{
     AppState, audit_engagement, aws_connector, azure, azure_devops, azure_entra_groups, bamboohr,
     bitbucket, check_drafts, cloudflare, config::DueSoonWindow, control_register,
     crowdstrike_falcon, datadog, deel, digitalocean_connector, email_domain, entra,
-    evidence_documents, evidence_retention, github_routes, github_schedule, gitlab, google_cloud,
-    google_routes, google_schedule, handoff_package, heroku_connector, intune, jamf_pro, jira,
-    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    evidence_documents, evidence_retention, fleet, github_routes, github_schedule, gitlab,
+    google_cloud, google_routes, google_schedule, handoff_package, heroku_connector, intune,
+    jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
     mongodb_atlas_connector, netlify, notifications, okta_connector, onepassword, ops_metrics,
     pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
     signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm,
@@ -274,6 +274,10 @@ pub(super) async fn start_and_layer(
     let kandji_schedule = kandji
         .clone()
         .map(|config| tokio::spawn(kandji::schedule(state.pool.clone(), config)));
+    let fleet = enabled_or_off("Fleet", fleet::Config::load(&state.access, oidc));
+    let fleet_schedule = fleet
+        .clone()
+        .map(|config| tokio::spawn(fleet::schedule(state.pool.clone(), config)));
     let azure_devops = azure_devops::Config::load(&state.access, oidc);
     let azure_devops_refused = azure_devops.is_err();
     let azure_devops = enabled_or_off("Azure DevOps", azure_devops);
@@ -505,6 +509,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = kandji {
         router = router.layer(Extension(config));
     }
+    if let Some(config) = fleet {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = azure_devops {
         router = router.layer(Extension(config));
     }
@@ -588,6 +595,7 @@ pub(super) async fn start_and_layer(
         intune_schedule,
         jamf_pro_schedule,
         kandji_schedule,
+        fleet_schedule,
         azure_devops_schedule,
         bitbucket_schedule,
         gitlab_schedule,

@@ -69,6 +69,7 @@ pub enum Provider {
     Snowflake,
     TenableVm,
     QualysVmdr,
+    Fleet,
 }
 
 impl Provider {
@@ -115,6 +116,7 @@ impl Provider {
             Self::Snowflake => "snowflake",
             Self::TenableVm => "tenable_vm",
             Self::QualysVmdr => "qualys_vmdr",
+            Self::Fleet => "fleet",
         }
     }
 

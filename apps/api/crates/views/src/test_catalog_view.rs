@@ -139,6 +139,9 @@ pub struct Sources {
     /// The interval of the Qualys VMDR schedule, when the connector is configured and connected
     /// and an operator turned the schedule on.
     pub qualys_vmdr_interval_hours: Option<i32>,
+    /// The interval of the Fleet schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub fleet_interval_hours: Option<i32>,
 }
 
 impl Sources {
@@ -214,6 +217,7 @@ impl Sources {
             &mut self.snowflake_interval_hours,
             &mut self.tenable_vm_interval_hours,
             &mut self.qualys_vmdr_interval_hours,
+            &mut self.fleet_interval_hours,
         ] {
             *interval = interval.or(daily);
         }
@@ -741,6 +745,7 @@ fn entry(
         Provider::Snowflake => sources.snowflake_interval_hours,
         Provider::TenableVm => sources.tenable_vm_interval_hours,
         Provider::QualysVmdr => sources.qualys_vmdr_interval_hours,
+        Provider::Fleet => sources.fleet_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
         Provider::GoogleWorkspace | Provider::Slack | Provider::PeopleJoins => None,
     };

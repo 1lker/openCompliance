@@ -33,6 +33,7 @@ fn base_report() -> Report {
         intune: OptionalConfiguration::Disabled,
         jamf_pro: OptionalConfiguration::Disabled,
         kandji: OptionalConfiguration::Disabled,
+        fleet: OptionalConfiguration::Disabled,
         encryption_secret: OptionalConfiguration::Disabled,
         azure_devops: OptionalConfiguration::Disabled,
         bitbucket: OptionalConfiguration::Disabled,

@@ -81,18 +81,44 @@ function missingOf(fields: readonly ConnectorSettingField[], draft: Draft): Conn
  * again. A secret is never sent back to the browser; the form says only that one is saved. The connector can also be
  * turned off here, which keeps it off even when the server's environment sets it up.
  */
-export function ConnectorConnect({ provider, access }: { provider: ConnectorProvider; access: WorkspaceAccess }) {
+export function ConnectorConnect({
+  provider,
+  access,
+  onClose,
+}: {
+  provider: ConnectorProvider;
+  access: WorkspaceAccess;
+  /**
+   * Given, only the form drawer shows, open from the start, and closing or saving it calls this: the Connect of a
+   * connector without its own page, opened from its row on Connectors.
+   */
+  onClose?: () => void;
+}) {
+  const asDrawer = onClose !== undefined;
   const label = providerDisplay[provider].label;
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const settings = useQuery(connectorSettingsQueryOptions(access, provider));
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpenState] = useState(asDrawer);
   const [draft, setDraft] = useState<Draft>({});
+  const [drafted, setDrafted] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const reloadTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(reloadTimer.current), []);
+
+  // Opened from a row, the drawer starts from what the server holds once it has read it.
+  useEffect(() => {
+    if (!asDrawer || drafted || settings.status !== "success") return;
+    setDraft(draftOf(settings.data.fields));
+    setDrafted(true);
+  }, [asDrawer, drafted, settings.status, settings.data]);
+
+  function setIsOpen(next: boolean) {
+    setIsOpenState(next);
+    if (!next) onClose?.();
+  }
 
   /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
   function readAgainAfterReload(next: ConnectorSettings) {
@@ -122,7 +148,24 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
     onError: (failure, on) => toast.failed(failureMessage(failure, `${label} could not be turned ${on ? "on" : "off"}.`)),
   });
 
-  if (settings.status !== "success") return null;
+  if (settings.status !== "success") {
+    if (!asDrawer) return null;
+    return (
+      <FormDrawer
+        isOpen
+        title={`Connect ${label}`}
+        submitLabel="Save and connect"
+        isSubmitting={false}
+        isSubmitDisabled
+        isDirty={false}
+        error={settings.status === "error" ? `${label} settings could not be read.` : undefined}
+        onSubmit={() => undefined}
+        onClose={() => setIsOpen(false)}
+      >
+        {null}
+      </FormDrawer>
+    );
+  }
   const current = settings.data;
 
   function open() {
@@ -148,6 +191,27 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
     save.mutate(changes);
   }
 
+  if (current.turnedOff && asDrawer) {
+    return (
+      <FormDrawer
+        isOpen={isOpen}
+        title={`Connect ${label}`}
+        submitLabel={`Turn on ${label}`}
+        isSubmitting={turn.isPending}
+        isDirty={false}
+        onSubmit={() => turn.mutate(true)}
+        onClose={() => setIsOpen(false)}
+      >
+        <Banner
+          status="info"
+          role="status"
+          title={`${label} is turned off`}
+          description="Its tests do not run, even if the server sets it up. Turn it on to connect it."
+        />
+      </FormDrawer>
+    );
+  }
+
   if (current.turnedOff) {
     return (
       <ContentStack>
@@ -167,8 +231,8 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
   const isDirty = isOpen && changesOf(current.fields, draft).length > 0;
   const missing = new Set(submitted ? missingOf(current.fields, draft).map((field) => field.key) : []);
 
-  return (
-    <ContentStack>
+  const problems = (
+    <>
       {current.refusal && (
         <Banner
           status="error"
@@ -185,10 +249,10 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
           description="The server's encryption secret changed since it was saved. Enter the key again."
         />
       )}
-      <Actions>
-        <Button label={`Connect ${label}`} variant="primary" onClick={open} />
-        <Button label="Turn off" variant="secondary" isLoading={turn.isPending} onClick={() => turn.mutate(false)} />
-      </Actions>
+    </>
+  );
+
+  const drawer = (
       <FormDrawer
         isOpen={isOpen}
         title={`Connect ${label}`}
@@ -200,6 +264,7 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
         onSubmit={submit}
         onClose={() => setIsOpen(false)}
       >
+        {asDrawer && problems}
         {current.fields.map((field) => {
           const shared = {
             label: field.label,
@@ -215,6 +280,18 @@ export function ConnectorConnect({ provider, access }: { provider: ConnectorProv
             : <TextInput key={field.key} {...shared} type={field.secret ? "password" : "text"} autoComplete="off" />;
         })}
       </FormDrawer>
+  );
+
+  if (asDrawer) return drawer;
+
+  return (
+    <ContentStack>
+      {problems}
+      <Actions>
+        <Button label={`Connect ${label}`} variant="primary" onClick={open} />
+        <Button label="Turn off" variant="secondary" isLoading={turn.isPending} onClick={() => turn.mutate(false)} />
+      </Actions>
+      {drawer}
     </ContentStack>
   );
 }
