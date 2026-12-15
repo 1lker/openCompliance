@@ -354,6 +354,28 @@ test("gives each row a clickable title link with no redundant row menus or butto
   }
 });
 
+test("lines each row's title up with the facts under it, on narrow screens too", { tag: "@narrow" }, async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.goto("/");
+  await expect(queueRows(page)).toHaveCount(3);
+  /** Where the text itself starts, not the box around it: a centred title starts right of its box's edge. */
+  const textLeft = (target: Locator) => target.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Math.round(range.getBoundingClientRect().left);
+  });
+  for (const [title, kind] of [
+    ["Upload the approved change record", "Evidence request"],
+    [checks[0]!.title, "Check"],
+    ["Review 3 controls", "Control review"],
+  ] as const) {
+    const row = queueRows(page).filter({ hasText: title });
+    const titleLeft = await textLeft(row.getByRole("link", { name: title, exact: true }));
+    const kindLeft = await textLeft(row.getByText(kind, { exact: true }));
+    expect(titleLeft, `"${title}" starts where "${kind}" under it starts`).toBe(kindLeft);
+  }
+});
+
 test("keeps the section an old Overview link named", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/overview");
