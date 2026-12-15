@@ -293,7 +293,7 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
 async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signals_showed() {
     let s = signals_fixture().await;
     let vendor =
-        s.fx.create("signals-review", "Litware Mail", "internal", "none")
+        s.fx.create("signals-review", "Litware Mail", "none", "none")
             .await;
     let vendor = s.fx.tier(&vendor, "no", "no").await;
     let (status, approved) = s.fx.approve(&vendor, json!({})).await;
@@ -375,7 +375,7 @@ async fn recording_a_review_reads_stale_domains_again_and_keeps_what_their_signa
 
     // A vendor that lists no domain keeps no signals with its review.
     let bare =
-        s.fx.create("signals-review-bare", "Litware Files", "internal", "none")
+        s.fx.create("signals-review-bare", "Litware Files", "none", "none")
             .await;
     let bare = s.fx.tier(&bare, "no", "no").await;
     let (status, approved) = s.fx.approve(&bare, json!({})).await;
