@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
@@ -881,12 +880,12 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
         <ContentStack>
           {records.page && (
             isFiltered ? (
-              <AstryxEmptyState
-                title="No risks match"
-                headingLevel={2}
-                description="Change the search or filters to see more risks."
-                actions={<Button label="Clear filters" variant="secondary" onClick={handleClearFilters} />}
-              />
+              <EmptyState
+                variant="no-results"
+                action={<Button label="Clear filters" variant="secondary" onClick={handleClearFilters} />}
+              >
+                No risks match
+              </EmptyState>
             ) : list === "closed" ? (
               <EmptyState
                 variant="first-use"

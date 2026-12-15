@@ -1521,7 +1521,7 @@ test("reconciles filtered register caches after create and reassessment without 
   await editForm.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk reassessment saved.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
+  await expect(page.getByText("No risks match", { exact: true })).toBeVisible();
 });
 
 test("sends expectedRevision on treatment item cancel, withdraws on ControlScopeError, and maps 400 reason_required on close", async ({ page }) => {

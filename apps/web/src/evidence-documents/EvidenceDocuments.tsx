@@ -197,13 +197,13 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     body = (
       <ContentStack>
         {value.documents.length === 0 ? (
-          <AstryxEmptyState
-            title="No documents match"
-            description="Change or clear the search and filters to see more documents."
-            headingLevel={2}
-            isCompact
-            actions={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
-          />
+          <EmptyState
+            variant="no-results"
+            placement="region"
+            action={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
+          >
+            No documents match
+          </EmptyState>
         ) : (
           <DocumentList
             documents={value.documents}

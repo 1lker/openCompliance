@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -277,12 +276,10 @@ export default function GapsSection({
         narrowColumns={narrowColumns}
         isOneColumnList
         emptyState={hasFilters ? (
-          <AstryxEmptyState
-            isCompact
-            headingLevel={3}
-            title="No gaps match the current filter"
-            description="Change or clear the filters to see all open gaps."
-            actions={(
+          <EmptyState
+            variant="no-results"
+            placement="region"
+            action={(
               <Button
                 label="Clear filters"
                 variant="secondary"
@@ -292,7 +289,9 @@ export default function GapsSection({
                 }}
               />
             )}
-          />
+          >
+            No gaps match the current filter
+          </EmptyState>
         ) : (
           <EmptyState
             variant="first-use"

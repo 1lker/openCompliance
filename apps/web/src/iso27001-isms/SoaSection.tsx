@@ -885,12 +885,10 @@ export default function SoaSection({
                 columns={entryColumns}
                 narrowColumns={narrowEntryColumns}
                 emptyState={(
-                  <AstryxEmptyState
-                    isCompact
-                    headingLevel={3}
-                    title="No Annex A controls match"
-                    description="Change or clear the filters to view all 93 Annex A controls."
-                    actions={(
+                  <EmptyState
+                    variant="no-results"
+                    placement="region"
+                    action={(
                       <Button
                         label="Clear filters"
                         variant="secondary"
@@ -901,7 +899,9 @@ export default function SoaSection({
                         }}
                       />
                     )}
-                  />
+                  >
+                    No Annex A controls match
+                  </EmptyState>
                 )}
               />
             )}

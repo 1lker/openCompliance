@@ -1362,7 +1362,7 @@ test("filtered empty states on Frameworks and Tests describe the next step and r
   await page.goto("/frameworks");
   await expect(page.getByRole("link", { name: samplePack.name, exact: true })).toBeVisible();
   await page.getByLabel("Search frameworks").fill("no-matching-framework");
-  const frameworksEmptyHeading = page.getByRole("heading", { name: "No frameworks match" });
+  const frameworksEmptyHeading = page.getByText("No frameworks match", { exact: true });
   await expect(frameworksEmptyHeading).toBeVisible();
   const frameworksEmptyContainer = frameworksEmptyHeading.locator(
     "xpath=ancestor::*[.//button[normalize-space()='Clear filters']][1]",

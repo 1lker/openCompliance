@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
@@ -341,12 +340,10 @@ export default function TraceabilitySection({
           columns={columns}
           narrowColumns={narrowColumns}
           emptyState={hasFilters ? (
-            <AstryxEmptyState
-              isCompact
-              headingLevel={3}
-              title="No risks match the current filter"
-              description="Change or clear the search and filters to see all traceability chains."
-              actions={(
+            <EmptyState
+              variant="no-results"
+              placement="region"
+              action={(
                 <Button
                   label="Clear filters"
                   variant="secondary"
@@ -356,7 +353,9 @@ export default function TraceabilitySection({
                   }}
                 />
               )}
-            />
+            >
+              No risks match the current filter
+            </EmptyState>
           ) : (
             <EmptyState
               variant="first-use"

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
@@ -223,15 +222,18 @@ export default function PolicyRegister({
       {searching && !hasPage ? (
         <RegionSkeleton label="Searching policies" rows={2} />
       ) : hasPage && policies.length === 0 ? (
-        <AstryxEmptyState title="No policies match" headingLevel={2}
-          description={hasFacetFilters ? "Change or clear the search or filters to see more policies." : "Change the search to see more policies."}
-          actions={(
+        <EmptyState
+          variant="no-results"
+          action={(
             <Button
               label={hasFacetFilters ? "Clear filters" : "Clear search"}
               variant="secondary"
               onClick={onClearFilters}
             />
-          )} />
+          )}
+        >
+          No policies match
+        </EmptyState>
       ) : hasPage ? (
         <>
           <RegisterTable

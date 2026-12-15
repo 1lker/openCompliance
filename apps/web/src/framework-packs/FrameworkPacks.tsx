@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -38,6 +37,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   AreaNav,
   ContentStack,
+  EmptyState,
   FilterBar,
   InlineFacts,
   Page,
@@ -534,9 +534,13 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             columns={columns}
             narrowColumns={narrowColumns}
             isOneColumnList
-            emptyState={<EmptyState title="No frameworks match" headingLevel={3} isCompact
-              description="Change or clear the search and filters to see more frameworks."
-              actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
+            emptyState={<EmptyState
+              variant="no-results"
+              placement="region"
+              action={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+            >
+              No frameworks match
+            </EmptyState>}
           />
         </ContentStack>
       </Page>

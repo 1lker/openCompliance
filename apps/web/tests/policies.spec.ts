@@ -160,7 +160,7 @@ test("the register hides search when empty and shows state, owner display name, 
   await expect(page.getByText("1 policy", { exact: true })).toBeVisible();
   await expect(table.getByRole("link", { name: draft.title, exact: true })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Search policies" }).fill("nothing like this");
-  await expect(page.getByRole("heading", { name: "No policies match" })).toBeVisible();
+  await expect(page.getByText("No policies match", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear search", exact: true }).press("Enter");
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
 });

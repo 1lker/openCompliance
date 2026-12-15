@@ -392,7 +392,7 @@ test("the review's link to the requirements takes the person out of the flow fro
 test("a policy search that matches nothing keeps the Link policy action on required policies", async ({ page }) => {
   await fixture(page, { path: "/policies" });
   await page.getByRole("searchbox", { name: "Search policies" }).fill("nothing like this");
-  await expect(page.getByRole("heading", { name: "No policies match", level: 2 })).toBeVisible();
+  await expect(page.getByText("No policies match", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Required", exact: true }).click();
   await expect(rowAction(page, "Access control policy", "Link policy")).toBeVisible();
   await expect(rowAction(page, "Access control policy", "New policy")).toHaveCount(0);
