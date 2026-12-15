@@ -20,6 +20,7 @@ import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
 import PlaceholderRefusal from "./PlaceholderRefusal";
 import PolicyComparison from "./PolicyComparison";
+import TemplateComparison from "./TemplateComparison";
 import PolicyControls from "./PolicyControls";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyDraftForm from "./PolicyDraftForm";
@@ -33,7 +34,7 @@ import { PolicySignOff } from "./PolicyRevisionView";
 import PolicyRosterDrawer from "./PolicyRosterDrawer";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
-import { policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
+import { hasNewerTemplate, policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
 import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
 
 export type { PolicyRecordTab };
@@ -336,6 +337,21 @@ export default function PolicyRecord({
             }]
             : reviewEvery ? [{ label: "Review interval", value: reviewEvery }] : []),
           { label: "Latest revision", value: <Text as="span" hasTabularNumbers>Revision {currentRevision.revision}</Text> },
+          ...(policy.template
+            ? [{
+              label: "Started from",
+              value: (
+                <InlineFacts
+                  tone="body"
+                  items={[
+                    policy.template.title ?? "A template this release no longer ships",
+                    `version ${policy.template.version}`,
+                    hasNewerTemplate(policy.template) ? `version ${policy.template.latestVersion} available` : undefined,
+                  ]}
+                />
+              ),
+            }]
+            : []),
         ]}
       />
     </ContentStack>
@@ -540,6 +556,9 @@ export default function PolicyRecord({
             <WrittenText as="p" dir="auto">{currentRevision.content}</WrittenText>
           </DetailRegion>
           <PolicySignOff revision={currentRevision} policy={policy} />
+          {hasNewerTemplate(policy.template) && (
+            <TemplateComparison access={access} policyId={policy.id} template={policy.template} onScopeError={vm.rejectScope} />
+          )}
           {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
             <PolicyComparison
               access={access}
