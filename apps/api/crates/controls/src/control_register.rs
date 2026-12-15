@@ -477,6 +477,7 @@ pub mod iso27001_soa;
 pub mod manual_evidence;
 pub mod policies;
 pub mod policy_templates;
+pub mod program_profile;
 pub mod program_risks;
 pub mod program_scope;
 pub mod prowler;
