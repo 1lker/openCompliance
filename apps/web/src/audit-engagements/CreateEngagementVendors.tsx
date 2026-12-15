@@ -52,7 +52,7 @@ export function CreateEngagementVendors({ id, access, selected, disabled, canFit
         id={id}
         label="Vendors"
         description="The audit team reads each vendor's record, reviews and findings."
-        placeholder={loading ? "Loading vendors…" : options.length > 0 ? "Choose vendors" : "No vendors in the register yet"}
+        placeholder={loading ? "Loading vendors…" : options.length > 0 ? "Pick from the vendor register" : "No vendors in the register yet"}
         options={options}
         value={selectedIds}
         onChange={(nextIds) => {

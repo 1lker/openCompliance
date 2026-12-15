@@ -68,7 +68,7 @@ test("operator shares chosen vendors with the audit team when creating an engage
   await drawer.getByLabel("Access ends").fill("2027-03-31");
 
   await drawer.getByRole("button", { name: "Choose vendors" }).click();
-  await drawer.getByRole("combobox", { name: /Vendors/ }).click();
+  await drawer.getByRole("button", { name: /^Vendors/ }).click();
   await page.getByRole("option", { name: "Ledger Cloud" }).click();
   await page.keyboard.press("Escape");
   await expect(drawer.getByRole("region", { name: "Vendors" })).toContainText("1 selected");

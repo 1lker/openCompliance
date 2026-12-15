@@ -1225,7 +1225,7 @@ function CreateEngagementForm({
                 <Text as="p" color="secondary">
                   {selectedVendors.length > 0
                     ? `Optional. ${selectedVendors.length} selected.`
-                    : "Optional. Vendors the audit team reads under Vendors."}
+                    : "Optional. Vendors whose records the audit team can read."}
                 </Text>
               </TightStack>
               <Actions stretchBelow="narrow">
