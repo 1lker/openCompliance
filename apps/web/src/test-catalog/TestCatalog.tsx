@@ -227,8 +227,8 @@ function CatalogList({
       buildCatalogSearch(next, null, activeTab === "custom" ? "custom" : null),
       { replace: true, settled: true },
     );
-  });
-  const { discardPending, reset: resetSearch, takeCommittedDraft } = searchBox;
+  }, { discardOn: `${filters.page}|${peekRuleId}` });
+  const { reset: resetSearch, takeCommittedDraft } = searchBox;
 
   const defineRule = useDefineCustomRule({
     access,
@@ -321,20 +321,13 @@ function CatalogList({
   const showPagination = filtered.length > CATALOG_PAGE_SIZE || filters.page > 1;
 
   const updateFilters = useCallback(
-    (patch: Partial<CatalogFilters>) => {
-      let q = filters.q;
-      if ("q" in patch) {
-        q = patch.q ?? "";
-        resetSearch(q);
-      } else if ("page" in patch) {
-        discardPending();
-      } else {
-        q = takeCommittedDraft();
-      }
+    (patch: Partial<Omit<CatalogFilters, "q">>) => {
+      // A page change on its own keeps the committed search; the hook drops what was still being typed.
+      const q = "page" in patch ? filters.q : takeCommittedDraft();
       const next: CatalogFilters = { ...filters, ...patch, q, page: patch.page ?? 1 };
       onNavigateSearch(buildCatalogSearch(next, null, activeTab === "custom" ? "custom" : null), { replace: true, settled: true });
     },
-    [activeTab, discardPending, filters, onNavigateSearch, resetSearch, takeCommittedDraft],
+    [activeTab, filters, onNavigateSearch, takeCommittedDraft],
   );
 
   const selectCatalogTab = useCallback(
@@ -351,10 +344,9 @@ function CatalogList({
 
   const openPeek = useCallback(
     (ruleId: string, replace = false) => {
-      discardPending();
       onNavigateSearch(buildCatalogSearch(filters, ruleId), { replace, settled: true });
     },
-    [discardPending, filters, onNavigateSearch],
+    [filters, onNavigateSearch],
   );
 
   const closePeek = useCallback(() => {
@@ -369,9 +361,8 @@ function CatalogList({
     if (destination.origin !== window.location.origin) return;
     event.preventDefault();
     event.stopPropagation();
-    discardPending();
     onNavigateSearch(viewSearchForLocation(destination.pathname, destination.search), { replace: true, settled: true });
-  }, [discardPending, onNavigateSearch]);
+  }, [onNavigateSearch]);
 
   const clearFilters = useCallback(() => {
     resetSearch("");

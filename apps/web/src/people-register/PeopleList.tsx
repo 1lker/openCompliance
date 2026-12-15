@@ -6,7 +6,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -114,15 +113,9 @@ export default function PeopleList({
   }));
   const data = query.data;
   const people = data?.people ?? [];
-  const searchBox = useDebouncedSearch(route.q, (committed) => onNavigate({ q: committed, ...FIRST_PAGE }));
-  const { discardPending } = searchBox;
-  const lastPage = useRef(route.page);
-  useEffect(() => {
-    if (lastPage.current !== route.page) {
-      lastPage.current = route.page;
-      discardPending();
-    }
-  }, [discardPending, route.page]);
+  const searchBox = useDebouncedSearch(route.q, (committed) => onNavigate({ q: committed, ...FIRST_PAGE }), {
+    discardOn: String(route.page),
+  });
 
   const hasFilters = Boolean(route.q.trim()) || route.status !== "active" || route.overdue || Boolean(route.group);
   const peeked = route.peek ? people.find((person) => person.id === route.peek) : undefined;
