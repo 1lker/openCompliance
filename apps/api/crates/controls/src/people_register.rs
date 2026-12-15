@@ -414,6 +414,10 @@ pub struct OrgChartPerson {
     pub department: Option<String>,
     #[schema(required = true)]
     pub manager_id: Option<String>,
+    #[schema(required = true)]
+    pub manager_name: Option<String>,
+    #[schema(required = true)]
+    pub manager_email: Option<String>,
     /// Page containing this person's peek in the unfiltered active register.
     pub page: i64,
 }
@@ -423,14 +427,27 @@ pub struct OrgChartPerson {
 pub struct OrgChart {
     pub access: Member,
     pub people: Vec<OrgChartPerson>,
+    pub has_more: bool,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct OrgChartQuery {
+    /// Search a person, department or manager.
+    pub q: Option<String>,
+    /// 1-based page of up to 50 direct reports.
+    pub page: Option<String>,
 }
 
 #[utoipa::path(
     get,
     path = "/api/program/people/org-chart",
     operation_id = "peopleOrgChart",
+    params(OrgChartQuery),
     responses(
         (status = 200, description = "Active directory people and their active managers", body = OrgChart),
+        (status = 400, description = "Invalid search or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
         (status = 500, description = "People could not be read", body = ApiError)
@@ -439,29 +456,50 @@ pub struct OrgChart {
 pub async fn org_chart(
     State(state): State<AppState>,
     headers: HeaderMap,
+    query: Result<Query<OrgChartQuery>, QueryRejection>,
 ) -> Result<Json<OrgChart>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    // Keep the same order as list, including its tie-breaker for duplicate names.
-    let people = sqlx::query_as::<_, OrgChartPerson>(
-        "SELECT p.id::text AS id, p.display_name, p.email, p.department,
-                manager.id::text AS manager_id,
-                1 + (row_number() OVER directory_order - 1) / $2::bigint AS page
-         FROM policy_directory_people p
-         LEFT JOIN policy_directory_people manager
-           ON (manager.workspace_id, manager.id) = (p.workspace_id, p.manager_id)
-          AND manager.active
-         WHERE p.workspace_id = $1 AND p.active
-         WINDOW directory_order AS (ORDER BY lower(p.display_name), p.id)
-         ORDER BY lower(p.display_name), p.id",
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let page = validation::positive_id(query.page.as_deref().unwrap_or("1"))?;
+    if page > 100_000 {
+        return Err(errors::invalid());
+    }
+    let term = match query.q.as_deref().map(str::trim) {
+        None | Some("") => String::new(),
+        Some(text) => validation::single_line_text(text, TITLE_MAX).ok_or_else(errors::invalid)?,
+    };
+    ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
+    // Rank before searching so links always open the unfiltered active register.
+    let mut people = sqlx::query_as::<_, OrgChartPerson>(
+        "WITH directory AS (
+             SELECT id, display_name, email, department, manager_id,
+                    1 + (row_number() OVER (ORDER BY lower(display_name), id) - 1) / $2::bigint AS page
+             FROM policy_directory_people WHERE workspace_id = $1 AND active
+         )
+         SELECT p.id::text AS id, p.display_name, p.email, p.department, p.page,
+                m.id::text AS manager_id, m.display_name AS manager_name, m.email AS manager_email
+         FROM directory p LEFT JOIN directory m ON m.id = p.manager_id
+         WHERE $3 = '' OR strpos(lower(p.display_name), lower($3)) > 0
+            OR strpos(lower(p.email), lower($3)) > 0
+            OR strpos(lower(p.department), lower($3)) > 0
+            OR strpos(lower(m.display_name), lower($3)) > 0
+            OR strpos(lower(m.email), lower($3)) > 0
+         ORDER BY lower(m.display_name), m.id, lower(p.department), lower(p.display_name), p.id
+         LIMIT $2 + 1 OFFSET $4",
     )
     .bind(&member.workspace_id)
     .bind(PAGE_SIZE)
+    .bind(term)
+    .bind((page - 1) * PAGE_SIZE)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let has_more = people.len() > PAGE_SIZE as usize;
+    people.truncate(PAGE_SIZE as usize);
     Ok(Json(OrgChart {
         access: member,
         people,
+        has_more,
     }))
 }
