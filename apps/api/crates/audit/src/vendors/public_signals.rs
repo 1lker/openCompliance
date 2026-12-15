@@ -6,7 +6,7 @@
 //! Reading reaches the network, so the writing handlers read with no transaction open and check
 //! the member again in the transaction that stores the result.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use axum::{
     Extension, Json,
@@ -259,10 +259,17 @@ async fn respond(
     })
 }
 
+/// How long recording a review waits for a domain read: well under the browser's 10-second
+/// request timeout, so a vendor host that does not answer never fails the review. A read that
+/// takes longer is dropped and the review keeps the stored read, whose time shows its age.
+const REVIEW_READ_BUDGET: Duration = Duration::from_secs(4);
+
 /// Reads again, with no transaction open, every domain of `listed` not read in the last minute.
+/// With a `budget`, a read that does not finish within it is left out.
 async fn read_due(
     reader: &Arc<dyn PublicSignalReader>,
     listed: Vec<VendorSignalDomain>,
+    budget: Option<Duration>,
 ) -> HashMap<String, DomainSignals> {
     let now = Utc::now();
     let due = listed
@@ -277,12 +284,18 @@ async fn read_due(
     join_all(due.map(|domain| {
         let reader = Arc::clone(reader);
         async move {
-            let signals = reader.read(&domain).await;
-            (domain, signals)
+            let signals = match budget {
+                Some(budget) => tokio::time::timeout(budget, reader.read(&domain))
+                    .await
+                    .ok()?,
+                None => reader.read(&domain).await,
+            };
+            Some((domain, signals))
         }
     }))
     .await
     .into_iter()
+    .flatten()
     .collect()
 }
 
@@ -300,40 +313,23 @@ pub(super) async fn store_reads(
     Ok(())
 }
 
-/// Before a review of the vendor is recorded, with no transaction open: its listed domains not
-/// read in the last minute, read again so the review records fresh signals. Empty when no reader
-/// is installed, or the workspace has no such vendor or it has ended: the review refuses those.
-pub(super) async fn read_before_review(
-    state: &AppState,
-    headers: &HeaderMap,
-    member: &Member,
+/// The vendor's listed domains, in the transaction that checks a review before its reads.
+pub(super) async fn listed(
+    connection: &mut PgConnection,
+    workspace: &str,
     vendor_id: i64,
-    reader: Option<Extension<Arc<dyn PublicSignalReader>>>,
-) -> Result<HashMap<String, DomainSignals>, AppError> {
-    let Some(Extension(reader)) = reader else {
-        return Ok(HashMap::new());
-    };
-    let mut check = state
-        .pool
-        .begin()
-        .await
-        .map_err(errors::database_unavailable)?;
-    access::require_same_member(&mut check, state, headers, member).await?;
-    let open = match scope(&mut check, &member.workspace_id, vendor_id, false).await {
-        Ok(scope) => scope.status != VendorStatus::Ended,
-        Err(failure) if failure.status() == axum::http::StatusCode::NOT_FOUND => false,
-        Err(failure) => return Err(failure),
-    };
-    let listed = if open {
-        domains(&mut check, &member.workspace_id, vendor_id).await?
-    } else {
-        Vec::new()
-    };
-    check
-        .rollback()
-        .await
-        .map_err(errors::database_unavailable)?;
-    Ok(read_due(&reader, listed).await)
+) -> Result<Vec<VendorSignalDomain>, AppError> {
+    domains(connection, workspace, vendor_id).await
+}
+
+/// Before a review is recorded, with no transaction open: the domains of `listed` not read in
+/// the last minute, read again so the review keeps fresh signals, each within
+/// [`REVIEW_READ_BUDGET`].
+pub(super) async fn read_for_review(
+    reader: &Arc<dyn PublicSignalReader>,
+    listed: Vec<VendorSignalDomain>,
+) -> HashMap<String, DomainSignals> {
+    read_due(reader, listed, Some(REVIEW_READ_BUDGET)).await
 }
 
 /// SQL for what a review records of the public signals of the vendor at `vendor` (as
@@ -600,7 +596,7 @@ pub async fn read_again(
         .await
         .map_err(errors::database_unavailable)?;
 
-    let reads = read_due(&reader, listed).await;
+    let reads = read_due(&reader, listed, None).await;
 
     let mut tx = state
         .pool

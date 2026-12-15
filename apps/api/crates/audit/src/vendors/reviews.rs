@@ -1,7 +1,10 @@
 //! Vendor reviews: what was examined (received document versions from the library and a
 //! certificate with its expiry), the decision, and findings linked to risks.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
 use axum::{
     Extension, Json,
@@ -518,6 +521,53 @@ pub(super) async fn lock_versions_ordered(
     Ok(parsed)
 }
 
+/// Before the vendor's domains are read for a review: the refusals that need no network (a
+/// stale revision, an ended vendor, no tier, a future date, missing evidence), so a refused
+/// review reads nothing. Returns the domains to read; none for a replayed request.
+async fn before_reading(
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+    id: i64,
+    change: &Change<'_>,
+    input: &RecordVendorReview,
+) -> Result<Vec<public_signals::VendorSignalDomain>, AppError> {
+    let mut check = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut check, state, headers, member).await?;
+    let listed = match begin_revision(&mut check, member, id, change.binding, &change.digest)
+        .await?
+    {
+        Revise::Replayed(_) => Vec::new(),
+        Revise::Current(draft, _) => {
+            draft.require_open()?;
+            let tier = draft
+                .tier
+                .ok_or_else(|| conflict(ErrorCode::TierRequired))?;
+            if input.reviewed_on > today(&mut check).await? {
+                return Err(errors::invalid_code(ErrorCode::ReviewDateInFuture));
+            }
+            // A saved questionnaire draft may add the questionnaire; the write checks it.
+            let mut examined = input.examined();
+            if input.use_questionnaire_draft && !examined.contains(&ExaminedKind::Questionnaire) {
+                examined.push(ExaminedKind::Questionnaire);
+            }
+            if !tiering::rule()?.review_complete(tier, &examined) {
+                return Err(errors::invalid_code(ErrorCode::ReviewEvidenceRequired));
+            }
+            public_signals::listed(&mut check, &member.workspace_id, id).await?
+        }
+    };
+    check
+        .rollback()
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(listed)
+}
+
 #[utoipa::path(
     post, path = "/api/vendors/{id}/reviews", operation_id = "recordVendorReview",
     params(("id" = String, Path, description = "Vendor ID")), request_body = RecordVendorReview,
@@ -546,9 +596,6 @@ pub async fn record(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.normalize()?;
     let id = positive_id(&id)?;
-    let fresh = public_signals::read_before_review(&state, &headers, &reading, id, reader).await?;
-    let (mut tx, member) = writer(&state, &headers).await?;
-    access::require_same_member(&mut tx, &state, &headers, &reading).await?;
     let change = Change {
         binding: &input.revision,
         digest: request_digest("review", &input)?,
@@ -556,6 +603,15 @@ pub async fn record(
         reopen_reason: None,
         require_active_owner: false,
     };
+    let fresh = match reader {
+        Some(Extension(reader)) => {
+            let listed = before_reading(&state, &headers, &reading, id, &change, &input).await?;
+            public_signals::read_for_review(&reader, listed).await
+        }
+        None => HashMap::new(),
+    };
+    let (mut tx, member) = writer(&state, &headers).await?;
+    access::require_same_member(&mut tx, &state, &headers, &reading).await?;
     let (status, revision) = match begin_revision(
         &mut tx,
         &member,
