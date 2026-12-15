@@ -740,7 +740,7 @@ test("follow-up without disposition on a pinned control keeps Reviewer feedback 
   currentAccess = operator;
   await page.goto("/?view=engagements&engagement=eng-ctrl-followup");
   const nav = page.getByRole("navigation", { name: "Audit engagement sections" });
-  const feedbackLink = nav.getByRole("link", { name: "Reviewer feedback", exact: true });
+  const feedbackLink = nav.getByRole("link", { name: "Feedback", exact: true });
   await expect(feedbackLink).toBeVisible();
   await expect(page.getByRole("region", { name: "Overview", exact: true })).toContainText("1 open follow-up");
   await feedbackLink.click();

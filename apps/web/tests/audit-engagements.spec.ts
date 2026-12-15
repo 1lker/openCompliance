@@ -664,7 +664,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Committed disposition drawer closes immediately even though GET /feedback refresh failed
   await expect(dispDrawer).toHaveCount(0);
   await expect(notifications(page).getByText("Disposition recorded.")).toBeVisible();
-  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Reviewer feedback/ }).click();
+  await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Feedback/ }).click();
   await expect(page.getByText("Could not load reviewer feedback")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
 
@@ -1036,7 +1036,7 @@ test("in-record evidence, GitHub sample, and follow-up navigation keeps the enga
   expect(sessionCallsAfterOpen).toBe(0);
 
   // 4. Open follow-up thread from the feedback ledger.
-  await engagementNav.getByRole("link", { name: /^Reviewer feedback/ }).click();
+  await engagementNav.getByRole("link", { name: /^Feedback/ }).click();
   const ledger = page.getByRole("region", { name: "Reviewer feedback", exact: true });
   await ledger.getByRole("button", { name: "View thread for External report · External API penetration test, revision 1" }).click();
   await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();

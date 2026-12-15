@@ -356,11 +356,8 @@ const operatorViews: ViewCase[] = [
     primary: "Add vulnerability",
     actions: ["More vulnerability register actions", "Add vulnerability"],
   },
-  {
-    name: "Prowler scans",
-    path: viewPaths["prowler-scans"],
-    primary: "Import scan",
-  },
+  // With no AWS account set, Prowler scans shows its setup step in the page instead of a header action.
+  { name: "Prowler scans", path: viewPaths["prowler-scans"] },
 ];
 
 function pageHeader(page: Page) {

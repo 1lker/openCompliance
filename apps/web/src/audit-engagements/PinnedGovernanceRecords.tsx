@@ -76,36 +76,38 @@ function PinnedAudit({
       {audit.independenceNote && <PinnedText label="Independence note">{audit.independenceNote}</PinnedText>}
       {audit.summary && <PinnedText label="Summary">{audit.summary}</PinnedText>}
       {audit.findings.length > 0 && (
-        <TightStack>
-          <Text type="label" color="secondary">Pinned findings ({audit.findings.length})</Text>
-          <Rows aria-label={`Pinned findings for ${audit.title}`}>
-            {audit.findings.map((finding) => (
-              <ListItem
-                key={finding.id}
-                label={(
-                  <InlineRow>
-                    <Text type="label">{finding.title}</Text>
-                    <FindingGradeText grade={finding.grade} />
-                  </InlineRow>
-                )}
-                description={(
-                  <TightStack>
-                    <WrittenText as="p"><bdi>{finding.description}</bdi></WrittenText>
-                    {finding.nonconformityIds.length > 0 && (
-                      <InlineRow>
-                        {finding.nonconformityIds.map((ncId) => (
-                          <Link key={ncId} href={nonconformityHref(ncId, { engagementId })} hasUnderline>
-                            NC-{ncId}
-                          </Link>
-                        ))}
-                      </InlineRow>
-                    )}
-                  </TightStack>
-                )}
-              />
-            ))}
-          </Rows>
-        </TightStack>
+        <ProseMeasure>
+          <TightStack>
+            <Text type="label" color="secondary">Pinned findings ({audit.findings.length})</Text>
+            <Rows aria-label={`Pinned findings for ${audit.title}`}>
+              {audit.findings.map((finding) => (
+                <ListItem
+                  key={finding.id}
+                  label={(
+                    <InlineRow>
+                      <Text type="label">{finding.title}</Text>
+                      <FindingGradeText grade={finding.grade} />
+                    </InlineRow>
+                  )}
+                  description={(
+                    <TightStack>
+                      <WrittenText as="p"><bdi>{finding.description}</bdi></WrittenText>
+                      {finding.nonconformityIds.length > 0 && (
+                        <InlineRow>
+                          {finding.nonconformityIds.map((ncId) => (
+                            <Link key={ncId} href={nonconformityHref(ncId, { engagementId })} hasUnderline>
+                              NC-{ncId}
+                            </Link>
+                          ))}
+                        </InlineRow>
+                      )}
+                    </TightStack>
+                  )}
+                />
+              ))}
+            </Rows>
+          </TightStack>
+        </ProseMeasure>
       )}
     </ContentStack>
   );
@@ -137,18 +139,20 @@ function PinnedReview({
       </TightStack>
       {review.summary && <PinnedText label="Summary">{review.summary}</PinnedText>}
       {review.decisions.length > 0 && (
-        <TightStack>
-          <Text type="label" color="secondary">Decisions ({review.decisions.length})</Text>
-          <Rows aria-label={`Pinned decisions for ${review.title}`}>
-            {review.decisions.map((decision, idx) => (
-              <ListItem
-                key={`${decision.category}:${idx}`}
-                label={DECISION_CATEGORY_LABELS[decision.category]}
-                description={<WrittenText as="p"><bdi>{decision.summary}</bdi></WrittenText>}
-              />
-            ))}
-          </Rows>
-        </TightStack>
+        <ProseMeasure>
+          <TightStack>
+            <Text type="label" color="secondary">Decisions ({review.decisions.length})</Text>
+            <Rows aria-label={`Pinned decisions for ${review.title}`}>
+              {review.decisions.map((decision, idx) => (
+                <ListItem
+                  key={`${decision.category}:${idx}`}
+                  label={DECISION_CATEGORY_LABELS[decision.category]}
+                  description={<WrittenText as="p"><bdi>{decision.summary}</bdi></WrittenText>}
+                />
+              ))}
+            </Rows>
+          </TightStack>
+        </ProseMeasure>
       )}
       {review.actions.length > 0 && (
         <TightStack>
@@ -208,35 +212,37 @@ function PinnedNonconformity({
       {nc.rootCause && <PinnedText label="Root cause">{nc.rootCause}</PinnedText>}
       {nc.correctiveAction && <PinnedText label="Corrective action">{nc.correctiveAction}</PinnedText>}
       {nc.effectivenessReviews.length > 0 && (
-        <TightStack>
-          <Text type="label" color="secondary">Effectiveness reviews ({nc.effectivenessReviews.length})</Text>
-          <Rows aria-label={`Pinned effectiveness reviews for ${nc.title}`}>
-            {nc.effectivenessReviews.map((review) => (
-              <ListItem
-                key={review.id}
-                label={(
-                  <InlineRow>
-                    <EffectivenessOutcomeText outcome={review.outcome} />
-                    <Text type="supporting" color="secondary">
-                      Reviewed <DateText value={review.reviewedOn} />
-                    </Text>
-                  </InlineRow>
-                )}
-                description={(
-                  <TightStack>
-                    <InlineFacts
-                      items={[
-                        `Reviewer: ${review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL}`,
-                        `Revision ${review.nonconformityRevision}`,
-                      ]}
-                    />
-                    <WrittenText as="p"><bdi>{review.notes}</bdi></WrittenText>
-                  </TightStack>
-                )}
-              />
-            ))}
-          </Rows>
-        </TightStack>
+        <ProseMeasure>
+          <TightStack>
+            <Text type="label" color="secondary">Effectiveness reviews ({nc.effectivenessReviews.length})</Text>
+            <Rows aria-label={`Pinned effectiveness reviews for ${nc.title}`}>
+              {nc.effectivenessReviews.map((review) => (
+                <ListItem
+                  key={review.id}
+                  label={(
+                    <InlineRow>
+                      <EffectivenessOutcomeText outcome={review.outcome} />
+                      <Text type="supporting" color="secondary">
+                        Reviewed <DateText value={review.reviewedOn} />
+                      </Text>
+                    </InlineRow>
+                  )}
+                  description={(
+                    <TightStack>
+                      <InlineFacts
+                        items={[
+                          `Reviewer: ${review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL}`,
+                          `Revision ${review.nonconformityRevision}`,
+                        ]}
+                      />
+                      <WrittenText as="p"><bdi>{review.notes}</bdi></WrittenText>
+                    </TightStack>
+                  )}
+                />
+              ))}
+            </Rows>
+          </TightStack>
+        </ProseMeasure>
       )}
     </ContentStack>
   );

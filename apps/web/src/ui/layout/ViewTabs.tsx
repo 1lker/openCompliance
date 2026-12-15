@@ -14,6 +14,11 @@ export type ViewTabsProps = {
   onSelect?: (id: string) => void;
   /** Right end of the same row: the list's quiet filters (`FilterBar`) and muted facts such as its count. */
   end?: ReactNode;
+  /**
+   * `"secondary"` for a list's views under an area's own tabs (Audits > Audit engagements > Open, Closed): the views
+   * draw as quiet pills, so the page never shows two rows of the same underlined tabs. The tabs stay links.
+   */
+  level?: "primary" | "secondary";
 };
 
 /**
@@ -25,7 +30,7 @@ export type ViewTabsProps = {
  * a list with no tabs (the row carries `data-end-wrapped` while that is so). A count alone is not a filter and stays at
  * the right end either way.
  */
-export function ViewTabs({ label, tabs, currentId, onSelect, end }: ViewTabsProps) {
+export function ViewTabs({ label, tabs, currentId, onSelect, end, level = "primary" }: ViewTabsProps) {
   const hasTabs = tabs.length > 1;
   const hasEnd = end !== undefined && end !== null && end !== false;
   const rowRef = useRef<HTMLDivElement>(null);
@@ -52,7 +57,12 @@ export function ViewTabs({ label, tabs, currentId, onSelect, end }: ViewTabsProp
   }, [hasTabs, hasEnd]);
 
   return (
-    <div ref={rowRef} className="oc-view-tabs" data-has-tabs={hasTabs ? "true" : undefined}>
+    <div
+      ref={rowRef}
+      className="oc-view-tabs"
+      data-has-tabs={hasTabs ? "true" : undefined}
+      data-level={level === "secondary" ? "secondary" : undefined}
+    >
       {hasTabs && <AreaNav label={label} items={tabs} currentId={currentId} onSelect={onSelect} />}
       {hasEnd && <div className="oc-view-tabs-end">{end}</div>}
     </div>

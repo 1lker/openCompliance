@@ -13,8 +13,8 @@ use super::{
     BACKUPDR_PLAN_COVERAGE_AND_JOBS, BACKUPDR_RESTORE_OPERATIONS, BACKUPDR_VAULT_IAM_CONTROLS,
     BACKUPDR_VAULT_IMMUTABILITY_LOCK, BACKUPDR_VAULT_SECURITY_AND_RESILIENCE,
     BUCKET_MIN_BACKUP_RETENTION_DAYS, CLOUD_LOGGING_APP_CONTROL_EVENTS, ESSENTIAL_EIGHT_CATALOG,
-    EssentialEightSettings, JUDGES, LOGGING_SINKS_AND_ALERTS, MAX_BACKUP_AGE_HOURS,
-    OSCONFIG_APP_CONTROL_POLICIES, OSCONFIG_WINDOWS_INVENTORY, PARAMETERS,
+    EssentialEightSettings, JUDGES, LOGGING_BUCKET_AND_SINK_IMMUTABILITY, LOGGING_SINKS_AND_ALERTS,
+    MAX_BACKUP_AGE_HOURS, OSCONFIG_APP_CONTROL_POLICIES, OSCONFIG_WINDOWS_INVENTORY, PARAMETERS,
     PLAN_MIN_BACKUP_RETENTION_DAYS, REQUIRE_BACKUP_VAULT_CMEK, RESTORE_TEST_INTERVAL_DAYS,
     RUNTIME_SUPPORT_DATE_OVERRIDES, SCC_THREAT_FINDINGS_TRIAGED, SCC_VULNERABILITY_SLA,
     STORAGE_BUCKET_LOCK_IMMUTABILITY, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, V1_RULES,
@@ -149,6 +149,9 @@ fn full_parameters() -> EssentialEightSettings {
             "logging.googleapis.com/projects/northwind-siem/locations/global/buckets/security",
         ])
         .with_log_alert_policies(&["Suspicious sudo"])
+        .with_log_buckets(&["_Default"])
+        .with_min_log_retention_days(30)
+        .with_approved_log_admins(&["group:log-admins@northwind.example"])
 }
 
 fn e8_compliant() -> Recorded {
@@ -530,6 +533,17 @@ fn e8_compliant() -> Recorded {
                 "severity": "HIGH",
                 "createTime": recent_2h
             }
+        }] })),
+    );
+
+    // Cloud Logging: the _Default bucket is locked for 400 days.
+    source.set(
+        format!("{LOGGING}/projects/{PROJECT}/locations/-/buckets"),
+        Ok(json!({ "buckets": [{
+            "name": format!("projects/{PROJECT}/locations/global/buckets/_Default"),
+            "lifecycleState": "ACTIVE",
+            "locked": true,
+            "retentionDays": 400
         }] })),
     );
 
@@ -917,10 +931,10 @@ fn checked_arithmetic_and_normalization_reject_overflows_and_normalize_inputs() 
 
 #[test]
 fn essential_eight_catalog_rules_match_contract_and_exclude_ism_1810() {
-    assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 17);
-    assert_eq!(RULES.len(), 36);
-    assert_eq!(PARAMETERS.len(), 13);
-    assert_eq!(JUDGES.len(), 13);
+    assert_eq!(ESSENTIAL_EIGHT_CATALOG.len(), 18);
+    assert_eq!(RULES.len(), 37);
+    assert_eq!(PARAMETERS.len(), 14);
+    assert_eq!(JUDGES.len(), 14);
     assert_eq!(V1_RULES.len(), 10);
     for entry in ESSENTIAL_EIGHT_CATALOG {
         assert!(entry.rule.id.starts_with("google-cloud."));
@@ -4717,8 +4731,8 @@ fn readdress_and_verify(
 
 #[test]
 fn ian_441_catalog_versions_parameters_and_scrubbed_descriptions() {
-    assert_eq!(PARAMETERS.len(), 13);
-    assert_eq!(JUDGES.len(), 13);
+    assert_eq!(PARAMETERS.len(), 14);
+    assert_eq!(JUDGES.len(), 14);
     assert_eq!(V1_RULES.len(), 10);
 
     for rp in &PARAMETERS {
@@ -5672,7 +5686,7 @@ async fn ian_441_all_judges_verify_unread_and_refuse_tampering() {
     let settings = full_parameters();
     let results = run_with(&e8_compliant(), project(), &settings).await;
 
-    let judged_rules: [RuleIdentity; 13] = [
+    let judged_rules: [RuleIdentity; 14] = [
         BACKUPDR_VAULT_IAM_CONTROLS,
         OSCONFIG_APP_CONTROL_POLICIES,
         VM_OS_VERSION_AND_EOL,
@@ -5686,9 +5700,10 @@ async fn ian_441_all_judges_verify_unread_and_refuse_tampering() {
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
         SCC_THREAT_FINDINGS_TRIAGED,
         LOGGING_SINKS_AND_ALERTS,
+        LOGGING_BUCKET_AND_SINK_IMMUTABILITY,
     ];
 
-    // 1. All 13 passing judged rules replay cleanly, and tampering `outcome` is rejected by every Judge
+    // 1. All 14 passing judged rules replay cleanly, and tampering `outcome` is rejected by every Judge
     for rule in judged_rules {
         let result = result_of(&results, rule);
         assert_eq!(result.outcome(), Outcome::Passed, "{}", rule.id);
@@ -5704,7 +5719,7 @@ async fn ian_441_all_judges_verify_unread_and_refuse_tampering() {
         );
     }
 
-    // 2. All unread_with_settings records for the 13 judged rules replay cleanly via verify_judged
+    // 2. All unread_with_settings records for the 14 judged rules replay cleanly via verify_judged
     let unread = rules::unread_with_settings(
         &project(),
         SourceError::Unauthenticated,
