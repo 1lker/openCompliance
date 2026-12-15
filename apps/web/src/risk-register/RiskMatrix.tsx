@@ -53,7 +53,7 @@ function Matrix({ assessment, counts, selected, onChange }: {
     {
       key: "likelihood",
       header: "Likelihood",
-      width: proportional(1.6, { minWidth: 0 }),
+      width: proportional(2.5, { minWidth: 0 }),
       renderCell: ({ likelihood }) => <Text>{likelihoodScores[likelihood]}</Text>,
     },
     ...RISK_SCORES.map((impact): TableColumn<MatrixRow> => ({
