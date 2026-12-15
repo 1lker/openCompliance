@@ -6,7 +6,7 @@ use super::*;
 
 #[test]
 fn every_connection_names_its_own_settings_once() {
-    let mut providers = HashSet::new();
+    let mut providers = Vec::new();
     let mut names = HashSet::new();
     let mut keys = HashSet::new();
     for connection in CONNECTIONS {
