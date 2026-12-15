@@ -6,6 +6,27 @@ fn shipped_catalog_is_valid() {
     assert!(ensure_shipped_valid().is_ok());
 }
 
+/// A shipped test whose rule the replay list does not know has its check record refused on
+/// download, so every catalog entry must be replayable with the same identity.
+#[test]
+fn every_shipped_rule_is_replayable() {
+    let replayable: Vec<RuleIdentity> = super::replayable_rules().collect();
+    let missing: Vec<&str> = SHIPPED
+        .iter()
+        .map(|entry| entry.rule)
+        .filter(|rule| {
+            !replayable.iter().any(|known| {
+                known.id == rule.id
+                    && known.version == rule.version
+                    && known.provider == rule.provider
+                    && known.permissions == rule.permissions
+            })
+        })
+        .map(|rule| rule.version)
+        .collect();
+    assert!(missing.is_empty(), "missing from replayable_rules: {missing:?}");
+}
+
 #[test]
 fn saas_platform_bumped_rules_preserve_v1_catalog_replay_and_judges() {
     const BUMPED_RULES: [(&str, bool); 6] = [

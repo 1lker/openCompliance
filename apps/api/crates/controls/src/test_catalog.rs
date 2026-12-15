@@ -718,7 +718,12 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     .chain(pagerduty_connector::RULES)
     .chain(crate::onepassword::RULES)
     .chain(crate::onepassword::V1_RULES)
-    .chain([slack::LEAVERS_DEACTIVATED])
+    .chain([
+        slack::ADMINS_TWO_FACTOR,
+        slack::MEMBERS_TWO_FACTOR,
+        slack::OWNER_ADMIN_COUNT,
+        slack::LEAVERS_DEACTIVATED,
+    ])
     .chain(crate::jumpcloud_connector::rules::RULES)
     .chain(crate::jumpcloud_connector::rules::V1_RULES)
     .chain(github_tests::rules::REPOSITORY_RULES)
