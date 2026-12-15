@@ -169396,6 +169396,25 @@
           "complete_training"
         ]
       },
+      "WorkCheckAccount": {
+        "type": "object",
+        "required": [
+          "provider",
+          "targetId",
+          "targetName"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          }
+        }
+      },
       "WorkGroup": {
         "type": "object",
         "required": [
@@ -169492,6 +169511,17 @@
           "canMoveDueDate": {
             "type": "boolean",
             "description": "True when a program manager can move this row's due date in bulk."
+          },
+          "checkAccount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkCheckAccount",
+                "description": "Recorded connector target for a check result visible to a Tests reader."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "checkId": {
             "type": [
