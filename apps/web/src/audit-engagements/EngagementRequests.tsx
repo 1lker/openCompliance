@@ -431,11 +431,11 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
       <WrittenText>{answer.note}</WrittenText>
       {answer.sourceReference && (
         /^https:\/\//.test(answer.sourceReference)
-          ? <Link href={answer.sourceReference} isExternal>{answer.sourceReference}</Link>
+          ? <Link href={answer.sourceReference} target="_blank" rel="noopener noreferrer">{answer.sourceReference}</Link>
           : <Text color="secondary">{answer.sourceReference}</Text>
       )}
       {answer.attachment && (
-        <Link href={answerAttachmentHref(engagementId, request.id, answer.id)}>
+        <Link href={answerAttachmentHref(engagementId, request.id, answer.id)} download>
           {answer.attachment.title} (v{answer.attachment.version})
         </Link>
       )}

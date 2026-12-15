@@ -97,6 +97,7 @@ async function routeEngagement(page: Page, access: WorkspaceAccess) {
 test("the operator imports the auditor's list, prepares an answer and sends it as the only operator", async ({ page }) => {
   await routeEngagement(page, operator);
   let requests: AuditRequest[] = [];
+  const first = () => requests[0] ?? request();
   let current: AuditRequestDetail | null = null;
   const imported: unknown[] = [];
   const sent: unknown[] = [];
@@ -112,12 +113,12 @@ test("the operator imports the auditor's list, prepares an answer and sends it a
     await route.fulfill({ json: { access: operator, created: 2, skipped: 0 } });
   });
   await page.route(/\/api\/audit-engagements\/eng-1\/requests\/31(?:\?|$)/, (route) => route.fulfill({
-    json: current ?? { access: operator, request: requests[0], answers: [], messages: [] },
+    json: current ?? { access: operator, request: first(), answers: [], messages: [] },
   }));
   await page.route("**/api/audit-engagements/eng-1/requests/31/answers", async (route: Route) => {
     current = {
       access: operator,
-      request: { ...requests[0], state: "in_review" },
+      request: { ...first(), state: "in_review" },
       answers: [answer()],
       messages: [],
     };
@@ -127,7 +128,7 @@ test("the operator imports the auditor's list, prepares an answer and sends it a
     sent.push(route.request().postDataJSON());
     current = {
       access: operator,
-      request: { ...requests[0], state: "submitted", sentAnswers: 1, dueState: "none" },
+      request: { ...first(), state: "submitted", sentAnswers: 1, dueState: "none" },
       answers: [answer({ sentBy: priya, sentAt: "2026-11-12T10:00:00Z", singleOperator: true })],
       messages: [],
     };
@@ -140,7 +141,7 @@ test("the operator imports the auditor's list, prepares an answer and sends it a
 
   await region.getByRole("button", { name: "Import list" }).click();
   const importing = page.getByRole("dialog", { name: "Import request list" });
-  await importing.getByLabel("CSV file").setInputFiles({
+  await importing.locator("input[type=file]").setInputFiles({
     name: "pbc.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("key,title,detail,due\nPBC-1,Access review evidence for Q3,\"Signed, dated\",2026-11-20\nPBC-2,Change policy,,\n"),
@@ -155,7 +156,7 @@ test("the operator imports the auditor's list, prepares an answer and sends it a
       { key: "PBC-2", title: "Change policy" },
     ],
   }]);
-  await expect(region.getByText("Overdue")).toBeVisible();
+  await expect(region.getByText("1 overdue request")).toBeVisible();
 
   await region.getByRole("button", { name: "Open R-1 Access review evidence for Q3" }).click();
   const panel = page.getByRole("dialog", { name: "R-1 Access review evidence for Q3" });

@@ -265,8 +265,9 @@ const HEADERS = { key: ["key", "id", "ref", "reference", "#"], title: ["title", 
  */
 export function previewImport(text: string): ImportPreview {
   const table = parseCsv(text);
-  if (table.length === 0) return { rows: [], problems: ["The file is empty."] };
-  const header = table[0].map((value) => value.trim().toLowerCase());
+  const [first] = table;
+  if (!first) return { rows: [], problems: ["The file is empty."] };
+  const header = first.map((value) => value.trim().toLowerCase());
   const column = (names: readonly string[]) => header.findIndex((value) => names.includes(value));
   const key = column(HEADERS.key);
   const title = column(HEADERS.title);
