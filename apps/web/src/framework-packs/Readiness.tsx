@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -205,14 +206,9 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   const body = (): ReactNode => {
     if (periodUnavailable) {
       return (
-        <EmptyState
-          variant="first-use"
-          placement="region"
-          hint="Readiness can be read as of a closed audit period of this framework only. It may have been revoked or not have ended yet."
-          action={<Button label="Show today's readiness" variant="secondary" onClick={() => onReadOn(null)} />}
-        >
-          Audit period not available
-        </EmptyState>
+        <AstryxEmptyState title="Audit period not available" isCompact headingLevel={3}
+          description="Readiness can be read as of a closed audit period of this framework only. It may have been revoked or not have ended yet."
+          actions={<Button label="Show today's readiness" variant="secondary" onClick={() => onReadOn(null)} />} />
       );
     }
     if (!readiness) {

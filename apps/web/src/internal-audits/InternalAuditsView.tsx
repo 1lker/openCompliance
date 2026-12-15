@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -9,7 +10,7 @@ import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useScreenTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, Facts, Page } from "../ui/layout";
+import { Facts, Page } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
@@ -440,18 +441,17 @@ export default function InternalAuditsView({
       return (
         <Page type="record" hideHeader>
           <EmptyState
-            variant="first-use"
-            hint="You can view and update corrective actions assigned to you."
-            action={
+            headingLevel={1}
+            title="Internal audits are not available"
+            description="You can view and update corrective actions assigned to you."
+            actions={
               <Button
                 label="Go to corrective actions"
                 variant="secondary"
                 onClick={() => navigate({ auditId: null, revision: null, engagementId: null, tab: null, section: "corrective-actions" })}
               />
             }
-          >
-            Internal audits are not available
-          </EmptyState>
+          />
         </Page>
       );
     }
@@ -478,18 +478,17 @@ export default function InternalAuditsView({
       return (
         <Page type="record" hideHeader>
           <EmptyState
-            variant="first-use"
-            hint="You can view and update corrective actions assigned to you."
-            action={
+            headingLevel={1}
+            title="Management reviews are not available"
+            description="You can view and update corrective actions assigned to you."
+            actions={
               <Button
                 label="Go to corrective actions"
                 variant="secondary"
                 onClick={() => navigate({ reviewId: null, revision: null, engagementId: null, tab: null, section: "corrective-actions" })}
               />
             }
-          >
-            Management reviews are not available
-          </EmptyState>
+          />
         </Page>
       );
     }

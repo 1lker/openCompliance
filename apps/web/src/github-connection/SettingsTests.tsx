@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -228,13 +229,8 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
           <PageFailure kind="load" title="Could not load the test results" onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
-          <EmptyState
-            variant="first-use"
-            placement="region"
-            hint="Configure a GitHub App installation on this server to test its repositories."
-          >
-            GitHub connection required
-          </EmptyState>
+          <AstryxEmptyState isCompact headingLevel={3} title="GitHub connection required"
+            description="Configure a GitHub App installation on this server to test its repositories." />
         )}
         {report && report.missingPermissions.length > 0 && (
           <PermissionsBanner report={report} missing={report.missingPermissions} />

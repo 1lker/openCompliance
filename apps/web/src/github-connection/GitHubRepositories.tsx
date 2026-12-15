@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -136,13 +137,8 @@ export default function GitHubRepositories({
           <PageFailure kind="load" title="Could not load repositories" onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
-          <EmptyState
-            variant="first-use"
-            placement="region"
-            hint="Configure a GitHub App installation on this server to list its repositories."
-          >
-            GitHub connection required
-          </EmptyState>
+          <AstryxEmptyState isCompact headingLevel={3} title="GitHub connection required"
+            description="Configure a GitHub App installation on this server to list its repositories." />
         )}
         {report && (
           <Listing report={report} onDecide={(repository) => onSelectRepository(repository.repositoryId)} />

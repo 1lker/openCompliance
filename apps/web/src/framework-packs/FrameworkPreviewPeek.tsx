@@ -205,13 +205,13 @@ export function InactivePackPreviewBody({
               />
             </FilterBar>
             {items.length === 0 ? (
-              <EmptyState
-                variant="no-results"
-                placement="region"
-                action={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />}
-              >
-                No requirements match
-              </EmptyState>
+              <AstryxEmptyState
+                headingLevel={3}
+                isCompact
+                title="No requirements match"
+                description="Try another identifier or title."
+                actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />}
+              />
             ) : (
               <TreeList items={items} aria-label={`${pack.name} requirements preview`} />
             )}
