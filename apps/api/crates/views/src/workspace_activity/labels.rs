@@ -6,6 +6,7 @@
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_status_read",
     "ai_assistant_read",
+    "ai_drafting_settings_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -56,6 +57,17 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_drafting_settings_read", "AI drafting settings viewed"),
+    ("ai_drafting_settings_saved", "AI drafting settings saved"),
+    (
+        "ai_drafting_test_requested",
+        "AI drafting connection test requested",
+    ),
+    ("ai_policy_draft_requested", "Policy draft requested"),
+    (
+        "ai_answer_requested",
+        "Security answer suggestion requested",
+    ),
     (
         "ai_assistant_access_changed",
         "AI assistant access turned on or off",
@@ -901,7 +913,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0306_asset_inventory.sql");
+        include_str!("../../../../migrations/0308_ai_drafting.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

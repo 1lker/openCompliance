@@ -172,6 +172,12 @@ export const LIFECYCLES = {
     removal_open: attention("Removal open"),
     removed: done("Removed"),
   },
+  asset: {
+    active: on("Active"),
+    not_seen: attention("Not seen"),
+    removed: attention("Removed"),
+    retired: plain("Retired"),
+  },
   questionnaire: { open: progress("Open"), overdue: attention("Overdue"), completed: done("Completed") },
   questionnaire_question: {
     open: plain("Unanswered"),

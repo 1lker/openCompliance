@@ -60,6 +60,11 @@ const labels = new Map<string, string>([
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
   ["api_token_status_read", "Status read with an API token"],
+  ["ai_drafting_settings_read", "AI drafting settings viewed"],
+  ["ai_drafting_settings_saved", "AI drafting settings saved"],
+  ["ai_drafting_test_requested", "AI drafting connection test requested"],
+  ["ai_policy_draft_requested", "Policy draft requested"],
+  ["ai_answer_requested", "Security answer suggestion requested"],
   ["ai_assistant_read", "Read by an AI assistant"],
   ["ai_assistant_access_changed", "AI assistant access turned on or off"],
   ["api_token_result_pushed", "Self-reported result pushed with an API token"],
@@ -380,6 +385,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "api_token_status_read",
+  "ai_drafting_settings_read",
   "ai_assistant_read",
   "evidence_read",
   "review_read",
