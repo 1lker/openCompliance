@@ -339,7 +339,7 @@ pub(super) async fn read_before_review(
 /// SQL for what a review records of the public signals of the vendor at `vendor` (as
 /// [`summary_sql`] takes it): the summary with the time the oldest listed domain was read, as
 /// JSON, or NULL while the vendor lists no domain.
-pub fn review_snapshot_sql(vendor: &str) -> String {
+pub(crate) fn review_snapshot_sql(vendor: &str) -> String {
     format!(
         "({summary} || jsonb_build_object('readAt', (
             SELECT min(d.read_at) FROM vendor_signal_domains d
