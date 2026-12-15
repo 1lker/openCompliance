@@ -1,6 +1,21 @@
-import { Pagination } from "@astryxdesign/core/Pagination";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Pagination, type PaginationProps } from "@astryxdesign/core/Pagination";
+import { Text } from "@astryxdesign/core/Text";
 import { PageFailure } from "../states/PageFailure";
 import { ContentStack } from "./TextHelpers";
+
+/**
+ * Previous and Next for a cursor-paged list, with the page on screen named beside them ("Page 2"). A cursor list does
+ * not know its page count, so Astryx's own page text has nothing to show; this keeps one look on every such list.
+ */
+export function CursorPagination(props: Omit<PaginationProps, "variant"> & { page: number }) {
+  return (
+    <HStack gap={3} align="center">
+      <Text as="span" type="supporting" color="secondary" hasTabularNumbers>Page {props.page.toLocaleString("en-US")}</Text>
+      <Pagination {...props} variant="none" />
+    </HStack>
+  );
+}
 
 export type RecordPagesProps = {
   /** The pager's landmark name, for example `Evidence item pages`. */
@@ -26,7 +41,7 @@ export type RecordPagesProps = {
  */
 export function RecordPages({ label, page, hasMore, isDisabled, onChange, failure }: RecordPagesProps) {
   const pager = page > 1 || hasMore ? (
-    <Pagination variant="none" label={label} page={page} hasMore={hasMore} isDisabled={isDisabled} onChange={onChange} />
+    <CursorPagination label={label} page={page} hasMore={hasMore} isDisabled={isDisabled} onChange={onChange} />
   ) : null;
   if (!failure) return pager;
   return (

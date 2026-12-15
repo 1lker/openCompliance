@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
@@ -9,6 +8,7 @@ import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import "../ui/icons";
 import {
+  CursorPagination,
   FilterBar,
   FilterSelector,
   InlineFacts,
@@ -428,8 +428,7 @@ function DeliveryLog({
         />
       )}
       {(after !== null || nextAfter !== null) && (
-        <Pagination
-          variant="none"
+        <CursorPagination
           label="Delivery log pages"
           page={pageNumber}
           hasMore={nextAfter !== null}

@@ -6,7 +6,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -21,6 +20,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  CursorPagination,
   DetailRegion,
   Facts,
   InlineFact,
@@ -900,8 +900,7 @@ export default function ChangeRecordPage({
                   ))}
                 </Rows>
                 {historyPaginated && (
-                  <Pagination
-                    variant="none"
+                  <CursorPagination
                     label="Change history pages"
                     page={historyPage}
                     hasMore={detail.nextHistoryBefore !== null}

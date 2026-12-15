@@ -8,7 +8,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useRouter } from "@tanstack/react-router";
@@ -26,6 +25,7 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
+  CursorPagination,
   Facts,
   InlineFacts,
   ItemLines,
@@ -855,8 +855,7 @@ function ActivityTab({
         )}
 
         {showPagination && (
-          <Pagination
-            variant="none"
+          <CursorPagination
             label="Activity pages"
             page={page}
             hasMore={hasMore}

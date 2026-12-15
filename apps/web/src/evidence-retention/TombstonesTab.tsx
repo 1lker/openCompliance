@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -12,6 +11,7 @@ import type { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
+  CursorPagination,
   InlineFacts,
   ItemLines,
   PageFailure,
@@ -285,8 +285,7 @@ export function TombstonesTab({
   }
 
   const pagination = showPagination ? (
-    <Pagination
-      variant="none"
+    <CursorPagination
       label="Deletion log pages"
       page={pageNumber}
       hasMore={hasMore}
