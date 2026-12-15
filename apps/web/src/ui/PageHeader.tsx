@@ -214,8 +214,10 @@ export function PageHeader({
     </VStack>
   ) : titleBlock;
 
+  // The page's own header sits inside the main region, so it is not the app's banner landmark (axe
+  // landmark-banner-is-top-level): role "none" keeps the element without a second, nested banner.
   return (
-    <VStack as="header" gap={2} className="oc-page-header">
+    <VStack as="header" role="none" gap={2} className="oc-page-header">
       {arrivalBack}
       {breadcrumbs}
       {row}

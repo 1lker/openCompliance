@@ -206,6 +206,7 @@ export default function TrainingDrawer({
         if (failure instanceof ControlScopeError
           || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403))) refuse(failure);
         else if (code === "training_title_taken") setProblems({ title: "Another training has this name." });
+        else if (code === "training_limit") setError("This workspace has 200 active trainings, the most it keeps. Archive one you no longer assign, then add this one.");
         else if (code === "training_material_url_invalid") setProblems({ url: "Enter an address that starts with https://." });
         else if (code === "training_material_file_unknown") {
           storedFile.current = null;

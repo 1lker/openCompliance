@@ -16,6 +16,7 @@ import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
 import { useCreateGitHubApp } from "./github-connection/CreateGitHubApp";
 import GitHubNotSetUp from "./github-connection/GitHubNotSetUp";
+import { useExampleIdentity } from "./example-roles/useExampleRoster";
 import GitHubRepositories, { GitHubRepositoryDecisionOverlay } from "./github-connection/GitHubRepositories";
 import { connectorRequest } from "./github-connection/request";
 import {
@@ -459,6 +460,8 @@ function NotConfiguredView({
 }) {
   const headingId = useId();
   const createApp = useCreateGitHubApp(scope, onAccessFailure);
+  // The example workspace cannot connect a real account (the page says so), so it offers no App to create.
+  const { isExampleWorkspace, settled } = useExampleIdentity({ workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" });
   const notice = refreshNotice && createApp.notice ? (
     <ContentStack>
       {refreshNotice}
@@ -470,7 +473,7 @@ function NotConfiguredView({
       type="connection"
       {...GITHUB_HEADER}
       headingId={headingId}
-      actions={createApp.action}
+      actions={settled && !isExampleWorkspace ? createApp.action : undefined}
       notice={notice}
       overlays={createApp.overlays}
     >

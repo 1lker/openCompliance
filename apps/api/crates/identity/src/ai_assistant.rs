@@ -36,6 +36,11 @@ use crate::{
 pub const SERVER_PATH: &str = "/api/v1/mcp";
 /// The most AI assistant tokens of one member the settings list.
 const TOKENS_LISTED: i64 = 50;
+/// The most active (not revoked, not expired) AI assistant tokens one member may hold. It stays
+/// below [`TOKENS_LISTED`], and the list puts active tokens first, so every token that still works
+/// is always listed and can be revoked.
+pub const MAX_ACTIVE_TOKENS: i64 = 20;
+const _: () = assert!(MAX_ACTIVE_TOKENS < TOKENS_LISTED);
 
 /// AI assistant access as a member sees it in Settings.
 #[derive(Serialize, ToSchema)]
@@ -51,7 +56,8 @@ pub struct AiAssistantAccess {
     changed_at: Option<DateTime<Utc>>,
     /// The MCP server's path on this deployment, to join to the address the browser uses.
     server_path: &'static str,
-    /// The member's own AI assistant tokens, newest first: active, expired and revoked alike.
+    /// The member's own AI assistant tokens: every active one first, newest first, then the newest
+    /// expired and revoked ones.
     tokens: Vec<ApiTokenRow>,
     expiry: ExpiryChoice,
     /// How many requests one token may make in a minute before it is refused with 429.
@@ -107,7 +113,11 @@ async fn view(
 ) -> Result<AiAssistantAccess, sqlx::Error> {
     let switch = switch(connection, &member.workspace_id).await?;
     let tokens = sqlx::query_as::<_, StoredRow>(sqlx::AssertSqlSafe(
-        &(row_statement(&format!("{OWN_TOKENS} ORDER BY t.id DESC LIMIT $3")))[..],
+        &(row_statement(&format!(
+            "{OWN_TOKENS}
+             ORDER BY (t.revoked_at IS NULL AND t.expires_at > statement_timestamp()) DESC, t.id DESC
+             LIMIT $3"
+        )))[..],
     ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -243,7 +253,7 @@ pub struct CreatedAiAssistantToken {
         (status = 400, description = "Invalid name, request ID or expiry: the expiry must be after today", body = crate::ApiError),
         (status = 403, description = "Request origin is not allowed", body = crate::ApiError),
         (status = 404, description = "AI assistant access is unavailable in this mode", body = crate::ApiError),
-        (status = 409, description = "The workspace's MCP server is off (ai_assistant_access_off), or the request ID was used for a different request", body = crate::ApiError),
+        (status = 409, description = "The workspace's MCP server is off (ai_assistant_access_off), the member already holds the most active AI assistant tokens (ai_assistant_token_limit: revoke one first), or the request ID was used for a different request", body = crate::ApiError),
         (status = 422, description = "The expiry is later than the deployment allows", body = crate::ApiError),
         (status = 500, description = "The token could not be created", body = crate::ApiError)
     )
@@ -314,6 +324,20 @@ pub async fn create_token(
         }
         Some((id, true, false)) => (id, None),
         None => {
+            // The guard locked the workspace row, so creates run one at a time; count what still works.
+            let active = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+                "SELECT count(*) FROM api_tokens t
+                 WHERE t.workspace_id = $1 {OWN_TOKENS}
+                   AND t.revoked_at IS NULL AND t.expires_at > statement_timestamp()"
+            )))
+            .bind(&actor.workspace_id)
+            .bind(&actor.member_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if active >= MAX_ACTIVE_TOKENS {
+                return Err(errors::conflict(ErrorCode::AiAssistantTokenLimit));
+            }
             let minted = api_tokens::mint()?;
             let id = sqlx::query_scalar::<_, i64>(
                 "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,

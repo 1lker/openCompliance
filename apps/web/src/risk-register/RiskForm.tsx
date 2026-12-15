@@ -196,6 +196,7 @@ export default function RiskForm({
         <Heading id="risk-assessment-heading" level={3} accessibilityLevel={2}>Assessment</Heading>
         <Selector
           label="Likelihood"
+          placeholder="Not set"
           options={levels}
           value={likelihood}
           onChange={(value) => { setLikelihood(value); clearProblem("likelihood"); }}
@@ -206,6 +207,7 @@ export default function RiskForm({
         />
         <Selector
           label="Impact"
+          placeholder="Not set"
           options={levels}
           value={impact}
           onChange={(value) => { setImpact(value); clearProblem("impact"); }}
@@ -254,6 +256,7 @@ export default function RiskForm({
         <Heading id="risk-treatment-heading" level={3} accessibilityLevel={2}>Treatment plan</Heading>
         <Selector
           label="Treatment strategy"
+          placeholder="Not set"
           options={strategies}
           value={strategy}
           onChange={(value) => {

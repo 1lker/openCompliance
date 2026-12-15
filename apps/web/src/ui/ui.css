@@ -1861,3 +1861,18 @@ a:has(.oc-break-at-separators) {
   cursor: pointer;
   user-select: none;
 }
+
+/* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
+.oc-wide-tile {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.oc-wide-tile-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-3);
+  row-gap: var(--spacing-1);
+  min-inline-size: 0;
+}

@@ -10,7 +10,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Region, RingStatCard, StatTile, TileGrid } from "../ui/layout";
+import { ContentStack, EmptyState, Region, RingStatCard, StatTile, TileGrid, WideTile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -130,7 +130,10 @@ function FrameworkTile({ pack }: { pack: PackSummary }) {
   );
 }
 
-/** The next date of an open audit engagement as a stat tile; the tile opens the engagement when the member may. */
+/**
+ * The next date of an open audit engagement as one tile across the readiness row, under the framework tiles, so it
+ * never sits alone beside empty cells; the tile opens the engagement when the member may.
+ */
 function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
   const title = milestone.engagementTitle.trim();
   const when = milestoneDate(milestone);
@@ -139,9 +142,9 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
     value: <Text>{title}</Text>,
     facts: [<Text key="when" type="supporting" color="secondary">{when}</Text>] as const,
   };
-  if (isRoleRestricted(access, "engagements")) return <StatTile {...tile} />;
+  if (isRoleRestricted(access, "engagements")) return <WideTile {...tile} />;
   return (
-    <StatTile
+    <WideTile
       {...tile}
       href={workspaceHref("engagements", { engagement: milestone.engagementId })}
       linkLabel={`Next audit: ${title}, ${when}`}

@@ -731,3 +731,36 @@ async fn fixture_in_other_workspace(fixture: &Fixture) -> String {
 }
 
 mod material;
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_workspace_keeps_at_most_the_active_trainings_its_list_shows() {
+    use crate::training::MAX_ACTIVE_TRAININGS;
+    let fixture = fixture().await;
+    sqlx::query(
+        "INSERT INTO trainings (workspace_id, request_id, created_by_member_id, title,
+                                material_kind, material_url, due_days, updated_by_member_id)
+         SELECT $1, 'seed-' || n, 'priya', 'Seeded training ' || n, 'link',
+                'https://training.example.com/' || n, 30, 'priya'
+         FROM generate_series(1, $2::bigint - 1) AS n",
+    )
+    .bind(&fixture.workspace)
+    .bind(MAX_ACTIVE_TRAININGS)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (status, last) = fixture.create("the-last-one", json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{last}");
+    let (status, refused) = fixture
+        .create("one-too-many", json!({ "title": "One too many" }))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "training_limit");
+    // Every active training is on the list.
+    let (status, list) = fixture.get(TRAININGS, &fixture.priya).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(
+        list["trainings"].as_array().unwrap().len(),
+        usize::try_from(MAX_ACTIVE_TRAININGS).unwrap()
+    );
+}

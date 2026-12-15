@@ -495,6 +495,7 @@ export default function AuditEngagements({
   const listTabs = showFilterBar ? (
     <ViewTabs
       label="Engagement lists"
+      level="secondary"
       tabs={[
         { id: "open", label: "Open", href: engagementHref({ list: "open", q: committedQuery }), endContent: tabCount("open") },
         { id: "closed", label: "Closed", href: engagementHref({ list: "closed", q: committedQuery }), endContent: tabCount("closed") },

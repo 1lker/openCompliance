@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -127,7 +127,6 @@ export function ProwlerScansPage({
 }) {
   const canManage = reachesSection(access, "manageProwlerImports");
   const canOpenAws = access.workspaceId !== "demo" && !isRoleRestricted(access, "aws");
-  const importDisabledReasonId = useId();
   const route = useMemo(() => parseRegisterRoute(search), [search]);
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -337,13 +336,13 @@ export function ProwlerScansPage({
   ) : undefined;
 
   const accountMissing = Boolean(settings && !settings.expectedAccountId);
+  // Without an account the drawer itself says so and opens the settings, so the button stays usable; it waits only for
+  // the settings to load.
   const importDisabledReason = !settings
     ? settingsLoadFailed
       ? "Load import settings before importing a scan."
       : "Loading import settings."
-    : accountMissing
-      ? "Set a 12-digit AWS account ID before importing a scan."
-      : undefined;
+    : undefined;
 
   const showSetupEmptyState = Boolean(
     pageData && rows.length === 0 && settings && accountMissing && !scansLoadFailed && !settingsLoadFailed,
@@ -425,13 +424,12 @@ export function ProwlerScansPage({
         type="register"
         description="Import AWS reports from Prowler, an open-source AWS security scanner, and track scope coverage."
         notice={notice}
-        primaryAction={canManage ? (
+        primaryAction={canManage && !showSetupEmptyState ? (
           <Button
             label="Import scan"
             variant="primary"
             isDisabled={Boolean(importDisabledReason)}
             tooltip={importDisabledReason}
-            aria-describedby={showSetupEmptyState ? importDisabledReasonId : undefined}
             onClick={() => setImportOpen(true)}
           />
         ) : undefined}
@@ -481,7 +479,7 @@ export function ProwlerScansPage({
                 title="Set up Prowler imports"
                 meta={supportedProwlerText}
               >
-                <ContentStack id={importDisabledReasonId}>
+                <ContentStack>
                   <EmptyState
                     isCompact
                     headingLevel={3}
