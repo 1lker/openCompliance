@@ -1326,6 +1326,402 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/assets": {
+      "get": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "listAssets",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetKind"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetState"
+            }
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "A list of assets that need a decision.",
+              "enum": [
+                "unowned",
+                "unscoped",
+                "review_due"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the name, any case.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Where the page starts, from the previous page's `nextOffset`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of the asset inventory, how many assets need each decision, and the last sync of every source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter is not one the list knows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "recordAsset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The manual asset, recorded once for its request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is empty, too long or malformed, or a tag is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The owner is not an internal member, or the scope entry is not an active entry of this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request ID was used for a different asset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/{id}": {
+      "get": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "readAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The asset and its history, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "updateAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The asset with its owner, scope entry and classification as sent; each change is in its history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is too long or malformed, a tag is not allowed, a provider asset was given a description or review date, or a manual one none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset, the owner is not an internal member, or the scope entry is not an active entry of this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The asset is retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/{id}/retire": {
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "retireAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The asset, retired: the program no longer covers it and no sync brings it back; retiring a retired asset changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
     "/api/audit-engagements": {
       "get": {
         "tags": [
@@ -77926,6 +78322,432 @@
           "risk_mitigated",
           "disproportionate_effort_public_notice"
         ]
+      },
+      "Asset": {
+        "type": "object",
+        "description": "One asset.",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "state",
+          "classification",
+          "details",
+          "firstSeenAt",
+          "lastSeenAt",
+          "changedAt"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "classification": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "type": "object",
+            "description": "What the provider reports about it, such as an account's two-step verification state."
+          },
+          "firstSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssetKind"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connector that lists it; absent for a manual asset."
+          },
+          "providerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's immutable ID for it; absent for a manual asset."
+          },
+          "reviewDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When a member reviews a manual asset next."
+          },
+          "scopeEntry": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetScopeEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssetState"
+          }
+        }
+      },
+      "AssetCounts": {
+        "type": "object",
+        "description": "How many assets need each decision, across the inventory.",
+        "required": [
+          "total",
+          "repositories",
+          "accounts",
+          "devices",
+          "systems",
+          "notSeen",
+          "unowned",
+          "unscoped",
+          "reviewDue"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "devices": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notSeen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "repositories": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reviewDue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "systems": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unowned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unscoped": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AssetDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "asset",
+          "history"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/Asset"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetEvent"
+            }
+          }
+        }
+      },
+      "AssetEvent": {
+        "type": "object",
+        "description": "One entry of an asset's history.",
+        "required": [
+          "id",
+          "at",
+          "event"
+        ],
+        "properties": {
+          "after": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "event": {
+            "type": "string",
+            "description": "appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,\nscope_assigned, classified, described, review_scheduled or retired."
+          },
+          "id": {
+            "type": "string"
+          },
+          "member": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who decided it; absent for what a sync observed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AssetKind": {
+        "type": "string",
+        "description": "What an asset is.",
+        "enum": [
+          "repository",
+          "account",
+          "device",
+          "system"
+        ]
+      },
+      "AssetList": {
+        "type": "object",
+        "required": [
+          "access",
+          "assets",
+          "matching",
+          "counts",
+          "syncs"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Asset"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AssetCounts"
+          },
+          "matching": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many assets match the filters."
+          },
+          "nextOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The offset of the next page, when there is one."
+          },
+          "syncs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetSync"
+            }
+          }
+        }
+      },
+      "AssetRecordRequest": {
+        "type": "object",
+        "description": "A system with no connector, recorded by a member.",
+        "required": [
+          "requestId",
+          "name",
+          "reviewDueOn"
+        ],
+        "properties": {
+          "classification": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry record the asset once."
+          },
+          "reviewDueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "scopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssetScopeEntry": {
+        "type": "object",
+        "description": "A scope entry an asset sits in.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetState": {
+        "type": "string",
+        "description": "Where an asset stands: listed by its source, missing from the last complete listing, missing\nfor 30 days or more, or retired by a member.",
+        "enum": [
+          "active",
+          "not_seen",
+          "removed",
+          "retired"
+        ]
+      },
+      "AssetSync": {
+        "type": "object",
+        "description": "The last sync of one source.",
+        "required": [
+          "provider",
+          "source",
+          "kind",
+          "attemptedAt",
+          "complete"
+        ],
+        "properties": {
+          "attemptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether the last attempt read the whole listing. An incomplete one changed no asset."
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "The installation, customer or account inside the provider; empty when it has none."
+          }
+        }
+      },
+      "AssetUpdateRequest": {
+        "type": "object",
+        "description": "The decisions on an asset, each as it should stand after the change.",
+        "required": [
+          "classification"
+        ],
+        "properties": {
+          "classification": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Manual assets only."
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Manual assets only, and required for them."
+          },
+          "scopeEntryId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "AssignAuditRequest": {
         "type": "object",

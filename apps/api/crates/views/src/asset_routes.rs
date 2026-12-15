@@ -99,6 +99,7 @@ pub enum Attention {
 pub struct ListQuery {
     kind: Option<Kind>,
     state: Option<AssetState>,
+    #[param(inline)]
     attention: Option<Attention>,
     /// Part of the name, any case.
     q: Option<String>,
