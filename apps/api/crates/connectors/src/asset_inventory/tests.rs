@@ -1,0 +1,265 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use chrono::{DateTime, Duration, TimeZone, Utc};
+use serde_json::{Map, json};
+use sqlx::PgPool;
+
+use super::*;
+
+fn unique_workspace_id(prefix: &str) -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = Utc::now().timestamp_nanos_opt().unwrap_or(0);
+    format!("{prefix}-{}-{seq}-{nanos}", std::process::id())
+        .chars()
+        .take(60)
+        .collect()
+}
+
+async fn database(prefix: &str) -> (PgPool, String) {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    let pool = open_compliance_core::test_support::connect_test_pool(&url).await;
+    open_compliance_core::test_support::migrate_once(
+        &url,
+        &pool,
+        &open_compliance_migrations::MIGRATOR,
+    )
+    .await
+    .unwrap();
+    let workspace = unique_workspace_id(prefix);
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    (pool, workspace)
+}
+
+fn repository(id: &str, name: &str, archived: bool) -> Observed {
+    let mut details = Map::new();
+    details.insert("archived".into(), json!(archived));
+    Observed {
+        provider_id: id.into(),
+        name: name.into(),
+        details,
+    }
+}
+
+const SOURCE: Source<'static> = Source {
+    provider: Provider::Github,
+    source: "4242",
+    kind: Kind::Repository,
+};
+
+fn day(n: i64) -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 11, 1, 6, 0, 0).unwrap() + Duration::days(n)
+}
+
+async fn sync(
+    pool: &PgPool,
+    workspace: &str,
+    at: DateTime<Utc>,
+    listing: Option<&[Observed]>,
+) -> Option<Reconciled> {
+    let mut tx = pool.begin().await.unwrap();
+    let reconciled = reconcile(&mut tx, workspace, SOURCE, at, listing)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    reconciled
+}
+
+async fn assets(pool: &PgPool, workspace: &str) -> Vec<(String, String, String)> {
+    sqlx::query_as(
+        "SELECT provider_id, name, state FROM assets WHERE workspace_id = $1 ORDER BY provider_id",
+    )
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn events(pool: &PgPool, workspace: &str, provider_id: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT event.event FROM asset_events event
+         JOIN assets asset ON (asset.workspace_id, asset.id) = (event.workspace_id, event.asset_id)
+         WHERE event.workspace_id = $1 AND asset.provider_id = $2
+         ORDER BY event.id",
+    )
+    .bind(workspace)
+    .bind(provider_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn sync_state(pool: &PgPool, workspace: &str) -> (bool, Option<DateTime<Utc>>) {
+    sqlx::query_as(
+        "SELECT complete, completed_at FROM asset_syncs
+         WHERE workspace_id = $1 AND provider = 'github' AND source = '4242' AND kind = 'repository'",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn complete_syncs_reconcile_assets_once_and_partial_syncs_change_nothing() {
+    let (pool, workspace) = database("assets-reconcile").await;
+    let first = [
+        repository("101", "northwind/payments-api", false),
+        repository("102", "northwind/web", false),
+    ];
+
+    // Two complete syncs with the same data create each asset once and record nothing new.
+    let created = sync(&pool, &workspace, day(0), Some(&first)).await.unwrap();
+    assert_eq!(created.appeared, 2);
+    let again = sync(&pool, &workspace, day(1), Some(&first)).await.unwrap();
+    assert_eq!(again, Reconciled::default());
+    assert_eq!(
+        assets(&pool, &workspace).await,
+        vec![
+            (
+                "101".into(),
+                "northwind/payments-api".into(),
+                "active".into()
+            ),
+            ("102".into(), "northwind/web".into(), "active".into()),
+        ]
+    );
+    assert_eq!(events(&pool, &workspace, "101").await, vec!["appeared"]);
+
+    // A new repository appears unowned and in no scope entry.
+    let added = [
+        repository("101", "northwind/payments-api", false),
+        repository("102", "northwind/web", false),
+        repository("103", "northwind/infra", false),
+    ];
+    let reconciled = sync(&pool, &workspace, day(2), Some(&added)).await.unwrap();
+    assert_eq!(reconciled.appeared, 1);
+    let (owner, scope): (Option<String>, Option<i64>) = sqlx::query_as(
+        "SELECT owner_member_id, scope_entry_id FROM assets WHERE workspace_id = $1 AND provider_id = '103'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((owner, scope), (None, None));
+
+    // A sync that read part of the listing changes no asset and marks the source incomplete.
+    assert_eq!(sync(&pool, &workspace, day(3), None).await, None);
+    assert_eq!(assets(&pool, &workspace).await.len(), 3);
+    assert!(
+        assets(&pool, &workspace)
+            .await
+            .iter()
+            .all(|(_, _, state)| state == "active")
+    );
+    assert_eq!(sync_state(&pool, &workspace).await, (false, Some(day(2))));
+
+    // A rename keeps the record through the immutable ID; a missing repository is not seen.
+    let renamed = [
+        repository("101", "northwind/payments", false),
+        repository("103", "northwind/infra", true),
+    ];
+    let reconciled = sync(&pool, &workspace, day(4), Some(&renamed))
+        .await
+        .unwrap();
+    assert_eq!(reconciled.changed, 2);
+    assert_eq!(reconciled.not_seen, 1);
+    assert_eq!(
+        assets(&pool, &workspace).await,
+        vec![
+            ("101".into(), "northwind/payments".into(), "active".into()),
+            ("102".into(), "northwind/web".into(), "not_seen".into()),
+            ("103".into(), "northwind/infra".into(), "active".into()),
+        ]
+    );
+    assert_eq!(
+        events(&pool, &workspace, "101").await,
+        vec!["appeared", "renamed"]
+    );
+    assert_eq!(
+        events(&pool, &workspace, "103").await,
+        vec!["appeared", "changed"]
+    );
+    let last_seen: DateTime<Utc> = sqlx::query_scalar(
+        "SELECT last_seen_at FROM assets WHERE workspace_id = $1 AND provider_id = '102'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(last_seen, day(2));
+    assert_eq!(sync_state(&pool, &workspace).await, (true, Some(day(4))));
+
+    // A sync older than the last complete one is ignored.
+    assert_eq!(sync(&pool, &workspace, day(3), Some(&first)).await, None);
+    assert_eq!(
+        events(&pool, &workspace, "102").await,
+        vec!["appeared", "not_seen"]
+    );
+
+    // Still missing 30 days after it was last seen, it is removed and keeps its history.
+    let reconciled = sync(&pool, &workspace, day(31), Some(&renamed))
+        .await
+        .unwrap();
+    assert_eq!(reconciled, Reconciled::default());
+    let reconciled = sync(&pool, &workspace, day(32), Some(&renamed))
+        .await
+        .unwrap();
+    assert_eq!(reconciled.removed, 1);
+    assert_eq!(
+        events(&pool, &workspace, "102").await,
+        vec!["appeared", "not_seen", "removed"]
+    );
+
+    // Seen again, it returns.
+    let reconciled = sync(&pool, &workspace, day(33), Some(&added))
+        .await
+        .unwrap();
+    assert_eq!(reconciled.returned, 1);
+    assert_eq!(
+        events(&pool, &workspace, "102").await,
+        vec!["appeared", "not_seen", "removed", "returned"]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn each_source_reconciles_only_its_own_assets() {
+    let (pool, workspace) = database("assets-sources").await;
+    let mut tx = pool.begin().await.unwrap();
+    let other = Source {
+        source: "5151",
+        ..SOURCE
+    };
+    reconcile(
+        &mut tx,
+        &workspace,
+        other,
+        day(0),
+        Some(&[repository("900", "fabrikam/site", false)]),
+    )
+    .await
+    .unwrap();
+    reconcile(
+        &mut tx,
+        &workspace,
+        SOURCE,
+        day(1),
+        Some(&[repository("101", "northwind/api", false)]),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        assets(&pool, &workspace).await,
+        vec![
+            ("101".into(), "northwind/api".into(), "active".into()),
+            ("900".into(), "fabrikam/site".into(), "active".into()),
+        ]
+    );
+}

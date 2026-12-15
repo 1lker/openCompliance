@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{
-    WORKSPACE, audit_requests, connectors, privacy, program, program_content as text,
+    WORKSPACE, assets, audit_requests, connectors, privacy, program, program_content as text,
     public_signals, roster, samples, templates,
 };
 use crate::{AppState, access, limits};
@@ -47,6 +47,7 @@ pub(super) struct Pending {
     pub(super) templates: bool,
     pub(super) requests: bool,
     pub(super) signals: bool,
+    pub(super) assets: bool,
 }
 
 impl Pending {
@@ -62,6 +63,7 @@ impl Pending {
             templates: !templates::seeded(&state.pool).await?,
             requests: !audit_requests::seeded(&state.pool).await?,
             signals: !public_signals::seeded(&state.pool).await?,
+            assets: !assets::seeded(&state.pool).await?,
         })
     }
 
@@ -74,7 +76,8 @@ impl Pending {
             || self.requests
             || self.privacy
             || self.templates
-            || self.signals)
+            || self.signals
+            || self.assets)
     }
 }
 
@@ -126,6 +129,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the program, which creates the vendors the domains belong to.
         if pending.signals {
             public_signals::seed(&state.pool).await?;
+        }
+        // After the program, so assets sit in its scope entries.
+        if pending.assets {
+            assets::seed(&state.pool).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }

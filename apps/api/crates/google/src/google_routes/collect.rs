@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 
 use super::roster;
 use crate::{
-    access,
+    access, asset_inventory,
     connector_contract::{
         CoverageReason, CoverageState, Provider, google, google_directory,
         health::{self, HealthChange},
@@ -281,6 +281,7 @@ pub(crate) async fn record_tests(
             .await
             .map_err(|_| RecordError::Check)?;
     }
+    record_accounts_inventory(connection, workspace, customer, reading, started_at).await?;
     let [
         chrome_policies,
         device_os_eol,
@@ -333,5 +334,69 @@ pub(crate) async fn record_tests(
     store::record(connection, workspace, &alert_center_result)
         .await
         .map_err(|_| RecordError::Check)?;
+    Ok(())
+}
+
+/// Reconciles every account of the customer in the asset inventory: all users, not only the
+/// administrators, with their account type and two-step verification state. A listing that did
+/// not finish changes no account.
+async fn record_accounts_inventory(
+    connection: &mut PgConnection,
+    workspace: &str,
+    customer: &str,
+    reading: &Reading,
+    started_at: DateTime<Utc>,
+) -> Result<(), RecordError> {
+    let observed: Option<Vec<asset_inventory::Observed>> =
+        reading.users.as_ref().ok().map(|users| {
+            users
+                .iter()
+                .map(|user| {
+                    let mut details = serde_json::Map::new();
+                    details.insert(
+                        "accountType".into(),
+                        Value::from(if user.super_admin {
+                            "administrator"
+                        } else {
+                            "user"
+                        }),
+                    );
+                    details.insert(
+                        "suspended".into(),
+                        Value::from(user.suspended || user.archived),
+                    );
+                    details.insert("twoStepEnrolled".into(), Value::from(user.enrolled));
+                    details.insert("twoStepEnforced".into(), Value::from(user.enforced));
+                    if let Some(full_name) =
+                        user.name.as_ref().and_then(|name| name.full_name.clone())
+                    {
+                        details.insert("fullName".into(), Value::from(full_name));
+                    }
+                    if let Some(unit) = &user.org_unit_path {
+                        details.insert("orgUnit".into(), Value::from(unit.clone()));
+                    }
+                    asset_inventory::Observed {
+                        provider_id: user.user_id.clone(),
+                        name: user
+                            .primary_email
+                            .clone()
+                            .unwrap_or_else(|| user.user_id.clone()),
+                        details,
+                    }
+                })
+                .collect()
+        });
+    asset_inventory::reconcile(
+        connection,
+        workspace,
+        asset_inventory::Source {
+            provider: Provider::GoogleWorkspace,
+            source: customer,
+            kind: asset_inventory::Kind::Account,
+        },
+        started_at,
+        observed.as_deref(),
+    )
+    .await?;
     Ok(())
 }
