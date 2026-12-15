@@ -36719,6 +36719,78 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/gdpr/readiness": {
+      "get": {
+        "tags": [
+          "gdpr_readiness"
+        ],
+        "operationId": "readGdprReadiness",
+        "parameters": [
+          {
+            "name": "framework",
+            "in": "query",
+            "description": "The GDPR pack the overview is for: `eu-gdpr` (default) or `uk-gdpr`",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GDPR overview: the pack's readiness figure beside the records of processing, data subject requests, personal data breaches, processors and transfers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GdprReadinessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown framework",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The GDPR overview could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/governance/cadence": {
       "get": {
         "tags": [
@@ -103727,6 +103799,215 @@
             "items": {
               "$ref": "#/components/schemas/UnmappedCitation"
             }
+          }
+        }
+      },
+      "GdprBreachSummary": {
+        "type": "object",
+        "description": "Personal data breaches, from the incident register's own counts. Exercises never count.",
+        "required": [
+          "totalIncidents",
+          "openBreaches",
+          "decisionPending",
+          "pastDeadline",
+          "dueSoon"
+        ],
+        "properties": {
+          "decisionPending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Breaches whose authority or data subject notification decision is not recorded."
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openBreaches": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pastDeadline": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Breaches past the 72-hour authority notification mark without a notification."
+          },
+          "totalIncidents": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Incidents recorded, personal data breaches or not, exercises left out."
+          }
+        }
+      },
+      "GdprPackReadiness": {
+        "type": "object",
+        "description": "The pack's headline figure, as Frameworks shows it.",
+        "required": [
+          "asOf",
+          "judgedOn",
+          "figure",
+          "evidenceNotDefinedCount"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceNotDefinedCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mapped controls with no evidence item, check or evidence defined."
+          },
+          "figure": {
+            "$ref": "#/components/schemas/ReadinessFigure"
+          },
+          "judgedOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "GdprProcessorSummary": {
+        "type": "object",
+        "description": "Vendors that receive personal data, and transfers recorded on processing activities.",
+        "required": [
+          "personalDataVendors",
+          "withoutAgreement",
+          "reviewOverdue",
+          "subprocessorsInUse",
+          "activitiesWithTransfers",
+          "transfersWithoutSafeguard"
+        ],
+        "properties": {
+          "activitiesWithTransfers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active processing activities that record a transfer outside the EEA or UK."
+          },
+          "personalDataVendors": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors not ended that receive personal data or special category data."
+          },
+          "reviewOverdue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, vendors whose next review date has passed."
+          },
+          "subprocessorsInUse": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vendors marked as subprocessors and in use."
+          },
+          "transfersWithoutSafeguard": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, activities with no transfer safeguard recorded."
+          },
+          "withoutAgreement": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, vendors with no data processing agreement reference or link and no recorded\nreason there is none."
+          }
+        }
+      },
+      "GdprReadinessResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "framework",
+          "edition",
+          "packActivated",
+          "readiness",
+          "processing",
+          "recordsOfProcessingKept",
+          "requests",
+          "requestRetentionDays",
+          "breaches",
+          "processors"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "breaches": {
+            "$ref": "#/components/schemas/GdprBreachSummary"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string",
+            "description": "The pack this overview is for, as `framework` and `edition` of a shipped pack."
+          },
+          "packActivated": {
+            "type": "boolean"
+          },
+          "processing": {
+            "$ref": "#/components/schemas/ProcessingRegisterSummary"
+          },
+          "processors": {
+            "$ref": "#/components/schemas/GdprProcessorSummary"
+          },
+          "readiness": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GdprPackReadiness",
+                "description": "Absent while the pack is not active."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recordsOfProcessingKept": {
+            "type": "boolean",
+            "description": "Records of processing (Article 30) count as kept only when at least one activity is active\nand every active activity was reviewed within its interval."
+          },
+          "requestRetentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The workspace's retention period for closed requests, in days, or `null` when not set.",
+            "minimum": 0
+          },
+          "requests": {
+            "$ref": "#/components/schemas/GdprRequestSummary"
+          }
+        }
+      },
+      "GdprRequestSummary": {
+        "type": "object",
+        "description": "Data subject requests by deadline, from the register's own queue counts.",
+        "required": [
+          "total",
+          "open",
+          "dueSoon",
+          "overdue",
+          "closedLate"
+        ],
+        "properties": {
+          "closedLate": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open requests past their statutory deadline on today's UTC date."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
