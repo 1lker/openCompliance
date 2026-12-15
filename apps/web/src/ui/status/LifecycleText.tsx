@@ -495,6 +495,12 @@ export const LIFECYCLES = {
     passed: done("Passed"),
     failed: failure("Failed"),
   },
+  /** A vendor's public signal: a fact read from outside, never a rating; what could not be read is not known. */
+  public_signal: {
+    met: done("Met"),
+    not_met: attention("Not met"),
+    unknown: plain("Not known"),
+  },
 } as const satisfies Record<string, Record<string, LifecycleEntry>>;
 
 export type LifecycleKind = keyof typeof LIFECYCLES;

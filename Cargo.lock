@@ -3010,6 +3010,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-controls",
  "open-compliance-core",
+ "open-compliance-email-domain",
  "open-compliance-github",
  "open-compliance-github-client",
  "open-compliance-identity",
@@ -3353,11 +3354,15 @@ dependencies = [
  "hickory-resolver",
  "open-compliance-connectors",
  "open-compliance-core",
+ "reqwest",
+ "rustls",
  "serde",
  "sqlx",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "utoipa",
+ "webpki-roots",
  "x509-cert",
 ]
 

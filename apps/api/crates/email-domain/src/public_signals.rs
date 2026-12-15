@@ -1,0 +1,183 @@
+//! Public security signals of another organisation's domain, read the way anyone on the internet
+//! could read them: its email-domain protection from public DNS (the same SPF and DMARC rules as
+//! Email domains), the TLS its main website serves, and its `security.txt` file (RFC 9116).
+//!
+//! Nothing here needs credentials or a scoring service. The only requests are public DNS lookups,
+//! one TLS handshake with the domain and an HTTPS fetch of its `/.well-known/security.txt`. Every
+//! address is resolved and checked through the shared outbound guard first, so a domain that
+//! resolves to a private, loopback or otherwise non-public address is never contacted.
+
+use std::{io, net::SocketAddr, sync::Arc, time::Duration};
+
+use chrono::{DateTime, Utc};
+use futures_util::future::{BoxFuture, join3};
+use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
+use utoipa::ToSchema;
+
+use crate::email_domain::resolver::DnsResolver;
+
+mod email;
+pub mod security_txt;
+mod tls;
+
+/// How long the email-domain lookups of one domain may take.
+const EMAIL_BUDGET: Duration = Duration::from_secs(10);
+
+/// The version of the reader recorded with every read.
+pub const READER_VERSION: &str = "public-signals-reader-1";
+
+/// Whether a signal holds for the domain. `Unknown` is never read as met or as not met: the
+/// domain could not be read, so nothing is claimed about it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SignalState {
+    Met,
+    NotMet,
+    Unknown,
+}
+
+/// One email-domain rule's result, worded as Email domains words it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EmailCheck {
+    /// The rule's title, as the test catalog names it.
+    pub title: String,
+    /// passed, failed or insufficient_evidence.
+    pub outcome: String,
+    /// What the records showed, in the rule's own words.
+    pub summary: String,
+}
+
+/// Email-domain protection: SPF published and failing unapproved senders, and a DMARC record
+/// with a reject policy.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EmailSignal {
+    pub state: SignalState,
+    pub checks: Vec<EmailCheck>,
+}
+
+/// The TLS the domain's website serves on port 443.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TlsSignal {
+    pub state: SignalState,
+    /// The negotiated protocol, such as `TLS 1.3`, when the handshake succeeded.
+    #[schema(required = true)]
+    pub protocol: Option<String>,
+    /// When the served certificate expires, when it could be read.
+    #[schema(required = true)]
+    pub certificate_expires_at: Option<DateTime<Utc>>,
+    /// Why the signal is not met or not known, in a sentence.
+    #[schema(required = true)]
+    pub problem: Option<String>,
+}
+
+/// The domain's `security.txt` file and the security contacts it lists.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityTxtSignal {
+    pub state: SignalState,
+    /// The address the file was read from, when one answered.
+    #[schema(required = true)]
+    pub url: Option<String>,
+    /// The `Contact` fields: mailto, https or tel addresses.
+    pub contacts: Vec<String>,
+    /// The `Policy` field, when the file has one.
+    #[schema(required = true)]
+    pub policy: Option<String>,
+    /// The `Expires` field.
+    #[schema(required = true)]
+    pub expires_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub problem: Option<String>,
+}
+
+/// Everything read for one domain at one time.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DomainSignals {
+    pub email: EmailSignal,
+    pub tls: TlsSignal,
+    pub security_txt: SecurityTxtSignal,
+    pub read_at: DateTime<Utc>,
+}
+
+/// Reads a domain's public signals. Behind a trait so route tests answer from recorded results
+/// and never reach the network.
+pub trait PublicSignalReader: Send + Sync {
+    /// `domain` is a lowercased name that [`crate::email_domain::records::domain_valid`] accepts.
+    fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals>;
+}
+
+/// Resolves a host name to socket addresses. Injected so tests never use the system resolver.
+pub type Lookup =
+    Arc<dyn Fn(String, u16) -> BoxFuture<'static, io::Result<Vec<SocketAddr>>> + Send + Sync>;
+
+/// The reader the server uses: public DNS through `dns` for the email rules, and the system's
+/// address lookup, checked by the outbound guard, for the TLS handshake and the HTTPS fetch.
+pub struct SystemSignalReader {
+    dns: Arc<dyn DnsResolver>,
+    lookup: Lookup,
+}
+
+impl SystemSignalReader {
+    pub fn new(dns: Arc<dyn DnsResolver>) -> Self {
+        Self::with_lookup(
+            dns,
+            Arc::new(|host, port| {
+                Box::pin(async move {
+                    tokio::net::lookup_host((host.as_str(), port))
+                        .await
+                        .map(Iterator::collect)
+                })
+            }),
+        )
+    }
+
+    pub fn with_lookup(dns: Arc<dyn DnsResolver>, lookup: Lookup) -> Self {
+        Self { dns, lookup }
+    }
+}
+
+impl PublicSignalReader for SystemSignalReader {
+    fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
+        Box::pin(async move {
+            let (email, tls, security_txt) = join3(
+                email::read(&*self.dns, domain, Instant::now() + EMAIL_BUDGET),
+                tls::read(domain, &self.lookup),
+                security_txt::read(domain, &self.lookup),
+            )
+            .await;
+            DomainSignals {
+                email,
+                tls,
+                security_txt,
+                read_at: Utc::now(),
+            }
+        })
+    }
+}
+
+/// The reader for a server whose DNS is `dns`.
+pub fn system_signal_reader(dns: Arc<dyn DnsResolver>) -> Arc<dyn PublicSignalReader> {
+    Arc::new(SystemSignalReader::new(dns))
+}
+
+/// Why the outbound guard refused or could not resolve a domain, as a sentence for the record.
+fn guard_problem(error: open_compliance_core::net_guard::NetGuardError) -> String {
+    use open_compliance_core::net_guard::NetGuardError as E;
+    match error {
+        E::NonPublicIp | E::ResolvedToNonPublicIp => {
+            "The domain resolves to a non-public address, so it was not contacted.".to_owned()
+        }
+        E::DnsLookupFailed | E::NoResolvedAddresses => {
+            "The domain has no address that could be looked up.".to_owned()
+        }
+        _ => "The domain is not a public host name, so it was not contacted.".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

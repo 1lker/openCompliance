@@ -703,6 +703,7 @@ define_error_codes! {
     UploadOffsetMismatch => "upload_offset_mismatch",
     UseCloseEndpoint => "use_close_endpoint",
     VendorCatalogUnavailable => "vendor_catalog_unavailable",
+    VendorDomainLimit => "vendor_domain_limit",
     VendorEnded => "vendor_ended",
     VendorNotEnded => "vendor_not_ended",
     VendorNotProposed => "vendor_not_proposed",
