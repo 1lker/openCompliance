@@ -1,0 +1,636 @@
+//! How a control is evidenced and how often: its evidence type (cadence), the automated test
+//! that checks it, calendar interval, grace window and the person asked for each period's
+//! evidence. The rules for freshness and periods live here so readiness, the period list and the
+//! recurring-request job share one definition.
+
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::{
+    PartialSchema, ToSchema,
+    openapi::{
+        RefOr,
+        schema::{ObjectBuilder, OneOfBuilder, Ref, Schema, Type},
+    },
+};
+
+use super::TODAY_UTC;
+use crate::{
+    AppError, ErrorCode, access,
+    errors::{invalid, invalid_code},
+    route_guard::{ASSIGNED_WORK, Admits},
+    test_catalog, valid_id,
+};
+
+pub mod job;
+pub mod periods;
+
+/// Members a control's evidence schedule may name: internal members the matrix lets answer the
+/// work assigned to them. A participant answers a request sent to them but is never named here.
+pub(crate) const SCHEDULE_ASSIGNEES: Admits = ASSIGNED_WORK;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EvidenceCadence {
+    /// A check runs continuously and its receipts are the evidence.
+    ContinuousAutomated,
+    /// Someone provides evidence once per calendar interval.
+    PeriodicManual,
+    /// Evidence is recorded when the event happens.
+    EventDriven,
+    /// An approved policy is the evidence.
+    Policy,
+    /// Design evidence recorded once; it stays current until the control revision changes.
+    OneTimeDesign,
+}
+
+impl EvidenceCadence {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::ContinuousAutomated => "continuous_automated",
+            Self::PeriodicManual => "periodic_manual",
+            Self::EventDriven => "event_driven",
+            Self::Policy => "policy",
+            Self::OneTimeDesign => "one_time_design",
+        }
+    }
+}
+
+/// The register filter on the evidence type: one type, or the controls without one.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CadenceFilter {
+    /// Controls whose definition sets no evidence type.
+    NotSet,
+    #[serde(untagged)]
+    Is(EvidenceCadence),
+}
+
+/// In the contract, inline where the filter is a parameter: an evidence type, or `not_set`.
+impl PartialSchema for CadenceFilter {
+    fn schema() -> RefOr<Schema> {
+        OneOfBuilder::new()
+            .item(Ref::from_schema_name(EvidenceCadence::name()))
+            .item(
+                ObjectBuilder::new()
+                    .schema_type(Type::String)
+                    .enum_values(Some([NOT_SET])),
+            )
+            .into()
+    }
+}
+
+impl CadenceFilter {
+    /// The value [`cadence_of`] gives a matching definition.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotSet => NOT_SET,
+            Self::Is(cadence) => cadence.as_str(),
+        }
+    }
+}
+
+const NOT_SET: &str = "not_set";
+
+/// SQL: the evidence type of a definition document (an SQL expression) as the register filter
+/// compares it, `not_set` when the definition has none.
+pub(crate) fn cadence_of(definition: &str) -> String {
+    format!("COALESCE({definition}->>'evidenceCadence', '{NOT_SET}')")
+}
+
+/// Calendar-aligned collection intervals: months, quarters, half years and years.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EvidenceInterval {
+    Monthly,
+    Quarterly,
+    HalfYearly,
+    Yearly,
+}
+
+impl EvidenceInterval {
+    /// Calendar months in one interval.
+    pub(crate) const fn months(self) -> u32 {
+        match self {
+            Self::Monthly => 1,
+            Self::Quarterly => 3,
+            Self::HalfYearly => 6,
+            Self::Yearly => 12,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Monthly => "monthly",
+            Self::Quarterly => "quarterly",
+            Self::HalfYearly => "half_yearly",
+            Self::Yearly => "yearly",
+        }
+    }
+
+    /// Days in the shortest period of this interval (February, a quarter starting in January,
+    /// the first half of a common year, a common year).
+    const fn shortest_period_days(self) -> i32 {
+        match self {
+            Self::Monthly => 28,
+            Self::Quarterly => 90,
+            Self::HalfYearly => 181,
+            Self::Yearly => 365,
+        }
+    }
+}
+
+/// The evidence fields of a control definition. All are absent on controls that declare no
+/// evidence type; such controls keep counting any evidence on their current revision.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EvidenceSchedule {
+    evidence_cadence: Option<EvidenceCadence>,
+    /// The test that checks a continuous automated control, with its version, such as
+    /// `google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always
+    /// a test this release knows.
+    automated_rule: Option<String>,
+    /// Required for periodic manual evidence, absent otherwise.
+    evidence_interval: Option<EvidenceInterval>,
+    /// Days after a period starts during which the previous period's evidence still keeps the
+    /// control due soon rather than stale. Absent means no grace window.
+    evidence_grace_days: Option<i32>,
+    /// Operator asked for each period's evidence; the control owner when absent.
+    evidence_assignee_member_id: Option<String>,
+}
+
+impl EvidenceSchedule {
+    /// A control of `cadence` checked by `automated_rule`, collecting evidence every `interval`.
+    /// No grace window, and the control owner is asked for each period's evidence.
+    pub(crate) fn new(
+        cadence: EvidenceCadence,
+        interval: Option<EvidenceInterval>,
+        automated_rule: Option<&str>,
+    ) -> Self {
+        Self {
+            evidence_cadence: Some(cadence),
+            automated_rule: automated_rule.map(str::to_owned),
+            evidence_interval: interval,
+            evidence_grace_days: None,
+            evidence_assignee_member_id: None,
+        }
+    }
+
+    /// Trims the automated test and refuses a test the release does not know, and any field
+    /// sent with an evidence type that does not use it.
+    pub(super) fn normalize(&mut self) -> Result<(), AppError> {
+        self.automated_rule = self
+            .automated_rule
+            .as_deref()
+            .map(str::trim)
+            .filter(|rule| !rule.is_empty())
+            .map(str::to_owned);
+        if let Some(rule) = self.automated_rule.as_deref() {
+            if test_catalog::rule_of(rule).is_none() {
+                return Err(invalid_code(ErrorCode::AutomatedRuleUnknown));
+            }
+            if self.evidence_cadence != Some(EvidenceCadence::ContinuousAutomated) {
+                return Err(invalid());
+            }
+        }
+        let periodic = self.evidence_cadence == Some(EvidenceCadence::PeriodicManual);
+        if periodic != self.evidence_interval.is_some() {
+            return Err(invalid());
+        }
+        if let Some(days) = self.evidence_grace_days {
+            let Some(interval) = self.evidence_interval else {
+                return Err(invalid());
+            };
+            if days < 0 {
+                return Err(invalid());
+            }
+            if days >= interval.shortest_period_days() {
+                return Err(invalid_code(ErrorCode::EvidenceGraceTooLong));
+            }
+        }
+        match &self.evidence_assignee_member_id {
+            Some(member) if !periodic || !valid_id(member) => Err(invalid()),
+            _ => Ok(()),
+        }
+    }
+
+    /// A named assignee must be an operator of the workspace when the schedule is saved.
+    pub(super) async fn require_assignee(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<(), AppError> {
+        match &self.evidence_assignee_member_id {
+            Some(member) => {
+                access::require_admitted_member(connection, workspace, member, &SCHEDULE_ASSIGNEES)
+                    .await
+            }
+            None => Ok(()),
+        }
+    }
+
+    pub(super) fn cadence(&self) -> Option<&'static str> {
+        self.evidence_cadence.map(EvidenceCadence::as_str)
+    }
+
+    pub(super) fn interval(&self) -> Option<&'static str> {
+        self.evidence_interval.map(EvidenceInterval::as_str)
+    }
+
+    pub(super) fn grace_days(&self) -> Option<i32> {
+        self.evidence_grace_days
+    }
+
+    pub(super) fn assignee(&self) -> Option<&str> {
+        self.evidence_assignee_member_id.as_deref()
+    }
+
+    /// Asks `to` for each period's evidence when `from` is the member asked.
+    pub(super) fn hand_over_assignee(&mut self, from: &str, to: &str) {
+        if self.evidence_assignee_member_id.as_deref() == Some(from) {
+            self.evidence_assignee_member_id = Some(to.to_owned());
+        }
+    }
+
+    pub(super) fn automated_rule(&self) -> Option<&str> {
+        self.automated_rule.as_deref()
+    }
+}
+
+/// How recent a control's evidence is, computed on the server against its clock.
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum FreshnessState {
+    /// Evidence covers the current period (or, without a periodic schedule, exists and is valid).
+    Current,
+    /// The current period has no evidence yet, the previous period has, and the grace window is open.
+    DueSoon,
+    /// Evidence exists but none counts for the current period.
+    Stale,
+    /// No evidence on the current control revision and, for recurring evidence, none that counts
+    /// for the previous period while the grace window is open.
+    NeverProvided,
+}
+
+impl FreshnessState {
+    /// The value [`freshness_join`] gives a control in this state.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::DueSoon => "due_soon",
+            Self::Stale => "stale",
+            Self::NeverProvided => "never_provided",
+        }
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Freshness {
+    pub(crate) state: FreshnessState,
+    /// Due date while due soon; otherwise the date of the latest evidence. Null when never provided.
+    #[schema(required = true)]
+    pub(crate) date: Option<chrono::NaiveDate>,
+}
+
+/// The UTC day the evidence rules are applied on, and the time before which a record must have
+/// been made to count, both as SQL expressions. Today with every record is [`OnDay::TODAY`]; a
+/// framework's readiness as of a closed audit period's last day passes that day and the start of
+/// the next one, so evidence recorded after the day does not change the answer.
+#[derive(Clone, Copy)]
+pub(crate) struct OnDay<'a> {
+    /// A date expression.
+    pub(crate) day: &'a str,
+    /// A `timestamptz` expression; a record made at or after it is left out. A `NULL` value, or
+    /// `None`, keeps every record.
+    pub(crate) recorded_before: Option<&'a str>,
+}
+
+impl OnDay<'_> {
+    pub(crate) const TODAY: OnDay<'static> = OnDay {
+        day: TODAY_UTC,
+        recorded_before: None,
+    };
+
+    /// SQL: ` AND <column> was recorded before the cut-off`, or nothing without one.
+    fn recorded(&self, column: &str) -> String {
+        self.recorded_before.map_or_else(String::new, |before| {
+            format!(" AND ({before} IS NULL OR {column}<{before})")
+        })
+    }
+
+    /// SQL: a control's evidence schedule periods that start by `through` (a date expression),
+    /// from the control definitions recorded before the cut-off: a schedule set after it adds
+    /// no period.
+    pub(crate) fn schedule_periods(&self, workspace: &str, control: &str, through: &str) -> String {
+        match self.recorded_before {
+            None => format!("control_evidence_schedule_periods({workspace},{control},{through})"),
+            Some(before) => format!(
+                "control_evidence_schedule_periods_on({workspace},{control},{through},
+                                                      COALESCE({before},'infinity'::timestamptz))"
+            ),
+        }
+    }
+}
+
+/// SQL: a control's evidence records (manual records, linked check results, passing restore drills
+/// and pinned document versions; a linked check that was not applicable is not evidence) with the
+/// control revision they were recorded on, the dates they cover, the date the activity happened and
+/// whether the record is still valid on `day`. `revision` limits them to one control revision;
+/// `None` reads every revision. Only records made before `on`'s cut-off count.
+fn dated_evidence(
+    workspace: &str,
+    control: &str,
+    revision: Option<&str>,
+    day: &str,
+    on: OnDay<'_>,
+) -> String {
+    let on_revision = |table: &str| {
+        revision.map_or_else(String::new, |revision| {
+            format!(" AND {table}.control_revision={revision}")
+        })
+    };
+    let manual_revision = on_revision("manual") + &on.recorded("manual.recorded_at");
+    let link_revision = on_revision("link") + &on.recorded("link.linked_at");
+    let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
+    let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at");
+    format!(
+        "SELECT manual.control_revision AS revision,
+                daterange(COALESCE(manual.covers_from,manual.evidence_on),
+                          COALESCE(manual.covers_to,manual.evidence_on),'[]') AS covers,
+                manual.evidence_on AS dated_on,
+                manual.valid_until IS NULL OR manual.valid_until>={day} AS valid
+         FROM control_manual_evidence manual
+         WHERE (manual.workspace_id,manual.control_id)=({workspace},{control}){manual_revision}
+         UNION ALL
+         SELECT link.control_revision,
+                daterange((link.checked_at AT TIME ZONE 'UTC')::date,(link.checked_at AT TIME ZONE 'UTC')::date,'[]'),
+                (link.checked_at AT TIME ZONE 'UTC')::date, TRUE
+         FROM control_evidence_links link
+         WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}
+           AND link.result<>'not_applicable'
+           AND NOT EXISTS (
+               SELECT 1 FROM checks ch_t
+               WHERE (ch_t.workspace_id,ch_t.id)=(link.workspace_id,link.check_id)
+                 AND ch_t.tombstoned_at IS NOT NULL
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM review_evidence_receipts r_t
+               WHERE (r_t.workspace_id,r_t.check_id,r_t.evidence_revision_digest)
+                   =(link.workspace_id,link.check_id,link.evidence_revision_digest)
+                 AND r_t.tombstoned_at IS NOT NULL
+           )
+         UNION ALL
+         SELECT drill_link.control_revision,
+                daterange((drill.performed_at AT TIME ZONE 'UTC')::date,(drill.performed_at AT TIME ZONE 'UTC')::date,'[]'),
+                (drill.performed_at AT TIME ZONE 'UTC')::date, TRUE
+         FROM control_restore_drill_links drill_link
+         JOIN restore_drills drill
+           ON (drill.workspace_id,drill.id)=(drill_link.workspace_id,drill_link.restore_drill_id)
+         WHERE (drill_link.workspace_id,drill_link.control_id)=({workspace},{control}){drill_revision}
+           AND drill.verify_recovery_passed
+         UNION ALL
+         SELECT pin.control_revision,
+                daterange(pin.evidence_on,pin.evidence_on,'[]'),
+                pin.evidence_on, TRUE
+         FROM control_document_pins pin
+         WHERE (pin.workspace_id,pin.control_id)=({workspace},{control}){pin_revision}"
+    )
+}
+
+/// SQL: a one-row query of the control revision a schedule period `range` (a daterange
+/// expression) is judged by, as `revision`, and whether that revision asks for recurring
+/// evidence, as `recurring`. A period is judged by the definition in force on its last day. A
+/// definition is in force from the UTC day it was recorded, as the schedule periods count it, so
+/// the period under way follows the current revision and a period that ended before a revision
+/// was recorded keeps the revision in force then.
+fn period_revision(workspace: &str, control: &str, range: &str) -> String {
+    period_revision_on(workspace, control, range, OnDay::TODAY)
+}
+
+/// [`period_revision`] from the revisions recorded before `on`'s cut-off.
+fn period_revision_on(workspace: &str, control: &str, range: &str, on: OnDay<'_>) -> String {
+    let recorded = on.recorded("later.revised_at");
+    format!(
+        "SELECT COALESCE(judged.revision,1) AS revision,
+                COALESCE(CASE WHEN judged.revision IS NULL THEN original.evidence_cadence
+                              ELSE judged.definition->>'evidenceCadence' END='periodic_manual',FALSE) AS recurring
+         FROM program_controls original
+         LEFT JOIN LATERAL (
+             SELECT later.revision,later.definition FROM program_control_revisions later
+             WHERE (later.workspace_id,later.control_id)=(original.workspace_id,original.id)
+               AND (later.revised_at AT TIME ZONE 'UTC')::date<upper({range}){recorded}
+             ORDER BY later.revision DESC LIMIT 1
+         ) judged ON TRUE
+         WHERE (original.workspace_id,original.id)=({workspace},{control})"
+    )
+}
+
+/// SQL: every evidence record of any revision that covers part of the schedule period `range`
+/// (a daterange expression) and is valid on the period's last day, or today while it is under
+/// way, with the `revision` it was recorded on, whether that is the period's own revision
+/// ([`period_revision`]) and whether it `counts` for the period. A record counts when it is on
+/// the period's revision or a later one: evidence recorded under newer requirements still covers
+/// a period that ended before them. A record on an earlier revision never counts.
+fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
+    period_evidence_on(workspace, control, range, OnDay::TODAY)
+}
+
+/// [`period_evidence`] on `on`'s day, from the records made before its cut-off.
+fn period_evidence_on(workspace: &str, control: &str, range: &str, on: OnDay<'_>) -> String {
+    let dated = dated_evidence(
+        workspace,
+        control,
+        None,
+        &format!("LEAST(upper({range})-1,{})", on.day),
+        on,
+    );
+    let judged = period_revision_on(workspace, control, range, on);
+    format!(
+        "SELECT dated.revision,dated.revision=period_revision.revision AS own,
+                dated.revision>=period_revision.revision AS counts
+         FROM ({dated}) dated CROSS JOIN ({judged}) period_revision
+         WHERE dated.valid AND dated.covers && {range}"
+    )
+}
+
+/// SQL: the one answer for the schedule period `range` (a daterange expression): `not_required`
+/// when the revision it is judged by ([`period_revision`]) asks for no recurring evidence,
+/// `covered` when evidence counts for it under [`period_evidence`], and `uncovered` otherwise.
+/// The period list, freshness (and so readiness and Needs attention) and the recurring-request
+/// job all read it: a period with no requirement is never a gap, never requested, and never
+/// counts as covered.
+fn period_answer(workspace: &str, control: &str, range: &str) -> String {
+    period_answer_on(workspace, control, range, OnDay::TODAY)
+}
+
+/// [`period_answer`] on `on`'s day, from the records made before its cut-off.
+pub(crate) fn period_answer_on(
+    workspace: &str,
+    control: &str,
+    range: &str,
+    on: OnDay<'_>,
+) -> String {
+    format!(
+        "(SELECT CASE WHEN NOT judged.recurring THEN 'not_required'
+                      WHEN EXISTS (SELECT 1 FROM ({evidence}) counted WHERE counted.counts) THEN 'covered'
+                      ELSE 'uncovered'
+                 END
+          FROM ({judged}) judged)",
+        evidence = period_evidence_on(workspace, control, range, on),
+        judged = period_revision_on(workspace, control, range, on),
+    )
+}
+
+/// SQL: a `LEFT JOIN LATERAL` yielding `freshness` (a [`FreshnessState`] value) and
+/// `freshness_on` for the control revision named by the given column expressions, whose
+/// definition document is `definition`. The current and previous periods are the latest two of
+/// the control's schedule periods, and whether each is covered is [`period_answer`], so
+/// freshness and the period list give one answer per period. That answer decides first: a
+/// current-revision record is only read when neither period gives one. This is the one rule for whether a
+/// control counts as evidenced: readiness, its counts and Needs attention all read it.
+pub fn freshness_join(workspace: &str, control: &str, revision: &str, definition: &str) -> String {
+    freshness_join_on(workspace, control, revision, definition, OnDay::TODAY)
+}
+
+/// [`freshness_join`] on `on`'s day, from the records made before its cut-off: the freshness a
+/// control had on that day. `revision` and `definition` name the revision in force then. A
+/// control whose schedule lists no period by that day (a starter control's schedule filled in
+/// later, from `evidence_schedule_since`) is judged as one without recurring evidence, so it is
+/// never stale for a schedule it did not have yet.
+pub(crate) fn freshness_join_on(
+    workspace: &str,
+    control: &str,
+    revision: &str,
+    definition: &str,
+    on: OnDay<'_>,
+) -> String {
+    let dated = dated_evidence(workspace, control, Some(revision), "schedule.day", on);
+    let covers_current = period_answer_on(workspace, control, "period.current_period", on);
+    let covers_previous = period_answer_on(workspace, control, "period.previous_period", on);
+    let periods = on.schedule_periods(workspace, control, "schedule.day");
+    format!(
+        "LEFT JOIN LATERAL (
+            SELECT CASE
+                       WHEN period.scheduled AND evidence.covers_current THEN 'current'
+                       WHEN period.scheduled
+                            AND schedule.day < lower(period.current_period)+schedule.grace_days
+                            AND evidence.covers_previous THEN 'due_soon'
+                       WHEN evidence.latest IS NULL THEN 'never_provided'
+                       WHEN NOT period.scheduled THEN
+                           CASE WHEN evidence.any_valid THEN 'current' ELSE 'stale' END
+                       ELSE 'stale'
+                   END AS freshness,
+                   CASE
+                       WHEN period.scheduled AND NOT evidence.covers_current
+                            AND schedule.day < lower(period.current_period)+schedule.grace_days
+                            AND evidence.covers_previous THEN lower(period.current_period)+schedule.grace_days
+                       ELSE evidence.latest
+                   END AS freshness_on
+            FROM (
+                SELECT COALESCE({definition}->>'evidenceCadence'='periodic_manual',FALSE) AS periodic,
+                       COALESCE(({definition}->>'evidenceGraceDays')::integer,0) AS grace_days,
+                       {day} AS day
+            ) schedule
+            CROSS JOIN LATERAL (
+                SELECT (array_agg(listed ORDER BY lower(listed) DESC))[1] AS current_period,
+                       (array_agg(listed ORDER BY lower(listed) DESC))[2] AS previous_period,
+                       count(listed)>0 AS scheduled
+                FROM {periods} listed
+                WHERE schedule.periodic
+            ) period
+            CROSS JOIN LATERAL (
+                SELECT max(dated.dated_on) AS latest,
+                       bool_or(dated.valid) AS any_valid,
+                       {covers_current}='covered' AS covers_current,
+                       {covers_previous}='covered' AS covers_previous
+                FROM ({dated}) dated
+            ) evidence
+        ) freshness ON TRUE",
+        day = on.day,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::StatusCode;
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    const GITHUB_RULE: &str = "github.change-approval@1";
+
+    fn outcome(fields: Value) -> Result<EvidenceSchedule, &'static str> {
+        let mut schedule: EvidenceSchedule = serde_json::from_value(fields).unwrap();
+        schedule.normalize().map(|()| schedule).map_err(|err| {
+            assert_eq!(err.status(), StatusCode::BAD_REQUEST);
+            err.code().as_str()
+        })
+    }
+
+    #[test]
+    fn an_automated_test_is_optional_known_and_only_for_the_automated_type() {
+        let automated = json!({"evidenceCadence": "continuous_automated"});
+        assert!(outcome(automated.clone()).is_ok());
+        let named = outcome(json!({
+            "evidenceCadence": "continuous_automated", "automatedRule": format!(" {GITHUB_RULE} ")
+        }))
+        .unwrap();
+        assert_eq!(named.automated_rule(), Some(GITHUB_RULE));
+        let blank = outcome(json!({
+            "evidenceCadence": "continuous_automated", "automatedRule": "  "
+        }))
+        .unwrap();
+        assert_eq!(blank.automated_rule(), None);
+        assert!(outcome(json!({"evidenceCadence": "policy"})).is_ok());
+        assert!(outcome(json!({})).is_ok());
+        for (fields, error) in [
+            (
+                json!({"evidenceCadence": "continuous_automated", "automatedRule": "github.change-approval@9"}),
+                "automated_rule_unknown",
+            ),
+            (
+                json!({"automatedRule": "other.rule@1"}),
+                "automated_rule_unknown",
+            ),
+            (
+                json!({"evidenceCadence": "policy", "automatedRule": GITHUB_RULE}),
+                "invalid_request",
+            ),
+            (
+                json!({"evidenceCadence": "periodic_manual", "evidenceInterval": "monthly", "automatedRule": GITHUB_RULE}),
+                "invalid_request",
+            ),
+            (json!({"automatedRule": GITHUB_RULE}), "invalid_request"),
+            (
+                json!({"evidenceCadence": "policy", "evidenceInterval": "monthly"}),
+                "invalid_request",
+            ),
+            (
+                json!({"evidenceCadence": "periodic_manual"}),
+                "invalid_request",
+            ),
+        ] {
+            assert_eq!(outcome(fields.clone()).err(), Some(error), "{fields}");
+        }
+    }
+
+    #[test]
+    fn the_register_filter_reads_every_type_and_not_set() {
+        for cadence in [
+            EvidenceCadence::ContinuousAutomated,
+            EvidenceCadence::PeriodicManual,
+            EvidenceCadence::EventDriven,
+            EvidenceCadence::Policy,
+            EvidenceCadence::OneTimeDesign,
+        ] {
+            let stored = serde_json::to_value(cadence).unwrap();
+            assert_eq!(stored, json!(cadence.as_str()));
+            let filter: CadenceFilter = serde_json::from_value(stored).unwrap();
+            assert_eq!(filter, CadenceFilter::Is(cadence));
+            assert_eq!(filter.as_str(), cadence.as_str());
+        }
+        let not_set: CadenceFilter = serde_json::from_value(json!("not_set")).unwrap();
+        assert_eq!(not_set.as_str(), NOT_SET);
+        assert!(serde_json::from_value::<CadenceFilter>(json!("record")).is_err());
+    }
+}

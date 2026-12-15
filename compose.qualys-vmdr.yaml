@@ -1,0 +1,14 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE: /run/secrets/qualys_vmdr_username
+      OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE: /run/secrets/qualys_vmdr_password
+    secrets:
+      - qualys_vmdr_username
+      - qualys_vmdr_password
+
+secrets:
+  qualys_vmdr_username:
+    file: "${OPEN_COMPLIANCE_QUALYS_VMDR_USERNAME_FILE:?Set the host path to the Qualys VMDR API username}"
+  qualys_vmdr_password:
+    file: "${OPEN_COMPLIANCE_QUALYS_VMDR_PASSWORD_FILE:?Set the host path to the Qualys VMDR API password}"

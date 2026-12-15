@@ -1,0 +1,563 @@
+import type { components, paths } from "./generated/schema";
+import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
+import { providerDisplay } from "./connectors/providerDisplay";
+import { ApiError } from "./shared/apiError";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
+import { createSignInThrottledError } from "./workspace-session/signInError";
+
+export { ApiError, isNonNegativeSafeInteger, isRecord };
+
+type CheckPageResponse =
+  paths["/api/check-summaries"]["get"]["responses"][200]["content"]["application/json"];
+type CheckDetailResponse =
+  paths["/api/checks/{id}"]["get"]["responses"][200]["content"]["application/json"];
+type OverviewResponse =
+  paths["/api/overview"]["get"]["responses"][200]["content"]["application/json"];
+type ExportRequest =
+  paths["/api/checks/{id}/export"]["post"]["requestBody"]["content"]["application/json"];
+
+export type Overview = OverviewResponse;
+export type AuditMilestoneKind = components["schemas"]["AuditMilestoneKind"];
+export type NextAuditMilestone = components["schemas"]["NextAuditMilestone"];
+export type CollectionPauseNotice = components["schemas"]["CollectionPauseNotice"];
+export type CheckSummary = components["schemas"]["CheckSummary"];
+export type CheckDetail = CheckDetailResponse;
+export type CheckCursor = components["schemas"]["CheckCursor"];
+export type CheckPage = CheckPageResponse;
+export type WorkspaceAccess = NonNullable<CheckPageResponse["access"]>;
+export type Capability = components["schemas"]["Capability"];
+export type Check = CheckDetailResponse["check"];
+export type CheckStatus = Check["status"];
+export type Observation = Check["observations"][number];
+export type CheckSource = components["schemas"]["CheckSource"];
+export type SelfReportedSource = components["schemas"]["SelfReportedSource"];
+export type ConnectorHealth = components["schemas"]["ConnectorHealth"];
+
+const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
+/** Every status the API reports for a check, as a decoder accepts it. */
+export function isCheckStatus(value: unknown): value is CheckStatus {
+  return typeof value === "string" && validCheckStatuses.has(value);
+}
+
+/** Every connector provider the API can send, derived from the exhaustive `providerDisplay` map. */
+export function isConnectorProvider(value: unknown): value is CheckSource["provider"] {
+  return typeof value === "string" && Object.hasOwn(providerDisplay, value);
+}
+const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
+const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
+const validCoverageReasons: Record<CheckSource["coverageReasons"][number], true> = {
+  missing_permission: true,
+  pagination_gap: true,
+  rate_limit: true,
+  source_unavailable: true,
+  out_of_licence: true,
+  unconfirmed_roster: true,
+  setting_not_set: true,
+  overlapping_settings: true,
+};
+const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
+type Grant = components["schemas"]["Grant"];
+const validPresets = new Set<string>([
+  "administrator", "compliance_manager", "control_owner", "contributor", "approver",
+] satisfies components["schemas"]["Preset"][]);
+const validCapabilities = new Set<string>([
+  "workspace_administration", "program_management", "contribution", "approval", "test_settings", "privacy", "legal_hold",
+] satisfies Grant["capability"][]);
+const validReaches = new Set<string>(["assigned_work", "own_controls", "workspace"] satisfies Grant["reach"][]);
+
+function isGrant(value: unknown): value is Grant {
+  return isRecord(value)
+    && typeof value.capability === "string" && validCapabilities.has(value.capability)
+    && typeof value.reach === "string" && validReaches.has(value.reach);
+}
+
+export function isConnectorHealth(value: unknown): value is ConnectorHealth {
+  return typeof value === "string" && validHealth.has(value as ConnectorHealth);
+}
+
+export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
+  if (
+    !isRecord(value)
+    || typeof value.workspaceId !== "string"
+    || value.workspaceId.length === 0
+    || typeof value.memberId !== "string"
+    || value.memberId.length === 0
+    || typeof value.role !== "string"
+    || !validRoles.has(value.role)
+  ) {
+    throw new Error("Invalid workspace session payload");
+  }
+  const { presets, capabilities, displayName, workspaceName } = value;
+  if (
+    (presets !== undefined
+      && (!Array.isArray(presets) || !presets.every((preset) => typeof preset === "string" && validPresets.has(preset))))
+    || (capabilities !== undefined && (!Array.isArray(capabilities) || !capabilities.every(isGrant)))
+    || (displayName !== undefined && typeof displayName !== "string")
+    || (workspaceName !== undefined && typeof workspaceName !== "string")
+  ) {
+    throw new Error("Invalid workspace session payload");
+  }
+
+  return {
+    workspaceId: value.workspaceId,
+    memberId: value.memberId,
+    role: value.role as WorkspaceAccess["role"],
+    // An internal member's presets and what they grant, so views hide what they may not do.
+    ...(presets !== undefined && { presets: presets as WorkspaceAccess["presets"] }),
+    ...(capabilities !== undefined && { capabilities: capabilities as Grant[] }),
+    // The names the account row shows: the member's own, and the workspace's once an administrator has set it.
+    ...(displayName !== undefined && { displayName }),
+    ...(workspaceName !== undefined && { workspaceName }),
+  };
+}
+
+function decodeCheckSummary(value: unknown): CheckSummary {
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.title !== "string"
+    || typeof value.repository !== "string"
+    || !isTimestamp(value.checkedAt)
+    || typeof value.status !== "string"
+    || !validCheckStatuses.has(value.status)
+    || (value.provider !== undefined
+      && value.provider !== null
+      && !isConnectorProvider(value.provider))
+    || (value.retentionDueAt !== undefined
+      && value.retentionDueAt !== null
+      && !isTimestamp(value.retentionDueAt))
+  ) {
+    throw new Error("Invalid check summary payload");
+  }
+
+  return {
+    id: value.id,
+    title: value.title,
+    repository: value.repository,
+    checkedAt: value.checkedAt,
+    status: value.status as CheckStatus,
+    ...(isConnectorProvider(value.provider) ? { provider: value.provider } : {}),
+    ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
+    ...(value.selfReported !== undefined && value.selfReported !== null
+      ? { selfReported: decodeSelfReported(value.selfReported) }
+      : {}),
+  };
+}
+
+/** The identifiers an observation names its source record by; none for an older observation. */
+export function decodeObservationIdentifiers(value: unknown): Observation["identifiers"] {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) throw new Error("Invalid check observation payload");
+  return value.map((item: unknown) => {
+    if (!isRecord(item) || typeof item.label !== "string" || typeof item.value !== "string") {
+      throw new Error("Invalid check observation payload");
+    }
+    return { label: item.label, value: item.value };
+  });
+}
+
+function decodeObservation(value: unknown): Observation {
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.label !== "string"
+    || typeof value.detail !== "string"
+    || typeof value.recordedAt !== "string"
+    || typeof value.source !== "string"
+  ) {
+    throw new Error("Invalid check observation payload");
+  }
+
+  return {
+    id: value.id,
+    label: value.label,
+    detail: value.detail,
+    recordedAt: value.recordedAt,
+    source: value.source,
+    ...(value.identifiers !== undefined && value.identifiers !== null
+      ? { identifiers: decodeObservationIdentifiers(value.identifiers) }
+      : {}),
+  };
+}
+
+/** Whether `value` lists only coverage reasons the API names. */
+export function isCoverageReasons(value: unknown): value is CheckSource["coverageReasons"] {
+  return Array.isArray(value)
+    && value.every((reason) => typeof reason === "string" && Object.hasOwn(validCoverageReasons, reason));
+}
+
+export function decodeCheckSource(value: unknown): CheckSource {
+  if (
+    !isRecord(value)
+    || !isConnectorProvider(value.provider)
+    || (value.ruleId !== undefined && value.ruleId !== null && typeof value.ruleId !== "string")
+    || typeof value.targetName !== "string"
+    || typeof value.coverage !== "string"
+    || !validCoverage.has(value.coverage)
+    || !isCoverageReasons(value.coverageReasons)
+    || (value.unsetSettings !== undefined
+      && (!Array.isArray(value.unsetSettings) || !value.unsetSettings.every((item) => typeof item === "string")))
+    || (value.overlappingSettings !== undefined
+      && (!Array.isArray(value.overlappingSettings) || !value.overlappingSettings.every((item) => typeof item === "string")))
+    || (value.health !== null && !isConnectorHealth(value.health))
+  ) {
+    throw new Error("Invalid check source payload");
+  }
+
+  return {
+    provider: value.provider,
+    ...(typeof value.ruleId === "string" ? { ruleId: value.ruleId } : {}),
+    targetName: value.targetName,
+    coverage: value.coverage as CheckSource["coverage"],
+    coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
+    ...(Array.isArray(value.unsetSettings) && value.unsetSettings.length > 0
+      ? { unsetSettings: value.unsetSettings as string[] }
+      : {}),
+    ...(Array.isArray(value.overlappingSettings) && value.overlappingSettings.length > 0
+      ? { overlappingSettings: value.overlappingSettings as string[] }
+      : {}),
+    health: value.health as CheckSource["health"],
+  };
+}
+
+const selfReportedCoverage: ReadonlySet<string> = new Set<SelfReportedSource["coverage"]>(["complete", "incomplete", "not_stated"]);
+
+/** The custom rule and API token behind a self-reported check, which a script pushed. */
+export function decodeSelfReported(value: unknown): SelfReportedSource {
+  if (
+    !isRecord(value)
+    || typeof value.ruleId !== "string"
+    || typeof value.ruleTitle !== "string"
+    || typeof value.tokenName !== "string"
+    || typeof value.coverage !== "string"
+    || !selfReportedCoverage.has(value.coverage)
+    || (value.coverageReason !== null && typeof value.coverageReason !== "string")
+  ) {
+    throw new Error("Invalid self-reported source payload");
+  }
+  return {
+    ruleId: value.ruleId,
+    ruleTitle: value.ruleTitle,
+    tokenName: value.tokenName,
+    coverage: value.coverage as SelfReportedSource["coverage"],
+    coverageReason: value.coverageReason,
+  };
+}
+
+/** Whether a payload's self-reported source is absent, as on a connector check, or well formed. */
+export function isOptionalSelfReported(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  try {
+    decodeSelfReported(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function decodeCheck(value: unknown): Check {
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.title !== "string"
+    || typeof value.description !== "string"
+    || typeof value.repository !== "string"
+    || typeof value.checkedAt !== "string"
+    || typeof value.status !== "string"
+    || !validCheckStatuses.has(value.status)
+    || typeof value.rule !== "string"
+    || !Array.isArray(value.observations)
+    || (value.bundleAvailable !== undefined
+      && value.bundleAvailable !== null
+      && typeof value.bundleAvailable !== "boolean")
+  ) {
+    throw new Error("Invalid check payload");
+  }
+
+  return {
+    id: value.id,
+    title: value.title,
+    description: value.description,
+    repository: value.repository,
+    checkedAt: value.checkedAt,
+    status: value.status as CheckStatus,
+    rule: value.rule,
+    observations: value.observations.map(decodeObservation),
+    ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
+    ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),
+    ...(value.selfReported !== undefined && value.selfReported !== null
+      ? { selfReported: decodeSelfReported(value.selfReported) }
+      : {}),
+  };
+}
+
+function decodeOptionalAccess(value: unknown): WorkspaceAccess | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const access = decodeWorkspaceAccess(value);
+  if (access.role === "participant") throw new Error("Invalid evidence workspace scope");
+  return access;
+}
+
+const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const validAuditMilestoneKinds = new Set<string>([
+  "as_of", "period_starts", "period_ends", "access_starts", "access_ends",
+] satisfies AuditMilestoneKind[]);
+
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== "string" || !CALENDAR_DATE_PATTERN.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year!, month! - 1, day!));
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() === month! - 1
+    && parsed.getUTCDate() === day;
+}
+
+function decodeNextAuditMilestone(value: unknown): NextAuditMilestone {
+  if (
+    !isRecord(value)
+    || typeof value.engagementId !== "string"
+    || value.engagementId.length === 0
+    || typeof value.engagementTitle !== "string"
+    || value.engagementTitle.trim().length === 0
+    || typeof value.kind !== "string"
+    || !validAuditMilestoneKinds.has(value.kind)
+    || !isCalendarDate(value.date)
+  ) {
+    throw new Error("Invalid workspace overview payload");
+  }
+  return {
+    engagementId: value.engagementId,
+    engagementTitle: value.engagementTitle,
+    kind: value.kind as AuditMilestoneKind,
+    date: value.date,
+  };
+}
+
+const validInstallationModes = new Set<string>(["production", "drill", "unconfirmed"]);
+
+function decodeCollectionPauseNotice(value: unknown): CollectionPauseNotice {
+  if (
+    !isRecord(value)
+    || typeof value.mode !== "string"
+    || !validInstallationModes.has(value.mode)
+    || (value.restoredFromBackupAt !== undefined
+      && value.restoredFromBackupAt !== null
+      && !isTimestamp(value.restoredFromBackupAt))
+  ) {
+    throw new Error("Invalid workspace overview payload");
+  }
+  return {
+    mode: value.mode as CollectionPauseNotice["mode"],
+    ...(value.restoredFromBackupAt !== undefined ? { restoredFromBackupAt: value.restoredFromBackupAt } : {}),
+  };
+}
+
+function decodeOverview(value: unknown): Overview {
+  if (
+    !isRecord(value)
+    || !isNonNegativeSafeInteger(value.total)
+    || !isNonNegativeSafeInteger(value.passed)
+    || !isNonNegativeSafeInteger(value.failed)
+    || !isNonNegativeSafeInteger(value.insufficientEvidence)
+    || !isNonNegativeSafeInteger(value.repositoryCount)
+    || (value.tenantCount !== undefined && !isNonNegativeSafeInteger(value.tenantCount))
+    || (value.latestCheckedAt !== null && !isTimestamp(value.latestCheckedAt))
+    || !Array.isArray(value.recentChecks)
+    || value.recentChecks.length > 5
+  ) {
+    throw new Error("Invalid workspace overview payload");
+  }
+
+  const access = decodeOptionalAccess(value.access);
+  const nextAuditMilestone = value.nextAuditMilestone !== undefined && value.nextAuditMilestone !== null
+    ? decodeNextAuditMilestone(value.nextAuditMilestone)
+    : undefined;
+  const collectionPause = value.collectionPause !== undefined && value.collectionPause !== null
+    ? decodeCollectionPauseNotice(value.collectionPause)
+    : undefined;
+
+  return {
+    total: value.total,
+    passed: value.passed,
+    failed: value.failed,
+    insufficientEvidence: value.insufficientEvidence,
+    repositoryCount: value.repositoryCount,
+    tenantCount: value.tenantCount ?? 0,
+    latestCheckedAt: value.latestCheckedAt,
+    recentChecks: value.recentChecks.map(decodeCheckSummary),
+    ...(nextAuditMilestone !== undefined ? { nextAuditMilestone } : {}),
+    ...(collectionPause !== undefined ? { collectionPause } : {}),
+    ...(access !== undefined ? { access } : {}),
+  };
+}
+
+function decodeCheckCursor(value: unknown): CheckCursor {
+  if (!isRecord(value) || !isTimestamp(value.checkedAt) || typeof value.id !== "string" || value.id.length === 0) {
+    throw new Error("Invalid check page cursor");
+  }
+  return { checkedAt: value.checkedAt, id: value.id };
+}
+
+export function decodeCheckPage(value: unknown): CheckPage {
+  if (!isRecord(value) || !Array.isArray(value.checks) || value.nextCursor === undefined) {
+    throw new Error("Invalid check page payload");
+  }
+
+  const access = decodeOptionalAccess(value.access);
+
+  return {
+    checks: value.checks.map(decodeCheckSummary),
+    nextCursor: value.nextCursor === null ? null : decodeCheckCursor(value.nextCursor),
+    ...(access !== undefined ? { access } : {}),
+  };
+}
+
+function decodeCheckDetail(value: unknown): CheckDetail {
+  if (
+    !isRecord(value)
+    || (value.retentionDueAt !== undefined
+      && value.retentionDueAt !== null
+      && !isTimestamp(value.retentionDueAt))
+    || (value.blockers !== undefined && value.blockers !== null && !Array.isArray(value.blockers))
+  ) {
+    throw new Error("Invalid check detail payload");
+  }
+
+  const access = decodeOptionalAccess(value.access);
+
+  return {
+    check: decodeCheck(value.check),
+    ...(access !== undefined ? { access } : {}),
+    ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
+    ...(Array.isArray(value.blockers) ? { blockers: value.blockers as NonNullable<CheckDetail["blockers"]> } : {}),
+  };
+}
+
+export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
+  const response = await fetch("/api/overview", { signal, cache: "no-store" });
+  if (!response.ok) {
+    throw new ApiError(response.status);
+  }
+
+  return decodeOverview(await response.json());
+}
+
+export type CheckPageRequest = {
+  cursor?: CheckCursor | null;
+  search?: string;
+  results?: readonly CheckSummary["status"][];
+  providers?: readonly CheckSource["provider"][];
+  repository?: string;
+};
+
+/** One page of check summaries, newest first, from the cursor of the page before it. */
+export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
+  const params = new URLSearchParams();
+  if (request.search) params.set("search", request.search);
+  if (request.results?.length) params.set("result", request.results.join(","));
+  if (request.providers?.length) params.set("provider", request.providers.join(","));
+  if (request.repository) params.set("repository", request.repository);
+  if (request.cursor) {
+    params.set("afterCheckedAt", request.cursor.checkedAt);
+    params.set("afterId", request.cursor.id);
+  }
+  const query = params.size > 0 ? `?${params}` : "";
+  const response = await fetch(`/api/check-summaries${query}`, { signal, cache: "no-store" });
+  if (!response.ok) {
+    throw new ApiError(response.status);
+  }
+
+  return decodeCheckPage(await response.json());
+}
+
+/** One check with its observations; an unavailable check is an ApiError with status 404. */
+export async function loadCheckDetail(
+  id: string,
+  signal?: AbortSignal,
+): Promise<CheckDetail> {
+  const response = await fetch(`/api/checks/${encodeURIComponent(id)}`, { signal, cache: "no-store" });
+  if (!response.ok) {
+    throw new ApiError(response.status);
+  }
+
+  return decodeCheckDetail(await response.json());
+}
+
+export async function loadAuthentication(signal?: AbortSignal): Promise<boolean> {
+  const response = await fetch("/api/authentication", { signal, cache: "no-store" });
+  if (!response.ok) throw new ApiError(response.status);
+
+  const configuration: unknown = await response.json();
+  if (!isRecord(configuration) || typeof configuration.oidc !== "boolean") {
+    throw new Error("Invalid authentication configuration");
+  }
+  return configuration.oidc;
+}
+
+/** How this deployment signs people in, and its one workspace's ID when identity sign-in can name it. */
+export type SignInOptions = { oidc: boolean; workspaceId: string | null };
+
+export async function loadSignInOptions(signal?: AbortSignal): Promise<SignInOptions> {
+  const response = await fetch("/api/authentication", { signal, cache: "no-store" });
+  if (!response.ok) throw new ApiError(response.status);
+
+  const configuration: unknown = await response.json();
+  if (!isRecord(configuration) || typeof configuration.oidc !== "boolean") {
+    throw new Error("Invalid authentication configuration");
+  }
+  const workspaceId = typeof configuration.workspaceId === "string" && configuration.workspaceId.trim()
+    ? configuration.workspaceId
+    : null;
+  return { oidc: configuration.oidc, workspaceId };
+}
+
+export async function changeSession(code?: string): Promise<void> {
+  const response = await fetch("/api/session", code === undefined
+    ? { method: "DELETE" }
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  if (!response.ok) {
+    if (code !== undefined) {
+      if (response.status === 429) {
+        throw createSignInThrottledError(response.headers.get("Retry-After"), response.headers.get("Date"));
+      }
+      await noteSessionRefusal(response);
+    }
+    throw new ApiError(response.status);
+  }
+  if (code !== undefined) clearAccessEnded();
+}
+
+async function requestCheckDownload(
+  id: string,
+  workspaceId: string,
+  artifact: "export" | "bundle",
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const request: ExportRequest = { workspaceId };
+  const response = await fetch(`/api/checks/${encodeURIComponent(id)}/${artifact}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  return response.blob();
+}
+
+export function exportCheck(id: string, workspaceId: string, signal?: AbortSignal): Promise<Blob> {
+  return requestCheckDownload(id, workspaceId, "export", signal);
+}
+
+export function downloadVerificationBundle(id: string, workspaceId: string, signal: AbortSignal): Promise<Blob> {
+  return requestCheckDownload(id, workspaceId, "bundle", signal);
+}
+
+export async function loadSession(signal?: AbortSignal): Promise<WorkspaceAccess> {
+  const response = await fetch("/api/session", { signal, cache: "no-store" });
+  if (!response.ok) {
+    await noteSessionRefusal(response);
+    throw new ApiError(response.status);
+  }
+  return decodeWorkspaceAccess(await response.json());
+}

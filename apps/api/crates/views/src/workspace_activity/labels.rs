@@ -1,0 +1,882 @@
+//! Canonical catalog of `access_events.kind` values, read/"viewed" classification, and plain-English
+//! action labels shared by workspace activity filtering and CSV/JSON exports.
+
+/// Read/"viewed" event kinds hidden by default on workspace activity and shown through the read
+/// filter (`reads=include` or `reads=only`).
+pub const VIEWED_EVENT_KINDS: &[&str] = &[
+    "api_token_status_read",
+    "evidence_read",
+    "review_read",
+    "external_finding_read",
+    "audit_engagement_read",
+    "audit_check_read",
+    "audit_report_read",
+    "audit_feedback_read",
+    "audit_manual_evidence_read",
+    "audit_applicability_statement_read",
+    "audit_vendor_read",
+    "audit_vendor_revisions_read",
+    "audit_dsr_read",
+    "audit_incident_read",
+    "audit_processing_export_read",
+    "audit_internal_audit_read",
+    "audit_management_review_read",
+    "audit_nonconformity_read",
+    "audit_policy_read",
+    "audit_policy_roster_read",
+    "audit_iso27001_soa_read",
+    "audit_risk_snapshot_read",
+];
+
+/// Every `access_events.kind` admitted on main paired with its plain-English label.
+pub const EVENT_LABELS: &[(&str, &str)] = &[
+    ("access_issued", "Access granted"),
+    ("access_revoked", "Access revoked"),
+    ("signed_in", "Signed in"),
+    ("signed_out", "Signed out"),
+    ("oidc_identity_linked", "Identity linked"),
+    ("sign_in_throttled", "Sign-in attempts throttled"),
+    (
+        "oidc_policy_invalidated",
+        "Sign-in sessions ended by identity provider policy change",
+    ),
+    ("example_role_switched", "Example role switched"),
+    ("member_added", "Member added"),
+    ("member_role_changed", "Member role changed"),
+    ("workspace_name_changed", "Workspace name changed"),
+    ("api_token_created", "API token created"),
+    ("api_token_revoked", "API token revoked"),
+    ("api_token_refused", "API token refused"),
+    ("api_token_status_read", "Status read with an API token"),
+    (
+        "api_token_result_pushed",
+        "Self-reported result pushed with an API token",
+    ),
+    (
+        "api_token_change_recorded",
+        "Change record pushed with an API token",
+    ),
+    ("evidence_read", "Evidence viewed"),
+    ("evidence_exported", "Evidence exported"),
+    ("review_read", "Check review viewed"),
+    ("review_disposition_recorded", "Review disposition recorded"),
+    ("review_follow_up_opened", "Review follow-up opened"),
+    (
+        "review_follow_up_responded",
+        "Review follow-up response recorded",
+    ),
+    ("review_follow_up_resolved", "Review follow-up resolved"),
+    ("check_draft_generated", "Follow-up draft generated"),
+    ("check_draft_edited", "Follow-up draft edited"),
+    ("check_draft_approved", "Follow-up draft approved"),
+    ("check_draft_dismissed", "Follow-up draft dismissed"),
+    ("check_exception_proposed", "Check exception proposed"),
+    ("check_exception_approved", "Check exception approved"),
+    ("check_exception_rejected", "Check exception rejected"),
+    ("check_exception_withdrawn", "Check exception withdrawn"),
+    (
+        "check_exception_retest_linked",
+        "Verified exception retest linked",
+    ),
+    ("external_finding_read", "External finding viewed"),
+    ("external_finding_created", "External finding created"),
+    ("external_finding_updated", "External finding edited"),
+    ("external_report_recorded", "External report recorded"),
+    (
+        "external_report_file_downloaded",
+        "External report file downloaded",
+    ),
+    ("audit_engagement_read", "Audit engagement viewed"),
+    ("audit_engagement_created", "Audit engagement created"),
+    ("audit_engagement_revoked", "Audit engagement revoked"),
+    (
+        "audit_engagement_assurance_set",
+        "Audit type and scope stated",
+    ),
+    (
+        "audit_engagement_evidence_added",
+        "Evidence added to an audit engagement",
+    ),
+    (
+        "audit_reviewer_invited",
+        "Reviewer invited to an audit engagement",
+    ),
+    (
+        "audit_reviewer_removed",
+        "Reviewer removed from an audit engagement",
+    ),
+    (
+        "audit_engagement_released",
+        "Audit engagement released to the audit team",
+    ),
+    ("audit_access_extended", "Audit team access extended"),
+    ("audit_engagement_completed", "Audit engagement completed"),
+    ("audit_engagement_reopened", "Audit engagement reopened"),
+    ("audit_check_read", "Pinned check viewed"),
+    ("audit_report_read", "Pinned external report viewed"),
+    ("audit_feedback_read", "Audit feedback viewed"),
+    ("audit_feedback_recorded", "Audit feedback recorded"),
+    ("audit_handoff_exported", "Audit handoff exported"),
+    (
+        "audit_manual_evidence_read",
+        "Pinned manual evidence viewed",
+    ),
+    (
+        "audit_applicability_statement_read",
+        "Pinned statement viewed",
+    ),
+    (
+        "audit_github_window_sample_pinned",
+        "Audit collection window pinned",
+    ),
+    ("audit_vendor_read", "Vendor viewed"),
+    ("audit_vendor_revisions_read", "Vendor history viewed"),
+    ("handoff_signing_key_created", "Handoff signing key created"),
+    ("handoff_signing_key_rotated", "Handoff signing key rotated"),
+    ("control_created", "Control created"),
+    ("control_revised", "Control revised"),
+    ("control_retired", "Control retired"),
+    (
+        "control_scope_unlinked",
+        "Scope assignment removed from control",
+    ),
+    ("control_evidence_attached", "Evidence linked to control"),
+    (
+        "control_manual_evidence_recorded",
+        "Manual evidence recorded for control",
+    ),
+    (
+        "control_evidence_requested",
+        "Evidence requested for control",
+    ),
+    (
+        "control_evidence_submitted",
+        "Evidence submitted for control",
+    ),
+    (
+        "control_evidence_submission_reviewed",
+        "Control evidence submission reviewed",
+    ),
+    (
+        "control_evidence_request_reassigned",
+        "Evidence request reassigned",
+    ),
+    (
+        "control_evidence_request_due_date_changed",
+        "Evidence request due date changed",
+    ),
+    ("applicability_statement_exported", "Statement exported"),
+    ("policy_revision_recorded", "Policy revision recorded"),
+    ("policy_revision_reviewed", "Policy revision reviewed"),
+    ("policy_revision_published", "Policy revision published"),
+    (
+        "policy_acknowledgement_assigned",
+        "Policy acknowledgement assigned",
+    ),
+    ("policy_acknowledged", "Policy acknowledged"),
+    (
+        "policy_distribution_settings_updated",
+        "Policy distribution settings updated",
+    ),
+    (
+        "policy_distribution_round_created",
+        "Policy distribution round created",
+    ),
+    (
+        "policy_acknowledgement_reassigned",
+        "Policy acknowledgement reassigned",
+    ),
+    (
+        "policy_acknowledgement_reminded",
+        "Policy acknowledgement reminder sent",
+    ),
+    (
+        "policy_audience_group_updated",
+        "Policy audience group updated",
+    ),
+    (
+        "policy_directory_exclusion_recorded",
+        "Policy directory exclusion recorded",
+    ),
+    ("audit_policy_read", "Pinned policy viewed"),
+    ("audit_policy_roster_read", "Pinned policy roster viewed"),
+    ("audit_policy_access_denied", "Audit policy access refused"),
+    ("policy_control_linked", "Policy linked to a control"),
+    ("policy_control_unlinked", "Policy unlinked from a control"),
+    ("policy_owner_changed", "Policy owner changed"),
+    (
+        "framework_requirement_mapped",
+        "Framework requirement mapped to a control",
+    ),
+    (
+        "framework_requirement_unmapped",
+        "Framework requirement unmapped from a control",
+    ),
+    ("document_uploaded", "Document uploaded"),
+    ("document_downloaded", "Document downloaded"),
+    ("document_access_denied", "Document access refused"),
+    ("custom_rule_created", "Custom rule defined"),
+    ("custom_rule_revised", "Custom rule edited"),
+    ("custom_rule_retired", "Custom rule retired"),
+    ("test_setting_changed", "Test setting changed"),
+    ("risk_acceptance_proposed", "Risk acceptance proposed"),
+    ("risk_acceptance_approved", "Risk acceptance approved"),
+    ("risk_acceptance_rejected", "Risk acceptance rejected"),
+    ("risk_acceptance_withdrawn", "Risk acceptance withdrawn"),
+    ("risk_revised", "Risk revised"),
+    ("risk_closed", "Risk closed"),
+    ("risk_reopened", "Risk reopened"),
+    (
+        "remediation_closed_without_proof",
+        "Remediation closed without proof",
+    ),
+    (
+        "installation_identity_confirmed",
+        "Installation identity confirmed",
+    ),
+    ("restore_drill_recorded", "Restore drill recorded"),
+    (
+        "trust_center_document_published",
+        "Trust Center document published",
+    ),
+    (
+        "trust_center_document_updated",
+        "Trust Center document updated",
+    ),
+    (
+        "trust_center_document_withdrawn",
+        "Trust Center document withdrawn",
+    ),
+    (
+        "trust_center_settings_updated",
+        "Trust Center settings updated",
+    ),
+    ("dsr_created", "Data subject request created"),
+    ("dsr_updated", "Data subject request updated"),
+    (
+        "dsr_identity_updated",
+        "Data subject request identity updated",
+    ),
+    ("dsr_clock_paused", "Data subject request clock paused"),
+    ("dsr_clock_resumed", "Data subject request clock resumed"),
+    (
+        "dsr_deadline_extended",
+        "Data subject request deadline extended",
+    ),
+    ("dsr_closed", "Data subject request closed"),
+    ("dsr_anonymised", "Data subject request anonymised"),
+    ("dsr_retention_run", "Data subject request retention run"),
+    ("dsr_exported", "Data subject request register exported"),
+    (
+        "dsr_settings_updated",
+        "Data subject request settings updated",
+    ),
+    ("audit_dsr_read", "Data subject request viewed"),
+    ("incident_created", "Incident created"),
+    ("incident_updated", "Incident updated"),
+    ("incident_state_changed", "Incident status changed"),
+    (
+        "incident_breach_updated",
+        "Incident breach assessment updated",
+    ),
+    (
+        "incident_timeline_recorded",
+        "Incident timeline entry recorded",
+    ),
+    ("incident_closed", "Incident closed"),
+    (
+        "incident_engagement_pinned",
+        "Incident pinned to an audit engagement",
+    ),
+    (
+        "incident_engagement_unpinned",
+        "Incident removed from an audit engagement",
+    ),
+    ("audit_incident_read", "Incident viewed"),
+    ("change_record_created", "Change record created"),
+    (
+        "change_record_submitted",
+        "Change record submitted for approval",
+    ),
+    (
+        "change_record_returned_to_draft",
+        "Change record returned to draft",
+    ),
+    ("change_record_approved", "Change record approved"),
+    ("change_record_rejected", "Change record rejected"),
+    ("change_record_implemented", "Change record implemented"),
+    ("change_record_closed", "Change record closed"),
+    ("change_record_imported", "Change records imported"),
+    (
+        "change_record_settings_updated",
+        "Change management settings updated",
+    ),
+    ("processing_activity_created", "Processing activity created"),
+    ("processing_activity_revised", "Processing activity revised"),
+    (
+        "processing_activity_reviewed",
+        "Processing activity reviewed",
+    ),
+    ("processing_dpia_screened", "DPIA screening recorded"),
+    ("processing_dpia_recorded", "DPIA assessment recorded"),
+    (
+        "processing_register_exported",
+        "Processing activity register exported",
+    ),
+    (
+        "audit_processing_export_selected",
+        "Processing register export shared with an audit engagement",
+    ),
+    (
+        "audit_processing_export_removed",
+        "Processing register export removed from an audit engagement",
+    ),
+    (
+        "audit_processing_export_read",
+        "Processing register export viewed",
+    ),
+    ("vulnerability_created", "Vulnerability recorded"),
+    ("vulnerability_updated", "Vulnerability updated"),
+    ("vulnerability_fixed", "Vulnerability marked fixed"),
+    ("vulnerability_reopened", "Vulnerability reopened"),
+    (
+        "vulnerability_acceptance_proposed",
+        "Vulnerability acceptance proposed",
+    ),
+    (
+        "vulnerability_acceptance_approved",
+        "Vulnerability acceptance approved",
+    ),
+    (
+        "vulnerability_acceptance_rejected",
+        "Vulnerability acceptance rejected",
+    ),
+    (
+        "vulnerability_false_positive_proposed",
+        "Vulnerability false positive proposed",
+    ),
+    (
+        "vulnerability_false_positive_confirmed",
+        "Vulnerability false positive confirmed",
+    ),
+    (
+        "vulnerability_false_positive_rejected",
+        "Vulnerability false positive rejected",
+    ),
+    (
+        "vulnerability_policy_updated",
+        "Vulnerability policy updated",
+    ),
+    ("vulnerability_imported", "Vulnerabilities imported"),
+    (
+        "vulnerability_reviewer_selected",
+        "Vulnerability shared with an audit engagement",
+    ),
+    (
+        "vulnerability_reviewer_unselected",
+        "Vulnerability removed from an audit engagement",
+    ),
+    ("governance_cadence_updated", "Governance cadence updated"),
+    ("internal_audit_created", "Internal audit created"),
+    ("internal_audit_revised", "Internal audit revised"),
+    (
+        "internal_audit_finding_recorded",
+        "Internal audit finding recorded",
+    ),
+    ("audit_internal_audit_read", "Internal audit viewed"),
+    ("management_review_created", "Management review created"),
+    ("management_review_revised", "Management review revised"),
+    ("management_review_completed", "Management review completed"),
+    ("audit_management_review_read", "Management review viewed"),
+    ("nonconformity_created", "Nonconformity created"),
+    ("nonconformity_revised", "Nonconformity revised"),
+    (
+        "nonconformity_effectiveness_reviewed",
+        "Nonconformity effectiveness reviewed",
+    ),
+    ("audit_nonconformity_read", "Nonconformity viewed"),
+    ("connector_scope_changed", "Connector scope changed"),
+    ("connector_secret_rotated", "Connector credentials rotated"),
+    ("connector_disconnected", "Connector disconnected"),
+    ("connector_reconnected", "Connector reconnected"),
+    ("github_evidence_captured", "GitHub evidence captured"),
+    (
+        "github_window_collected",
+        "GitHub collection window recorded",
+    ),
+    ("github_schedule_configured", "GitHub schedule updated"),
+    ("github_remediation_assigned", "GitHub remediation assigned"),
+    ("github_remediation_verified", "GitHub remediation verified"),
+    (
+        "github_remediation_migrated",
+        "GitHub remediation moved to connector remediation",
+    ),
+    ("github_repository_selected", "GitHub repository selected"),
+    (
+        "github_repository_out_of_scope",
+        "GitHub repository marked out of scope",
+    ),
+    (
+        "google_workspace_consented",
+        "Google Workspace access approved",
+    ),
+    (
+        "google_workspace_collected",
+        "Google Workspace collection recorded",
+    ),
+    (
+        "google_workspace_disconnected",
+        "Google Workspace disconnected",
+    ),
+    (
+        "google_schedule_configured",
+        "Google Workspace schedule updated",
+    ),
+    (
+        "google_roster_changed",
+        "Google Workspace roster decision recorded",
+    ),
+    (
+        "google_cloud_schedule_configured",
+        "Google Cloud schedule updated",
+    ),
+    ("email_domain_added", "Email domain added"),
+    ("email_domain_updated", "Email domain updated"),
+    ("email_domain_removed", "Email domain removed"),
+    (
+        "email_domain_schedule_changed",
+        "Email domain schedule updated",
+    ),
+    ("aws_schedule_configured", "AWS schedule updated"),
+    ("azure_schedule_configured", "Azure schedule updated"),
+    (
+        "entra_schedule_configured",
+        "Microsoft Entra ID schedule updated",
+    ),
+    (
+        "entra_roster_changed",
+        "Microsoft Entra ID roster decision recorded",
+    ),
+    ("okta_collected", "Okta check run"),
+    ("okta_roster_changed", "Okta roster decision recorded"),
+    ("okta_schedule_configured", "Okta schedule updated"),
+    ("rippling_collected", "Rippling check run"),
+    ("rippling_schedule_configured", "Rippling schedule updated"),
+    ("jumpcloud_connected", "JumpCloud connected"),
+    ("jumpcloud_disconnected", "JumpCloud disconnected"),
+    ("jumpcloud_collected", "JumpCloud tests ran"),
+    (
+        "jumpcloud_schedule_configured",
+        "JumpCloud schedule updated",
+    ),
+    ("supabase_collected", "Supabase check run"),
+    ("supabase_schedule_configured", "Supabase schedule updated"),
+    ("vercel_collected", "Vercel check run"),
+    ("vercel_schedule_configured", "Vercel schedule updated"),
+    ("cloudflare_collected", "Cloudflare check run"),
+    (
+        "cloudflare_schedule_configured",
+        "Cloudflare schedule updated",
+    ),
+    ("netlify_collected", "Netlify check run"),
+    ("netlify_schedule_configured", "Netlify schedule updated"),
+    ("heroku_connected", "Heroku connected"),
+    ("heroku_disconnected", "Heroku disconnected"),
+    ("heroku_collected", "Heroku check run"),
+    ("heroku_schedule_configured", "Heroku schedule updated"),
+    ("render_connected", "Render connected"),
+    ("render_disconnected", "Render disconnected"),
+    ("render_collected", "Render check run"),
+    ("render_schedule_configured", "Render schedule updated"),
+    ("digitalocean_connected", "DigitalOcean connected"),
+    ("digitalocean_disconnected", "DigitalOcean disconnected"),
+    ("digitalocean_collected", "DigitalOcean check run"),
+    (
+        "digitalocean_schedule_configured",
+        "DigitalOcean schedule updated",
+    ),
+    ("mongodb_atlas_connected", "MongoDB Atlas connected"),
+    ("mongodb_atlas_disconnected", "MongoDB Atlas disconnected"),
+    ("mongodb_atlas_collected", "MongoDB Atlas check run"),
+    (
+        "mongodb_atlas_schedule_configured",
+        "MongoDB Atlas schedule updated",
+    ),
+    ("intune_collected", "Microsoft Intune check run"),
+    (
+        "intune_schedule_configured",
+        "Microsoft Intune schedule updated",
+    ),
+    ("jamf_pro_collected", "Jamf Pro check run"),
+    ("jamf_pro_schedule_configured", "Jamf Pro schedule updated"),
+    ("kandji_collected", "Kandji (Iru) check run"),
+    (
+        "kandji_schedule_configured",
+        "Kandji (Iru) schedule updated",
+    ),
+    ("azure_devops_connected", "Azure DevOps connected"),
+    ("azure_devops_disconnected", "Azure DevOps disconnected"),
+    ("azure_devops_collected", "Azure DevOps check run"),
+    (
+        "azure_devops_schedule_configured",
+        "Azure DevOps schedule updated",
+    ),
+    (
+        "azure_devops_repository_decided",
+        "Azure DevOps repository decision recorded",
+    ),
+    (
+        "azure_devops_retrospective_approved",
+        "Azure DevOps retrospective approval recorded",
+    ),
+    ("bitbucket_connected", "Bitbucket Cloud connected"),
+    ("bitbucket_disconnected", "Bitbucket Cloud disconnected"),
+    ("bitbucket_collected", "Bitbucket Cloud check run"),
+    (
+        "bitbucket_schedule_configured",
+        "Bitbucket Cloud schedule updated",
+    ),
+    (
+        "bitbucket_repository_decided",
+        "Bitbucket Cloud repository decision recorded",
+    ),
+    (
+        "bitbucket_retrospective_approved",
+        "Bitbucket Cloud retrospective approval recorded",
+    ),
+    (
+        "bitbucket_manual_evidence_recorded",
+        "Bitbucket Cloud manual evidence recorded",
+    ),
+    ("gitlab_connected", "GitLab connected"),
+    ("gitlab_disconnected", "GitLab disconnected"),
+    ("gitlab_collected", "GitLab check run"),
+    ("gitlab_schedule_configured", "GitLab schedule updated"),
+    ("gitlab_project_decided", "GitLab project decision recorded"),
+    (
+        "gitlab_retrospective_approved",
+        "GitLab retrospective approval recorded",
+    ),
+    ("prowler_scan_imported", "Prowler scan imported"),
+    (
+        "prowler_import_settings_updated",
+        "Prowler import settings updated",
+    ),
+    (
+        "prowler_framework_suggestion_decided",
+        "Prowler framework suggestion decided",
+    ),
+    (
+        "prowler_scan_source_downloaded",
+        "Prowler scan source downloaded",
+    ),
+    (
+        "crowdstrike_falcon_collected",
+        "CrowdStrike Falcon check run",
+    ),
+    (
+        "crowdstrike_falcon_schedule_configured",
+        "CrowdStrike Falcon schedule updated",
+    ),
+    (
+        "microsoft_defender_endpoint_collected",
+        "Microsoft Defender for Endpoint check run",
+    ),
+    (
+        "microsoft_defender_endpoint_schedule_configured",
+        "Microsoft Defender for Endpoint schedule updated",
+    ),
+    ("datadog_collected", "Datadog check run"),
+    ("datadog_schedule_configured", "Datadog schedule updated"),
+    ("knowbe4_collected", "KnowBe4 check run"),
+    ("knowbe4_schedule_configured", "KnowBe4 schedule updated"),
+    ("onepassword_collected", "1Password check run"),
+    (
+        "onepassword_schedule_configured",
+        "1Password schedule updated",
+    ),
+    ("pagerduty_collected", "PagerDuty check run"),
+    (
+        "pagerduty_schedule_configured",
+        "PagerDuty schedule updated",
+    ),
+    ("bamboohr_collected", "BambooHR check run"),
+    ("bamboohr_schedule_configured", "BambooHR schedule updated"),
+    ("deel_collected", "Deel check run"),
+    ("deel_schedule_configured", "Deel schedule updated"),
+    ("sophos_central_collected", "Sophos Central check run"),
+    (
+        "sophos_central_schedule_configured",
+        "Sophos Central schedule updated",
+    ),
+    (
+        "iso27001_soa_draft_created",
+        "ISO 27001 Statement of Applicability draft created",
+    ),
+    (
+        "iso27001_soa_draft_updated",
+        "ISO 27001 Statement of Applicability draft updated",
+    ),
+    (
+        "iso27001_soa_approved",
+        "ISO 27001 Statement of Applicability approved",
+    ),
+    (
+        "iso27001_soa_exported",
+        "ISO 27001 Statement of Applicability exported",
+    ),
+    ("risk_method_updated", "Risk assessment method updated"),
+    (
+        "risk_treatment_item_created",
+        "Risk treatment plan item added",
+    ),
+    (
+        "risk_treatment_item_updated",
+        "Risk treatment plan item updated",
+    ),
+    (
+        "risk_treatment_item_cancelled",
+        "Risk treatment plan item cancelled",
+    ),
+    ("risk_snapshot_created", "Risk assessment snapshot frozen"),
+    (
+        "risk_snapshot_exported",
+        "Risk assessment snapshot exported",
+    ),
+    ("isms_objective_recorded", "ISMS objective recorded"),
+    (
+        "audit_iso27001_soa_selected",
+        "ISO 27001 Statement of Applicability selected for audit",
+    ),
+    (
+        "audit_iso27001_soa_removed",
+        "ISO 27001 Statement of Applicability removed from audit",
+    ),
+    (
+        "audit_iso27001_soa_read",
+        "Selected ISO 27001 Statement of Applicability viewed",
+    ),
+    (
+        "audit_risk_snapshot_selected",
+        "Risk assessment snapshot selected for audit",
+    ),
+    (
+        "audit_risk_snapshot_removed",
+        "Risk assessment snapshot removed from audit",
+    ),
+    (
+        "audit_risk_snapshot_read",
+        "Selected risk assessment snapshot viewed",
+    ),
+    ("jira_collected", "Jira Cloud check run"),
+    ("jira_schedule_configured", "Jira Cloud schedule updated"),
+    ("linear_collected", "Linear check run"),
+    ("linear_schedule_configured", "Linear schedule updated"),
+    ("retention_rule_updated", "Evidence retention rule updated"),
+    (
+        "retention_run_completed",
+        "Evidence retention run completed",
+    ),
+    ("legal_hold_placed", "Legal hold placed"),
+    ("legal_hold_released", "Legal hold released"),
+    ("evidence_redacted", "Redacted copy created"),
+    (
+        "audit_export_restriction_updated",
+        "Audit export restrictions updated",
+    ),
+    ("audit_record_withdrawn", "Shared audit record withdrawn"),
+    ("audit_record_access_denied", "Audit record access refused"),
+    ("dsr_erasure_executed", "DSR erasure executed"),
+    (
+        "scope_entry_first_day_corrected",
+        "Scope entry first day corrected",
+    ),
+    ("snyk_collected", "Snyk check run"),
+    ("snyk_schedule_configured", "Snyk schedule updated"),
+    ("snowflake_collected", "Snowflake check run"),
+    (
+        "snowflake_schedule_configured",
+        "Snowflake schedule updated",
+    ),
+    (
+        "people_joins_screening_imported",
+        "Pre-employment screening import recorded",
+    ),
+    (
+        "people_joins_training_imported",
+        "Training completion import recorded",
+    ),
+    ("people_joins_collected", "People joins check run"),
+    ("notification_email_updated", "Notification email updated"),
+    ("notification_email_removed", "Notification email removed"),
+    (
+        "notification_destination_created",
+        "Notification destination created",
+    ),
+    (
+        "notification_destination_updated",
+        "Notification destination updated",
+    ),
+    (
+        "notification_destination_removed",
+        "Notification destination removed",
+    ),
+    (
+        "notification_destination_secret_rotated",
+        "Notification destination signing secret rotated",
+    ),
+    (
+        "notification_settings_updated",
+        "Notification settings updated",
+    ),
+    (
+        "notification_delivery_retried",
+        "Notification delivery retried",
+    ),
+    ("tenable_vm_collected", "Tenable VM check run"),
+    (
+        "tenable_vm_schedule_configured",
+        "Tenable VM schedule updated",
+    ),
+    ("qualys_vmdr_collected", "Qualys VMDR check run"),
+    (
+        "qualys_vmdr_schedule_configured",
+        "Qualys VMDR schedule updated",
+    ),
+];
+
+/// Returns true when `kind` is a known `access_events.kind` value.
+pub fn is_known_kind(kind: &str) -> bool {
+    EVENT_LABELS.iter().any(|(candidate, _)| *candidate == kind)
+}
+
+/// Returns the plain-English label for `kind`, falling back to `"Recorded activity"`.
+pub fn event_label(kind: &str) -> &'static str {
+    EVENT_LABELS
+        .iter()
+        .find(|(candidate, _)| *candidate == kind)
+        .map(|(_, label)| *label)
+        .unwrap_or("Recorded activity")
+}
+
+/// Plain-English labels for the four risk acceptance / check exception reason codes, matching
+/// `apps/web/src/risk-register/acceptance.ts`.
+pub const EXCEPTION_REASON_LABELS: &[(&str, &str)] = &[
+    (
+        "RESIDUAL_RISK_WITHIN_APPETITE",
+        "Residual risk within approved organizational risk appetite",
+    ),
+    (
+        "PROPORTIONALITY_COST_VS_IMPACT",
+        "Mitigation cost grossly disproportionate to low impact",
+    ),
+    (
+        "SHARED_CLOUD_PLATFORM_LIMITATION",
+        "Inherent third-party cloud/SaaS platform architecture limit",
+    ),
+    (
+        "INSURED_OR_CONTRACTUALLY_CAPPED",
+        "Residual financial impact partially transferred with documented acceptance of remainder",
+    ),
+];
+
+/// Returns the plain-English label for a check exception or risk acceptance reason code.
+pub fn exception_reason_label(
+    code: crate::control_register::program_risks::acceptances::RiskAcceptanceReason,
+) -> &'static str {
+    use crate::control_register::program_risks::acceptances::RiskAcceptanceReason;
+    match code {
+        RiskAcceptanceReason::ResidualRiskWithinAppetite => {
+            "Residual risk within approved organizational risk appetite"
+        }
+        RiskAcceptanceReason::ProportionalityCostVsImpact => {
+            "Mitigation cost grossly disproportionate to low impact"
+        }
+        RiskAcceptanceReason::SharedCloudPlatformLimitation => {
+            "Inherent third-party cloud/SaaS platform architecture limit"
+        }
+        RiskAcceptanceReason::InsuredOrContractuallyCapped => {
+            "Residual financial impact partially transferred with documented acceptance of remainder"
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn every_event_kind_has_unique_non_empty_plain_label() {
+        let mut kinds = BTreeSet::new();
+        for &(kind, label) in EVENT_LABELS {
+            assert!(kinds.insert(kind), "duplicate event kind: {kind}");
+            assert!(!label.trim().is_empty(), "empty label for {kind}");
+            assert_ne!(
+                label, "Recorded activity",
+                "generic fallback label for {kind}"
+            );
+            assert_ne!(label, kind, "raw event kind used as label for {kind}");
+        }
+        for &viewed in VIEWED_EVENT_KINDS {
+            assert!(
+                kinds.contains(viewed),
+                "viewed kind {viewed} missing from EVENT_LABELS"
+            );
+        }
+    }
+
+    const LATEST_ACCESS_EVENTS_MIGRATION: &str =
+        include_str!("../../../../migrations/0239_tenable_vm_and_qualys_vmdr_connectors.sql");
+
+    #[test]
+    fn event_labels_cover_every_kind_in_latest_access_events_check() {
+        let migration = LATEST_ACCESS_EVENTS_MIGRATION;
+        let start = migration
+            .find("ALTER TABLE access_events ADD CHECK (kind IN (")
+            .expect("kind check in latest migration");
+        let body = &migration[start..];
+        let open = body.find("IN (").expect("IN clause") + 4;
+        let close = body[open..].find("));").expect("closing parens");
+        let list = &body[open..open + close];
+        let mut db_kinds = BTreeSet::new();
+        let mut rest = list;
+        while let Some(first) = rest.find('\'') {
+            rest = &rest[first + 1..];
+            let end = rest.find('\'').expect("closing quote");
+            db_kinds.insert(&rest[..end]);
+            rest = &rest[end + 1..];
+        }
+        let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
+        let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
+        assert!(
+            missing.is_empty(),
+            "event kinds in migration missing from EVENT_LABELS: {missing:?}"
+        );
+    }
+
+    #[test]
+    fn notification_admin_event_kinds_have_plain_english_labels() {
+        for kind in [
+            "notification_email_updated",
+            "notification_email_removed",
+            "notification_destination_created",
+            "notification_destination_updated",
+            "notification_destination_removed",
+            "notification_destination_secret_rotated",
+            "notification_settings_updated",
+            "notification_delivery_retried",
+        ] {
+            assert!(is_known_kind(kind), "missing notification kind: {kind}");
+            assert!(
+                !VIEWED_EVENT_KINDS.contains(&kind),
+                "notification action kind {kind} should not be classified as viewed"
+            );
+            let label = event_label(kind);
+            assert!(!label.trim().is_empty(), "empty label for {kind}");
+            assert_ne!(label, "Recorded activity", "fallback label for {kind}");
+            assert_ne!(label, kind, "raw event kind used as label for {kind}");
+        }
+    }
+}

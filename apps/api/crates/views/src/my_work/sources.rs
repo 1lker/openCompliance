@@ -1,0 +1,74 @@
+use super::Source;
+
+mod check_results;
+mod connector_attention;
+mod control_reviews;
+mod engagement_follow_ups;
+mod engagements;
+mod evidence_requests;
+pub(super) mod exception_decisions;
+mod expired_exceptions;
+mod findings;
+pub(crate) mod governance;
+mod missing_owners;
+mod policy_acknowledgement_follow_ups;
+mod policy_acknowledgements;
+mod policy_approvals;
+mod remediation_tasks;
+pub(super) mod review_follow_ups;
+mod risk_acceptances;
+pub(super) mod setup;
+mod vendor_certificates;
+mod vendor_reviews;
+
+mod change_records;
+mod data_subject_requests;
+mod incidents;
+mod processing_activities;
+mod vulnerabilities;
+
+/// Every kind of work in the queue. Add a work type by writing one source module and listing it here.
+pub const SOURCES: &[&Source] = &[
+    &control_reviews::SOURCE,
+    &evidence_requests::SOURCE,
+    &remediation_tasks::SOURCE,
+    &remediation_tasks::VERIFICATIONS,
+    &exception_decisions::SOURCE,
+    &expired_exceptions::SOURCE,
+    &policy_acknowledgements::SOURCE,
+    &findings::SOURCE,
+    &findings::RETESTS,
+    &findings::REMEDIATIONS,
+    &engagements::SOURCE,
+    &vendor_reviews::SOURCE,
+    &vendor_certificates::SOURCE,
+    &check_results::FAILED,
+    &check_results::INSUFFICIENT_EVIDENCE,
+    &policy_approvals::SOURCE,
+    &risk_acceptances::DECISIONS,
+    &risk_acceptances::REVIEWS,
+    &risk_acceptances::OWNER_ACCEPTANCES,
+    &missing_owners::CONTROLS,
+    &missing_owners::RISKS,
+    &missing_owners::REQUESTS,
+    &missing_owners::REMEDIATIONS,
+    &connector_attention::SOURCE,
+    &governance::MANAGEMENT_REVIEWS,
+    &governance::INTERNAL_AUDITS,
+    &governance::CORRECTIVE_ACTIONS,
+    &missing_owners::CORRECTIVE_ACTIONS,
+    &review_follow_ups::SOURCE,
+    &engagement_follow_ups::SOURCE,
+    &setup::EVIDENCE,
+    &setup::POLICIES,
+    &setup::PROGRAM_STEPS,
+    &setup::CONNECTOR_STEP,
+    &processing_activities::SOURCE,
+    &data_subject_requests::SOURCE,
+    &vulnerabilities::SOURCE,
+    &change_records::SOURCE,
+    &incidents::BREACHES,
+    &incidents::FOLLOW_UPS,
+    &policy_acknowledgement_follow_ups::OVERDUE,
+    &policy_acknowledgement_follow_ups::RENEWALS,
+];

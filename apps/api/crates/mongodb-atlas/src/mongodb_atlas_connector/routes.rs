@@ -1,0 +1,819 @@
+//! Operator HTTP routes for the MongoDB Atlas connector: read status, connect with an OAuth 2.0
+//! Service Account (`ORG_READ_ONLY`), verify credentials, run all 25 checks now, configure the
+//! schedule, and disconnect.
+
+use std::sync::Arc;
+
+use axum::{
+    Extension, Json,
+    extract::{State, rejection::JsonRejection},
+    http::HeaderMap,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use super::{
+    CONNECTED, Config, RunError, SCHEDULE_CONFIGURED, Trigger, deadline, observe,
+    rules::{Parameters, SCOPE_PURPOSES, SourceError},
+    store::{self, NewConnection, Run},
+    store_run, valid_atlas_id, valid_client_id,
+};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    connector_contract::{
+        CoverageReason, Provider,
+        health::{self, HealthChange, HealthState},
+        schedule::INTERVAL_HOURS,
+    },
+    connector_inventory::{self, CollectionState},
+    errors, hr_roster,
+    people::PersonRef,
+};
+
+type MongodbAtlasExt = Option<Extension<Arc<Config>>>;
+
+/// Returns the MongoDB Atlas deployment config when it belongs to `workspace`; any other
+/// workspace sees none.
+pub fn configured_for(ext: &MongodbAtlasExt, workspace: &str) -> Option<Arc<Config>> {
+    ext.as_ref()
+        .map(|Extension(config)| config.clone())
+        .filter(|config| config.workspace() == workspace)
+}
+
+fn invalid_atlas_request() -> AppError {
+    errors::invalid_code(ErrorCode::InvalidMongodbAtlasRequest)
+}
+
+fn map_upstream_error(error: SourceError) -> AppError {
+    match error {
+        SourceError::Authentication => errors::conflict(ErrorCode::MongodbAtlasCredentialsRefused),
+        SourceError::PermissionDenied => errors::conflict(ErrorCode::MongodbAtlasPermissionDenied),
+        SourceError::PlanNotIncluded => errors::conflict(ErrorCode::MongodbAtlasPlanNotIncluded),
+        SourceError::RateLimited => AppError::bad_gateway(ErrorCode::MongodbAtlasRateLimited),
+        SourceError::PaginationGap
+        | SourceError::Unavailable
+        | SourceError::InvalidResponse
+        | SourceError::ResponseTooLarge => {
+            AppError::bad_gateway(ErrorCode::MongodbAtlasUnavailable)
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = MongodbAtlasPermissionPurpose)]
+pub struct PermissionPurpose {
+    pub role_name: &'static str,
+    pub purpose: &'static str,
+}
+
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = MongodbAtlasSchedule)]
+pub struct Schedule {
+    pub enabled: bool,
+    pub interval_hours: i32,
+}
+
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = MongodbAtlasConnectionDetails)]
+pub struct ConnectionDetails {
+    pub org_id: String,
+    pub org_name: String,
+    pub client_id: String,
+    pub secret_reference: String,
+    pub parameters: Parameters,
+    pub connected_at: DateTime<Utc>,
+    pub connected_by: PersonRef,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = MongodbAtlasConnection)]
+pub struct Connection {
+    pub access: Member,
+    pub configured: bool,
+    #[schema(required = true)]
+    pub default_org_id: Option<String>,
+    pub has_secret_file: bool,
+    pub secret_reference: String,
+    pub health: HealthState,
+    pub disconnected: bool,
+    #[schema(required = true)]
+    pub connection: Option<ConnectionDetails>,
+    #[schema(required = true)]
+    pub schedule: Option<Schedule>,
+    #[schema(required = true)]
+    pub next_run_at: Option<DateTime<Utc>>,
+    pub running: bool,
+    pub permissions: Vec<PermissionPurpose>,
+    #[schema(required = true)]
+    pub latest_run: Option<Run>,
+}
+
+/// Request body for `POST /api/connectors/mongodb-atlas/connect`.
+/// Credentials are read exclusively from `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` on
+/// the server and never accepted in HTTP request bodies.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = MongodbAtlasConnectRequest)]
+pub struct ConnectRequest {
+    /// MongoDB Atlas Organization ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_ORG_ID`.
+    #[serde(default)]
+    pub org_id: Option<String>,
+    /// OAuth 2.0 Service Account Client ID; falls back to `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID`.
+    #[serde(default)]
+    pub client_id: Option<String>,
+    /// Optional organization-specific rule parameters.
+    #[serde(default)]
+    pub parameters: Option<Parameters>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = MongodbAtlasScheduleRequest)]
+pub struct ScheduleRequest {
+    pub interval_hours: i32,
+    pub enabled: bool,
+}
+
+fn permission_purposes() -> Vec<PermissionPurpose> {
+    SCOPE_PURPOSES
+        .iter()
+        .map(|&(role_name, purpose)| PermissionPurpose { role_name, purpose })
+        .collect()
+}
+
+async fn read_connection(
+    connection: &mut PgConnection,
+    config: Option<&Config>,
+    member: Member,
+) -> Result<Connection, sqlx::Error> {
+    let Some(config) = config else {
+        return Ok(Connection {
+            access: member,
+            configured: false,
+            default_org_id: None,
+            has_secret_file: false,
+            secret_reference: String::new(),
+            health: HealthState::NotConfigured,
+            disconnected: false,
+            connection: None,
+            schedule: None,
+            next_run_at: None,
+            running: false,
+            permissions: permission_purposes(),
+            latest_run: None,
+        });
+    };
+
+    let workspace = member.workspace_id.clone();
+    let stored = store::connection(connection, &workspace, false).await?;
+    let health = health::current(connection, &workspace, Provider::MongodbAtlas).await?;
+    let schedule_row = store::read_schedule(connection, &workspace).await?;
+    let running = schedule_row.as_ref().is_some_and(|row| row.running);
+    let next_due = schedule_row
+        .as_ref()
+        .and_then(|row| row.next_due_at.filter(|_| row.enabled));
+    let schedule = schedule_row.and_then(|row| {
+        row.interval_hours.map(|interval_hours| Schedule {
+            enabled: row.enabled,
+            interval_hours,
+        })
+    });
+    let disconnected =
+        connector_inventory::collection_state(connection, &workspace, Provider::MongodbAtlas, true)
+            .await?
+            == CollectionState::Disconnected;
+    let latest_run = store::latest_run(connection, &workspace).await?;
+    let secret_reference = config.secret_reference().reference().to_owned();
+
+    let details = stored.map(|row| ConnectionDetails {
+        org_id: row.target_id,
+        org_name: row.target_name,
+        client_id: row.client_id,
+        secret_reference: secret_reference.clone(),
+        parameters: row.config_json.0,
+        connected_at: row.connected_at,
+        connected_by: row.connected_by.0,
+    });
+
+    Ok(Connection {
+        access: member,
+        configured: true,
+        default_org_id: config.org_id().map(str::to_owned),
+        has_secret_file: true,
+        secret_reference,
+        health,
+        disconnected,
+        connection: details,
+        schedule,
+        next_run_at: next_due.filter(|_| !disconnected),
+        running,
+        permissions: permission_purposes(),
+        latest_run,
+    })
+}
+
+/// Admitted operator for a handler that makes upstream Atlas HTTP calls before opening a write
+/// transaction. No DB transaction is held across network calls.
+async fn operator_for_network(
+    state: &AppState,
+    ext: &MongodbAtlasExt,
+    headers: &HeaderMap,
+) -> Result<(Member, Arc<Config>), AppError> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(headers)?;
+    let member = access::current_member(state, headers).await?;
+    let config = configured_for(ext, &member.workspace_id).ok_or_else(errors::not_found)?;
+    Ok((member, config))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/connectors/mongodb-atlas",
+    operation_id = "readMongodbAtlasConnection",
+    responses(
+        (status = 200, description = "The workspace's MongoDB Atlas connection, permissions, schedule, health, and latest run with receipt", body = Connection),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access required", body = ApiError),
+        (status = 404, description = "Unavailable in public demo", body = ApiError),
+        (status = 500, description = "Connection could not be read", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    ext: MongodbAtlasExt,
+    headers: HeaderMap,
+) -> Result<Json<Connection>, AppError> {
+    state.access.require_private_mode()?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let config = configured_for(&ext, &member.workspace_id);
+    let view = read_connection(&mut tx, config.as_deref(), member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/mongodb-atlas/connect",
+    operation_id = "connectMongodbAtlas",
+    request_body = ConnectRequest,
+    responses(
+        (status = 200, description = "OAuth 2.0 Service Account verified and sealed; MongoDB Atlas connection stored", body = Connection),
+        (status = 400, description = "Invalid organization ID, client credentials, or rule parameters", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access or request origin refused", body = ApiError),
+        (status = 404, description = "No MongoDB Atlas connector configured for this workspace", body = ApiError),
+        (status = 409, description = "MongoDB Atlas refused the Service Account credentials or permissions", body = ApiError),
+        (status = 500, description = "Connection could not be saved", body = ApiError),
+        (status = 502, description = "MongoDB Atlas was unavailable or rate-limited", body = ApiError)
+    )
+)]
+pub async fn connect(
+    State(state): State<AppState>,
+    ext: MongodbAtlasExt,
+    headers: HeaderMap,
+    payload: Result<Json<ConnectRequest>, JsonRejection>,
+) -> Result<Json<Connection>, AppError> {
+    let (member, config) = operator_for_network(&state, &ext, &headers).await?;
+    let Json(payload) = payload.map_err(|_| invalid_atlas_request())?;
+
+    let org_id = payload
+        .org_id
+        .as_deref()
+        .or(config.org_id())
+        .map(str::trim)
+        .filter(|id| valid_atlas_id(id))
+        .ok_or_else(invalid_atlas_request)?
+        .to_owned();
+    let client_id = payload
+        .client_id
+        .as_deref()
+        .or(config.client_id())
+        .map(str::trim)
+        .filter(|id| valid_client_id(id))
+        .ok_or_else(invalid_atlas_request)?
+        .to_owned();
+    let secret = config
+        .read_secret_file()
+        .await
+        .ok_or_else(invalid_atlas_request)?;
+    let parameters = payload.parameters.unwrap_or_default().normalized();
+    parameters.validate().map_err(errors::invalid_code)?;
+
+    // Upstream OAuth 2.0 token exchange + org read with NO DB transaction open.
+    let run_deadline = deadline();
+    let token = config
+        .atlas()
+        .exchange_token(&client_id, &secret, run_deadline)
+        .await
+        .map_err(map_upstream_error)?;
+    let identity = config
+        .atlas()
+        .verify_org(&token, &org_id, run_deadline)
+        .await
+        .map_err(map_upstream_error)?;
+
+    let sealed = config
+        .seal()
+        .seal(&member.workspace_id, &identity.id, &secret)
+        .ok_or_else(|| AppError::internal(ErrorCode::MongodbAtlasSealUnavailable))?;
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+
+    let _ = connector_inventory::store::lock(
+        &mut tx,
+        &member.workspace_id,
+        Provider::MongodbAtlas,
+        std::slice::from_ref(&identity.id),
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    connector_inventory::store::set_resources(
+        &mut tx,
+        &member.workspace_id,
+        Provider::MongodbAtlas,
+        std::slice::from_ref(&identity.id),
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    connector_inventory::store::set_connected(
+        &mut tx,
+        &member.workspace_id,
+        Provider::MongodbAtlas,
+        true,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    store::connect(
+        &mut tx,
+        &member,
+        NewConnection {
+            target_id: &identity.id,
+            target_name: &identity.name,
+            client_id: &client_id,
+            sealed_client_secret: &sealed,
+            parameters: &parameters,
+        },
+    )
+    .await
+    .map_err(errors::database_input)?;
+
+    health::record_change(
+        &mut tx,
+        &member.workspace_id,
+        Provider::MongodbAtlas,
+        HealthChange {
+            state: HealthState::Configured,
+            reason: None,
+        },
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        CONNECTED,
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let view = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/mongodb-atlas/verify",
+    operation_id = "verifyMongodbAtlasConnection",
+    responses(
+        (status = 200, description = "MongoDB Atlas OAuth 2.0 Service Account verified against the organization", body = Connection),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access or request origin refused", body = ApiError),
+        (status = 404, description = "No MongoDB Atlas connection in this workspace", body = ApiError),
+        (status = 409, description = "Connector is disconnected, or MongoDB Atlas refused the stored credentials or permissions", body = ApiError),
+        (status = 500, description = "Verification state could not be saved", body = ApiError),
+        (status = 502, description = "MongoDB Atlas was unavailable or rate-limited", body = ApiError)
+    )
+)]
+pub async fn verify(
+    State(state): State<AppState>,
+    ext: MongodbAtlasExt,
+    headers: HeaderMap,
+) -> Result<Json<Connection>, AppError> {
+    let (member, config) = operator_for_network(&state, &ext, &headers).await?;
+    let stored = {
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        connector_inventory::require_connected(
+            &mut connection,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+        )
+        .await?;
+        store::connection(&mut connection, &member.workspace_id, false)
+            .await
+            .map_err(errors::database_unavailable)?
+    }
+    .ok_or_else(errors::not_found)?;
+
+    let Some(secret) = config.seal().open(
+        &member.workspace_id,
+        &stored.target_id,
+        &stored.sealed_client_secret,
+    ) else {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        access::require_same_member(&mut tx, &state, &headers, &member).await?;
+        if connector_inventory::disconnected_held(
+            &mut tx,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
+        {
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+        }
+        if store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            health::record_change(
+                &mut tx,
+                &member.workspace_id,
+                Provider::MongodbAtlas,
+                HealthChange {
+                    state: HealthState::Revoked,
+                    reason: None,
+                },
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+        }
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Err(errors::conflict(ErrorCode::MongodbAtlasCredentialsRefused));
+    };
+
+    // Upstream verification with NO DB transaction open.
+    let run_deadline = deadline();
+    let verification = match config
+        .atlas()
+        .exchange_token(&stored.client_id, &secret, run_deadline)
+        .await
+    {
+        Ok(token) => {
+            config
+                .atlas()
+                .verify_org(&token, &stored.target_id, run_deadline)
+                .await
+        }
+        Err(error) => Err(error),
+    };
+
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if connector_inventory::disconnected_held(&mut tx, &member.workspace_id, Provider::MongodbAtlas)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+    }
+    let unchanged = store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+        .await
+        .map_err(errors::database_unavailable)?;
+
+    match verification {
+        Ok(identity) => {
+            if unchanged {
+                store::refresh_target_name(
+                    &mut tx,
+                    &member.workspace_id,
+                    &identity.id,
+                    &identity.name,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+                health::record_change(
+                    &mut tx,
+                    &member.workspace_id,
+                    Provider::MongodbAtlas,
+                    HealthChange {
+                        state: HealthState::Verified,
+                        reason: None,
+                    },
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
+            let view = read_connection(&mut tx, Some(&config), member)
+                .await
+                .map_err(errors::database_unavailable)?;
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            Ok(Json(view))
+        }
+        Err(error) => {
+            if unchanged {
+                let change = match error {
+                    SourceError::Authentication => HealthChange {
+                        state: HealthState::Revoked,
+                        reason: None,
+                    },
+                    SourceError::PermissionDenied => HealthChange {
+                        state: HealthState::Degraded,
+                        reason: Some(CoverageReason::MissingPermission),
+                    },
+                    other => HealthChange {
+                        state: HealthState::Degraded,
+                        reason: Some(super::rules::coverage_reason(other)),
+                    },
+                };
+                health::record_change(
+                    &mut tx,
+                    &member.workspace_id,
+                    Provider::MongodbAtlas,
+                    change,
+                )
+                .await
+                .map_err(errors::database_unavailable)?;
+            }
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            Err(map_upstream_error(error))
+        }
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/mongodb-atlas/runs",
+    operation_id = "runMongodbAtlasTests",
+    responses(
+        (status = 200, description = "MongoDB Atlas collection completed and all 25 check results were recorded", body = Connection),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access or request origin refused", body = ApiError),
+        (status = 404, description = "No MongoDB Atlas connection in this workspace", body = ApiError),
+        (status = 409, description = "Connector is disconnected, a run is already in progress, or the connection changed during the run", body = ApiError),
+        (status = 500, description = "The run could not be recorded", body = ApiError)
+    )
+)]
+pub async fn run_now(
+    State(state): State<AppState>,
+    ext: MongodbAtlasExt,
+    headers: HeaderMap,
+) -> Result<Json<Connection>, AppError> {
+    let (member, config) = operator_for_network(&state, &ext, &headers).await?;
+
+    // Short transaction: verify connected, read connection + HR roster, acquire run lease.
+    let (stored, claim, roster) = {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        access::require_same_member(&mut tx, &state, &headers, &member).await?;
+        connector_inventory::require_connected(
+            &mut tx,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+        )
+        .await?;
+        let stored = store::connection(&mut tx, &member.workspace_id, false)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::not_found)?;
+        let claim = store::claim_now(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(|| errors::conflict(ErrorCode::MongodbAtlasRunInProgress))?;
+        let roster = hr_roster::latest(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        (stored, claim, roster)
+    };
+
+    // Upstream MongoDB Atlas collection with NO DB transaction held.
+    let run_deadline = deadline();
+    let collected = observe(&config, &stored, roster, run_deadline).await;
+
+    let saved = async {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        access::require_same_member(&mut tx, &state, &headers, &member).await?;
+        if connector_inventory::disconnected_held(
+            &mut tx,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
+        {
+            return Err(errors::conflict(ErrorCode::ConnectorDisconnected));
+        }
+        // Lock `mongodb_atlas_connections` before `mongodb_atlas_check_schedules` so every write
+        // transaction follows the canonical order:
+        // `connector_inventory` -> `mongodb_atlas_connections` -> `mongodb_atlas_check_schedules`.
+        if !store::still_connected(&mut tx, &member.workspace_id, stored.claim_fence)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            return Err(errors::conflict(ErrorCode::MongodbAtlasNotConnected));
+        }
+        if !store::lock_claim(&mut tx, &claim)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            return Err(errors::conflict(ErrorCode::MongodbAtlasRunSuperseded));
+        }
+        store_run(
+            &mut tx,
+            &member.workspace_id,
+            stored.claim_fence,
+            Trigger::Manual,
+            Some(&member.member_id),
+            &collected,
+        )
+        .await
+        .map_err(|error| match error {
+            RunError::Disconnected => errors::conflict(ErrorCode::ConnectorDisconnected),
+            RunError::NotConnected => errors::conflict(ErrorCode::MongodbAtlasNotConnected),
+            RunError::Superseded => errors::conflict(ErrorCode::MongodbAtlasRunSuperseded),
+            RunError::Store => {
+                tracing::error!(
+                    code = ErrorCode::MongodbAtlasRunUnavailable.as_str(),
+                    "Database operation failed"
+                );
+                AppError::internal(ErrorCode::MongodbAtlasRunUnavailable)
+            }
+        })?;
+        store::release(&mut tx, &claim)
+            .await
+            .map_err(errors::database_unavailable)?;
+        let view = read_connection(&mut tx, Some(&config), member)
+            .await
+            .map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        Ok(Json(view))
+    }
+    .await;
+
+    if saved.is_err()
+        && let Ok(mut connection) = state.pool.acquire().await
+    {
+        let _ = store::release(&mut connection, &claim).await;
+    }
+    saved
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/mongodb-atlas/schedule",
+    operation_id = "scheduleMongodbAtlasTests",
+    request_body = ScheduleRequest,
+    responses(
+        (status = 200, description = "MongoDB Atlas collection schedule updated", body = Connection),
+        (status = 400, description = "Invalid schedule interval", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access or request origin refused", body = ApiError),
+        (status = 404, description = "No MongoDB Atlas connector configured or connected for this workspace", body = ApiError),
+        (status = 409, description = "Connector is disconnected in the inventory", body = ApiError),
+        (status = 500, description = "Schedule could not be saved", body = ApiError)
+    )
+)]
+pub async fn configure_schedule(
+    State(state): State<AppState>,
+    ext: MongodbAtlasExt,
+    headers: HeaderMap,
+    payload: Result<Json<ScheduleRequest>, JsonRejection>,
+) -> Result<Json<Connection>, AppError> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let config = configured_for(&ext, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let Json(payload) = payload.map_err(|_| invalid_atlas_request())?;
+    if !INTERVAL_HOURS.contains(&payload.interval_hours) {
+        return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
+    }
+    if payload.enabled {
+        connector_inventory::require_connected(
+            &mut tx,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+        )
+        .await?;
+        store::connection(&mut tx, &member.workspace_id, false)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::not_found)?;
+    }
+    store::save_schedule(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        payload.interval_hours,
+        payload.enabled,
+    )
+    .await
+    .map_err(errors::database_input)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        SCHEDULE_CONFIGURED,
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let view = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/mongodb-atlas/disconnect",
+    operation_id = "disconnectMongodbAtlas",
+    responses(
+        (status = 200, description = "MongoDB Atlas connection removed and inventory marked disconnected", body = Connection),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator access or request origin refused", body = ApiError),
+        (status = 404, description = "No MongoDB Atlas connection in this workspace", body = ApiError),
+        (status = 500, description = "Connection could not be removed", body = ApiError)
+    )
+)]
+pub async fn disconnect(
+    State(state): State<AppState>,
+    ext: MongodbAtlasExt,
+    headers: HeaderMap,
+) -> Result<Json<Connection>, AppError> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let config = configured_for(&ext, &member.workspace_id).ok_or_else(errors::not_found)?;
+    if let Some(existing) =
+        connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::MongodbAtlas)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
+        connector_inventory::store::lock(
+            &mut tx,
+            &member.workspace_id,
+            Provider::MongodbAtlas,
+            &existing.resources,
+            &member.member_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    store::connection(&mut tx, &member.workspace_id, true)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
+
+    super::disconnect_from_inventory(&mut tx, &member.workspace_id, &member.member_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+
+    let view = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(view))
+}

@@ -1,0 +1,461 @@
+import { Button } from "@astryxdesign/core/Button";
+import { LayerProvider } from "@astryxdesign/core/Layer";
+import { Link } from "@astryxdesign/core/Link";
+import { Theme } from "@astryxdesign/core/theme";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
+import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
+import { useIsNarrow } from "./ui/breakpoints";
+import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
+import { AppearanceMenu, useAppearance } from "./appearance";
+import { isStatementRecordRoute } from "./applicability-statements/route";
+import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
+import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
+import { parseControlsRoute } from "./controls/FocusedControl";
+import { useRefusedForRole } from "./connector-return/useRefusedForRole";
+import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
+import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
+import { isFocusedExceptionRoute } from "./evidence/exceptionRoute";
+import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
+import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
+import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
+import { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
+import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
+import { useSetupCheck } from "./setup-check/useSetupCheck";
+import { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
+import { useNotifications } from "./notifications/useNotifications";
+import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
+import { isPublicTrustCenterPath } from "./routes/paths";
+import { isSettingsDialogView } from "./settings/sections";
+import SettingsShell from "./settings/SettingsShell";
+import { PublicAppearanceProvider } from "./routes/publicAppearance";
+import { trustCenterSiteSlug } from "./trust-center/public/embedded";
+import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
+import { PublicTrustCenterSkeleton } from "./trust-center/public/PublicTrustCenterSkeleton";
+import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
+import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
+import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
+import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
+import { isReadyWorkspaceState } from "./workspace-session/selectors";
+import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
+import WorkspaceNotFound from "./WorkspaceNotFound";
+import { CheckTimestamp } from "./WorkspaceOverview";
+import WorkspaceShell, { views } from "./WorkspaceShell";
+import { viewDescription, type View } from "./workspace-nav";
+import WorkspaceSignIn from "./WorkspaceSignIn";
+import { Notice } from "./ui/states";
+
+const accessGuidance =
+  "Ask an administrator of this workspace for access. They send you an invitation link from Members.";
+const demoAccessGuidance =
+  "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
+
+/** The line a view's header shows under its title; a record or a section that the view's line does not describe has none. */
+function headerDescription(view: View, search: string): string | undefined {
+  if (view === "my-work") return MY_WORK_DESCRIPTION;
+  if (view === "notifications") return NOTIFICATIONS_DESCRIPTION;
+  if (view === "controls" && parseControlsRoute(search).kind !== "catalogue") return undefined;
+  if (view === "applicability-statements" && isStatementRecordRoute(search)) return undefined;
+  if (view === "evidence" && isFocusedExceptionRoute(search)) return undefined;
+  return viewDescription(view);
+}
+
+function WorkspaceApp({
+  appearanceMenu,
+}: {
+  appearanceMenu: ReactNode;
+}) {
+  const session = useWorkspaceRoute();
+  const narrow = useIsNarrow();
+  const {
+    search,
+    view,
+    notFound,
+    evidenceDocuments,
+    shellView,
+    checkView,
+    protectedView,
+    roleRestricted,
+    needsStartRedirect,
+    startView,
+    state,
+    access,
+    overview,
+    sessionResolved,
+    sessionKey,
+    signOutState,
+    verifyingNavigation,
+    hideProtectedContent,
+    arrivalBack,
+    refresh,
+    signedIn,
+    navigate,
+    onAccessChange,
+  } = session;
+  useRouteSessionAccess(access);
+  useQuerySessionScope(sessionKey, onAccessChange);
+  // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
+  const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
+  const refusedConnector = useRefusedForRole(notFound ? "" : view, access);
+  const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [apiTokenCreateRequest, setApiTokenCreateRequest] = useState(0);
+  const [apiTokenCreateReady, setApiTokenCreateReady] = useState(false);
+  const [controlCreateRequested, setControlCreateRequested] = useState(false);
+  const onControlCreateHandled = useCallback(() => setControlCreateRequested(false), []);
+  // A create request belongs to the controls catalogue it was raised on.
+  useEffect(() => {
+    if (notFound || view !== "controls" || parseControlsRoute(search).kind !== "catalogue") {
+      setControlCreateRequested(false);
+    }
+  }, [notFound, view, search]);
+  useEffect(() => {
+    setControlCreateRequested(false);
+  }, [sessionKey]);
+  const [engagementCreateRequested, setEngagementCreateRequested] = useState(false);
+  const onEngagementCreateHandled = useCallback(() => setEngagementCreateRequested(false), []);
+  // A create request belongs to the engagements view it was raised on.
+  useEffect(() => {
+    if (notFound || view !== "engagements") setEngagementCreateRequested(false);
+  }, [notFound, view]);
+  const [packImportRequested, setPackImportRequested] = useState(false);
+  const onPackImportHandled = useCallback(() => setPackImportRequested(false), []);
+  const [starterRequested, setStarterRequested] = useState(false);
+  const onStarterHandled = useCallback(() => setStarterRequested(false), []);
+  // Header requests on Frameworks belong to the frameworks catalogue they were raised on.
+  useEffect(() => {
+    if (notFound || view !== "frameworks" || new URLSearchParams(search).has("pack")) {
+      setPackImportRequested(false);
+      setStarterRequested(false);
+    }
+  }, [notFound, view, search]);
+  useEffect(() => {
+    setPackImportRequested(false);
+    setStarterRequested(false);
+  }, [sessionKey]);
+  const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
+  const [googleCloudHeaderAction, setGoogleCloudHeaderAction] = useState<ReactNode>(null);
+  const [slackHeaderAction, setSlackHeaderAction] = useState<ReactNode>(null);
+  const [emailDomainsHeaderAction, setEmailDomainsHeaderAction] = useState<ReactNode>(null);
+  const [awsHeaderAction, setAwsHeaderAction] = useState<ReactNode>(null);
+  const [oktaHeaderAction, setOktaHeaderAction] = useState<ReactNode>(null);
+  const [ripplingHeaderAction, setRipplingHeaderAction] = useState<ReactNode>(null);
+
+  const setupCheck = useSetupCheck(
+    !notFound && view === "setup-check" && access?.role === "operator" && !roleRestricted ? access : undefined,
+    sessionKey,
+    onAccessChange,
+  );
+  const notifications = useNotifications(
+    !notFound && view === "notifications" && access?.role === "operator" && !roleRestricted ? access : undefined,
+    sessionKey,
+    onAccessChange,
+  );
+  const shellActions = {
+    memberAddRequest,
+    apiTokenCreateRequest,
+    onApiTokenCreateReady: setApiTokenCreateReady,
+    controlCreateRequested,
+    onControlCreateHandled,
+    engagementCreateRequested,
+    onEngagementCreateHandled,
+    packImportRequested,
+    onPackImportHandled,
+    starterRequested,
+    onStarterHandled,
+    setupCheck,
+    notifications,
+    onGoogleHeaderAction: setGoogleHeaderAction,
+    onGoogleCloudHeaderAction: setGoogleCloudHeaderAction,
+    onSlackHeaderAction: setSlackHeaderAction,
+    onEmailDomainsHeaderAction: setEmailDomainsHeaderAction,
+    onAwsHeaderAction: setAwsHeaderAction,
+    onOktaHeaderAction: setOktaHeaderAction,
+    onRipplingHeaderAction: setRipplingHeaderAction,
+    onOwnPageHeader: setScreenOwnsHeader,
+  };
+
+  if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
+    return <WorkspaceEntryPending />;
+  }
+  if (protectedView && state.kind === "sign_in") {
+    return <WorkspaceSignIn view={view} notFound={notFound} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
+  }
+  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo"
+    && reachesSection(access, "evidenceDocuments");
+  let content: ReactNode;
+  let screenHeader = false;
+  if (needsStartRedirect && startView) {
+    content = <WorkspacePending view={startView} />;
+  } else if (protectedView && state.kind === "loading") {
+    // The role may change with this read: a view is denied only once the session has answered.
+    content = <WorkspacePending view={notFound ? undefined : view} />;
+  } else if (protectedView && state.kind === "denied") {
+    content = (
+      <Page type="register">
+        <PageFailure
+          kind="denied"
+          headingLevel={2}
+          title={checkView ? "Evidence access unavailable" : "Workspace access unavailable"}
+          description={(
+            <>
+              {checkView
+                ? "You do not have permission to view these checks."
+                : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+              {(notFound || view !== "overview") && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+            </>
+          )}
+        />
+      </Page>
+    );
+  } else if (protectedView && state.kind === "error") {
+    const errorTitle = checkView ? "Could not load evidence" : "Could not verify workspace session";
+    content = (
+      <Page type="register" tabs={!notFound && view === "evidence" && documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined}>
+        <ContentStack as="section" aria-label={errorTitle}>
+          <PageFailure
+            kind="load"
+            headingLevel={2}
+            title={errorTitle}
+            description={checkView
+              ? "The checks could not be retrieved. Try again."
+              : "Your workspace session could not be verified. Try again."}
+            onRetry={refresh}
+          />
+        </ContentStack>
+      </Page>
+    );
+  } else if (roleRestricted && access) {
+    content = <ViewUnavailable access={access} view={view} refused={refusedConnector} />;
+  } else if (protectedView && hideProtectedContent) {
+    content = <WorkspacePending view={notFound ? undefined : view} />;
+  } else if (notFound) {
+    content = <WorkspaceNotFound access={access} />;
+    screenHeader = true;
+  } else {
+    content = <WorkspaceRouteOutlet view={view} />;
+    screenHeader = screenOwnsHeader && (
+      (!verifyingNavigation && (
+        (view === "vendors" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "internal-audits" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "access-reviews" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "changes" && (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || ((view === "controls" || view === "policies") && access?.role === "operator")
+        || (view === "applicability-statements" && access?.role === "operator")
+        || (view === "risk-register" && access?.role === "operator")
+        || (view === "frameworks" && access?.role === "operator")
+        || (view === "tests" && (access?.role === "operator" || access?.role === "reviewer"))
+        || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
+        || (view === "github" && access?.role === "operator")
+        || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "data-subject-requests" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "vulnerabilities" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
+        || (view === "prowler-scans" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "evidence-retention" && access?.role === "operator" && access.workspaceId !== "demo")
+      ))
+      || (view === "engagements" && (access?.role === "operator" || access?.role === "reviewer"))
+    );
+  }
+
+  // Settings is a dialog over the page the person was on: its sections, and the pending frame while one loads, open in it.
+  const settingsDialogView = !notFound && access && !needsStartRedirect && !roleRestricted
+    && !(protectedView && (state.kind === "denied" || state.kind === "error"))
+    && isSettingsDialogView(view)
+    ? view
+    : undefined;
+  if (settingsDialogView) {
+    content = <SettingsShell view={settingsDialogView}>{content}</SettingsShell>;
+  }
+
+  const shellBanners = (
+    <>
+      {signOutState.error && (
+        <Notice status="error" title={signOutState.error} />
+      )}
+      <ExampleRoleNotice />
+      {access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
+        && !verifyingNavigation && !hideProtectedContent
+        && !(protectedView && (state.kind === "loading" || state.kind === "denied" || state.kind === "error"))
+        && reachesSection(access, "installationIdentity") && (
+        <AdminInstallationNotice
+          access={access}
+          collectionPause={overview?.collectionPause}
+          showLoadFailure={view === "setup-check"}
+          onAccessChange={onAccessChange}
+        />
+      )}
+      {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
+        <ContentStack as="section" aria-label="Workspace refresh status">
+          <PageFailure
+            kind="refresh"
+            title="Workspace data could not be refreshed"
+            description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
+            onRetry={refresh}
+          />
+        </ContentStack>
+      )}
+    </>
+  );
+
+  return (
+    <WorkspaceShell
+      view={notFound ? undefined : shellView}
+      access={access}
+      onSignOut={() => void signOutState.signOut()}
+      signOutBusy={signOutState.busy}
+      onNavigate={navigate}
+      description={notFound || roleRestricted ? undefined : headerDescription(view, search)}
+      arrivalBack={notFound || roleRestricted ? undefined : arrivalBack}
+      hasOwnHeader={screenHeader}
+      banners={shellBanners}
+      actions={notFound ? undefined : access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
+        googleHeaderAction
+      ) : access?.role === "operator" && view === "google-cloud" && !roleRestricted && !verifyingNavigation ? (
+        googleCloudHeaderAction
+      ) : access?.role === "operator" && view === "slack" && !roleRestricted && !verifyingNavigation ? (
+        slackHeaderAction
+      ) : access?.role === "operator" && view === "email-domains" && !roleRestricted && !verifyingNavigation ? (
+        emailDomainsHeaderAction
+      ) : access?.role === "operator" && view === "aws" && !roleRestricted && !verifyingNavigation ? (
+        awsHeaderAction
+      ) : access?.role === "operator" && view === "okta" && !roleRestricted && !verifyingNavigation ? (
+        oktaHeaderAction
+      ) : access?.role === "operator" && view === "rippling" && !roleRestricted && !verifyingNavigation ? (
+        ripplingHeaderAction
+      ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
+        && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
+        <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
+          onClick={() => setControlCreateRequested(true)} />
+      ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+      ) : access?.role === "operator" && view === "api-tokens" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={CREATE_API_TOKEN_BUTTON_ID} label="Create API token" variant="primary" isDisabled={!apiTokenCreateReady}
+          onClick={() => setApiTokenCreateRequest((count) => count + 1)} />
+      ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
+        <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="New engagement" variant="primary"
+          onClick={() => setEngagementCreateRequested(true)} />
+      ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
+        <NotificationsAction controller={notifications} />
+      ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
+        <UploadDocumentAction />
+      ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
+        ? frameworkHeaderAction(search, {
+          onImportPack: () => setPackImportRequested(true),
+          onAddStarter: () => setStarterRequested(true),
+          narrow,
+        })
+        : undefined}
+    >
+      <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
+    </WorkspaceShell>
+  );
+}
+
+/**
+ * Mounts one stable `<LayerProvider>` inside `<NavigationRoot>` and attaches the single workspace
+ * bubble-phase `document` click listener while the workspace shell is active. Astryx layers
+ * (`Drawer`, `Dialog`, `MobileNav`, `ToastViewport`) stop React-tree click bubbling via
+ * `layerClickBoundary()` without calling native `stopPropagation()`, so internal links inside
+ * pages and portalled peeks/drawers/menus/toasts all route once through `document`, preserving
+ * SPA navigation and `ocArrivalOrigin`. `<NavigationLinkProvider>` adds only `MobileNav` drawer
+ * dismissal after the document listener handles an unhandled in-app link click inside `MobileNav`.
+ */
+function WorkspaceNavigationLayer({
+  appearanceMenu,
+}: {
+  appearanceMenu: ReactNode;
+}) {
+  const { access, protectedView, sessionResolved, state, navigate } = useWorkspaceRoute();
+  const isEntryPending = (!sessionResolved || (protectedView && state.kind === "loading")) && !access;
+  const isSignIn = !isEntryPending && protectedView && state.kind === "sign_in";
+  const navigationActive = !isEntryPending && !isSignIn;
+
+  useEffect(() => {
+    if (!navigationActive) return;
+    const handleDocumentClick = (event: globalThis.MouseEvent) => {
+      navigate(event);
+    };
+    document.addEventListener("click", handleDocumentClick);
+    return () => document.removeEventListener("click", handleDocumentClick);
+  }, [navigate, navigationActive]);
+
+  return (
+    <NavigationRoot>
+      <NavigationLinkProvider>
+        <LayerProvider>
+          <WorkspaceApp appearanceMenu={appearanceMenu} />
+        </LayerProvider>
+      </NavigationLinkProvider>
+    </NavigationRoot>
+  );
+}
+
+function WorkspaceRoot() {
+  const { appearance, setAppearance, theme } = useAppearance();
+  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
+  const isPublicTrustCenter = useRouterState({
+    select: (state) => isPublicTrustCenterPath(state.location.pathname),
+  });
+  if (isPublicTrustCenter) {
+    return (
+      <Theme theme={theme} mode={appearance.mode}>
+        <LayerProvider>
+          <PublicAppearanceProvider menu={appearanceMenu}>
+            <Outlet />
+          </PublicAppearanceProvider>
+        </LayerProvider>
+      </Theme>
+    );
+  }
+  return (
+    <Theme theme={theme} mode={appearance.mode}>
+      <WorkspaceSessionProvider>
+        <WorkspaceNavigationLayer appearanceMenu={appearanceMenu} />
+      </WorkspaceSessionProvider>
+    </Theme>
+  );
+}
+
+const PublicTrustCenterView = lazy(() => import("./routes/screens/PublicTrustCenterScreen")
+  .then((module) => ({ default: module.PublicTrustCenterView })));
+
+/**
+ * The public Trust Center site (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`): one workspace's Trust Center
+ * at `/`, with no router, workspace session or sign-in.
+ */
+function TrustCenterSiteRoot({ slug }: { slug: string }) {
+  const { appearance, setAppearance, theme } = useAppearance();
+  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
+  return (
+    <Theme theme={theme} mode={appearance.mode}>
+      <LayerProvider>
+        <PublicAppearanceProvider menu={appearanceMenu}>
+          <Suspense fallback={(
+            <PublicTrustCenterShell>
+              <PublicTrustCenterSkeleton />
+            </PublicTrustCenterShell>
+          )}
+          >
+            <PublicTrustCenterView slug={slug} />
+          </Suspense>
+        </PublicAppearanceProvider>
+      </LayerProvider>
+    </Theme>
+  );
+}
+
+const queryClient = createWorkspaceQueryClient();
+const siteSlug = trustCenterSiteSlug();
+const router = siteSlug === null ? createWorkspaceRouter(WorkspaceRoot) : null;
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      {siteSlug !== null
+        ? <TrustCenterSiteRoot slug={siteSlug} />
+        : router && <RouterProvider router={router} />}
+    </QueryClientProvider>
+  );
+}

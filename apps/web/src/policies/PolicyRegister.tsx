@@ -1,0 +1,348 @@
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { useIsNarrow } from "../ui/breakpoints";
+import { ContentStack, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { policyRecordHref } from "./policyRoute";
+import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
+import type { Policy, PolicyReviewFilter, PolicyState } from "./transport";
+
+export type PolicyOwnerOption = { value: string; label: string };
+
+const STATE_OPTIONS: { value: PolicyState; label: string }[] = [
+  { value: "draft", label: "Draft" },
+  { value: "in_review", label: "In review" },
+  { value: "changes_requested", label: "Changes requested" },
+  { value: "approved", label: "Approved" },
+  { value: "in_force", label: "In force" },
+  { value: "superseded", label: "Superseded" },
+  { value: "retired", label: "Retired" },
+];
+
+const REVIEW_OPTIONS: { value: PolicyReviewFilter; label: string }[] = [
+  { value: "overdue", label: "Overdue" },
+  { value: "scheduled", label: "Scheduled" },
+  { value: "none", label: "No review date" },
+];
+
+type Props = {
+  policies: Policy[];
+  /** True when at least one page has loaded for the current query. */
+  hasPage: boolean;
+  /** True while a search or filter request is loading its first page. */
+  searching: boolean;
+  /** Current search input value (controlled by `PolicyLibrary`); while it holds a search, an empty page is "no match". */
+  query: string;
+  /** Active trimmed server-side search query. */
+  activeQuery: string;
+  stateFilter: readonly PolicyState[];
+  ownerFilter: readonly string[];
+  reviewFilter: readonly PolicyReviewFilter[];
+  onClearFilters: () => void;
+  canOpen: boolean;
+  canManage?: boolean;
+  peekId?: string | null;
+  onPeek: (policy: Policy) => void;
+  onOpen: (policy: Policy) => void;
+  rowRef: (id: string) => Ref<HTMLAnchorElement>;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
+  tablePlugins?: Record<string, TablePlugin<Policy>>;
+  tableRef?: Ref<HTMLTableElement>;
+  selectionToolbar?: ReactNode;
+  isAutoHeight?: boolean;
+  notice?: ReactNode;
+  /** Previous and Next under the rows (`RecordPages`). */
+  pagination?: ReactNode;
+};
+
+function PolicyTitleLink({
+  policy,
+  disabled,
+  isCurrent,
+  onSelect,
+  linkRef,
+  ariaDescribedBy,
+}: {
+  policy: Policy;
+  disabled: boolean;
+  isCurrent: boolean;
+  onSelect: (policy: Policy) => void;
+  linkRef: Ref<HTMLAnchorElement>;
+  ariaDescribedBy: string;
+}) {
+  return (
+    <Link
+      ref={linkRef}
+      href={policyRecordHref(policy.id)}
+      aria-current={isCurrent ? "true" : undefined}
+      aria-describedby={ariaDescribedBy}
+      aria-disabled={disabled ? "true" : undefined}
+      onClick={(event) => {
+        if (disabled) {
+          event.preventDefault();
+          return;
+        }
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onSelect(policy);
+      }}
+    >
+      <bdi>{policy.title}</bdi>
+    </Link>
+  );
+}
+
+/** The revision number shown beside the state when it is not already the in-force revision named in the meta line. */
+function stateRevision(policy: Policy): number | undefined {
+  return policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision
+    ? undefined
+    : policy.currentRevision;
+}
+
+/** Which revision is in force, beside the owner: the in-force revision alone when the state already says so. */
+function inForceText(policy: Policy) {
+  if (policy.inForceRevision === null) return "Nothing in force";
+  return policy.currentState === "in_force"
+    ? `Revision ${policy.inForceRevision}`
+    : `Revision ${policy.inForceRevision} in force`;
+}
+
+/**
+ * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
+ * the revision in force and the next review. The title link is described by the state and that line.
+ */
+function PolicyRow({ policy, disabled, isCurrent, onSelect, linkRef }: {
+  policy: Policy;
+  disabled: boolean;
+  isCurrent: boolean;
+  onSelect: (policy: Policy) => void;
+  linkRef: Ref<HTMLAnchorElement>;
+}) {
+  const statusId = useId();
+  const factsId = useId();
+  return (
+    <RowSummary
+      title={(
+        <PolicyTitleLink
+          policy={policy}
+          disabled={disabled}
+          isCurrent={isCurrent}
+          onSelect={onSelect}
+          linkRef={linkRef}
+          ariaDescribedBy={`${statusId} ${factsId}`}
+        />
+      )}
+      status={<PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />}
+      statusId={statusId}
+      meta={(
+        <InlineFacts
+          items={[
+            <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
+            inForceText(policy),
+            policy.inForceRevision !== null
+              && <PolicyNextReview key="review" policy={policy} prefix="Next review" size="supporting" />,
+          ]}
+        />
+      )}
+      metaId={factsId}
+    />
+  );
+}
+
+export default function PolicyRegister({
+  policies,
+  hasPage,
+  searching,
+  query,
+  activeQuery,
+  stateFilter,
+  ownerFilter,
+  reviewFilter,
+  onClearFilters,
+  canOpen,
+  canManage = true,
+  peekId = null,
+  onPeek,
+  onOpen,
+  rowRef,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
+  tablePlugins,
+  tableRef,
+  selectionToolbar,
+  isAutoHeight = false,
+  notice,
+  pagination,
+}: Props) {
+  const narrow = useIsNarrow();
+  // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
+  // the owner, the revision in force and the next review. Wide screens open the peek; phones open the record.
+  const columns: TableColumn<Policy>[] = [
+    {
+      key: "title", header: "Policy", width: proportional(1, { minWidth: 0 }),
+      renderCell: (policy) => (
+        <PolicyRow
+          policy={policy}
+          disabled={!canOpen}
+          isCurrent={peekId === policy.id}
+          onSelect={narrow ? onOpen : onPeek}
+          linkRef={rowRef(policy.id)}
+        />
+      ),
+    },
+  ];
+
+  const hasFacetFilters = stateFilter.length > 0 || ownerFilter.length > 0 || reviewFilter.length > 0;
+  const isFiltered = activeQuery.length > 0 || hasFacetFilters;
+  if (hasPage && policies.length === 0 && !isFiltered && query.trim().length === 0) {
+    return (
+      <EmptyState title="No policies yet" headingLevel={2}
+        description={
+          canManage
+            ? "Create a policy to record who owns it, when it takes effect and when it is next reviewed."
+            : "Policies added to the workspace appear here."
+        } />
+    );
+  }
+
+  return (
+    <ContentStack>
+      {notice}
+      {searching && !hasPage ? (
+        <RegionSkeleton label="Searching policies" rows={2} />
+      ) : hasPage && policies.length === 0 ? (
+        <EmptyState title="No policies match" headingLevel={2}
+          description={hasFacetFilters ? "Change or clear the search or filters to see more policies." : "Change the search to see more policies."}
+          actions={(
+            <Button
+              label={hasFacetFilters ? "Clear filters" : "Clear search"}
+              variant="secondary"
+              onClick={onClearFilters}
+            />
+          )} />
+      ) : hasPage ? (
+        <>
+          <RegisterTable
+            kind="records"
+            tableRef={tableRef}
+            aria-label="Policies"
+            aria-busy={searching}
+            data={policies}
+            idKey="id"
+            emptyState={false}
+            columns={columns}
+            isOneColumnList
+            plugins={tablePlugins}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={onRecentlySavedEnd}
+            pagination={pagination}
+          />
+          {isAutoHeight && selectionToolbar}
+        </>
+      ) : null}
+    </ContentStack>
+  );
+}
+
+/**
+ * The All view's search and filters, at the right end of the register's views row (`ViewTabs`): search, State, Owner
+ * and Next review, then the count.
+ */
+export function PolicyFilterBar({
+  query,
+  activeQuery,
+  stateFilter,
+  ownerFilter,
+  reviewFilter,
+  ownerOptions,
+  count,
+  onQueryChange,
+  onQueryKeyDown,
+  onStateFilterChange,
+  onOwnerFilterChange,
+  onReviewFilterChange,
+  onRecentlySavedEnd,
+}: {
+  query: string;
+  activeQuery: string;
+  stateFilter: readonly PolicyState[];
+  ownerFilter: readonly string[];
+  reviewFilter: readonly PolicyReviewFilter[];
+  ownerOptions: readonly PolicyOwnerOption[];
+  count?: ReactNode;
+  onQueryChange: (next: string) => void;
+  onQueryKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onStateFilterChange: (next: PolicyState[]) => void;
+  onOwnerFilterChange: (next: string[]) => void;
+  onReviewFilterChange: (next: PolicyReviewFilter[]) => void;
+  onRecentlySavedEnd?: () => void;
+}) {
+  return (
+    <FilterBar label="Filter policies" count={count}>
+      <TextInput
+        label="Search policies"
+        isLabelHidden
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        placeholder="Search policies"
+        hasClear
+        value={query}
+        onChange={(next) => {
+          if (next.trim() !== activeQuery) onRecentlySavedEnd?.();
+          onQueryChange(next);
+        }}
+        onKeyDown={onQueryKeyDown}
+      />
+      <MultiSelector
+        label="State"
+        isLabelHidden
+        placeholder="Any state"
+        triggerDisplay="labels"
+        hasClear
+        value={[...stateFilter]}
+        options={STATE_OPTIONS}
+        onChange={(values) => {
+          onRecentlySavedEnd?.();
+          onStateFilterChange(values as PolicyState[]);
+        }}
+      />
+      {ownerOptions.length > 0 && (
+        <MultiSelector
+          label="Owner"
+          isLabelHidden
+          placeholder="Any owner"
+          triggerDisplay="labels"
+          hasClear
+          value={[...ownerFilter]}
+          options={[...ownerOptions]}
+          onChange={(values) => {
+            onRecentlySavedEnd?.();
+            onOwnerFilterChange(values);
+          }}
+        />
+      )}
+      <MultiSelector
+        label="Next review"
+        isLabelHidden
+        placeholder="Any review date"
+        triggerDisplay="labels"
+        hasClear
+        value={[...reviewFilter]}
+        options={REVIEW_OPTIONS}
+        onChange={(values) => {
+          onRecentlySavedEnd?.();
+          onReviewFilterChange(values as PolicyReviewFilter[]);
+        }}
+      />
+    </FilterBar>
+  );
+}

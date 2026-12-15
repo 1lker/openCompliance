@@ -1,0 +1,38 @@
+[package]
+name = "open-compliance-gitlab"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Test helpers other crates' tests use. Enabled only through [dev-dependencies].
+test-support = ["dep:rcgen", "dep:rustls", "dep:tokio-rustls"]
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+open-compliance-connectors.workspace = true
+open-compliance-core.workspace = true
+rcgen = { workspace = true, optional = true }
+reqwest.workspace = true
+ring.workspace = true
+rustls = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tokio-rustls = { workspace = true, optional = true }
+tracing.workspace = true
+url.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+open-compliance-core = { workspace = true, features = ["test-support"] }
+open-compliance-migrations.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+tempfile.workspace = true
+tokio-rustls.workspace = true
+tracing-subscriber.workspace = true

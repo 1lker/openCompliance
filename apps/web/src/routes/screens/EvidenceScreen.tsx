@@ -1,0 +1,154 @@
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
+import EvidenceDocuments from "../../evidence-documents/EvidenceDocuments";
+import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
+import EvidenceRegister from "../../evidence-register/EvidenceRegister";
+import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
+import FocusedCheckException from "../../evidence/FocusedCheckException";
+import ReviewerSharedEvidence from "../../evidence/ReviewerSharedEvidence";
+import { parseExceptionTarget } from "../../evidence/exceptionRoute";
+import {
+  evidencePageSearch,
+  hasActiveEvidenceFilters,
+  pageKey,
+  parseEvidenceRoute,
+  type EvidenceFilters,
+} from "../../evidence/route";
+import { Page } from "../../ui/layout";
+import { WorkspacePending } from "../../WorkspaceFeedback";
+import { views } from "../../workspace-nav";
+import { reachesSection } from "../../workspace-session/capabilities";
+import { useWorkspaceRoute } from "../workspaceRouteContext";
+import OverviewFallback from "./OverviewFallback";
+
+export default function EvidenceScreen() {
+  const session = useWorkspaceRoute();
+  const { access, sessionKey, search, verifyingNavigation, onNavigateSearch, onAccessChange } = session;
+  // A member whose work is only what is assigned to them reads the checks their tasks name, and no documents.
+  const readsDocuments = access?.role === "operator" && reachesSection(access, "evidenceDocuments");
+  const documentsAvailable = readsDocuments && access.workspaceId !== "demo";
+  const checksTabs = documentsAvailable ? <EvidenceSections current="checks" hasDivider={false} /> : undefined;
+
+  if (session.evidenceDocuments && readsDocuments) {
+    return (
+      <EvidenceDocuments key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
+  }
+  if (session.evidenceRequests && access?.role === "operator" && reachesSection(access, "evidenceRegister")) {
+    return (
+      <EvidenceRegister key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
+  }
+  if (session.focusedException && access?.role === "operator") {
+    return verifyingNavigation ? <WorkspacePending view="evidence" /> : (
+      <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
+        tabs={checksTabs} onAccessChange={onAccessChange} />
+    );
+  }
+  const evidenceRoute = parseEvidenceRoute(search);
+  const filters: EvidenceFilters = {
+    q: evidenceRoute.q,
+    result: evidenceRoute.result,
+    provider: evidenceRoute.provider,
+    repository: evidenceRoute.repository,
+  };
+  const currentPageKey = pageKey(evidenceRoute);
+  const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;
+  const waitingForClearedFilters = loadedPageKey !== undefined && loadedPageKey !== currentPageKey;
+  const hasLegacyChecksView = Boolean(
+    session.checks.length > 0
+    || session.selected
+    || session.openingId !== null
+    || session.detailFailed
+    || hasActiveEvidenceFilters(filters)
+    || evidenceRoute.cursor !== null
+    || waitingForClearedFilters,
+  );
+  const engagementScopedReviewer = access?.role === "reviewer"
+    && session.checks.length === 0
+    && !session.selected
+    && !session.detailFailed
+    && !hasActiveEvidenceFilters(filters)
+    && evidenceRoute.cursor === null
+    && !waitingForClearedFilters;
+
+  // Engagement-scoped reviewers read checks pinned to their open audit engagements without
+  // widening `/api/check-summaries` or bypassing pinned revisions and redaction boundaries.
+  // Legacy check-grant reviewers already have checks in `session.checks` and keep the legacy
+  // check workspace and Check unavailable flow.
+  const requestedCheckId = new URLSearchParams(search).get("check")?.trim() || undefined;
+  if (engagementScopedReviewer) {
+    return (
+      <ReviewerSharedEvidence
+        key={sessionKey}
+        access={access}
+        requestedCheckId={requestedCheckId}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+      />
+    );
+  }
+
+  if (session.unavailable) {
+    return (
+      <Page type="register" tabs={checksTabs}>
+        <EmptyState
+          title="Check unavailable"
+          description="This check could not be found in the current workspace."
+          headingLevel={2}
+          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+        />
+      </Page>
+    );
+  }
+  if (hasLegacyChecksView) {
+    return (
+      <EvidenceWorkspace
+        checks={session.checks}
+        cursor={evidenceRoute.cursor}
+        nextCursor={session.nextCursor}
+        filters={filters}
+        check={session.selected}
+        retentionDueAt={session.selectedRetentionDueAt}
+        retentionHolders={session.selectedBlockers}
+        openingId={session.openingId ?? undefined}
+        detailFailed={session.detailFailed}
+        failedCheckId={session.failedCheckId ?? undefined}
+        onRetryDetail={session.refresh}
+        followUpId={evidenceRoute.followUpId}
+        access={access}
+        confirmedReview404={session.confirmedReview404}
+        openDetail={session.requested !== undefined}
+        restoreSelectionFocus={session.restoreSelectionFocus}
+        tabs={(checkFilters) => (documentsAvailable || checkFilters
+          ? <EvidenceSections current="checks" hasDivider={false} showSections={documentsAvailable} end={checkFilters} />
+          : undefined)}
+        onFocusRestored={session.clearSelectionFocus}
+        onEvidenceSynced={session.syncReviewedEvidence}
+        onReviewNotFound={session.handleReviewNotFound}
+        onAccessChange={onAccessChange}
+        onSelect={session.selectCheck}
+        onFiltersChange={(nextFilters, options) => onNavigateSearch(
+          evidencePageSearch(null, nextFilters),
+          { replace: options?.replace, settled: true },
+        )}
+      />
+    );
+  }
+  if (documentsAvailable || !session.overview) {
+    return (
+      <Page type="register" tabs={checksTabs}>
+        <EmptyState
+          title="No checks yet"
+          description={access?.role === "reviewer"
+            ? "Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
+            : "Recorded check results will appear here."}
+          headingLevel={2}
+        />
+      </Page>
+    );
+  }
+  return <OverviewFallback overview={session.overview} />;
+}

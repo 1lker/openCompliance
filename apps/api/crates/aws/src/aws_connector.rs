@@ -1,0 +1,935 @@
+//! AWS connector: reads one account through a read-only role and records each shipped AWS
+//! test as a connector check, on the operator's schedule or on demand.
+//!
+//! The server takes its source credentials from the AWS default chain (or a named profile),
+//! assumes the configured role with its external ID for every run, and refuses to read an
+//! account other than the configured one.
+
+pub(crate) mod collect;
+pub(crate) mod essential_eight_constants;
+pub mod essential_eight_settings;
+pub(crate) mod identity_center_constants;
+pub mod identity_center_settings;
+pub mod routes;
+pub mod rules;
+pub mod sdk;
+pub mod source;
+
+#[cfg(test)]
+mod tests;
+
+use std::{fmt, ops::RangeInclusive, sync::Arc, time::Duration};
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{PgConnection, PgPool, types::Json};
+use utoipa::ToSchema;
+
+use crate::{
+    config::setting,
+    connector_contract::{
+        CoverageReason, CoverageState, Provider, RuleIdentity,
+        health::{self, HealthChange, HealthState},
+        portable::Judge,
+        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        store,
+    },
+    connector_inventory, hr_roster,
+    test_settings::{RuleParameterInput, RuleParameters},
+};
+use collect::Evaluation;
+use essential_eight_settings::EssentialEightSettings;
+use identity_center_settings::IdentityCenterSettings;
+use sdk::{Session, SessionError};
+use source::CallError;
+
+/// Historical `@1` versions of the ten parameterized AWS Essential Eight rules kept for replay.
+pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 10] = rules::ESSENTIAL_EIGHT_V1;
+/// Per-workspace test parameters for the sixteen parameterized AWS rules.
+pub const PARAMETERS: [RuleParameters; 16] = essential_eight_settings::PARAMETERS;
+/// Input control metadata, bounds, and options for parameterized AWS settings.
+pub const PARAMETER_INPUTS: &[RuleParameterInput] = essential_eight_settings::PARAMETER_INPUTS;
+/// Offline replay judges for the sixteen judged AWS rules.
+pub const JUDGES: [Judge; 16] = essential_eight_settings::JUDGES;
+
+/// Historical `@1` AWS Essential Eight rules kept replayable alongside `@2`.
+pub fn replayable_v1_rules() -> &'static [RuleIdentity] {
+    &rules::ESSENTIAL_EIGHT_V1
+}
+
+/// Per-workspace test parameters for the sixteen parameterized AWS rules.
+pub fn rule_parameters() -> &'static [RuleParameters] {
+    &essential_eight_settings::PARAMETERS
+}
+
+/// Offline replay judges for the sixteen judged AWS rules (ten `@2` rules and six `@1` rules).
+pub fn replay_judges() -> &'static [Judge] {
+    &essential_eight_settings::JUDGES
+}
+
+/// The AWS SDKs' documented retry backoff, which spaces the checks of a credential report that
+/// IAM is still generating: random(0, 1) x min(maximum, base x 2^retry), with the 1-second base
+/// AWS gives for throttling and its 20-second maximum. AWS documents no generation time for the
+/// report. https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html
+const REPORT_BACKOFF_BASE: Duration = Duration::from_secs(1);
+const REPORT_BACKOFF_MAX: Duration = Duration::from_secs(20);
+/// IAM's limits for an external ID: 2 to 1,224 characters.
+const EXTERNAL_ID_LENGTH: RangeInclusive<usize> = 2..=1224;
+/// STS limit for a role session name.
+const SESSION_NAME_MAX: usize = 64;
+/// Password standard defaults, from the research's sourced parameters: Security Hub IAM.7
+/// (minimum length), IAM.16 (24 passwords remembered) and IAM.17 (expiry within 90 days).
+const DEFAULT_PASSWORD_MINIMUM_LENGTH: i32 = 8;
+const DEFAULT_PASSWORD_REUSE_PREVENTION: i32 = 24;
+const DEFAULT_PASSWORD_MAX_AGE_DAYS: i32 = 90;
+
+/// The operator's password standard the password policy test compares with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PasswordStandard {
+    pub(crate) minimum_length: i32,
+    pub(crate) reuse_prevention: i32,
+    pub(crate) max_age_days: i32,
+}
+
+impl Default for PasswordStandard {
+    fn default() -> Self {
+        Self {
+            minimum_length: DEFAULT_PASSWORD_MINIMUM_LENGTH,
+            reuse_prevention: DEFAULT_PASSWORD_REUSE_PREVENTION,
+            max_age_days: DEFAULT_PASSWORD_MAX_AGE_DAYS,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Role {
+    arn: String,
+    external_id: String,
+}
+
+/// The deployment's AWS settings. Secret material never passes through here: the source
+/// credentials stay with the AWS SDK's default chain.
+#[derive(Clone)]
+pub struct Config {
+    workspace: String,
+    account_id: String,
+    role: Option<Role>,
+    profile: Option<String>,
+    regions: Option<Vec<String>>,
+    password: PasswordStandard,
+}
+
+/// Leaves out the role's external ID, so no debug output carries it.
+impl fmt::Debug for Config {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Config")
+            .field("workspace", &self.workspace)
+            .field("account_id", &self.account_id)
+            .field("role_arn", &self.role.as_ref().map(|role| &role.arn))
+            .field("profile", &self.profile)
+            .field("regions", &self.regions)
+            .field("password", &self.password)
+            .finish_non_exhaustive()
+    }
+}
+
+fn account_id_shape(value: &str) -> bool {
+    value.len() == 12 && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn role_arn_shape(value: &str, account: &str) -> bool {
+    let Some(rest) = value.strip_prefix("arn:") else {
+        return false;
+    };
+    let mut parts = rest.splitn(5, ':');
+    let (Some(partition), Some("iam"), Some(""), Some(role_account), Some(resource)) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    partition.starts_with("aws")
+        && role_account == account
+        && resource
+            .strip_prefix("role/")
+            .is_some_and(|name| !name.is_empty())
+}
+
+fn external_id_shape(value: &str) -> bool {
+    EXTERNAL_ID_LENGTH.contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+=,.@:/-_".contains(&byte))
+}
+
+fn region_shape(value: &str) -> bool {
+    let parts: Vec<&str> = value.split('-').collect();
+    parts.len() >= 3
+        && parts[0].len() == 2
+        && parts.iter().all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+        && parts
+            .last()
+            .is_some_and(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// Why the AWS settings were refused. The connector stays off with any of these, the server logs
+/// the setting that was refused, and Setup check fails with the reason.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfigError {
+    /// The public demo never holds provider credentials.
+    PublicDemo,
+    /// Shared OIDC sign-in must be configured before a connector reads an account.
+    SignInRequired,
+    /// A setting is missing or has the wrong shape; names the setting.
+    Invalid(&'static str),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::PublicDemo => {
+                formatter.write_str("the AWS connector is unavailable in public demo mode")
+            }
+            Self::SignInRequired => formatter
+                .write_str("configure shared OIDC sign-in before enabling the AWS connector"),
+            Self::Invalid(setting) => {
+                write!(formatter, "{setting} is missing or has the wrong shape")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+/// Every setting the connector reads. Any one of them turns it on.
+const SETTINGS: [&str; 9] = [
+    "OPEN_COMPLIANCE_AWS_WORKSPACE",
+    "OPEN_COMPLIANCE_AWS_ACCOUNT_ID",
+    "OPEN_COMPLIANCE_AWS_ROLE_ARN",
+    "OPEN_COMPLIANCE_AWS_EXTERNAL_ID",
+    "OPEN_COMPLIANCE_AWS_PROFILE",
+    "OPEN_COMPLIANCE_AWS_REGIONS",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS",
+];
+
+fn positive_setting(
+    read: &impl Fn(&str) -> Option<String>,
+    key: &'static str,
+    default: i32,
+) -> Result<i32, ConfigError> {
+    match read(key) {
+        None => Ok(default),
+        Some(value) => value
+            .parse::<i32>()
+            .ok()
+            .filter(|value| *value > 0)
+            .ok_or(ConfigError::Invalid(key)),
+    }
+}
+
+impl Config {
+    /// Reads `OPEN_COMPLIANCE_AWS_*`. None when no such setting is set. Like the GitHub and
+    /// Google connectors it refuses the public demo and an install without shared OIDC sign-in,
+    /// and any setting that is missing or of the wrong shape: one setting alone, such as
+    /// `OPEN_COMPLIANCE_AWS_REGIONS`, is refused for the settings it lacks.
+    pub fn load(public_demo: bool, shared_oidc: bool) -> Result<Option<Arc<Self>>, ConfigError> {
+        Self::from_settings(setting, public_demo, shared_oidc)
+    }
+
+    /// [`Self::load`] over any source of settings.
+    pub fn from_settings(
+        read: impl Fn(&str) -> Option<String>,
+        public_demo: bool,
+        shared_oidc: bool,
+    ) -> Result<Option<Arc<Self>>, ConfigError> {
+        if SETTINGS.iter().all(|key| read(key).is_none()) {
+            return Ok(None);
+        }
+        let workspace = read("OPEN_COMPLIANCE_AWS_WORKSPACE");
+        let account = read("OPEN_COMPLIANCE_AWS_ACCOUNT_ID");
+        let role = read("OPEN_COMPLIANCE_AWS_ROLE_ARN");
+        let external_id = read("OPEN_COMPLIANCE_AWS_EXTERNAL_ID");
+        if public_demo {
+            return Err(ConfigError::PublicDemo);
+        }
+        if !shared_oidc {
+            return Err(ConfigError::SignInRequired);
+        }
+        let workspace = workspace
+            .filter(|value| crate::valid_id(value) && value != crate::access::DEMO_WORKSPACE)
+            .ok_or(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_WORKSPACE"))?;
+        let account_id = account
+            .filter(|value| account_id_shape(value))
+            .ok_or(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ACCOUNT_ID"))?;
+        let role = match (role, external_id) {
+            (None, None) => None,
+            (Some(arn), Some(external_id)) => {
+                if !role_arn_shape(&arn, &account_id) {
+                    return Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ROLE_ARN"));
+                }
+                if !external_id_shape(&external_id) {
+                    return Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_EXTERNAL_ID"));
+                }
+                Some(Role { arn, external_id })
+            }
+            (Some(_), None) => return Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_EXTERNAL_ID")),
+            (None, Some(_)) => return Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_ROLE_ARN")),
+        };
+        let regions = match read("OPEN_COMPLIANCE_AWS_REGIONS") {
+            None => None,
+            Some(list) => {
+                let mut regions: Vec<String> = list
+                    .split(',')
+                    .map(|region| region.trim().to_owned())
+                    .filter(|region| !region.is_empty())
+                    .collect();
+                regions.sort();
+                regions.dedup();
+                if regions.is_empty() || !regions.iter().all(|region| region_shape(region)) {
+                    return Err(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_REGIONS"));
+                }
+                Some(regions)
+            }
+        };
+        let password = PasswordStandard {
+            minimum_length: positive_setting(
+                &read,
+                "OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH",
+                DEFAULT_PASSWORD_MINIMUM_LENGTH,
+            )?,
+            reuse_prevention: positive_setting(
+                &read,
+                "OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION",
+                DEFAULT_PASSWORD_REUSE_PREVENTION,
+            )?,
+            max_age_days: positive_setting(
+                &read,
+                "OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS",
+                DEFAULT_PASSWORD_MAX_AGE_DAYS,
+            )?,
+        };
+        Ok(Some(Arc::new(Self {
+            workspace,
+            account_id,
+            role,
+            profile: read("OPEN_COMPLIANCE_AWS_PROFILE"),
+            regions,
+            password,
+        })))
+    }
+
+    pub fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    pub fn account_id(&self) -> &str {
+        &self.account_id
+    }
+
+    /// The role's name, the last part of its ARN.
+    pub(crate) fn role_name(&self) -> Option<&str> {
+        self.role
+            .as_ref()
+            .and_then(|role| role.arn.rsplit('/').next())
+    }
+
+    /// Where the source credentials come from, named without any value.
+    pub fn credential_source(&self) -> &'static str {
+        if self.profile.is_some() {
+            "OPEN_COMPLIANCE_AWS_PROFILE"
+        } else {
+            "AWS default credential chain"
+        }
+    }
+
+    pub fn regions(&self) -> Option<&[String]> {
+        self.regions.as_deref()
+    }
+
+    /// The session name CloudTrail records for the reads: it names the workspace.
+    fn session_name(&self) -> String {
+        let mut name = format!("open-compliance-{}", self.workspace);
+        name.truncate(SESSION_NAME_MAX);
+        name
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AwsRunTrigger)]
+pub(crate) enum Trigger {
+    Scheduled,
+    Manual,
+}
+
+/// Why a run read nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = AwsRunFailure)]
+pub(crate) enum Failure {
+    AssumeRoleFailed,
+    AccountMismatch,
+    RegionsUnreadable,
+}
+
+impl Failure {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::AssumeRoleFailed => "assume_role_failed",
+            Self::AccountMismatch => "account_mismatch",
+            Self::RegionsUnreadable => "regions_unreadable",
+        }
+    }
+}
+
+/// The check one test recorded in a run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsRunCheck)]
+pub(crate) struct RunCheck {
+    pub(crate) rule_id: String,
+    pub(crate) check_id: String,
+    /// passed, failed, insufficient_evidence or not_applicable.
+    pub(crate) outcome: String,
+    pub(crate) coverage: CoverageState,
+    pub(crate) coverage_reasons: Vec<CoverageReason>,
+    /// Regions this test could not read.
+    pub(crate) unread_regions: Vec<String>,
+}
+
+/// What a run read before it recorded its checks.
+struct Reading {
+    regions: Vec<String>,
+    evaluations: Vec<(crate::connector_contract::RuleIdentity, Evaluation)>,
+    failure: Option<Failure>,
+    health: HealthChange,
+}
+
+fn session_failure(error: SessionError) -> (Failure, CallError, &'static str) {
+    match error {
+        SessionError::NoRegion => (
+            Failure::RegionsUnreadable,
+            CallError::Unavailable,
+            "The AWS Region setting",
+        ),
+        SessionError::AssumeRole(error) => (Failure::AssumeRoleFailed, error, "STS AssumeRole"),
+        SessionError::Identity(error) => {
+            (Failure::AssumeRoleFailed, error, "STS GetCallerIdentity")
+        }
+        SessionError::AccountMismatch => (
+            Failure::AccountMismatch,
+            CallError::Denied,
+            "STS GetCallerIdentity (another account)",
+        ),
+    }
+}
+
+/// Coverage reasons from one evaluation that should affect AWS connector health.
+/// Opt-in log/parameter permissions (`ssm:GetParameter`, `logs:FilterLogEvents`) on
+/// `aws-cloudwatch-app-control-event-logging` make only that test insufficient evidence; they
+/// never degrade connector health.
+fn health_reasons<'a>(
+    rule_id: &str,
+    evaluation: &'a Evaluation,
+) -> impl Iterator<Item = CoverageReason> + 'a {
+    let opt_in_only_denied = rule_id == rules::CLOUDWATCH_APP_CONTROL_EVENT_LOGGING.id
+        && evaluation
+            .coverage
+            .reasons()
+            .contains(&CoverageReason::MissingPermission)
+        && evaluation.facts.iter().any(|fact| {
+            fact.detail.contains("SSM GetParameter")
+                || fact.detail.contains("CloudWatch Logs FilterLogEvents")
+        })
+        && !evaluation.facts.iter().any(|fact| {
+            fact.detail.contains("SSM ListAssociations was denied.")
+                || fact
+                    .detail
+                    .contains("CloudWatch Logs DescribeLogGroups was denied.")
+                || fact.key == "call-failed"
+        });
+    evaluation
+        .coverage
+        .reasons()
+        .iter()
+        .copied()
+        .filter(move |reason| {
+            reason.is_connection_gap()
+                && !(opt_in_only_denied && *reason == CoverageReason::MissingPermission)
+        })
+}
+
+/// Health after a run: refused credentials revoke the connection, gaps degrade it.
+pub(crate) fn run_health(
+    failure: Option<(Failure, CallError)>,
+    evaluations: &[(crate::connector_contract::RuleIdentity, Evaluation)],
+) -> HealthChange {
+    match failure {
+        Some((Failure::AssumeRoleFailed | Failure::AccountMismatch, CallError::Denied)) => {
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: Some(CoverageReason::MissingPermission),
+            }
+        }
+        Some((_, error)) => HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(error.reason()),
+        },
+        None => match evaluations
+            .iter()
+            .flat_map(|(rule, evaluation)| health_reasons(rule.id, evaluation))
+            .min()
+        {
+            None => HealthChange {
+                state: HealthState::Verified,
+                reason: None,
+            },
+            Some(reason) => HealthChange {
+                state: HealthState::Degraded,
+                reason: Some(reason),
+            },
+        },
+    }
+}
+
+/// Reads the account by the deadline: each test that does not finish by then is insufficient
+/// evidence, and the tests read before it keep their results. Returns the reading alongside the
+/// exact `finished_at` instant used for time-sensitive evaluations.
+async fn read(
+    config: &Config,
+    essential_eight: &EssentialEightSettings,
+    identity_center: &IdentityCenterSettings,
+    hr_roster: &hr_roster::Latest,
+    started_at: DateTime<Utc>,
+    deadline: tokio::time::Instant,
+) -> (Reading, DateTime<Utc>) {
+    let configured = config.regions.clone().unwrap_or_default();
+    let opened = tokio::time::timeout_at(deadline, Session::open(config))
+        .await
+        .unwrap_or(Err(SessionError::AssumeRole(CallError::Unavailable)));
+    let session = match opened {
+        Ok(session) => session,
+        Err(error) => {
+            let (failure, call_error, call) = session_failure(error);
+            let evaluations = collect::not_read(call_error, call, essential_eight, identity_center);
+            let finished_at = Utc::now().max(started_at);
+            return (
+                Reading {
+                    health: run_health(Some((failure, call_error)), &evaluations),
+                    regions: configured,
+                    evaluations,
+                    failure: Some(failure),
+                },
+                finished_at,
+            );
+        }
+    };
+    let regions = match &config.regions {
+        Some(regions) => regions.clone(),
+        None => match tokio::time::timeout_at(deadline, session.enabled_regions())
+            .await
+            .unwrap_or(Err(CallError::Unavailable))
+        {
+            Ok(regions) => regions,
+            Err(error) => {
+                let evaluations = collect::not_read(
+                    error,
+                    "EC2 DescribeRegions",
+                    essential_eight,
+                    identity_center,
+                );
+                let finished_at = Utc::now().max(started_at);
+                return (
+                    Reading {
+                        health: run_health(Some((Failure::RegionsUnreadable, error)), &evaluations),
+                        regions: Vec::new(),
+                        evaluations,
+                        failure: Some(Failure::RegionsUnreadable),
+                    },
+                    finished_at,
+                );
+            }
+        },
+    };
+    let (evaluations, finished_at) = collect::run_all(
+        &session,
+        &regions,
+        &config.password,
+        essential_eight,
+        identity_center,
+        hr_roster,
+        started_at,
+        deadline,
+    )
+    .await;
+    (
+        Reading {
+            health: run_health(None, &evaluations),
+            regions,
+            evaluations,
+            failure: None,
+        },
+        finished_at,
+    )
+}
+
+/// Why a run stored nothing.
+#[derive(Debug)]
+pub(crate) enum RunError {
+    /// The connector is disconnected in the inventory, or was disconnected during the run.
+    Disconnected,
+    /// A later run took the schedule's claim after this run's lease ended.
+    Superseded,
+    /// The run's results could not be stored.
+    Store,
+}
+
+impl From<store::StoreError> for RunError {
+    fn from(_: store::StoreError) -> Self {
+        Self::Store
+    }
+}
+
+impl From<sqlx::Error> for RunError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Store
+    }
+}
+
+/// What a run read, with the times it read between, before it is stored.
+pub(crate) struct Collected {
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+    reading: Reading,
+}
+
+/// When a run that is about to take the lease must stop reading: its budget is the lease.
+/// Taken before the claim, so it never ends after the lease.
+pub(crate) fn deadline() -> tokio::time::Instant {
+    tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
+}
+
+/// A run's hold on the workspace's schedule row: only the newest claim may record, so a run
+/// that outlived its lease records nothing once another run has taken it.
+#[derive(Clone, Debug)]
+pub(crate) struct Claim {
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
+}
+
+/// Reads the account by the deadline and records every test, if the run still holds the
+/// newest claim. A disconnected connector reads nothing, and a disconnect committed during the
+/// run stops its results being stored. However the run ends, it releases only its own lease.
+pub(crate) async fn run(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    deadline: tokio::time::Instant,
+    trigger: Trigger,
+    member: Option<&str>,
+) -> Result<i64, RunError> {
+    let recorded = match collect_run(pool, config, deadline).await {
+        Ok(collected) => record_claimed(pool, config, claim, trigger, member, collected).await,
+        Err(error) => Err(error),
+    };
+    if recorded.is_err() {
+        let released = match pool.acquire().await {
+            Ok(mut connection) => release(&mut connection, claim).await,
+            Err(error) => Err(error),
+        };
+        if released.is_err() {
+            tracing::error!("AWS run lease could not be released");
+        }
+    }
+    recorded
+}
+
+/// [`run`], with its outcome logged: a failed run is recorded and the schedule carries on.
+pub(crate) async fn run_logged(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    deadline: tokio::time::Instant,
+    trigger: Trigger,
+    member: Option<&str>,
+) {
+    match run(pool, config, claim, deadline, trigger, member).await {
+        Ok(_) | Err(RunError::Disconnected) => {}
+        Err(RunError::Superseded) => {
+            tracing::warn!(
+                "AWS run outlived its lease and a later run took it; it recorded nothing"
+            );
+        }
+        Err(RunError::Store) => tracing::error!("AWS run could not be recorded"),
+    }
+}
+
+/// Reads the account by the deadline with no transaction open, unless the connector is
+/// disconnected.
+pub(crate) async fn collect_run(
+    pool: &PgPool,
+    config: &Config,
+    deadline: tokio::time::Instant,
+) -> Result<Collected, RunError> {
+    let mut connection = pool.acquire().await?;
+    if connector_inventory::collection_state(
+        &mut connection,
+        &config.workspace,
+        Provider::Aws,
+        true,
+    )
+    .await?
+        == connector_inventory::CollectionState::Disconnected
+    {
+        return Err(RunError::Disconnected);
+    }
+    let essential_eight =
+        EssentialEightSettings::resolve(&mut connection, &config.workspace).await?;
+    let identity_center =
+        IdentityCenterSettings::resolve(&mut connection, &config.workspace).await?;
+    let hr_roster = hr_roster::latest(&mut connection, &config.workspace).await?;
+    drop(connection);
+    let started_at = Utc::now();
+    let (reading, finished_at) = read(
+        config,
+        &essential_eight,
+        &identity_center,
+        &hr_roster,
+        started_at,
+        deadline,
+    )
+    .await;
+    Ok(Collected {
+        started_at,
+        finished_at,
+        reading,
+    })
+}
+
+/// Stores a run's checks and ends its lease in one transaction that holds the schedule row,
+/// unless a later claim took the row.
+pub(crate) async fn record_claimed(
+    pool: &PgPool,
+    config: &Config,
+    claim: &Claim,
+    trigger: Trigger,
+    member: Option<&str>,
+    collected: Collected,
+) -> Result<i64, RunError> {
+    let mut tx = pool.begin().await?;
+    if !lock_claim(&mut tx, claim).await? {
+        return Err(RunError::Superseded);
+    }
+    let id = store_run(&mut tx, config, trigger, member, collected).await?;
+    release(&mut tx, claim).await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// Stores a run's checks in the caller's transaction, unless the connector was disconnected
+/// while the run read.
+pub(crate) async fn store_run(
+    connection: &mut PgConnection,
+    config: &Config,
+    trigger: Trigger,
+    member: Option<&str>,
+    collected: Collected,
+) -> Result<i64, RunError> {
+    if connector_inventory::disconnected_held(connection, &config.workspace, Provider::Aws).await? {
+        return Err(RunError::Disconnected);
+    }
+    Ok(record(
+        connection,
+        config,
+        trigger,
+        member,
+        collected.started_at,
+        collected.finished_at,
+        collected.reading,
+    )
+    .await?)
+}
+
+async fn record(
+    connection: &mut PgConnection,
+    config: &Config,
+    trigger: Trigger,
+    member: Option<&str>,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+    reading: Reading,
+) -> Result<i64, store::StoreError> {
+    let mut checks = Vec::new();
+    let mut unread_regions: Vec<String> = Vec::new();
+    let mut complete = reading.failure.is_none();
+    for (rule, evaluation) in reading.evaluations {
+        let unread = evaluation.unread.clone();
+        let result = collect::recorded(
+            &config.workspace,
+            &config.account_id,
+            &reading.regions,
+            rule,
+            evaluation,
+            started_at,
+            finished_at,
+        );
+        let check_id = store::record(connection, &config.workspace, &result).await?;
+        let coverage = &result.collection().coverage;
+        complete &= coverage.complete_for_connection();
+        for region in &unread {
+            if !unread_regions.contains(region) {
+                unread_regions.push(region.clone());
+            }
+        }
+        checks.push(RunCheck {
+            rule_id: rule.id.to_owned(),
+            check_id,
+            outcome: result.outcome().as_str().to_owned(),
+            coverage: coverage.state(),
+            coverage_reasons: coverage.reasons().to_vec(),
+            unread_regions: unread,
+        });
+    }
+    unread_regions.sort();
+    health::record_change(connection, &config.workspace, Provider::Aws, reading.health).await?;
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO aws_runs (workspace_id, account_id, trigger, requested_by_member_id,
+             started_at, finished_at, complete, regions, unread_regions, failure, checks)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING id",
+    )
+    .bind(&config.workspace)
+    .bind(&config.account_id)
+    .bind(match trigger {
+        Trigger::Scheduled => "scheduled",
+        Trigger::Manual => "manual",
+    })
+    .bind(member)
+    .bind(started_at)
+    .bind(finished_at)
+    .bind(complete)
+    .bind(&reading.regions)
+    .bind(&unread_regions)
+    .bind(reading.failure.map(Failure::as_str))
+    .bind(Json(&checks))
+    .fetch_one(connection)
+    .await?;
+    Ok(id)
+}
+
+/// Takes the claim and a fresh lease; `$1` is the lease in seconds.
+const TAKE: &str = "claim_fence = aws_check_schedules.claim_fence + 1,
+     lease_until = statement_timestamp() + make_interval(secs => $1)";
+
+/// Claims the workspace's schedule when a run is due and no run holds the lease: it moves
+/// the next due time one interval on and takes the lease, so another server does not run it
+/// too.
+pub(crate) async fn claim_due(
+    pool: &PgPool,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
+    let claim = sqlx::query_scalar::<_, i64>(&format!(
+        "UPDATE aws_check_schedules
+         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
+         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
+           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
+         RETURNING claim_fence"
+    ))
+    .bind(f64::from(LEASE_SECONDS))
+    .bind(workspace)
+    .fetch_optional(&mut *tx)
+    .await?
+    .map(|fence| Claim {
+        workspace: workspace.to_owned(),
+        fence,
+    });
+    tx.commit().await?;
+    Ok(claim)
+}
+
+/// Takes the lease for a run the operator asked for, with or without a saved schedule, in
+/// the caller's transaction. None while another run holds it.
+pub(crate) async fn claim_now(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, i64>(&format!(
+        "INSERT INTO aws_check_schedules (workspace_id, lease_until, claim_fence)
+         VALUES ($2, statement_timestamp() + make_interval(secs => $1), 1)
+         ON CONFLICT (workspace_id) DO UPDATE SET {TAKE}
+         WHERE aws_check_schedules.lease_until IS NULL
+            OR aws_check_schedules.lease_until <= statement_timestamp()
+         RETURNING claim_fence"
+    ))
+    .bind(f64::from(LEASE_SECONDS))
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await?
+    .map(|fence| Claim {
+        workspace: workspace.to_owned(),
+        fence,
+    }))
+}
+
+/// Locks the schedule row for the run that holds the newest claim. False when a later claim
+/// took it, so the run must record nothing.
+async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM aws_check_schedules
+         WHERE workspace_id = $1 AND claim_fence = $2
+         FOR UPDATE",
+    )
+    .bind(&claim.workspace)
+    .bind(claim.fence)
+    .fetch_optional(connection)
+    .await?
+    .is_some())
+}
+
+/// Ends the run's own lease; a lease a later claim took stays with that run.
+pub(crate) async fn release(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE aws_check_schedules SET lease_until = NULL
+         WHERE workspace_id = $1 AND claim_fence = $2",
+    )
+    .bind(&claim.workspace)
+    .bind(claim.fence)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Runs the AWS tests whenever the schedule is due. A failed run is recorded and the
+/// schedule carries on; nothing here turns it off.
+pub async fn schedule(pool: PgPool, config: Arc<Config>) {
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    loop {
+        tick.tick().await;
+        let deadline = deadline();
+        match claim_due(&pool, &config.workspace).await {
+            Ok(Some(claim)) => {
+                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
+            }
+            Ok(None) => {}
+            Err(_) => tracing::error!("AWS schedule could not be read"),
+        }
+    }
+}

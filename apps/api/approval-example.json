@@ -1,0 +1,59 @@
+[
+  {
+    "pullRequest": 101,
+    "snapshot": {
+      "authorId": 1,
+      "mergedAt": "2026-01-15T12:00:00Z",
+      "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reviewsComplete": true,
+      "dismissalHistoryComplete": true,
+      "reviews": [{
+        "id": 11,
+        "reviewerId": 2,
+        "reviewerLogin": "octocat",
+        "submittedAt": "2026-01-15T11:30:00Z",
+        "state": "approved",
+        "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }],
+      "dismissals": []
+    }
+  },
+  {
+    "pullRequest": 102,
+    "snapshot": {
+      "authorId": 1,
+      "mergedAt": "2026-01-15T13:00:00Z",
+      "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reviewsComplete": true,
+      "dismissalHistoryComplete": true,
+      "reviews": [{
+        "id": 12,
+        "reviewerId": 2,
+        "reviewerLogin": "octocat",
+        "submittedAt": "2026-01-15T12:30:00Z",
+        "state": "approved",
+        "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }],
+      "dismissals": []
+    }
+  },
+  {
+    "pullRequest": 103,
+    "snapshot": {
+      "authorId": 1,
+      "mergedAt": "2026-01-15T14:00:00Z",
+      "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reviewsComplete": true,
+      "dismissalHistoryComplete": false,
+      "reviews": [{
+        "id": 13,
+        "reviewerId": 2,
+        "reviewerLogin": "octocat",
+        "submittedAt": "2026-01-15T13:30:00Z",
+        "state": "approved",
+        "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }],
+      "dismissals": null
+    }
+  }
+]

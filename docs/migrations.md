@@ -1,0 +1,64 @@
+# Platform migrations
+
+Operators migrate controls, evidence documents, plain-text policies, and framework mappings from another compliance platform under **Migrations**. Every migration starts with a dry-run preview that changes no workspace records, runs idempotently on confirmation, and records a persisted post-import report linking every migrated record to its source ID and explaining every unresolved item.
+
+## Supported platforms
+
+| Source platform | Input format | What carries over |
+| --- | --- | --- |
+| **CISO Assistant** (`ciso_assistant`) | `clica.py backup-full` `.tar.gz` archive (`backup.json.gz`, optional `backup-manifest.jsonl`, and `attachments/evidence-revisions/*`) | Controls (with `ref_id` preserved as `externalCode`), evidence documents and versions, control-document pins with collection dates, plain-text policies, requirement mappings to shipped or active custom packs, and policy-control links. |
+| **Drata** (`drata`) | Read-only Drata Public API v2 snapshot `.tar.gz` bundle (`drata-snapshot.json` + downloaded `files/*` payloads) or standalone `.json` snapshot | Controls (with Drata `code` such as `DCF-1002` preserved as `externalCode`), `S3_FILE` evidence documents and versions, control-document pins dated by `filedAt` (falling back to `createdAt`), `BUILDER` HTML policies converted to plain text (up to 16,000 characters), requirement mappings to shipped or active custom packs, and policy-control links. |
+
+## Provenance and observation period rules
+
+- **No inferred pass:** Source assessment verdicts, completed tasks, Drata monitoring test results (`PASSED`, `FAILED`, `ERROR`), framework/control `isReady` flags, and audit statuses are recorded strictly as provenance-only findings (`no_inferred_pass`). They never create passing checks, connector check records, or linked check evidence in Open Compliance.
+- **Observation periods:** Operators can rehearse and import all dates, a half-open UTC date range (`[periodFrom, periodUntil)`), or a point-in-time cutoff (`<= asOfOn`). Evidence dated outside the window is flagged in the preview and persisted report, and is skipped by default unless the operator opts in to importing outside-period evidence into the document register.
+- **Evidence store rules:** Individual evidence files obey the same limits and verified file-type allow-list as manual uploads (`OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES`, up to 8 MiB, and verified PDF, PNG, JPEG, plain text, or CSV; see [Private evidence documents](evidence-documents.md)). Oversized files, empty files, and unsupported formats are reported in the preview and skipped without aborting the archive.
+- **Idempotency:** Repeating the same archive digest and observation period options reuses existing records and returns the persisted report without duplicating controls, evidence versions, or pins.
+
+## Large backups and chunked uploads
+
+The HTTPS ingress (`deploy/nginx/open-compliance.conf.template`) limits individual HTTP request bodies to `8388608` bytes (8 MiB, matching `evidence_store::MAX_OBJECT_BYTES`).
+
+- **Single-request uploads (up to 8 MiB):** Archives up to 8 MiB upload directly to `POST /api/migrations/preview` and `POST /api/migrations`.
+- **Chunked uploads (larger than 8 MiB):** For backups larger than 8 MiB compressed (including backups larger than 16 MiB decompressed), the web app automatically opens a staged upload session and streams sequential chunks up to 8 MiB each:
+  1. `POST /api/migrations/uploads` creates a workspace-scoped upload session (`uploadId`).
+  2. `PUT /api/migrations/uploads/{uploadId}/chunks?offset=<bytes>` appends each chunk at the exact byte offset (`409 upload_offset_mismatch` if out of order; `413 archive_too_large` if a chunk exceeds 8 MiB or the total exceeds a configured cap).
+  3. `POST /api/migrations/preview?uploadId=<uploadId>` streams the staged archive from disk through gzip and tar decompression without buffering the full compressed file or raw tar stream in memory, and leaves the staged upload available for confirmation.
+  4. `POST /api/migrations?uploadId=<uploadId>&expectedArchiveDigest=<sha256:...>` imports from the same staged file without re-uploading it.
+  5. `DELETE /api/migrations/uploads/{uploadId}` discards the staged session and deletes its temporary file once the import finishes or is cancelled. Unfinished sessions expire automatically after the session lifetime (8 hours, reusing `SESSION_MAX_AGE_SECONDS`).
+
+### Deployment settings
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_MIGRATION_MAX_ARCHIVE_BYTES` | Unset (no total cap) | Optional maximum total compressed size, in bytes, accepted by a staged chunked upload session. Must be a whole number greater than zero when set; the app refuses to start with an invalid value. Each individual chunk still obeys the 8 MiB request limit, and each individual evidence file obeys `OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES`. |
+| `OPEN_COMPLIANCE_MIGRATION_UPLOAD_DIRECTORY` | `<temp dir>/open-compliance-migration-uploads-<uid>` | Optional directory for staged upload `.part` files. Must be an owner-only (`0700`) directory owned by the app user; the app refuses to start if permissions are broader or the path is a symlink. The default is one fixed directory, so a staged upload survives an app restart, and the expiry sweep also removes the files of sessions staged before an unclean stop. The app never stages into a default directory another user owns; on a host shared with other local users, set this to a directory only the app user can reach. |
+
+Decompression remains bounded against gzip bombs: single-request archives obey the 16 MiB tar stream cap (`MAX_ARCHIVE_TAR_BYTES`, matching `portable_bundle::MAX_ARCHIVE_BYTES`). Staged chunked uploads have no total decompression cap or compression-ratio ceiling and are bounded per entry by the existing limits: metadata payloads (`backup.json.gz`, `backup-manifest.jsonl`, `drata-snapshot.json`) are capped at 8 MiB each (`MAX_BACKUP_JSON_BYTES` and `MAX_MANIFEST_BYTES`), evidence entries up to 8 MiB (`evidence_store::MAX_OBJECT_BYTES`) are buffered, oversized individual evidence entries above 8 MiB are drained without buffering up to the per-entry `MAX_ARCHIVE_TAR_BYTES` (16 MiB) guard, and any entry or trailing stream exceeding its bound returns `413 archive_too_large`.
+
+## Fetching a read-only Drata API v2 snapshot
+
+Drata does not offer a single bulk UI export with stable internal IDs, control-policy links, and backdated `filedAt` timestamps. Open Compliance includes a read-only CLI helper that reads a Drata workspace through the documented Drata Public API v2 `GET` endpoints (never mutating Drata state) and packages a self-contained `.tar.gz` snapshot bundle ready for upload under **Migrations**:
+
+```sh
+export DRATA_API_TOKEN="<read-only Drata API key or OAuth2 access token>"
+open-compliance-api fetch-drata-snapshot \
+  --output drata-snapshot.tar.gz \
+  --region us \
+  --workspace-id 101
+```
+
+Options:
+- `--output <file.tar.gz>` (`-o`): Destination path for the deterministic `.tar.gz` bundle containing `drata-snapshot.json` and downloaded `files/*` evidence and policy HTML payloads.
+- `--region us|eu|apac`: Selects the documented Drata Public API v2 regional base URL (`https://public-api.drata.com/public/v2`, `.eu.`, or `.apac.`; defaults to `us`).
+- `--base-url <url>`: Overrides the API base URL (for example against a local test fixture server).
+- `--workspace-id <id>`: Selects the Drata workspace when the token can read more than one workspace (defaults to the workspace marked `primary: true`, or the sole workspace).
+- `--token-file <path>`: Reads the Bearer token from a file instead of `DRATA_API_TOKEN`. The helper never accepts raw tokens on command-line arguments, disables HTTP redirects so credentials are never forwarded, strips signed artifact URLs before writing `drata-snapshot.json`, and never logs or writes secrets into the snapshot or error messages.
+- `--no-artifacts`: Exports Drata metadata and `BUILDER` policy HTML without downloading binary `S3_FILE` evidence attachments.
+
+The helper calls read-only `GET` endpoints using Drata's documented cursor pagination (`size=500`) and fetches companion endpoints whenever Drata's 10-item `expand[]` cap is reached (including `/policies/{id}?expand[]=controls`, `/evidence/{id}/artifacts`, `/controls/{id}/owners`, and `/frameworks/{id}/requirements/{reqId}/controls`). Non-file Drata artifacts (`URL`, `TICKET_PROVIDER`, cloud drive links, `TEST_RESULT`), binary-only `UPLOADED` or `EXTERNAL` policies, discarded policy versions, and out-of-scope entities (such as vendors, risks, devices, or personnel) are preserved in the preview's unresolved list rather than silently dropped.
+
+## Access
+
+Only members whose role grants workspace program management (`program_management:workspace`) can list migrations, stage chunked uploads, rehearse archives, run imports, or read migration reports. Other signed-in roles receive `403 role_not_allowed`. Every persisted import and staged upload session is scoped strictly to the signed-in member's workspace; requesting an import or upload belonging to another workspace returns `404 not_found` with a response identical to a missing record.

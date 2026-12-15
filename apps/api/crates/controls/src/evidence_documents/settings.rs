@@ -1,0 +1,163 @@
+use std::io;
+
+use axum::http::{HeaderMap, header};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use super::file_type;
+use crate::{
+    config::{invalid_setting, setting},
+    evidence_store::MAX_OBJECT_BYTES,
+};
+
+pub(crate) const MAX_BYTES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES";
+pub(crate) const CONTENT_TYPES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES";
+/// PDF, PNG, JPEG, plain text and CSV.
+pub(crate) const DEFAULT_CONTENT_TYPES: [&str; 5] = [
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "text/plain",
+    "text/csv",
+];
+
+/// Upload limits read once at startup. The size limit never exceeds the evidence store bound.
+#[derive(Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentLimits {
+    max_bytes: usize,
+    content_types: Vec<String>,
+}
+
+impl Default for DocumentLimits {
+    fn default() -> Self {
+        Self {
+            max_bytes: MAX_OBJECT_BYTES,
+            content_types: DEFAULT_CONTENT_TYPES.map(str::to_owned).to_vec(),
+        }
+    }
+}
+
+impl DocumentLimits {
+    pub fn max_bytes(&self) -> usize {
+        self.max_bytes
+    }
+
+    pub fn content_types(&self) -> &[String] {
+        &self.content_types
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_max_bytes(self, max_bytes: usize) -> Self {
+        Self { max_bytes, ..self }
+    }
+
+    /// The declared media type without parameters, when the allow-list contains it.
+    pub(crate) fn allowed_type(&self, headers: &HeaderMap) -> Option<String> {
+        let declared = headers
+            .get(header::CONTENT_TYPE)?
+            .to_str()
+            .ok()?
+            .split(';')
+            .next()?
+            .trim()
+            .to_ascii_lowercase();
+        self.content_types.contains(&declared).then_some(declared)
+    }
+}
+
+pub fn configure() -> io::Result<DocumentLimits> {
+    let defaults = DocumentLimits::default();
+    let max_bytes = match setting(MAX_BYTES_SETTING) {
+        None => defaults.max_bytes,
+        Some(value) => value
+            .parse::<usize>()
+            .ok()
+            .filter(|bytes| (1..=MAX_OBJECT_BYTES).contains(bytes))
+            .ok_or_else(|| {
+                invalid_setting(
+                    MAX_BYTES_SETTING,
+                    &format!("must be a byte count from 1 to {MAX_OBJECT_BYTES}"),
+                )
+            })?,
+    };
+    let content_types = match setting(CONTENT_TYPES_SETTING) {
+        None => defaults.content_types,
+        Some(value) => {
+            let types: Vec<String> = value
+                .split(',')
+                .map(|item| item.trim().to_ascii_lowercase())
+                .collect();
+            if !types.iter().all(|item| verifiable(item)) {
+                let supported: Vec<&str> = file_type::verifiable_types().collect();
+                return Err(invalid_setting(
+                    CONTENT_TYPES_SETTING,
+                    &format!("must list media types from: {}", supported.join(", ")),
+                ));
+            }
+            types
+        }
+    };
+    Ok(DocumentLimits {
+        max_bytes,
+        content_types,
+    })
+}
+
+/// A media type whose file names and leading bytes the server can check.
+fn verifiable(value: &str) -> bool {
+    file_type::verifiable_types().any(|media_type| media_type == value)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::HeaderValue;
+
+    use super::*;
+
+    #[test]
+    fn the_https_ingress_accepts_the_largest_configurable_document() {
+        let template = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../deploy/nginx/open-compliance.conf.template"
+        ))
+        .unwrap();
+        let limits: Vec<&str> = template
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("client_max_body_size "))
+            .collect();
+        assert_eq!(limits, [format!("{MAX_OBJECT_BYTES};")]);
+    }
+
+    #[test]
+    fn allow_list_matches_the_media_type_without_parameters() {
+        let limits = DocumentLimits::default();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("Text/Plain; charset=utf-8"),
+        );
+        assert_eq!(limits.allowed_type(&headers).as_deref(), Some("text/plain"));
+        for refused in ["text/html", "application/javascript", "image/svg+xml"] {
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(refused));
+            assert_eq!(limits.allowed_type(&headers), None);
+        }
+        headers.remove(header::CONTENT_TYPE);
+        assert_eq!(limits.allowed_type(&headers), None);
+        assert_eq!(limits.max_bytes(), MAX_OBJECT_BYTES);
+    }
+
+    #[test]
+    fn only_types_the_server_can_verify_are_allowed() {
+        assert!(DEFAULT_CONTENT_TYPES.iter().all(|item| verifiable(item)));
+        for refused in [
+            "",
+            "pdf",
+            "text/plain;x=1",
+            "text/html",
+            "application/vnd.ms-excel",
+        ] {
+            assert!(!verifiable(refused), "{refused}");
+        }
+    }
+}

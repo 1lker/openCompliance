@@ -1,0 +1,86 @@
+name: Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    # Hosted runners are free for public repositories. While the repository is
+    # private the run is opt-in (workflow_dispatch) to save Actions minutes.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: cargo fmt --all -- --check
+      - run: pnpm --dir apps/web lint
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Test database-backed permission boundaries
+        run: scripts/test-database.sh postgres://postgres:postgres@127.0.0.1:5432/postgres
+      - name: Check generated API contract
+        run: |
+          cargo run --quiet --locked -p open-compliance-api -- --print-openapi > apps/web/openapi.json
+          pnpm --dir apps/web generate:api
+          git diff --exit-code -- apps/web/openapi.json apps/web/src/generated/
+      - run: pnpm --dir apps/web build
+      - name: Smoke-test a clean Compose install
+        run: |
+          printf 'SELECT pg_sleep(8);\n' > "$RUNNER_TEMP/slow-init.sql"
+          OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+            docker compose -f compose.yaml -f - up --build --detach <<EOF
+          services:
+            db:
+              volumes:
+                - "$RUNNER_TEMP/slow-init.sql:/docker-entrypoint-initdb.d/slow-init.sql:ro"
+          EOF
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
+          curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Open Compliance</title>'
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/check-summaries)" = 401
+      - name: Test evidence in Chromium and WebKit
+        run: |
+          pnpm --dir apps/web exec playwright install --with-deps chromium webkit
+          OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+            OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build --detach
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
+          OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test:matrix
+      - name: Test secure evidence access
+        run: scripts/test-evidence-access.sh
+      - name: Show Compose logs
+        if: failure()
+        run: |
+          docker compose logs
+          docker compose -f compose.yaml -f compose.demo.yaml logs
+      - name: Stop Compose
+        if: always()
+        run: |
+          docker compose down --volumes
+          docker compose -f compose.yaml -f compose.demo.yaml down --volumes

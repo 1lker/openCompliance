@@ -1,0 +1,943 @@
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  redirect,
+  useMatch,
+  useRouter,
+  type ParsedLocation,
+  type RouteComponent,
+} from "@tanstack/react-router";
+import { useEffect, type ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
+import { firstAllowedAuditsHref } from "../audits/AuditsShell";
+import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
+import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isEvidenceRequestsRoute } from "../evidence-register/route";
+import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
+import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
+import { notePageBehindNavigation } from "../settings/pageBehind";
+import { firstAllowedSettingsHref } from "../settings/sections";
+import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
+import { PageFailure } from "../ui/layout";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import { isRouteRestricted } from "../workspace-session/selectors";
+import type { WorkspaceView } from "../workspace-session/types";
+import { GuardedReloadButton } from "./GuardedReloadButton";
+import {
+  homePath,
+  hrefForViewSearch,
+  isKnownLegacyViewSearch,
+  isUnknownLegacyViewSearch,
+  publicTrustCenterPath,
+  viewPaths,
+  viewSearchForLocation,
+} from "./paths";
+import { usePublicAppearanceMenu } from "./publicAppearance";
+import { installWorkspaceScrollRestoration } from "./scrollRestoration";
+import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
+import { START_SCREEN_LOADERS } from "./startScreens";
+import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
+
+/** The verified session access the routes check before they load; the workspace shell keeps it current. */
+export type WorkspaceRouterContext = { session: { access?: WorkspaceAccess } };
+
+function guardView(view: WorkspaceView) {
+  return ({ context, location }: { context: WorkspaceRouterContext; location: ParsedLocation }) => {
+    const search = viewSearchForLocation(location.pathname, location.searchStr);
+    const { access } = context.session;
+    const requests = view === "evidence" && isEvidenceRequestsRoute(search);
+    const documents = view === "evidence" && isEvidenceDocumentsRoute(search);
+    const evidenceSessionRoute = view === "evidence"
+      && (isFocusedExceptionRoute(search) || documents || requests);
+    if (isRouteRestricted(access, view, evidenceSessionRoute, requests, documents)) {
+      throw new ViewRestrictedError(view);
+    }
+  };
+}
+
+const loadedScreenRouteIds = new Set<string>();
+
+/** True once a route's lazy screen module has resolved in this browser session. */
+export function isScreenRouteLoaded(routeId: string): boolean {
+  return loadedScreenRouteIds.has(routeId);
+}
+
+/**
+ * Loads a screen's code. A failed load becomes the route's error state (the shared failure
+ * banner with Retry) instead of `lazyRouteComponent`'s reload of the page on a module-load
+ * error: WebKit cancels a screen's pending module load as soon as the user starts leaving the
+ * page, and that reload would cancel the user's navigation and bring back the page they left.
+ */
+function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
+  return () => load().catch((cause: unknown) => {
+    throw new ScreenLoadError(view, cause);
+  });
+}
+
+function LazyRoutePending({ children }: { children: ReactNode }) {
+  const routeId = useMatch({ strict: false, shouldThrow: false, select: (match) => match.routeId });
+  return routeId !== undefined && loadedScreenRouteIds.has(routeId) ? null : children;
+}
+
+function screenOptions(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
+  return {
+    beforeLoad: guardView(view),
+    component: lazyRouteComponent(screenModule(view, load)),
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <WorkspacePending view={view} />
+      </LazyRoutePending>
+    ),
+    errorComponent: WorkspaceRouteError,
+  };
+}
+
+function PublicTrustCenterPending() {
+  const appearanceMenu = usePublicAppearanceMenu();
+  return (
+    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+      <PageSkeleton kind="record" label="Loading Trust Center" />
+    </PublicTrustCenterShell>
+  );
+}
+
+function PublicTrustCenterRouteError() {
+  const appearanceMenu = usePublicAppearanceMenu();
+  return (
+    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+      <PageFailure
+        kind="load"
+        headingLevel={2}
+        title="Could not load Trust Center"
+        description="The Trust Center page could not be loaded. Try again."
+        action={<GuardedReloadButton />}
+      />
+    </PublicTrustCenterShell>
+  );
+}
+
+const loadOverview = START_SCREEN_LOADERS.overview;
+const ISO27001_PACK_ID = "shipped/iso-iec-27001/2022";
+
+function hashSuffix(hash: string): string {
+  return hash ? `#${hash}` : "";
+}
+
+/** Builds the workspace router: one route per workspace view, rendered inside `layout`. */
+export function createWorkspaceRouter(layout: RouteComponent) {
+  const rootRoute = createRootRouteWithContext<WorkspaceRouterContext>()({ component: layout });
+
+  const legacyRedirectRoute = <const TPath extends string>(fromPath: TPath, toPath: string) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: fromPath,
+      beforeLoad: ({ location }) => {
+        throw redirect({
+          href: `${toPath}${location.searchStr}${hashSuffix(location.hash)}`,
+          replace: true,
+        });
+      },
+    });
+
+  const homeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: homePath,
+    validateSearch: searchParams("signIn", "view", "peek"),
+    ...screenOptions("overview", loadOverview),
+    beforeLoad: (options) => {
+      if (isKnownLegacyViewSearch(options.location.searchStr)) {
+        throw redirect({
+          href: `${hrefForViewSearch(options.location.searchStr)}${hashSuffix(options.location.hash)}`,
+          replace: true,
+        });
+      }
+      if (isUnknownLegacyViewSearch(options.location.searchStr)) return;
+      guardView("overview")(options);
+    },
+  });
+  /** Home is the overview's place; its old path keeps working by moving to Home with its search and the section it named. */
+  const overviewRoute = legacyRedirectRoute(viewPaths.overview, homePath);
+  const settingsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.settings,
+    validateSearch: searchParams(),
+    ...screenOptions("settings", () => import("./screens/SettingsIndexScreen")),
+    beforeLoad: ({ context }) => {
+      const { access } = context.session;
+      if (!access) return;
+      const target = firstAllowedSettingsHref(access);
+      if (!target) throw new ViewRestrictedError("settings");
+      throw redirect({ href: target, replace: true });
+    },
+  });
+  const privacyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.privacy,
+    validateSearch: searchParams(),
+    ...screenOptions("privacy", () => import("./screens/PrivacyIndexScreen")),
+    beforeLoad: ({ context }) => {
+      const { access } = context.session;
+      if (!access) return;
+      const target = firstAllowedPrivacyHref(access);
+      if (!target) throw new ViewRestrictedError("privacy");
+      throw redirect({ href: target, replace: true });
+    },
+  });
+  const auditsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.audits,
+    validateSearch: searchParams(),
+    ...screenOptions("audits", () => import("./screens/AuditsIndexScreen")),
+    beforeLoad: ({ context }) => {
+      const { access } = context.session;
+      if (!access) return;
+      const target = firstAllowedAuditsHref(access);
+      if (!target) throw new ViewRestrictedError("audits");
+      throw redirect({ href: target, replace: true });
+    },
+  });
+  const evidenceRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.evidence,
+    validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
+      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification"),
+    ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
+  });
+  const evidenceRetentionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["evidence-retention"],
+    validateSearch: searchParams("tab", "evidenceClass", "status", "peek"),
+    ...screenOptions("evidence-retention", () => import("./screens/EvidenceRetentionScreen")),
+  });
+  const engagementsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.engagements,
+    validateSearch: searchParams("engagement", "section", "peek", "item", "check", "revision", "finding", "report", "followUp", "after"),
+    ...screenOptions("engagements", START_SCREEN_LOADERS["engagements"]),
+  });
+  const findingsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.findings,
+    validateSearch: searchParams("finding", "peek", "tab", "q", "status", "after"),
+    ...screenOptions("findings", START_SCREEN_LOADERS["findings"]),
+  });
+  const internalAuditsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["internal-audits"],
+    validateSearch: searchParams("section", "audit", "review", "nonconformity", "peek", "tab", "status", "source", "q", "before", "page", "revision", "engagementId", "new"),
+    ...screenOptions("internal-audits", () => import("./screens/InternalAuditsScreen")),
+  });
+  const accessReviewsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["access-reviews"],
+    validateSearch: searchParams("review", "status", "page"),
+    ...screenOptions("access-reviews", () => import("./screens/AccessReviewsScreen")),
+  });
+  const controlsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.controls,
+    validateSearch: searchParams(
+      "control", "request", "revision", "evidence", "starter", "owner", "review",
+      "q", "applicability", "freshness", "framework", "sort", "page", "peek", "tab", "from",
+    ),
+    ...screenOptions("controls", () => import("./screens/ControlsScreen")),
+  });
+  const controlRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.controls}/$controlId`,
+    validateSearch: searchParams("tab", "revision", "from"),
+    ...screenOptions("controls", () => import("./screens/ControlsScreen")),
+  });
+  const programScopeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["program-scope"],
+    validateSearch: searchParams("show", "entry"),
+    ...screenOptions("program-scope", () => import("./screens/ProgramScopeScreen")),
+  });
+  const riskRegisterRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["risk-register"],
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "sort", "page"),
+    ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
+  });
+  const incidentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.incidents,
+    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "before", "page", "peek", "new"),
+    ...screenOptions("incidents", () => import("./screens/IncidentsScreen")),
+  });
+  const incidentDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.incidents}/$incidentId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("incidents", () => import("./screens/IncidentDetailScreen")),
+  });
+  const applicabilityRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["applicability-statements"],
+    validateSearch: searchParams("peek", "statement"),
+    ...screenOptions("applicability-statements", () => import("./screens/ApplicabilityStatementsScreen")),
+  });
+  const policiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.policies,
+    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page"),
+    ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
+  });
+  const policyRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.policies}/$policyId`,
+    validateSearch: searchParams("tab", "status"),
+    ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
+  });
+  const assignedPoliciesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["assigned-policies"],
+    validateSearch: searchParams("assignment", "page"),
+    ...screenOptions("assigned-policies", START_SCREEN_LOADERS["assigned-policies"]),
+  });
+  const membersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.members,
+    validateSearch: searchParams("q", "peek"),
+    ...screenOptions("members", () => import("./screens/MembersScreen")),
+  });
+  const apiTokensRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["api-tokens"],
+    validateSearch: searchParams("create", "rule"),
+    ...screenOptions("api-tokens", () => import("./screens/ApiTokensScreen")),
+  });
+  const activityRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.activity,
+    validateSearch: searchParams("q", "actor", "recordType", "recordId", "kind", "from", "to", "reads", "peek", "before"),
+    ...screenOptions("activity", () => import("./screens/ActivityScreen")),
+  });
+  const githubRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.github,
+    validateSearch: searchParams("code", "state", "tests"),
+    ...screenOptions("github", () => import("./screens/GitHubScreen")),
+  });
+  const myWorkRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["my-work"],
+    validateSearch: searchParams("scope", "kind", "urgency", "pages", "peek"),
+    ...screenOptions("my-work", START_SCREEN_LOADERS["my-work"]),
+  });
+  const vendorsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vendors,
+    validateSearch: searchParams("list", "q", "status", "tier", "owner", "sort", "before", "page", "peek", "vendor", "tab", "item"),
+    ...screenOptions("vendors", () => import("./screens/VendorsScreen")),
+  });
+  const changesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.changes,
+    validateSearch: searchParams("q", "from", "to", "state", "type", "category", "source", "sort", "after", "page", "peek"),
+    ...screenOptions("changes", () => import("./screens/ChangeRecordsScreen")),
+  });
+  const changeDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.changes}/$changeId`,
+    validateSearch: searchParams("tab", "q", "from", "to", "state", "type", "category", "source", "sort", "after", "page"),
+    ...screenOptions("changes", () => import("./screens/ChangeRecordDetailScreen")),
+  });
+  const frameworksRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.frameworks,
+    validateSearch: searchParams(
+      "pack", "tab", "section", "requirement", "starter", "missing", "period", "state", "q",
+      "baseline", "level", "riskClass", "role", "specificationType", "appliesFrom",
+      "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId", "statement", "peek",
+    ),
+    ...screenOptions("frameworks", () => import("./screens/FrameworksScreen")),
+  });
+  /** Legacy ISO/IEC 27001 ISMS path redirects directly into the ISO framework page (even when signed out). */
+  const iso27001IsmsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["iso27001-isms"],
+    beforeLoad: ({ location }) => {
+      const source = new URLSearchParams(location.searchStr);
+      const target = new URLSearchParams();
+      target.set("pack", source.get("pack") || ISO27001_PACK_ID);
+      for (const [key, value] of source) {
+        if (key === "pack" || key === "view") continue;
+        target.append(key, value);
+      }
+      throw redirect({
+        href: `${viewPaths.frameworks}?${target.toString()}${hashSuffix(location.hash)}`,
+        replace: true,
+      });
+    },
+  });
+  const googleWorkspaceRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["google-workspace"],
+    validateSearch: searchParams(CONNECTOR_RETURNS["google-workspace"].param),
+    ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
+  });
+  const googleCloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["google-cloud"],
+    validateSearch: searchParams(),
+    ...screenOptions("google-cloud", () => import("./screens/GoogleCloudScreen")),
+  });
+  const slackRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.slack,
+    validateSearch: searchParams(CONNECTOR_RETURNS.slack.param),
+    ...screenOptions("slack", () => import("./screens/SlackScreen")),
+  });
+  const emailDomainsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["email-domains"],
+    validateSearch: searchParams(),
+    ...screenOptions("email-domains", () => import("./screens/EmailDomainsScreen")),
+  });
+  const azureRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.azure,
+    validateSearch: searchParams(),
+    ...screenOptions("azure", () => import("./screens/AzureScreen")),
+  });
+  const awsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.aws,
+    validateSearch: searchParams(),
+    ...screenOptions("aws", () => import("./screens/AwsScreen")),
+  });
+  const entraRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.entra,
+    validateSearch: searchParams(),
+    ...screenOptions("entra", () => import("./screens/EntraScreen")),
+  });
+  const oktaRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.okta,
+    validateSearch: searchParams(),
+    ...screenOptions("okta", () => import("./screens/OktaScreen")),
+  });
+  const ripplingRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.rippling,
+    validateSearch: searchParams(),
+    ...screenOptions("rippling", () => import("./screens/RipplingScreen")),
+  });
+  const jumpcloudRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jumpcloud,
+    validateSearch: searchParams(),
+    ...screenOptions("jumpcloud", () => import("./screens/JumpcloudScreen")),
+  });
+  const supabaseRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.supabase,
+    validateSearch: searchParams(),
+    ...screenOptions("supabase", () => import("./screens/SupabaseScreen")),
+  });
+  const vercelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vercel,
+    validateSearch: searchParams(),
+    ...screenOptions("vercel", () => import("./screens/VercelScreen")),
+  });
+  const cloudflareRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.cloudflare,
+    validateSearch: searchParams(),
+    ...screenOptions("cloudflare", () => import("./screens/CloudflareScreen")),
+  });
+  const netlifyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.netlify,
+    validateSearch: searchParams(),
+    ...screenOptions("netlify", () => import("./screens/NetlifyScreen")),
+  });
+  const herokuRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.heroku,
+    validateSearch: searchParams(),
+    ...screenOptions("heroku", () => import("./screens/HerokuScreen")),
+  });
+  const renderRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.render,
+    validateSearch: searchParams(),
+    ...screenOptions("render", () => import("./screens/RenderScreen")),
+  });
+  const digitaloceanRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.digitalocean,
+    validateSearch: searchParams(),
+    ...screenOptions("digitalocean", () => import("./screens/DigitalOceanScreen")),
+  });
+  const mongodbAtlasRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["mongodb-atlas"],
+    validateSearch: searchParams(),
+    ...screenOptions("mongodb-atlas", () => import("./screens/MongoDbAtlasScreen")),
+  });
+  const intuneRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.intune,
+    validateSearch: searchParams(),
+    ...screenOptions("intune", () => import("./screens/IntuneScreen")),
+  });
+  const jamfProRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["jamf-pro"],
+    validateSearch: searchParams(),
+    ...screenOptions("jamf-pro", () => import("./screens/JamfProScreen")),
+  });
+  const kandjiRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.kandji,
+    validateSearch: searchParams(),
+    ...screenOptions("kandji", () => import("./screens/KandjiScreen")),
+  });
+  const azureDevOpsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["azure-devops"],
+    validateSearch: searchParams(),
+    ...screenOptions("azure-devops", () => import("./screens/AzureDevOpsScreen")),
+  });
+  const bitbucketRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.bitbucket,
+    validateSearch: searchParams(),
+    ...screenOptions("bitbucket", () => import("./screens/BitbucketScreen")),
+  });
+  const gitlabRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.gitlab,
+    validateSearch: searchParams(),
+    ...screenOptions("gitlab", () => import("./screens/GitLabScreen")),
+  });
+  const crowdStrikeFalconRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["crowdstrike-falcon"],
+    validateSearch: searchParams(),
+    ...screenOptions("crowdstrike-falcon", () => import("./screens/CrowdStrikeFalconScreen")),
+  });
+  const microsoftDefenderEndpointRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["microsoft-defender-endpoint"],
+    validateSearch: searchParams(),
+    ...screenOptions("microsoft-defender-endpoint", () => import("./screens/MicrosoftDefenderEndpointScreen")),
+  });
+  const datadogRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.datadog,
+    validateSearch: searchParams(),
+    ...screenOptions("datadog", () => import("./screens/DatadogScreen")),
+  });
+  const knowBe4Route = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.knowbe4,
+    validateSearch: searchParams(),
+    ...screenOptions("knowbe4", () => import("./screens/KnowBe4Screen")),
+  });
+  const onePasswordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.onepassword,
+    validateSearch: searchParams(),
+    ...screenOptions("onepassword", () => import("./screens/OnePasswordScreen")),
+  });
+  const pagerDutyRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.pagerduty,
+    validateSearch: searchParams(),
+    ...screenOptions("pagerduty", () => import("./screens/PagerDutyScreen")),
+  });
+  const bamboohrRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.bamboohr,
+    validateSearch: searchParams(),
+    ...screenOptions("bamboohr", () => import("./screens/BambooHRScreen")),
+  });
+  const deelRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.deel,
+    validateSearch: searchParams(),
+    ...screenOptions("deel", () => import("./screens/DeelScreen")),
+  });
+  const jiraRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.jira,
+    validateSearch: searchParams(),
+    ...screenOptions("jira", () => import("./screens/JiraScreen")),
+  });
+  const linearRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.linear,
+    validateSearch: searchParams(),
+    ...screenOptions("linear", () => import("./screens/LinearScreen")),
+  });
+  const snykRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.snyk,
+    validateSearch: searchParams(),
+    ...screenOptions("snyk", () => import("./screens/SnykScreen")),
+  });
+  const peopleJoinsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["people-joins"],
+    validateSearch: searchParams(),
+    ...screenOptions("people-joins", () => import("./screens/PeopleJoinsScreen")),
+  });
+  const setupCheckRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["setup-check"],
+    validateSearch: searchParams("peek"),
+    ...screenOptions("setup-check", () => import("./screens/SetupCheckScreen")),
+  });
+  const migrationsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.migrations,
+    validateSearch: searchParams("new", "import"),
+    ...screenOptions("migrations", () => import("./screens/MigrationsScreen")),
+  });
+  const connectorsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.connectors,
+    validateSearch: searchParams("q", "status"),
+    ...screenOptions("connectors", () => import("./screens/ConnectorsScreen")),
+  });
+  const notificationsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.notifications,
+    validateSearch: searchParams("status", "after"),
+    ...screenOptions("notifications", () => import("./screens/NotificationsScreen")),
+  });
+  const testsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.tests,
+    validateSearch: searchParams("rule", "custom", "q", "provider", "status", "framework", "page", "peek", "tab"),
+    ...screenOptions("tests", () => import("./screens/TestsScreen")),
+  });
+  const prowlerScansRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["prowler-scans"],
+    validateSearch: searchParams("after", "page", "tab"),
+    ...screenOptions("prowler-scans", () => import("./screens/ProwlerScansScreen")),
+  });
+  const prowlerScanRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths["prowler-scans"]}/$scanId`,
+    validateSearch: searchParams(
+      "checkId",
+      "region",
+      "service",
+      "verdict",
+      "suppressed",
+      "controlId",
+      "after",
+      "finding",
+      "framework",
+      "suggestionStatus",
+      "suggestionsAfter",
+      "from",
+    ),
+    ...screenOptions("prowler-scans", () => import("./screens/ProwlerScanRecordScreen")),
+  });
+  const connectorCoverageRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["connector-coverage"],
+    validateSearch: searchParams("connector", "peek"),
+    ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
+  });
+  const processingActivitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["processing-activities"],
+    validateSearch: searchParams(
+      "q",
+      "role",
+      "status",
+      "reviewState",
+      "dpiaStatus",
+      "missingLegalBasis",
+      "missingRetention",
+      "before",
+      "page",
+      "peek",
+      "new",
+    ),
+    ...screenOptions("processing-activities", () => import("./screens/ProcessingActivitiesScreen")),
+  });
+  const processingActivityRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths["processing-activities"]}/$activityId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("processing-activities", () => import("./screens/ProcessingActivityRecordScreen")),
+  });
+  const dataSubjectRequestsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["data-subject-requests"],
+    validateSearch: searchParams(
+      "q",
+      "queueState",
+      "requestType",
+      "verificationStatus",
+      "outcome",
+      "before",
+      "peek",
+      "request",
+      "tab",
+      "new",
+    ),
+    ...screenOptions("data-subject-requests", () => import("./screens/DataSubjectRequestsScreen")),
+  });
+  const vulnerabilitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.vulnerabilities,
+    validateSearch: searchParams(
+      "q",
+      "status",
+      "severity",
+      "source",
+      "timeliness",
+      "scopeId",
+      "ownerMemberId",
+      "foundFrom",
+      "foundTo",
+      "sort",
+      "before",
+      "page",
+      "peek",
+    ),
+    ...screenOptions("vulnerabilities", () => import("./screens/VulnerabilitiesScreen")),
+  });
+  const vulnerabilityRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.vulnerabilities}/$vulnerabilityId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("vulnerabilities", () => import("./screens/VulnerabilityRecordScreen")),
+  });
+  const trustCenterRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["trust-center"],
+    validateSearch: searchParams("document", "status"),
+    ...screenOptions("trust-center", () => import("./screens/TrustCenterScreen")),
+  });
+  // Legacy moved paths: every bookmark and email link redirects with `replace: true`, preserving query params and hash.
+  const legacySetupCheckRoute = legacyRedirectRoute("/setup-check", viewPaths["setup-check"]);
+  const legacyMembersRoute = legacyRedirectRoute("/members", viewPaths.members);
+  const legacyApiTokensRoute = legacyRedirectRoute("/tokens", viewPaths["api-tokens"]);
+  const legacyNotificationsRoute = legacyRedirectRoute("/notifications", viewPaths.notifications);
+  const legacyProgramScopeRoute = legacyRedirectRoute("/program-scope", viewPaths["program-scope"]);
+  const legacyEvidenceRetentionRoute = legacyRedirectRoute("/evidence-retention", viewPaths["evidence-retention"]);
+  const legacyActivityRoute = legacyRedirectRoute("/activity", viewPaths.activity);
+  const legacyMigrationsRoute = legacyRedirectRoute("/migrations", viewPaths.migrations);
+  const legacyConnectorCoverageRoute = legacyRedirectRoute("/connector-coverage", viewPaths["connector-coverage"]);
+  const legacyProwlerScansRoute = legacyRedirectRoute("/prowler-scans", viewPaths["prowler-scans"]);
+  const legacyProwlerScanRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/prowler-scans/$scanId",
+    beforeLoad: ({ params, location }) => {
+      throw redirect({
+        href: `${viewPaths["prowler-scans"]}/${encodeURIComponent(params.scanId)}${location.searchStr}${hashSuffix(location.hash)}`,
+        replace: true,
+      });
+    },
+  });
+  const legacyDataSubjectRequestsRoute = legacyRedirectRoute("/data-subject-requests", viewPaths["data-subject-requests"]);
+  const legacyProcessingActivitiesRoute = legacyRedirectRoute("/processing-activities", viewPaths["processing-activities"]);
+  const legacyProcessingActivityRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/processing-activities/$activityId",
+    beforeLoad: ({ params, location }) => {
+      throw redirect({
+        href: `${viewPaths["processing-activities"]}/${encodeURIComponent(params.activityId)}${location.searchStr}${hashSuffix(location.hash)}`,
+        replace: true,
+      });
+    },
+  });
+  const legacyAuditEngagementsRoute = legacyRedirectRoute("/audit-engagements", viewPaths.engagements);
+  const legacyInternalAuditsRoute = legacyRedirectRoute("/internal-audits", viewPaths["internal-audits"]);
+  const legacyExternalFindingsRoute = legacyRedirectRoute("/external-findings", viewPaths.findings);
+
+  const publicTrustCenterRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: publicTrustCenterPath,
+    component: lazyRouteComponent(() => import("./screens/PublicTrustCenterScreen").catch((cause: unknown) => {
+      throw new Error("The public Trust Center could not be loaded", { cause });
+    })),
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: () => (
+      <LazyRoutePending>
+        <PublicTrustCenterPending />
+      </LazyRoutePending>
+    ),
+    errorComponent: PublicTrustCenterRouteError,
+  });
+  const unknownPathRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "$",
+    beforeLoad: ({ location }) => {
+      if (isKnownLegacyViewSearch(location.searchStr)) {
+        throw redirect({
+          href: `${hrefForViewSearch(location.searchStr)}${hashSuffix(location.hash)}`,
+          replace: true,
+        });
+      }
+    },
+    component: () => null,
+  });
+
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      homeRoute,
+      overviewRoute,
+      settingsRoute,
+      privacyRoute,
+      auditsRoute,
+      evidenceRoute,
+      evidenceRetentionRoute,
+      engagementsRoute,
+      findingsRoute,
+      internalAuditsRoute,
+      accessReviewsRoute,
+      controlsRoute,
+      controlRecordRoute,
+      programScopeRoute,
+      riskRegisterRoute,
+      incidentsRoute,
+      incidentDetailRoute,
+      applicabilityRoute,
+      policiesRoute,
+      policyRecordRoute,
+      assignedPoliciesRoute,
+      membersRoute,
+      apiTokensRoute,
+      activityRoute,
+      githubRoute,
+      myWorkRoute,
+      vendorsRoute,
+      changesRoute,
+      changeDetailRoute,
+      frameworksRoute,
+      iso27001IsmsRoute,
+      googleWorkspaceRoute,
+      googleCloudRoute,
+      slackRoute,
+      emailDomainsRoute,
+      azureRoute,
+      awsRoute,
+      entraRoute,
+      oktaRoute,
+      ripplingRoute,
+      jumpcloudRoute,
+      supabaseRoute,
+      vercelRoute,
+      cloudflareRoute,
+      netlifyRoute,
+      herokuRoute,
+      renderRoute,
+      digitaloceanRoute,
+      mongodbAtlasRoute,
+      intuneRoute,
+      jamfProRoute,
+      kandjiRoute,
+      azureDevOpsRoute,
+      bitbucketRoute,
+      gitlabRoute,
+      crowdStrikeFalconRoute,
+      microsoftDefenderEndpointRoute,
+      datadogRoute,
+      knowBe4Route,
+      onePasswordRoute,
+      pagerDutyRoute,
+      bamboohrRoute,
+      deelRoute,
+      jiraRoute,
+      linearRoute,
+      snykRoute,
+      peopleJoinsRoute,
+      setupCheckRoute,
+      migrationsRoute,
+      connectorsRoute,
+      notificationsRoute,
+      testsRoute,
+      prowlerScansRoute,
+      prowlerScanRecordRoute,
+      connectorCoverageRoute,
+      processingActivitiesRoute,
+      processingActivityRecordRoute,
+      dataSubjectRequestsRoute,
+      vulnerabilitiesRoute,
+      vulnerabilityRecordRoute,
+      trustCenterRoute,
+      legacySetupCheckRoute,
+      legacyMembersRoute,
+      legacyApiTokensRoute,
+      legacyNotificationsRoute,
+      legacyProgramScopeRoute,
+      legacyEvidenceRetentionRoute,
+      legacyActivityRoute,
+      legacyMigrationsRoute,
+      legacyConnectorCoverageRoute,
+      legacyProwlerScansRoute,
+      legacyProwlerScanRecordRoute,
+      legacyDataSubjectRequestsRoute,
+      legacyProcessingActivitiesRoute,
+      legacyProcessingActivityRecordRoute,
+      legacyAuditEngagementsRoute,
+      legacyInternalAuditsRoute,
+      legacyExternalFindingsRoute,
+      publicTrustCenterRoute,
+      unknownPathRoute,
+    ]),
+    context: { session: {} },
+    parseSearch: parseUrlSearch,
+    stringifySearch: stringifyUrlSearch,
+  });
+  const markRouteLoaded = (routeId: string) => {
+    loadedScreenRouteIds.add(routeId);
+    const route = router.routesById[routeId as keyof typeof router.routesById];
+    if (route && route.options.pendingMs === 0) {
+      route.options.pendingMs = undefined;
+      route.options.pendingMinMs = undefined;
+    }
+  };
+  for (const routeId of loadedScreenRouteIds) markRouteLoaded(routeId);
+  router.subscribe("onResolved", () => {
+    const lastMatch = router.state.matches[router.state.matches.length - 1];
+    if (lastMatch && lastMatch.status === "success") {
+      markRouteLoaded(lastMatch.routeId);
+    }
+  });
+  installWorkspaceScrollRestoration(router);
+  // Settings opens over the page the person was on: note that page before the router leaves it.
+  router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation }) => {
+    notePageBehindNavigation(fromLocation, toLocation);
+  });
+  return router;
+}
+
+export type WorkspaceRouter = ReturnType<typeof createWorkspaceRouter>;
+
+/**
+ * Keeps the routes' access check on the session the shell verified. Routes check it on their
+ * next navigation; the shell itself withholds a restricted view as soon as the session changes.
+ */
+export function useRouteSessionAccess(access: WorkspaceAccess | undefined) {
+  const router = useRouter();
+  useEffect(() => {
+    router.options.context.session.access = access;
+  }, [access, router]);
+}
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: WorkspaceRouter;
+  }
+}

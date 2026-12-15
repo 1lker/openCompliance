@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE: /run/secrets/entra_client_certificate
+    secrets:
+      - entra_client_certificate
+
+secrets:
+  entra_client_certificate:
+    file: "${OPEN_COMPLIANCE_ENTRA_CLIENT_CERTIFICATE_FILE:?Set the host path to the Microsoft Entra ID client certificate PEM file}"

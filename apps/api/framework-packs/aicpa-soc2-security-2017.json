@@ -1,0 +1,301 @@
+{
+  "formatVersion": 1,
+  "framework": "aicpa-soc2-security",
+  "name": "SOC 2 Security (Common Criteria)",
+  "edition": "2017",
+  "legacyFramework": "soc2",
+  "sourceNote": "Identifiers follow the Common Criteria CC1.1 to CC9.2 of the AICPA 2017 Trust Services Criteria. Consult the official source for the requirement wording.",
+  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA.",
+  "requirements": [
+    {
+      "identifier": "CC1",
+      "title": "Control environment"
+    },
+    {
+      "identifier": "CC1.1",
+      "title": "Integrity and ethical values",
+      "parent": "CC1"
+    },
+    {
+      "identifier": "CC1.2",
+      "title": "Independent oversight by the governing body",
+      "parent": "CC1"
+    },
+    {
+      "identifier": "CC1.3",
+      "title": "Structure, reporting lines and authority",
+      "parent": "CC1"
+    },
+    {
+      "identifier": "CC1.4",
+      "title": "Competent people",
+      "parent": "CC1"
+    },
+    {
+      "identifier": "CC1.5",
+      "title": "Accountability for internal control",
+      "parent": "CC1"
+    },
+    {
+      "identifier": "CC2",
+      "title": "Communication and information"
+    },
+    {
+      "identifier": "CC2.1",
+      "title": "Relevant, quality information",
+      "parent": "CC2"
+    },
+    {
+      "identifier": "CC2.2",
+      "title": "Internal communication",
+      "parent": "CC2"
+    },
+    {
+      "identifier": "CC2.3",
+      "title": "External communication",
+      "parent": "CC2"
+    },
+    {
+      "identifier": "CC3",
+      "title": "Risk assessment"
+    },
+    {
+      "identifier": "CC3.1",
+      "title": "Clear objectives",
+      "parent": "CC3"
+    },
+    {
+      "identifier": "CC3.2",
+      "title": "Risk identification and analysis",
+      "parent": "CC3"
+    },
+    {
+      "identifier": "CC3.3",
+      "title": "Fraud risk",
+      "parent": "CC3"
+    },
+    {
+      "identifier": "CC3.4",
+      "title": "Assessing significant change",
+      "parent": "CC3"
+    },
+    {
+      "identifier": "CC4",
+      "title": "Monitoring activities"
+    },
+    {
+      "identifier": "CC4.1",
+      "title": "Ongoing and separate evaluations",
+      "parent": "CC4"
+    },
+    {
+      "identifier": "CC4.2",
+      "title": "Communicating deficiencies",
+      "parent": "CC4"
+    },
+    {
+      "identifier": "CC5",
+      "title": "Control activities"
+    },
+    {
+      "identifier": "CC5.1",
+      "title": "Selecting control activities",
+      "parent": "CC5"
+    },
+    {
+      "identifier": "CC5.2",
+      "title": "General technology controls",
+      "parent": "CC5"
+    },
+    {
+      "identifier": "CC5.3",
+      "title": "Policies and procedures in practice",
+      "parent": "CC5"
+    },
+    {
+      "identifier": "CC6",
+      "title": "Logical and physical access"
+    },
+    {
+      "identifier": "CC6.1",
+      "title": "Logical access protection",
+      "parent": "CC6"
+    },
+    {
+      "identifier": "CC6.2",
+      "title": "Registering and authorising users",
+      "parent": "CC6"
+    },
+    {
+      "identifier": "CC6.3",
+      "title": "Changing and removing access",
+      "parent": "CC6"
+    },
+    {
+      "identifier": "CC6.4",
+      "title": "Physical access restriction",
+      "parent": "CC6"
+    },
+    {
+      "identifier": "CC6.5",
+      "title": "Disposal of assets and data",
+      "parent": "CC6"
+    },
+    {
+      "identifier": "CC6.6",
+      "title": "Protection at system boundaries",
+      "parent": "CC6"
+    },
+    {
+      "identifier": "CC6.7",
+      "title": "Protecting data in transit and movement",
+      "parent": "CC6"
+    },
+    {
+      "identifier": "CC6.8",
+      "title": "Preventing unauthorised software",
+      "parent": "CC6"
+    },
+    {
+      "identifier": "CC7",
+      "title": "System operations"
+    },
+    {
+      "identifier": "CC7.1",
+      "title": "Detecting configuration changes and vulnerabilities",
+      "parent": "CC7"
+    },
+    {
+      "identifier": "CC7.2",
+      "title": "Monitoring for anomalies",
+      "parent": "CC7"
+    },
+    {
+      "identifier": "CC7.3",
+      "title": "Evaluating security events",
+      "parent": "CC7"
+    },
+    {
+      "identifier": "CC7.4",
+      "title": "Responding to incidents",
+      "parent": "CC7"
+    },
+    {
+      "identifier": "CC7.5",
+      "title": "Recovering from incidents",
+      "parent": "CC7"
+    },
+    {
+      "identifier": "CC8",
+      "title": "Change management"
+    },
+    {
+      "identifier": "CC8.1",
+      "title": "Authorising and testing changes",
+      "parent": "CC8"
+    },
+    {
+      "identifier": "CC9",
+      "title": "Risk mitigation"
+    },
+    {
+      "identifier": "CC9.1",
+      "title": "Business disruption risk",
+      "parent": "CC9"
+    },
+    {
+      "identifier": "CC9.2",
+      "title": "Vendor and partner risk",
+      "parent": "CC9"
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "information-security-policy",
+      "title": "Information security policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC5.3",
+        "CC2.2"
+      ],
+      "starterControl": "security-policy"
+    },
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC3.1",
+        "CC3.2",
+        "CC3.3",
+        "CC3.4",
+        "CC5.1",
+        "CC9.1"
+      ],
+      "starterControl": "risk-management-policy"
+    },
+    {
+      "policy": "access-control-policy",
+      "title": "Access control policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC6.1",
+        "CC6.2",
+        "CC6.3"
+      ],
+      "starterControl": "access-control-rules"
+    },
+    {
+      "policy": "change-management-policy",
+      "title": "Change management policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC8.1",
+        "CC5.2",
+        "CC6.8",
+        "CC7.1"
+      ],
+      "starterControl": "change-management-policy"
+    },
+    {
+      "policy": "logging-and-monitoring-policy",
+      "title": "Logging and monitoring policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC7.2"
+      ],
+      "starterControl": "logging-and-monitoring-policy"
+    },
+    {
+      "policy": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC7.5",
+        "CC9.1"
+      ],
+      "starterControl": "business-continuity-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC7.3",
+        "CC7.4",
+        "CC7.5",
+        "CC2.3"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "need": "expected_by_auditors",
+      "requirements": [
+        "CC9.2"
+      ],
+      "starterControl": "supplier-security-policy"
+    }
+  ]
+}

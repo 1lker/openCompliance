@@ -1,0 +1,471 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import { POLICY_OWNER_FILTER_MAX } from "../src/shared/limits";
+import { person } from "./support/people";
+
+type Policy = components["schemas"]["PolicySummary"];
+type Revision = components["schemas"]["PolicyRevision"];
+
+const actor = { workspaceId: "northwind", memberId: "marcus-lee", role: "operator" } satisfies WorkspaceAccess;
+const priya = person("priya-shah", "Priya Shah");
+const marcus = person(actor.memberId, "Marcus Lee");
+
+const inForcePolicy: Policy = {
+  id: "49",
+  title: "Change management policy",
+  currentRevision: 1,
+  currentState: "in_force",
+  latestPublishedRevision: 1,
+  lastPublishedAt: "2026-11-02T09:12:21Z",
+  createdAt: "2026-11-02T08:31:12Z",
+  createdByMemberId: "priya-shah",
+  createdBy: priya,
+  ownerMemberId: "priya-shah",
+  owner: priya,
+  reviewIntervalMonths: 12,
+  inForceRevision: 1,
+  effectiveFrom: "2026-11-02",
+  nextReviewOn: null,
+  reviewDue: false,
+  retiredAt: null,
+};
+
+const inReviewPolicy: Policy = {
+  ...inForcePolicy,
+  id: "50",
+  title: "Deployment access policy",
+  currentRevision: 2,
+  currentState: "in_review",
+  inForceRevision: 1,
+  nextReviewOn: "2027-11-02",
+};
+
+const draftPolicy: Policy = {
+  ...inForcePolicy,
+  id: "51",
+  title: "Incident response policy",
+  currentRevision: 1,
+  currentState: "draft",
+  latestPublishedRevision: null,
+  lastPublishedAt: null,
+  inForceRevision: null,
+  effectiveFrom: null,
+  nextReviewOn: null,
+};
+
+const overduePolicy: Policy = {
+  ...inForcePolicy,
+  id: "52",
+  title: "Acceptable use policy",
+  nextReviewOn: "2026-11-28",
+  reviewDue: true,
+};
+
+const draftRevision: Revision = {
+  policyId: draftPolicy.id,
+  revision: 1,
+  title: draftPolicy.title,
+  state: "draft",
+  change: null,
+  content: "Every security incident is reported and triaged.",
+  createdAt: draftPolicy.createdAt,
+  createdByMemberId: actor.memberId,
+  createdBy: marcus,
+  submission: null,
+  review: null,
+  publication: null,
+};
+
+async function fixture(page: Page, policies: Policy[] = [draftPolicy, inReviewPolicy, inForcePolicy]) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, policies, nextBefore: null } }));
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], notAdopted: [], nextAfter: null } }));
+  await page.route("**/api/program/policies/templates", (route) =>
+    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] } }));
+  await page.route("**/api/starter-controls", (route) =>
+    route.fulfill({
+      json: {
+        access: actor,
+        version: 2,
+        name: "Starter controls",
+        note: "Starter note.",
+        packs: [],
+        entries: [],
+        mappingUpdates: [],
+      },
+    }));
+  await page.route(`**/api/program/policies/${draftPolicy.id}`, (route) =>
+    route.fulfill({
+      json: {
+        access: actor,
+        policy: draftPolicy,
+        currentRevision: draftRevision,
+        lastPublishedRevision: null,
+        inForceRevision: null,
+      },
+    }));
+  await page.route(`**/api/program/policies/${draftPolicy.id}/controls`, (route) =>
+    route.fulfill({ json: { access: actor, links: [], nextBefore: null } }));
+  await page.route(/\/api\/program\/policies\/51\/revisions\/\d+\/acknowledgements/, (route) =>
+    route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
+  await page.goto("/?view=policies");
+}
+
+function policiesTable(page: Page) {
+  return page.getByRole("table", { name: "Policies", exact: true });
+}
+
+test("All policies shows state and in-force revision once per row", async ({ page }) => {
+  await fixture(page, [overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy]);
+  const table = policiesTable(page);
+
+  const inForceRow = table.getByRole("row").filter({ hasText: inForcePolicy.title });
+  await expect(inForceRow.getByText(/In force/i)).toHaveCount(1);
+  await expect(inForceRow.getByText(/Revision 1/i)).toHaveCount(1);
+
+  const inReviewRow = table.getByRole("row").filter({ hasText: inReviewPolicy.title });
+  await expect(inReviewRow.getByText(/In review/i)).toHaveCount(1);
+  await expect(inReviewRow.getByText(/Revision 2/i)).toHaveCount(1);
+  await expect(inReviewRow.getByText(/Revision 1/i)).toHaveCount(1);
+
+  const draftRow = table.getByRole("row").filter({ hasText: draftPolicy.title });
+  await expect(draftRow.getByText(/Draft/i)).toHaveCount(1);
+  await expect(draftRow.getByText(/Nothing in force/i)).toHaveCount(1);
+  await expect(draftRow).not.toContainText(/in force\s+in force/i);
+
+  // An overdue review reads on the row's muted line with its date.
+  const overdueRow = table.getByRole("row").filter({ hasText: overduePolicy.title });
+  await expect(overdueRow).toContainText("Overdue · due 28 Nov 2026");
+  await expect(overdueRow.locator('time[datetime="2026-11-28"]')).toBeVisible();
+});
+
+test("wide All policies rows keep the owner and in-force revision inside the policy cell so the title has the room", async ({ page }) => {
+  await fixture(page);
+  const table = policiesTable(page);
+  const headers = (await table.getByRole("columnheader").allInnerTexts()).map((text) => text.trim());
+  expect(headers).not.toContain("Owner");
+  expect(headers).not.toContain("In force");
+
+  const inReviewRow = table.getByRole("row").filter({ hasText: inReviewPolicy.title });
+  const trigger = inReviewRow.getByRole("link", { name: inReviewPolicy.title, exact: true });
+  await expect(trigger).toHaveAccessibleDescription(/Priya Shah/);
+  await expect(trigger).toHaveAccessibleDescription(/Revision 1 in force/);
+});
+
+// Folded both < 640 px stacked policy row checks (state/revision deduplication, aria-describedby, trigger click, body tap) into one untagged chromium-1440 test.
+test("stacked All policies rows name each state and in-force revision once and open the record", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await fixture(page);
+  const table = policiesTable(page);
+
+  const draftRow = table.getByRole("row").filter({ hasText: draftPolicy.title });
+  await expect(draftRow.getByText(/Draft/i)).toHaveCount(1);
+  await expect(draftRow.getByText(/Nothing in force/i)).toHaveCount(1);
+
+  const inForceRow = table.getByRole("row").filter({ hasText: inForcePolicy.title });
+  await expect(inForceRow.getByText(/In force/i)).toHaveCount(1);
+  await expect(inForceRow.getByText(/Revision 1/i)).toHaveCount(1);
+
+  const inReviewRow = table.getByRole("row").filter({ hasText: inReviewPolicy.title });
+  await expect(inReviewRow.getByText(/In review/i)).toHaveCount(1);
+  await expect(inReviewRow.getByText(/Revision 2/i)).toHaveCount(1);
+  await expect(inReviewRow.getByText(/Revision 1/i)).toHaveCount(1);
+
+  // Folded aria-describedby metadata description assertions on stacked rows.
+  const inReviewTrigger = inReviewRow.getByRole("link", { name: inReviewPolicy.title, exact: true });
+  await expect(inReviewTrigger).toHaveAttribute("aria-describedby", /.+/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/In review/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/Revision 2/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/Next review/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/Priya Shah/);
+  await expect(inReviewTrigger).toHaveAccessibleDescription(/Revision 1 in force/);
+
+  const trigger = draftRow.getByRole("link", { name: draftPolicy.title, exact: true });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  await expect(page.getByRole("navigation", { name: "Policy navigation" })).toContainText(draftPolicy.title);
+  await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
+});
+
+test("policy row triggers disable while the next page of policies is loading", async ({ page }) => {
+  let releaseOlder!: () => void;
+  const olderHeld = new Promise<void>((resolve) => { releaseOlder = resolve; });
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === draftPolicy.id) {
+      await olderHeld;
+      return route.fulfill({ json: { access: actor, policies: [inForcePolicy], nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: actor, policies: [draftPolicy], nextBefore: draftPolicy.id } });
+  });
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], notAdopted: [], nextAfter: null } }));
+  await page.route("**/api/program/policies/templates", (route) =>
+    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] } }));
+  await page.route("**/api/starter-controls", (route) =>
+    route.fulfill({
+      json: {
+        access: actor,
+        version: 2,
+        name: "Starter controls",
+        note: "Starter note.",
+        packs: [],
+        entries: [],
+        mappingUpdates: [],
+      },
+    }));
+
+  await page.goto("/?view=policies");
+  const table = policiesTable(page);
+  const trigger = table.getByRole("link", { name: draftPolicy.title, exact: true });
+  await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
+
+  try {
+    await page.getByRole("navigation", { name: "Policy pages" }).getByRole("button", { name: /next/i }).click();
+    await expect(trigger).toHaveAttribute("aria-disabled", "true");
+  } finally {
+    releaseOlder();
+  }
+
+  // Once the next page is in, its row triggers are enabled again, and so are the first page's on the way back.
+  const nextTrigger = table.getByRole("link", { name: inForcePolicy.title, exact: true });
+  await expect(nextTrigger).toBeVisible();
+  await expect(nextTrigger).not.toHaveAttribute("aria-disabled", "true");
+  await expect(trigger).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Policy pages" }).getByRole("button", { name: /previous/i }).click();
+  await expect(trigger).toBeVisible();
+  await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("a policy filter chosen on a later page starts the list again on page 1, and a reload keeps the filter and the page", async ({ page }) => {
+  await fixture(page);
+  const encryptionPolicy: Policy = { ...inForcePolicy, id: "60", title: "Encryption policy" };
+  const reads: Array<{ state: string | null; before: string | null }> = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const state = params.get("state");
+    const before = params.get("before");
+    reads.push({ state, before });
+    const [newest, oldest] = state === "in_force" ? [encryptionPolicy, inForcePolicy] : [draftPolicy, inReviewPolicy];
+    return route.fulfill({ json: before
+      ? { access: actor, policies: [oldest], nextBefore: null }
+      : { access: actor, policies: [newest], nextBefore: newest.id } });
+  });
+
+  await page.goto("/policies?page=2");
+  const table = policiesTable(page);
+  const pages = page.getByRole("navigation", { name: "Policy pages" });
+  await expect(table.getByRole("link", { name: inReviewPolicy.title, exact: true })).toBeVisible();
+
+  const stateTrigger = page.getByRole("combobox", { name: "State" });
+  await stateTrigger.click();
+  await page.getByRole("option", { name: "In force" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/[?&]state=in_force(?:&|$)/);
+  await expect(page).not.toHaveURL(/[?&]page=/);
+  await expect(table.getByRole("link", { name: encryptionPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: inReviewPolicy.title, exact: true })).toHaveCount(0);
+
+  await pages.getByRole("button", { name: /next/i }).click();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]page=2(?:&|$)/);
+  await expect(page).toHaveURL(/[?&]state=in_force(?:&|$)/);
+
+  reads.length = 0;
+  await page.reload();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: encryptionPolicy.title, exact: true })).toHaveCount(0);
+  await expect(stateTrigger).toContainText("In force");
+  expect(reads.filter(({ state }) => state !== null)).toEqual([
+    { state: "in_force", before: null },
+    { state: "in_force", before: encryptionPolicy.id },
+  ]);
+});
+
+test("an owner the link names that the workspace does not list is not shown as a member ID", async ({ page }) => {
+  await fixture(page);
+  const unlisted = "zz-anything";
+  const requested: string[] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    requested.push(new URL(route.request().url()).searchParams.get("owner") ?? "");
+    return route.fulfill({ json: { access: actor, policies: [inForcePolicy], nextBefore: null, owners: [priya] } });
+  });
+
+  await page.goto(`/policies?owner=${unlisted}`);
+  await expect(policiesTable(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  const ownerTrigger = page.getByRole("combobox", { name: "Owner" });
+  await expect(ownerTrigger).toBeVisible();
+  await expect(ownerTrigger).not.toContainText(unlisted);
+  expect(requested).toContain(unlisted);
+});
+
+test("a link that names more owners than the server takes keeps the first ones", async ({ page }) => {
+  await fixture(page);
+  const owners = Array.from({ length: POLICY_OWNER_FILTER_MAX + 2 }, (_, index) => `member-${String(index + 1).padStart(2, "0")}`);
+  const requested: string[][] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    requested.push((new URL(route.request().url()).searchParams.get("owner") ?? "").split(",").filter(Boolean));
+    return route.fulfill({ json: { access: actor, policies: [inForcePolicy], nextBefore: null, owners: [priya] } });
+  });
+
+  await page.goto(`/policies?${owners.map((owner) => `owner=${owner}`).join("&")}`);
+  await expect(policiesTable(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  // The list also reads without a filter, for the workspace's owners; every read that names owners names the first ones.
+  const narrowed = requested.filter((read) => read.length > 0);
+  expect(narrowed.length).toBeGreaterThan(0);
+  for (const read of narrowed) expect(read).toEqual(owners.slice(0, POLICY_OWNER_FILTER_MAX));
+});
+
+test("a policy search survives opening a policy, going Back and a reload", async ({ page }) => {
+  await fixture(page);
+  const searches: string[] = [];
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    searches.push(q);
+    const policies = q ? [draftPolicy] : [draftPolicy, inReviewPolicy, inForcePolicy];
+    return route.fulfill({ json: { access: actor, policies, nextBefore: null } });
+  });
+  const table = policiesTable(page);
+  await expect(table).toContainText(inForcePolicy.title);
+
+  await page.getByRole("searchbox", { name: "Search policies" }).fill("incident");
+  await expect(page).toHaveURL(/[?&]q=incident(?:&|$)/);
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  await table.getByRole("link", { name: draftPolicy.title, exact: true }).click();
+  await page.getByRole("dialog", { name: draftPolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page.getByRole("heading", { name: draftPolicy.title })).toBeVisible();
+
+  const beforeBack = searches.length;
+  await page.goBack();
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
+  await expect(table.getByRole("link", { name: draftPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  await expect.poll(() => searches.slice(beforeBack)).toContain("incident");
+
+  await page.reload();
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
+  await expect(table.getByRole("link", { name: draftPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]q=incident(?:&|$)/);
+
+  // The record page's own way back shows the same list as the browser's Back does.
+  const way = page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true });
+  await table.getByRole("link", { name: draftPolicy.title, exact: true }).click();
+  await page.getByRole("dialog", { name: draftPolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(way).toHaveAttribute("href", "/policies?q=incident");
+  await way.click();
+  await expect(page).toHaveURL(/[?&]q=incident(?:&|$)/);
+  await expect(page.getByRole("searchbox", { name: "Search policies" })).toHaveValue("incident");
+  await expect(table.getByRole("link", { name: draftPolicy.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: inForcePolicy.title, exact: true })).toHaveCount(0);
+
+  // A policy that is gone says so and offers the same way back.
+  await page.route(`**/api/program/policies/${draftPolicy.id}`, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await table.getByRole("link", { name: draftPolicy.title, exact: true }).click();
+  await page.getByRole("dialog", { name: draftPolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Policy not found", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies?q=incident");
+});
+
+test("a member without policy management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {
+  const approver: WorkspaceAccess = {
+    workspaceId: "northwind",
+    memberId: "elena-rossi",
+    role: "operator",
+    capabilities: [{ capability: "approval", reach: "workspace" }],
+  };
+  await page.route("**/api/session", (route) => route.fulfill({ json: approver }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: approver, policies: [draftPolicy, inForcePolicy], nextBefore: null } }));
+
+  await page.goto("/?view=policies");
+  const table = policiesTable(page);
+  await expect(table).toContainText(inForcePolicy.title);
+  await expect(table.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
+});
+
+test("register filters show selected labels and keep workspace-wide owner options across empty search", async ({ page }) => {
+  const dana = person("dana-okafor", "Dana Okafor");
+  const requestedUrls: string[] = [];
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    requestedUrls.push(url.search);
+    const q = url.searchParams.get("q") ?? "";
+    const state = url.searchParams.get("state") ?? "";
+    const owner = url.searchParams.get("owner") ?? "";
+    const review = url.searchParams.get("review") ?? "";
+    const all = [overduePolicy, draftPolicy, inReviewPolicy, inForcePolicy];
+    const filtered = q
+      ? []
+      : all.filter((item) => {
+        if (state && !state.split(",").includes(item.currentState)) return false;
+        if (owner && !owner.split(",").includes(item.ownerMemberId)) return false;
+        if (review === "overdue" && !item.reviewDue) return false;
+        return true;
+      });
+    // Server returns workspace-wide owners including Dana Okafor even when Dana's policies are on page 2 or filtered out.
+    return route.fulfill({
+      json: {
+        access: actor,
+        policies: filtered,
+        nextBefore: null,
+        owners: [priya, dana],
+      },
+    });
+  });
+  await page.route(/\/api\/program\/policies\/required(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, required: [], notAdopted: [], nextAfter: null } }));
+  await page.route("**/api/program/policies/templates", (route) =>
+    route.fulfill({ json: { access: actor, licenceNote: "Licence.", sourceNote: "Sources.", templates: [] } }));
+  await page.route("**/api/starter-controls", (route) =>
+    route.fulfill({
+      json: {
+        access: actor,
+        version: 2,
+        name: "Starter controls",
+        note: "Starter note.",
+        packs: [],
+        entries: [],
+        mappingUpdates: [],
+      },
+    }));
+
+  // Direct empty-search URL still offers the Owner filter with workspace-wide owners.
+  await page.goto("/policies?q=nonexistent");
+  await expect(page.getByRole("heading", { name: "No policies match" })).toBeVisible();
+  const ownerTrigger = page.getByRole("combobox", { name: "Owner" });
+  await expect(ownerTrigger).toBeVisible();
+  await ownerTrigger.click();
+  await expect(page.getByRole("option", { name: "Dana Okafor" })).toBeVisible();
+  await page.getByRole("option", { name: "Dana Okafor" }).click();
+  await page.keyboard.press("Escape");
+  await expect(ownerTrigger).toContainText("Dana Okafor");
+  await expect(ownerTrigger).not.toContainText("1 selected");
+
+  // Clear filters and select State = In force and Next review = Overdue: pills show readable labels.
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  const stateTrigger = page.getByRole("combobox", { name: "State" });
+  await stateTrigger.click();
+  await page.getByRole("option", { name: "In force" }).click();
+  await page.keyboard.press("Escape");
+  await expect(stateTrigger).toContainText("In force");
+  await expect(stateTrigger).not.toContainText("1 selected");
+
+  const reviewTrigger = page.getByRole("combobox", { name: "Next review" });
+  await reviewTrigger.click();
+  await page.getByRole("option", { name: "Overdue" }).click();
+  await page.keyboard.press("Escape");
+  await expect(reviewTrigger).toContainText("Overdue");
+  await expect(reviewTrigger).not.toContainText("1 selected");
+  expect(requestedUrls.some((qs) => qs.includes("state=in_force") && qs.includes("review=overdue"))).toBe(true);
+});

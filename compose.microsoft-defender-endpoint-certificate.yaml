@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE: /run/secrets/microsoft_defender_endpoint_client_certificate
+    secrets:
+      - microsoft_defender_endpoint_client_certificate
+
+secrets:
+  microsoft_defender_endpoint_client_certificate:
+    file: "${OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE:?Set the host path to the Microsoft Defender for Endpoint client certificate PEM file}"

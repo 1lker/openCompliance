@@ -1,0 +1,397 @@
+import { Link } from "@astryxdesign/core/Link";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
+import { useIsCompact } from "../ui/breakpoints";
+import { DateText } from "../ui/DateText";
+import { InlineFacts, ItemLines, MachineText, RegisterTable, TightStack } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { truncateMiddle } from "../ui/truncate";
+import { WrittenText } from "../ui/WrittenText";
+import {
+  entityTypeLabel,
+  formatDetailText,
+  formatFrameworkText,
+  frameworkMarkId,
+  isFileContentLink,
+  reasonCodeLabel,
+  sourcePlatformLabels,
+  targetRecordHref,
+} from "./labels";
+import type {
+  MigrationFindingItem,
+  MigrationPreviewPreservedItem,
+  MigrationSourceLink,
+  MigrationUnresolvedItem,
+  SourcePlatform,
+} from "./transport";
+
+function MarkedTitle({
+  entityType,
+  frameworkKey,
+  label,
+  href,
+}: {
+  entityType: string;
+  frameworkKey: string | null | undefined;
+  label: string;
+  href?: string;
+}) {
+  const formatted = formatFrameworkText(label);
+  const content = href
+    ? <Link href={href} hasUnderline>{formatted}</Link>
+    : <WrittenText weight="semibold">{formatted}</WrittenText>;
+  const markId = frameworkMarkId(entityType, frameworkKey);
+  return markId ? <Mark kind="framework" id={markId} size="md">{content}</Mark> : content;
+}
+
+type FindingRow = (MigrationFindingItem | MigrationUnresolvedItem) & { rowKey: string };
+
+function normalizeSentence(value: string): string {
+  return value.trim().replace(/\.+$/, "").toLowerCase();
+}
+
+/** Shows the reason label once, appending `detail` only when it adds a fact the label does not carry. */
+export function findingReasonText(item: Pick<MigrationFindingItem, "reasonCode" | "detail">): string {
+  const summary = reasonCodeLabel(item.reasonCode);
+  const detail = formatDetailText(item.detail.trim());
+  if (!detail) return summary;
+  const normSummary = normalizeSentence(summary);
+  const normDetail = normalizeSentence(detail);
+  if (!normDetail || normDetail === normSummary) return summary;
+  if (normDetail.startsWith(normSummary)) return detail;
+  return `${summary}. ${detail}`;
+}
+
+/** Responsive table for preview finding buckets and report unresolved items (<= 3 layers per entry, zero copy buttons). */
+export function FindingsTable({
+  items,
+  ariaLabel,
+  showCategory = false,
+  isBusy = false,
+  pagination,
+}: {
+  items: readonly (MigrationFindingItem | MigrationUnresolvedItem)[];
+  ariaLabel: string;
+  showCategory?: boolean;
+  isBusy?: boolean;
+  pagination?: ReactNode;
+}) {
+  const wide = !useIsCompact();
+  const showSourceIdColumn = !showCategory || wide;
+  const rows: FindingRow[] = items.map((item, index) => ({
+    ...item,
+    rowKey: "id" in item ? item.id : `${item.category}:${item.sourceEntityType}:${item.sourceId}:${item.reasonCode}:${index}`,
+  }));
+
+  const narrowColumns: TableColumn<FindingRow>[] = [
+    {
+      key: "finding",
+      header: "Item",
+      width: proportional(1),
+      renderCell: (item) => {
+        const title = item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType);
+        return (
+          <ItemLines>
+            <MarkedTitle entityType={item.sourceEntityType} frameworkKey={item.frameworkKey} label={title} />
+            {showCategory ? (
+              <LifecycleText
+                kind="migration_finding"
+                state={item.category}
+                detail={item.governingDate
+                  ? <>{entityTypeLabel(item.sourceEntityType)} · <DateText value={item.governingDate} /></>
+                  : entityTypeLabel(item.sourceEntityType)}
+              />
+            ) : (
+              <InlineFacts
+                items={[
+                  entityTypeLabel(item.sourceEntityType),
+                  item.governingDate
+                    ? <DateText key="date" value={item.governingDate} />
+                    : <MachineText key="id" type="supporting" color="secondary">{truncateMiddle(item.sourceId)}</MachineText>,
+                ]}
+              />
+            )}
+            <WrittenText type="supporting" color="secondary">{findingReasonText(item)}</WrittenText>
+          </ItemLines>
+        );
+      },
+    },
+  ];
+
+  const columns: TableColumn<FindingRow>[] = [
+    {
+      key: "item",
+      header: "Item",
+      width: proportional(2),
+      renderCell: (item) => {
+        const title = item.sourceLabel.trim() || entityTypeLabel(item.sourceEntityType);
+        return (
+          <ItemLines>
+            <MarkedTitle entityType={item.sourceEntityType} frameworkKey={item.frameworkKey} label={title} />
+            <InlineFacts
+              items={[
+                entityTypeLabel(item.sourceEntityType),
+                item.governingDate && <DateText key="date" value={item.governingDate} />,
+                !showSourceIdColumn && (
+                  <MachineText key="id" type="supporting" color="secondary">{truncateMiddle(item.sourceId)}</MachineText>
+                ),
+              ]}
+            />
+          </ItemLines>
+        );
+      },
+    },
+    ...(showCategory ? [{
+      key: "category",
+      header: "Category",
+      width: pixel(152),
+      renderCell: (item: FindingRow) => <LifecycleText kind="migration_finding" state={item.category} />,
+    }] : []),
+    ...(showSourceIdColumn ? [{
+      key: "sourceId",
+      header: "Source ID",
+      width: pixel(156),
+      renderCell: (item: FindingRow) => <MachineText>{truncateMiddle(item.sourceId)}</MachineText>,
+    }] : []),
+    {
+      key: "reason",
+      header: "Reason",
+      width: proportional(3),
+      renderCell: (item) => <WrittenText>{findingReasonText(item)}</WrittenText>,
+    },
+  ];
+
+  return (
+    <RegisterTable
+      kind="records"
+      aria-label={ariaLabel}
+      aria-busy={isBusy || undefined}
+      data={rows}
+      idKey="rowKey"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={pagination}
+    />
+  );
+}
+
+type PreservedRow = MigrationPreviewPreservedItem & { rowKey: string };
+
+/** Responsive table of records that survive migration during rehearsal preview (<= 3 layers stacked, zero copy buttons). */
+export function PreservedRecordsTable({ items }: { items: readonly MigrationPreviewPreservedItem[] }) {
+  const rows: PreservedRow[] = items.map((item, index) => ({
+    ...item,
+    rowKey: `${item.sourceEntityType}:${item.sourceId}:${item.sourceVersion ?? ""}:${item.targetEntityType}:${index}`,
+  }));
+
+  const narrowColumns: TableColumn<PreservedRow>[] = [
+    {
+      key: "record",
+      header: "Record",
+      width: proportional(1),
+      renderCell: (item) => (
+        <ItemLines>
+          <MarkedTitle entityType={item.targetEntityType} frameworkKey={item.frameworkKey} label={item.label} />
+          <InlineFacts
+            items={[
+              entityTypeLabel(item.targetEntityType),
+              item.sourceCode && <MachineText key="code" type="supporting" color="secondary">{item.sourceCode}</MachineText>,
+              item.governingDate && <DateText key="date" value={item.governingDate} />,
+              !item.sourceCode && !item.governingDate && (
+                <MachineText key="id" type="supporting" color="secondary">{truncateMiddle(item.sourceId)}</MachineText>
+              ),
+            ]}
+          />
+          <LifecycleText
+            kind="migration_action"
+            state={item.action}
+            detail={item.detail ? formatDetailText(item.detail) : undefined}
+          />
+        </ItemLines>
+      ),
+    },
+  ];
+
+  const columns: TableColumn<PreservedRow>[] = [
+    {
+      key: "record",
+      header: "Record",
+      width: proportional(2),
+      renderCell: (item) => (
+        <ItemLines>
+          <MarkedTitle entityType={item.targetEntityType} frameworkKey={item.frameworkKey} label={item.label} />
+          <InlineFacts
+            items={[
+              entityTypeLabel(item.targetEntityType),
+              item.sourceCode && <MachineText key="code" type="supporting" color="secondary">{item.sourceCode}</MachineText>,
+              item.governingDate && <DateText key="date" value={item.governingDate} />,
+            ]}
+          />
+        </ItemLines>
+      ),
+    },
+    {
+      key: "sourceId",
+      header: "Source ID",
+      width: pixel(156),
+      renderCell: (item) => (
+        <TightStack>
+          <MachineText>{truncateMiddle(item.sourceId)}</MachineText>
+          {item.sourceVersion && <Text type="supporting" color="secondary">Source v{item.sourceVersion}</Text>}
+        </TightStack>
+      ),
+    },
+    {
+      key: "action",
+      header: "Action",
+      width: pixel(132),
+      renderCell: (item) => <LifecycleText kind="migration_action" state={item.action} />,
+    },
+    {
+      key: "notes",
+      header: "Details",
+      width: proportional(2),
+      renderCell: (item) => (
+        item.detail
+          ? <WrittenText>{formatDetailText(item.detail)}</WrittenText>
+          : <Text color="secondary">{entityTypeLabel(item.sourceEntityType)}</Text>
+      ),
+    },
+  ];
+
+  return (
+    <RegisterTable
+      kind="records"
+      aria-label="Preserved records"
+      data={rows}
+      idKey="rowKey"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+    />
+  );
+}
+
+/** Responsive table of persisted migrated records linked to their source platform IDs (<= 3 layers stacked, zero copy buttons). */
+export function SourceLinksTable({
+  links,
+  sourcePlatform,
+  isBusy = false,
+  pagination,
+}: {
+  links: readonly MigrationSourceLink[];
+  sourcePlatform: SourcePlatform;
+  isBusy?: boolean;
+  pagination?: ReactNode;
+}) {
+  const wide = !useIsCompact();
+
+  function renderRecordTitle(link: MigrationSourceLink) {
+    const label = link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`;
+    const href = targetRecordHref(link.targetEntityType, link.targetId);
+    return <MarkedTitle entityType={link.targetEntityType} frameworkKey={link.frameworkKey} label={label} href={href} />;
+  }
+
+  function renderRecordFacts(link: MigrationSourceLink) {
+    return (
+      <InlineFacts
+        items={[
+          entityTypeLabel(link.targetEntityType),
+          link.sourceCode && <MachineText key="code" type="supporting" color="secondary">{link.sourceCode}</MachineText>,
+          link.targetVersionOrRevision && `Version ${link.targetVersionOrRevision}`,
+        ]}
+      />
+    );
+  }
+
+  const narrowColumns: TableColumn<MigrationSourceLink>[] = [
+    {
+      key: "record",
+      header: "Migrated record",
+      width: proportional(1),
+      renderCell: (link) => (
+        <ItemLines>
+          {renderRecordTitle(link)}
+          {renderRecordFacts(link)}
+          <LifecycleText
+            kind="migration_disposition"
+            state={link.disposition}
+            detail={<MachineText color="secondary">{truncateMiddle(link.sourceId)}</MachineText>}
+          />
+        </ItemLines>
+      ),
+    },
+  ];
+
+  const columns: TableColumn<MigrationSourceLink>[] = [
+    {
+      key: "record",
+      header: "Migrated record",
+      width: proportional(2),
+      renderCell: (link) => (
+        <ItemLines>
+          {renderRecordTitle(link)}
+          {renderRecordFacts(link)}
+        </ItemLines>
+      ),
+    },
+    {
+      key: "sourceId",
+      header: `${sourcePlatformLabels[sourcePlatform]} source ID`,
+      width: pixel(192),
+      renderCell: (link) => (
+        <TightStack>
+          <MachineText>{truncateMiddle(link.sourceId)}</MachineText>
+          <InlineFacts
+            items={[
+              entityTypeLabel(link.sourceEntityType),
+              link.sourceVersion && `v${link.sourceVersion}`,
+            ]}
+          />
+        </TightStack>
+      ),
+    },
+    {
+      key: "disposition",
+      header: "Result",
+      width: pixel(112),
+      renderCell: (link) => <LifecycleText kind="migration_disposition" state={link.disposition} />,
+    },
+    ...(wide ? [{
+      key: "fingerprint",
+      header: "Fingerprint",
+      width: pixel(196),
+      renderCell: (link: MigrationSourceLink) => (
+        link.contentDigest ? (
+          <TightStack>
+            <MachineText>{truncateMiddle(link.contentDigest)}</MachineText>
+            <Text type="supporting" color="secondary">
+              {isFileContentLink(link.targetEntityType, link.sourceEntityType)
+                ? "File fingerprint"
+                : "Content fingerprint"}
+            </Text>
+          </TightStack>
+        ) : (
+          <Text color="secondary">Not applicable</Text>
+        )
+      ),
+    }] : []),
+  ];
+
+  return (
+    <RegisterTable
+      kind="records"
+      aria-label="Migrated records"
+      aria-busy={isBusy || undefined}
+      data={links}
+      idKey="id"
+      verticalAlign="top"
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={pagination}
+    />
+  );
+}

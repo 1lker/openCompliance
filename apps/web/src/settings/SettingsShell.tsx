@@ -1,0 +1,112 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { parseMigrationsRoute } from "../migrations/route";
+import { viewSearchForLocation, workspaceHref } from "../routes/paths";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { SettingsDialog } from "../ui/SettingsDialog";
+import { startHref } from "../workspace-nav";
+import { readPageBehind } from "./pageBehind";
+import { StartPageBehind } from "./StartPageBehind";
+import {
+  SETTINGS_GROUPS,
+  settingsSectionForView,
+  visibleSettingsSections,
+  type SettingsSectionView,
+} from "./sections";
+
+export type SettingsShellProps = {
+  /** The Settings section on show, or `"settings"` while `/settings` resolves to the first one. */
+  view: SettingsSectionView | "settings";
+  children: ReactNode;
+};
+
+const NO_BREADCRUMBS = [] as const;
+
+/** The rail's Settings item, or the compact top bar's navigation toggle when the rail is folded away. */
+function settingsItem(): HTMLElement | null {
+  const rail = document.querySelector<HTMLElement>(
+    `nav[aria-label="Workspace navigation"] a[href="${workspaceHref("settings")}"]`,
+  );
+  if (rail && rail.getClientRects().length > 0) return rail;
+  return document.querySelector<HTMLElement>(".workspace-compact-topbar button[aria-label=\"Open navigation\"]");
+}
+
+/**
+ * Settings opens as a dialog over the page the person was on (IAN-897). Every `/settings/<section>` address
+ * stays a route, so its access check, session read and Back/Forward history are the ones the sections always had;
+ * the page it opened over is drawn behind it, and closing returns to that page and its address. An address loaded
+ * directly opens over the member's start page, live behind it, and closes to that page.
+ *
+ * - The pane hosts the section's own `Page` as a settings page with the section's name as its title and no
+ *   breadcrumbs (the dialog says Settings, the list says which section).
+ * - Focus stays inside the dialog and goes back to the rail's Settings item when it closes.
+ */
+export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
+  const { access, onNavigateSearch } = useWorkspaceRoute();
+  const currentSection = view === "settings" ? undefined : settingsSectionForView(view);
+  const [behind] = useState(readPageBehind);
+  const closing = useRef(false);
+
+  const visibleSections = useMemo(
+    () => (access ? visibleSettingsSections(access) : []),
+    [access],
+  );
+
+  const title = currentSection?.label;
+
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    const target = new URL(behind?.href ?? (access ? startHref(access) : "/"), window.location.origin);
+    onNavigateSearch(viewSearchForLocation(target.pathname, target.search), { hash: target.hash || undefined });
+  }, [access, behind, onNavigateSearch]);
+
+  useEffect(() => () => {
+    if (!closing.current) return;
+    const restore = () => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      settingsItem()?.focus();
+    };
+    settingsItem()?.focus();
+    window.requestAnimationFrame(restore);
+  }, []);
+
+  return (
+    <SettingsDialog
+      sections={visibleSections}
+      groups={SETTINGS_GROUPS}
+      activeId={currentSection?.id}
+      pageBehind={behind?.copy ?? null}
+      liveBehind={!behind && access ? <StartPageBehind access={access} /> : undefined}
+      initialSheetLevel={behind?.openedAtList ? "list" : "section"}
+      onClose={close}
+    >
+      <PageHostProvider pageType="settings" title={title} areaBreadcrumbs={NO_BREADCRUMBS} titleSize="section">
+        {children}
+      </PageHostProvider>
+    </SettingsDialog>
+  );
+}
+
+/**
+ * A Settings section that opens as its own page (the Activity log, Import): a settings page titled with the section's
+ * name, with `Settings / <Section>` breadcrumbs whose first step opens the Settings dialog over it. Import's new-import
+ * flow and report keep their own titles.
+ */
+export function SettingsPageHost({ view, children }: { view: SettingsSectionView; children: ReactNode }): ReactNode {
+  const { search } = useWorkspaceRoute();
+  const section = settingsSectionForView(view);
+  const isImportSubRoute = view === "migrations" && parseMigrationsRoute(search).kind !== "list";
+  const breadcrumbs = useMemo(
+    () => [
+      { label: "Settings", href: workspaceHref("settings") },
+      { label: section.label, href: section.href },
+    ],
+    [section.href, section.label],
+  );
+  return (
+    <PageHostProvider pageType="settings" title={isImportSubRoute ? undefined : section.label} areaBreadcrumbs={breadcrumbs}>
+      {children}
+    </PageHostProvider>
+  );
+}

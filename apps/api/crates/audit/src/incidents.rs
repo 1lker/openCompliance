@@ -1,0 +1,18 @@
+//! Security incidents and personal data breaches register (IAN-98):
+//! - Incident records with editable severity tiers, exercise isolation, affected Program scope
+//!   systems, and linked controls, risks, and evidence documents.
+//! - Append-only immutable chronological timeline (DB trigger + no edit/delete routes).
+//! - Personal data breach assessment with server-computed GDPR Art. 33(1) 72-hour UTC notification
+//!   deadline, Art. 33/34 decisions & checklists, late delay-reason enforcement, and closing review.
+//! - Owned follow-up items created on incident close and audit engagement selection with restricted
+//!   breach fields redacted by default for external reviewers.
+
+pub mod clock;
+pub mod constants;
+pub mod routes;
+pub mod store;
+pub mod types;
+pub mod validation;
+
+pub use constants::BODY_LIMIT;
+pub use types::ExerciseFilter;

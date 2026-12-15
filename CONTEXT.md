@@ -1,0 +1,18 @@
+# Compliance terms
+
+- **Control** — a commitment the team can evaluate, such as independent approval for production changes.
+- **Check** — a recorded evaluation of a versioned rule against observations.
+- **Observation** — a recorded fact with a source and timestamp.
+- **Evidence** — records used to support a finding, including observations and their provenance.
+- **Independent review disposition** — the conclusion a qualified external reviewer records after examining the evidence.
+- **Program scope** — the systems, organizational entities, and environments covered by a compliance program.
+- **System** — a service, application, or infrastructure system that can be named in program scope.
+- **Organizational entity** — a legal entity or business unit whose operations can be covered by the program.
+- **Environment** — an operating context, such as production or staging, that can be included in program scope.
+- **Scope assignment** — a reference from a control revision to a named system, organizational entity, or environment it covers.
+- **Risk** — a potential event or condition that could harm an objective within the program scope.
+- **Risk assessment** — a recorded judgment about how likely a risk is and what impact it could have.
+- **Risk treatment** — the planned response to an assessed risk, such as mitigating, accepting, avoiding, or transferring it.
+- **Treatment control** — a control chosen as part of the planned response to a specific risk assessment.
+- **Statement of Applicability** — a record of chosen control revisions with their applicability, rationale, and reported implementation status.
+- **Implementation status** — the operator's recorded state of putting a selected control into practice for the statement's scope.

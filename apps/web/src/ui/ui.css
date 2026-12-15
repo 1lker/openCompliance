@@ -1,0 +1,1720 @@
+html, body {
+  background-color: var(--color-background-surface);
+  color: var(--color-text-primary);
+}
+
+.workspace-app,
+.oc-page-root {
+  display: contents;
+}
+
+.oc-page-region {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+}
+
+.oc-page-region-auto {
+  block-size: auto;
+}
+
+.oc-page-body-narrow {
+  padding-block-end: var(--spacing-10);
+}
+
+.oc-page-tabs {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+/*
+ * FormDialog height/scroll containment: Astryx Dialog caps at 75dvh while reserving top padding on
+ * <dialog>, so its inner container is shorter than 75dvh and clips overflow. Constraining the
+ * Layout wrapper to the inner container's box (plus its negative-margin bleed) lets LayoutContent
+ * scroll internally while DialogHeader and LayoutFooter stay pinned with full bottom padding,
+ * and compact dialogs keep their intrinsic height.
+ */
+.oc-dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-block-size: 100%;
+  inline-size: 100%;
+  margin: 0;
+  overflow: visible;
+}
+
+.oc-dialog-form > * {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-block-size: calc(100% + var(--container-padding-block-start, 0px) + var(--container-padding-block-end, 0px)) !important;
+}
+
+.oc-dialog-form > * > * {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  max-block-size: 100% !important;
+  block-size: auto !important;
+}
+
+/* Capped reading measure for prose inside full-width register tables (DESIGN.md §3.1: 42rem). */
+.oc-prose-measure {
+  max-inline-size: 42rem;
+  min-inline-size: 0;
+}
+
+.accent-swatch {
+  display: block;
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  border-radius: var(--radius-full);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.oc-appearance-accent-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  padding-block: var(--spacing-1);
+  padding-inline: var(--spacing-2);
+  user-select: none;
+}
+
+.oc-appearance-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-1);
+  padding-block-end: var(--spacing-1);
+}
+
+.oc-appearance-swatch-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: var(--spacing-8);
+  border-radius: var(--radius-inner);
+  color: var(--color-text-primary);
+  background-color: transparent;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+
+.oc-appearance-swatch-option:focus {
+  background-color: var(--_menu-row-focus-paint, var(--color-overlay-hover));
+}
+
+.oc-appearance-swatch-option:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
+}
+
+.oc-appearance-swatch-dot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-background-popover);
+}
+
+.oc-appearance-swatch-dot .accent-swatch {
+  inline-size: var(--spacing-4);
+  block-size: var(--spacing-4);
+}
+
+.oc-appearance-swatch-option[aria-checked="true"] .accent-swatch {
+  box-shadow:
+    0 0 0 var(--spacing-0-5) var(--color-background-popover),
+    0 0 0 var(--spacing-1) var(--color-text-primary);
+}
+
+.oc-appearance-swatch-check {
+  position: absolute;
+  pointer-events: none;
+}
+
+@media (pointer: coarse), (width < 64rem) {
+  .oc-appearance-swatch-option {
+    block-size: var(--spacing-11);
+  }
+
+  .oc-appearance-swatch-dot .accent-swatch {
+    inline-size: var(--spacing-5);
+    block-size: var(--spacing-5);
+  }
+}
+
+.oc-portal-slot {
+  display: contents;
+}
+
+.oc-portal-slot:empty {
+  display: none;
+}
+
+.oc-page-header,
+.oc-page-header-row,
+.oc-header-title-slot,
+.oc-header-title,
+.oc-header-title-row {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-header-title-row > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-header-heading,
+.oc-header-description {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  --_astryx-text-overflow-wrap: anywhere;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Breadcrumbs flow inline so long labels and unbroken titles wrap cleanly to the content line
+ * without overflowing horizontally or leaving a vertically centred floating "/" separator.
+ * Links keep at least a 24 px target (--spacing-6) at every width (WCAG 2.5.8).
+ */
+nav:has(> ol) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+nav > ol {
+  display: block;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  --_astryx-text-overflow-wrap: anywhere;
+  overflow-wrap: anywhere;
+}
+
+nav[data-variant="supporting"] > ol {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
+nav > ol > li {
+  display: inline;
+}
+
+nav > ol > li:not(:first-child) > [aria-hidden="true"] {
+  display: inline-block;
+  padding-block: 0;
+  margin-inline: var(--spacing-1);
+}
+
+nav > ol > li > :is(a[href], button) {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--spacing-6);
+  min-inline-size: var(--spacing-6);
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+nav > ol > li > span:not([aria-hidden="true"]) {
+  display: inline;
+  overflow-wrap: anywhere;
+}
+
+.oc-header-actions {
+  flex: none;
+}
+
+/* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
+  min-inline-size: min(100%, min-content);
+}
+
+.oc-page-header-row[data-title-primary="true"] .oc-header-heading {
+  --_astryx-text-overflow-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  margin-inline-start: auto;
+}
+
+/* With large text the "..." and the primary can be wider than the row; on their own line they narrow to it, and the
+ * primary's label wraps (below) instead of the pair running off the screen. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/*
+ * The title line's controls are touch targets (`--spacing-11`), taller than the line. As in every header, they hang over
+ * it evenly, so the row stays one title line tall with the primary centred on the title. Only a control taller than the
+ * touch target (a label that wraps onto more lines) makes the box, and the row, grow with it.
+ */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions {
+  margin-block: min(var(--spacing-0), calc((var(--oc-header-title-line) - var(--spacing-11)) / 2));
+}
+
+/*
+ * A header, region or action-row button narrower than its label (large text on a narrow screen) wraps the label onto
+ * another line, between words, instead of cutting it with an ellipsis (WCAG 1.4.4, 1.4.10). At the default text size
+ * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`). Lines of a wrapped
+ * label keep a small inset from the button's edges, shorter than any one-line size leaves, so one line is unchanged.
+ */
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+  white-space: normal;
+  text-align: center;
+  block-size: auto;
+  padding-block: var(--spacing-0-5);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="sm"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-sm), 1lh);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="md"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-md), 1lh);
+}
+
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="lg"]:not([aria-haspopup]) {
+  min-block-size: max(var(--size-element-lg), 1lh);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+    min-block-size: max(var(--spacing-11), 1lh);
+  }
+}
+
+.oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
+  display: none;
+}
+
+/*
+ * Single-tree responsive layout for SplitView across the 1024 px breakpoint (DESIGN.md §4.8,
+ * LAYOUT-SPEC §2 and §6). Keeping the list and detail panes in one stable DOM hierarchy preserves
+ * open FormDrawers, focus, and local state when the viewport crosses 1024 px.
+ */
+.oc-split-surface {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  block-size: 100%;
+}
+
+.oc-split-surface > * {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-split-panes {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  min-block-size: 0;
+  block-size: 100%;
+  overflow: hidden;
+}
+
+.oc-split-panes > * {
+  min-block-size: 0;
+}
+
+.oc-split-list-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.oc-split-pane-hidden {
+  display: none;
+}
+
+/* Keep Chromium scroll anchoring from shifting a restored desktop list scrollTop when the split pane
+ * settles across 1024 px and wrapped filter controls above the list change row count. */
+.oc-split-list-pane > * {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow-anchor: none;
+}
+
+.oc-split-panes.oc-split-panes-compact {
+  flex-direction: column;
+  align-items: stretch;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.oc-split-surface .oc-split-panes.oc-split-panes-compact > * {
+  flex: 0 0 auto;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.oc-split-surface .oc-split-panes.oc-split-panes-compact .oc-split-list-pane > * {
+  flex: 0 0 auto;
+  block-size: auto;
+  overflow: visible;
+}
+
+.oc-split-compact-divider {
+  padding-inline: var(--spacing-6);
+}
+
+.oc-split-embedded {
+  block-size: auto;
+}
+
+.oc-split-embedded .oc-split-compact-divider {
+  padding-inline: 0;
+}
+
+.oc-split-embedded .oc-split-panes {
+  block-size: auto;
+  overflow: visible;
+}
+
+.oc-split-embedded .oc-split-panes.oc-split-panes-compact {
+  gap: var(--spacing-6);
+  overflow: visible;
+}
+
+.oc-split-embedded .oc-split-panes.oc-split-panes-compact > [role="complementary"],
+.oc-split-embedded-detail {
+  --container-padding-inline-start: var(--spacing-6);
+  --container-padding-inline-end: var(--spacing-6);
+}
+
+.oc-split-embedded-list {
+  padding-inline-end: var(--spacing-6);
+}
+
+.oc-split-embedded-detail {
+  padding-inline-start: var(--spacing-6);
+  min-inline-size: 0;
+}
+
+.oc-split-surface.oc-split-narrow,
+.oc-split-surface.oc-split-narrow .oc-split-panes {
+  block-size: auto;
+  overflow: visible;
+}
+
+.oc-actions {
+  min-inline-size: 0;
+}
+
+.oc-actions-stretched {
+  inline-size: 100%;
+}
+
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > :is(.workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([data-oc-share-row="true"]):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+  flex: 1 1 100%;
+  inline-size: 100%;
+}
+
+/* When a stretched action row holds one button beside a compact menu trigger or segmented control, keep them on one row. */
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched[data-oc-inline-with-compact="true"] > .oc-portal-slot > :is(.workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions[data-oc-inline-with-compact="true"] > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.oc-origin-scope):not(.oc-action-fixed):not([popover]):not([role="menu"]):not([aria-haspopup="menu"]):not(:has([aria-haspopup="menu"])):not([role="radiogroup"]):not(:has([role="radiogroup"])),
+.oc-actions-stretched [data-oc-share-row="true"] {
+  flex: 1 1 auto;
+  inline-size: auto;
+}
+
+.oc-actions-stretched > [role="radiogroup"],
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):has([role="radiogroup"]),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > [role="radiogroup"],
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([role="radiogroup"]),
+.oc-actions-stretched > .oc-actions > [role="radiogroup"],
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([role="radiogroup"]),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > [role="radiogroup"],
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([role="radiogroup"]) {
+  flex: none;
+  inline-size: fit-content;
+}
+
+.oc-actions-stretched > .oc-actions,
+.oc-actions-stretched > .oc-portal-slot > .oc-actions {
+  flex: 1 1 100%;
+  inline-size: 100%;
+}
+
+.oc-actions-stretched > .oc-action-fixed,
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > .oc-action-fixed,
+.oc-actions-stretched > .oc-actions > .oc-action-fixed,
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > .oc-action-fixed,
+.oc-actions-stretched > :not(.oc-actions):not(.oc-portal-slot):not(.workspace-app):not(.oc-origin-scope):has([aria-haspopup="menu"]),
+.oc-actions-stretched > :is(.oc-portal-slot, .workspace-app, .oc-origin-scope) > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-actions > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([aria-haspopup="menu"]),
+.oc-actions-stretched > .oc-portal-slot > .oc-actions > :not(.oc-actions):not(.workspace-app):not(.oc-origin-scope):has([aria-haspopup="menu"]),
+.oc-actions-stretched [aria-haspopup="menu"] {
+  flex: none;
+  inline-size: auto;
+  margin-inline-start: auto;
+}
+
+.oc-row-with-action-narrow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-row-with-action-summary {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.oc-row-with-action-narrow:has(> .oc-row-with-action-end [aria-haspopup="menu"]):not(:has(> .oc-row-with-action-end :is(a, button:not([aria-haspopup="menu"])))) {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.oc-row-with-action-narrow:has(> .oc-row-with-action-end [aria-haspopup="menu"]):not(:has(> .oc-row-with-action-end :is(a, button:not([aria-haspopup="menu"])))) > .oc-row-with-action-end {
+  flex: none;
+}
+
+.oc-page-regions > :not([hidden]) + :not([hidden]) {
+  padding-block-start: var(--spacing-2);
+}
+
+.oc-peek-blocks > :not([hidden]) + :not([hidden]) {
+  padding-block-start: var(--spacing-2);
+}
+
+.oc-divider-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.oc-divider-row {
+  padding-block: var(--spacing-3);
+}
+
+.oc-divider-row + .oc-divider-row {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-divider-rows[data-rows-kind="log"] .oc-divider-row {
+  padding-block: var(--spacing-2);
+}
+
+.oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {
+  padding-block: var(--spacing-4);
+}
+
+.oc-filter-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-filter-bar-controls {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-3);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-filter-bar-end {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-3);
+  flex: none;
+  min-block-size: var(--size-element-md);
+}
+
+@media (width >= 40rem) {
+  .oc-filter-bar-controls > :has(input[type="search"]) {
+    min-inline-size: calc(var(--spacing-12) * 5 + var(--spacing-6));
+    max-inline-size: 100%;
+  }
+
+  .oc-drawer-content .oc-filter-bar-controls > :has(input[type="search"]) {
+    flex: 1 1 auto;
+  }
+
+  .oc-split-list-pane .oc-filter-bar-controls > :has(input[type="search"]) {
+    min-inline-size: calc(var(--spacing-12) * 3);
+    flex: 1 1 auto;
+  }
+}
+
+@media (width < 40rem) {
+  .oc-filter-bar {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .oc-filter-bar-controls {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--spacing-2);
+    flex: 0 0 auto;
+  }
+
+  .oc-filter-bar-controls > :not([role="radiogroup"]):not(:has([role="radiogroup"])) {
+    inline-size: 100%;
+  }
+
+  .oc-filter-bar-end {
+    justify-content: space-between;
+    min-block-size: 0;
+  }
+}
+
+.oc-selection-cell > div {
+  justify-content: flex-start;
+}
+
+/*
+ * RegisterTable selection checkboxes keep the 20 px visual indicator on the content line while
+ * expanding the centred invisible <input> hit box to at least 24 × 24 CSS px (--spacing-6,
+ * WCAG 2.5.8) at every width, and 44 × 44 CSS px (--spacing-11, DESIGN.md §4.4) below 40rem or
+ * on coarse pointers.
+ */
+.oc-selection-cell input[type="checkbox"] {
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+  min-inline-size: var(--spacing-6);
+  min-block-size: var(--spacing-6);
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  .oc-selection-cell:has(input[type="checkbox"]) {
+    padding-block: 0;
+  }
+
+  .oc-selection-cell:has(input[type="checkbox"]) > div {
+    min-block-size: var(--spacing-11);
+  }
+
+  .oc-selection-cell input[type="checkbox"] {
+    inline-size: var(--spacing-11);
+    block-size: var(--spacing-11);
+    min-inline-size: var(--spacing-11);
+    min-block-size: var(--spacing-11);
+  }
+}
+
+/*
+ * Register row fill (list-row spec, R5). Hover and keyboard focus inside the row take
+ * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
+ * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
+ * buttons (CheckTable, PolicyRegister) render their own selected button surface.
+ * Log rows keep their dividers and fill the whole row. Records rows have no dividers (the header row
+ * keeps its rule) and paint the fill on their cells, so it has rounded ends and reaches `--spacing-3`
+ * past the first and last cell's content; every cell keeps its width, so text stays on the content
+ * line. The edge cell turns the part of Astryx's container edge padding beyond `--spacing-3` into a
+ * transparent border the fill does not paint. As with Astryx's own row hover, the empty-state row
+ * (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
+ */
+@media (hover: hover) {
+  .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]))):hover {
+    --oc-row-fill: var(--color-overlay-hover);
+  }
+}
+
+.oc-register-table tbody tr:focus-within:has(:focus-visible) {
+  --oc-row-fill: var(--color-overlay-hover);
+}
+
+/* More specific than the hover rule above and after it, so a selected row keeps its fill on hover. */
+.oc-register-table[data-oc-kind] tbody tr:is([aria-selected="true"], [aria-current="true"], :has([aria-current="true"]:not(.oc-row-trigger))) {
+  --oc-row-fill: var(--color-overlay-pressed);
+}
+
+.oc-register-table[data-oc-kind="log"] tbody tr {
+  background-color: var(--oc-row-fill, transparent);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-kind="records"] table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr {
+  background-color: transparent;
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td {
+  border-block-end-width: 0;
+  background-color: var(--oc-row-fill, transparent);
+  background-clip: padding-box;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:first-child {
+  --oc-row-edge-start: max(var(--container-padding-inline-start, var(--spacing-3)), var(--spacing-2));
+  border-inline-start: max(var(--spacing-0), var(--oc-row-edge-start) - var(--spacing-3)) solid transparent;
+  padding-inline-start: min(var(--oc-row-edge-start), var(--spacing-3));
+  border-start-start-radius: var(--radius-container);
+  border-end-start-radius: var(--radius-container);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:last-child {
+  --oc-row-edge-end: max(var(--container-padding-inline-end, var(--spacing-3)), var(--spacing-2));
+  border-inline-end: max(var(--spacing-0), var(--oc-row-edge-end) - var(--spacing-3)) solid transparent;
+  padding-inline-end: min(var(--oc-row-edge-end), var(--spacing-3));
+  border-start-end-radius: var(--radius-container);
+  border-end-end-radius: var(--radius-container);
+}
+
+/* A focused row title rings the whole row, in the row's own shape, instead of the title alone. */
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td {
+  box-shadow:
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td:first-child,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td:first-child {
+  box-shadow:
+    inset var(--focus-outline-width) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td:first-child:not(.oc-selection-cell) a[href]:focus-visible) > td:last-child,
+.oc-register-table[data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td:last-child {
+  box-shadow:
+    inset calc(var(--focus-outline-width) * -1) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-kind="records"] tbody tr > td:first-child:not(.oc-selection-cell) a[href]:focus-visible,
+.oc-register-table[data-oc-kind="records"] tbody tr > td.oc-selection-cell + td a[href]:focus-visible {
+  outline: none;
+}
+
+.oc-indented-row {
+  padding-inline-start: var(--spacing-4);
+}
+
+.oc-row-trigger {
+  --button-focus-offset: 1px;
+  block-size: auto;
+  min-block-size: 0;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+  padding-block: var(--spacing-2);
+}
+
+.oc-wrap-button {
+  block-size: auto;
+  min-block-size: 0;
+  padding-block: var(--spacing-2);
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.oc-row-trigger:is(:hover, :active, [data-astryx-press="on"]) {
+  --color-text-secondary: var(--color-text-gray);
+}
+
+.oc-skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  padding-block: var(--spacing-3);
+}
+
+.oc-sign-in-content {
+  min-inline-size: 0;
+}
+
+.oc-written-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+
+.oc-person,
+.oc-person-text,
+.oc-status-text {
+  min-inline-size: 0;
+}
+
+.oc-person {
+  max-inline-size: 100%;
+}
+
+.oc-person-text {
+  overflow-wrap: anywhere;
+}
+
+/*
+ * A status never truncates (DESIGN.md 2.1, 2.4). Beside other content a badge keeps its whole width and the content around
+ * it wraps. Only a badge wider than its whole box (large text on a narrow screen) breaks its label between words onto
+ * a second line, no shorter than the one-line badge. In a wide register a badge that does not fit stacks the register
+ * instead (`RegisterTable`), so there it stays on one line.
+ */
+.oc-status-text .oc-status-badge {
+  flex-shrink: 0;
+  white-space: normal;
+  block-size: auto;
+  min-block-size: max(var(--spacing-5), 1lh);
+}
+
+.oc-register-table[data-oc-whole-words="true"] .oc-status-badge {
+  white-space: nowrap;
+}
+
+/* With lines under the name, the initials stand in a slot one line of the name tall, so they stay level with its first line. */
+.oc-person-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  block-size: 1lh;
+}
+
+.oc-person-avatar[data-person-size="supporting"] {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
+/* The slot of a status mark is one line of the status text tall, so the mark sits beside the first line of a status that wraps. */
+.oc-status-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  block-size: 1lh;
+}
+
+.oc-status-mark > * {
+  flex: none;
+}
+
+.oc-status-text[data-status-size="supporting"] .oc-status-mark {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
+/*
+ * Facts on one line, joined by "·" only where two share a line, so a line never begins or ends with the mark. Each fact
+ * carries the mark in a slot before it and the facts sit one slot apart; a fact that begins a line has its slot outside
+ * the frame, which clips it. Generated content with empty alt text keeps the separator decorative so it never enters
+ * text selections, the clipboard, Find in page, or accessible text.
+ */
+.oc-facts-line,
+.oc-status-facts {
+  --oc-fact-slot: 1em;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--oc-fact-slot);
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.oc-status-facts {
+  row-gap: var(--spacing-0-5);
+}
+
+.oc-status-facts[data-status-size="supporting"] {
+  --oc-fact-slot: var(--text-supporting-size);
+}
+
+.oc-person-inline {
+  --oc-fact-slot: var(--text-supporting-size);
+  align-items: baseline;
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+}
+
+/*
+ * Keeps an inline person's name and short person-owned markers (such as "You" or a relationship
+ * label from `useMemberPeople`) on one horizontal line: the name truncates with an ellipsis while
+ * the markers stay whole and visible beside it (non-wrapping comes from Astryx `<Text textWrap="nowrap">`).
+ * Wrapping `secondary` metadata, status, and ID facts stay in the outer wrapping `.oc-facts-line`
+ * so they wrap under the name without clipping (DESIGN.md §2.4).
+ */
+.oc-person-lead {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  column-gap: var(--oc-fact-slot);
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.oc-person-name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: clip;
+}
+
+.oc-person-lead > .oc-fact {
+  flex: none;
+}
+
+.oc-inline-row {
+  column-gap: var(--spacing-2);
+  row-gap: var(--spacing-0-5);
+  min-inline-size: 0;
+}
+
+.oc-inline-row-nowrap {
+  flex-wrap: nowrap;
+}
+
+.oc-inline-row-fill-start > :first-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.oc-inline-row-fill-start > :last-child {
+  flex: none;
+}
+
+.oc-inline-row-fill-end > :first-child {
+  flex: none;
+}
+
+.oc-inline-row-fill-end > :last-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.oc-fact,
+.oc-status-fact {
+  position: relative;
+  min-inline-size: 0;
+  margin-inline-start: calc(-1 * var(--oc-fact-slot));
+  padding-inline-start: var(--oc-fact-slot);
+  overflow-wrap: anywhere;
+}
+
+.oc-register-table[data-oc-whole-words="true"] .oc-status-fact {
+  overflow-wrap: normal;
+}
+
+.oc-fact:not(:has(> .oc-fact-mark))::before,
+.oc-status-fact:not(:has(> .oc-fact-mark))::before {
+  content: "·";
+  content: "·" / "";
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: var(--oc-fact-slot);
+  text-align: center;
+  user-select: none;
+  pointer-events: none;
+}
+
+.oc-fact-mark {
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: var(--oc-fact-slot);
+  text-align: center;
+}
+
+/* A machine identifier in a list or summary: monospace at its line's size, with no chip (DESIGN.md 4.2). */
+.oc-machine-text {
+  font-family: var(--font-family-code);
+}
+
+.oc-setting-code {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow-wrap: break-word;
+}
+
+/* A date (and each day/time part of a date with its time) stays whole across lines wherever DateText is rendered, including inside WrittenText. A date with its time may still break between the day and the time so a narrow cell or container wraps it without cutting either. */
+.oc-date-part,
+time:not(:has(.oc-date-part)) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+/* Short units that must never split across lines while a stackable register shows columns: a label with its number ("Revision 1"), a "·" with the text before it, and a person's name. */
+.oc-register-table[data-oc-whole-words="true"] .oc-whole-unit,
+.oc-register-table[data-oc-whole-words="true"] .oc-person-whole {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.oc-register-table[data-oc-whole-words="true"] .oc-written-text .oc-whole-unit {
+  white-space: pre;
+}
+
+.oc-identifier code {
+  white-space: nowrap;
+}
+
+/* A value shown whole wraps only at the separators BreakAtSeparators marks; a single part longer than the line still wraps. */
+.oc-break-at-separators,
+.oc-identifier.oc-break-at-separators code,
+code:has(.oc-break-at-separators),
+a:has(.oc-break-at-separators) {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/*
+ * Script moves focus to a record's title, a status line or a section heading so a screen reader announces it. Such a
+ * target is not a control and is never in the Tab order (tabindex -1), so it draws no ring however the page was
+ * reached: from a pointer, the keyboard or a link. The next Tab goes to the first control after it, and that control
+ * shows its own ring. Every control that holds tabindex -1 while it waits for an arrow key keeps its ring, so the
+ * rule skips native controls and the widget roles.
+ */
+[tabindex="-1"]:focus:not(
+  a, button, input, select, textarea, summary, [contenteditable],
+  [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"],
+  [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="treeitem"], [role="gridcell"],
+  [role="row"], [role="columnheader"], [role="rowheader"], [role="slider"], [role="spinbutton"], [role="scrollbar"],
+  [role="textbox"], [role="searchbox"], [role="combobox"], [role="listbox"], [role="menu"], [role="menubar"],
+  [role="tablist"], [role="toolbar"], [role="radiogroup"], [role="tree"], [role="treegrid"], [role="grid"]
+) {
+  outline: none;
+}
+
+.oc-region,
+.oc-region-header,
+.oc-region-title-row,
+.oc-region-heading,
+.oc-region-title,
+.oc-region-title-group,
+.oc-region-description,
+.oc-region-tools,
+.oc-region-actions,
+.oc-region-menu {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.oc-region-title-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--spacing-2);
+  row-gap: var(--spacing-1);
+  align-items: center;
+}
+
+.oc-region-heading,
+.oc-region-tools {
+  display: contents;
+}
+
+.oc-region-title {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+/* A region with bulk selection: its select-all checkbox in the same slot as the row checkboxes (`ListRow selection`). */
+.oc-region-title[data-has-selection="true"] {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.oc-region-select {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-sm);
+}
+
+.oc-region-description {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+}
+
+.oc-region-actions:has(> .oc-actions:empty),
+.oc-region-menu:empty,
+.oc-region-tools:not(:has(> .oc-region-actions > .oc-actions:not(:empty))):not(:has(> .oc-region-menu:not(:empty))) {
+  display: none;
+}
+
+.oc-region-title-row:has(> .oc-region-tools > .oc-region-menu:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.oc-region-menu {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+}
+
+/*
+ * Decision D1 (12 Dec 2026): a region's controls are `--size-element-sm` (28) at a fine pointer from 640 px, the same
+ * height as the page header's; touch and narrow screens keep `md`. Every Astryx control reads `--size-element-md`, so
+ * the heading row's tools point that token at the `sm` one.
+ */
+@media (width >= 40rem) and (not (pointer: coarse)) {
+  .oc-region-tools {
+    --size-element-md: var(--size-element-sm);
+  }
+}
+
+@media (width >= 40rem) {
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--spacing-2);
+  }
+
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    align-items: flex-start;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-1);
+    flex: 1 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading:has(> .oc-region-description) {
+    flex: 1 1 calc(var(--spacing-12) * 6);
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-actions {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-menu {
+    flex: none;
+  }
+}
+
+/*
+ * Below 640 the heading row is the same wrapping flex row as above it, whatever the action is (one Button, several
+ * buttons, a SegmentedControl): the action sits at the end of the title's row when it fits there, and when it does not
+ * it takes its own line under the title, start-aligned and at its natural width, so no label is cut. The count goes
+ * under the title, and a description keeps its own line last.
+ */
+@media (width < 40rem) {
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-title {
+    flex: 1 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-heading > .oc-region-description {
+    flex: 0 0 100%;
+    order: 2;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+    order: 1;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-actions {
+    flex: 0 1 auto;
+    max-inline-size: 100%;
+  }
+
+  .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) > .oc-region-tools > .oc-region-menu {
+    flex: none;
+  }
+
+  /* A region with a description keeps its title line as tall as a button, with or without an action, so an action that
+   * arrives after the data moves nothing, and the description keeps its gap to the title line above it. */
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description) > .oc-region-heading > .oc-region-title {
+    display: grid;
+    align-content: center;
+    min-block-size: var(--spacing-11);
+  }
+
+  .oc-region-title-row:has(> .oc-region-heading > .oc-region-description):has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
+    row-gap: var(--spacing-1);
+  }
+
+  .oc-region-title > .oc-region-title-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+
+/*
+ * Facts. Astryx's MetadataList draws every label at the body size in medium weight. The
+ * spec's label is the muted supporting step over a 14 px primary value, so a fact ranks by ink and size alone.
+ */
+.oc-facts dt {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  font-weight: var(--text-supporting-weight);
+}
+
+/*
+ * A page strip's facts share one row with each column as wide as its fact needs, and the room left over is shared
+ * between them. Equal columns crushed a long value onto three lines beside a short one; `Facts` turns a row that
+ * still wraps a value into label and value pairs.
+ */
+.oc-facts[data-oc-facts-row="true"] > dl {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
+}
+
+/*
+ * A split pane's facts strip: each fact a label over its value, as wide as it needs, side by side with the strip
+ * spec's room between two facts; the next fact starts a new line of the strip when the pane is too narrow. A pane's
+ * grid columns have a 280 px floor, so a 520 px detail pane showed one fact per line.
+ */
+.oc-facts[data-oc-facts-strip="true"] > dl {
+  column-gap: var(--spacing-8);
+  row-gap: var(--spacing-3);
+}
+
+/*
+ * The pairs: one fact per line, the label column as wide as the longest label so the values share one edge, the
+ * same rhythm as the facts below 640 px. The facts keep their elements (each a label over its value), so changing
+ * between row and pairs never remounts a value; the subgrid lines the labels and values up across the facts.
+ */
+.oc-facts[data-oc-facts-pairs="true"] > dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: var(--spacing-2);
+  column-gap: var(--spacing-4);
+}
+
+.oc-facts[data-oc-facts-pairs="true"] > dl > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  column-gap: var(--spacing-4);
+  align-items: baseline;
+}
+
+/*
+ * Pairs whose words do not fit beside their labels (large text on a narrow screen): each label over its value, the
+ * rhythm of Astryx's stacked labels. `Facts` sets it on the same elements, so no value remounts.
+ */
+.oc-facts[data-oc-facts-labels-top="true"] > dl {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--spacing-0-5);
+}
+
+.oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
+  margin-block-end: calc(var(--spacing-3) - var(--spacing-0-5));
+}
+
+/*
+ * DESIGN.md 4.4: one touch-target rule. Below 40rem, and on any coarse pointer, every control is at least
+ * var(--spacing-11) in both directions. A link inside running text, a paragraph or the inline span an Astryx Text
+ * renders, keeps its line (WCAG 2.5.8 exempts it).
+ */
+@media (width < 40rem), (pointer: coarse) {
+  :where(
+    button, summary, select, input[type="search"], [role="button"], [role="tab"], [role="switch"], [role="menuitem"], [role="combobox"],
+    a[href]:not(:is(p, span) a)
+  ) {
+    min-block-size: var(--spacing-11);
+    min-inline-size: var(--spacing-11);
+  }
+
+  :where(a[href]:not(:is(p, span) a)) {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .oc-row-trigger,
+  .oc-wrap-button {
+    min-block-size: var(--spacing-11);
+  }
+
+  a[href]:not(:is(p, span) a):has(.oc-break-at-separators) {
+    min-inline-size: var(--spacing-11);
+  }
+
+  .oc-filter-bar div:has(> :is(input, [role="combobox"], button[aria-haspopup="listbox"])) {
+    block-size: auto;
+    min-block-size: var(--spacing-11);
+    padding-block: 0;
+  }
+
+  .oc-filter-bar input {
+    min-block-size: var(--spacing-11);
+  }
+
+  /*
+   * Breadcrumb links keep a 24 px (--spacing-6) target box with --spacing-0-5 block padding
+   * (meeting WCAG 2.5.8 target size while matching desktop's 28 px single-line height and tight
+   * wrapped trails), while a hit-area pseudo-element keeps the var(--spacing-11) touch target.
+   * Anchoring the hit area at the list's bottom edge lets its vertical overhang use the spacing
+   * already above the breadcrumb without covering headings below, and unclipping embedded SplitView
+   * panes keeps that overhang reachable.
+   */
+  nav > ol {
+    isolation: isolate;
+    pointer-events: none;
+    padding-block: var(--spacing-0-5);
+  }
+
+  .oc-split-embedded *:has([role="complementary"]),
+  .oc-split-embedded [role="complementary"] {
+    overflow: visible !important;
+  }
+
+  nav > ol > li {
+    pointer-events: none;
+  }
+
+  nav > ol > li > :is(a[href], button) {
+    pointer-events: auto;
+    position: relative;
+    min-block-size: var(--spacing-6);
+    min-inline-size: var(--spacing-6);
+    padding-block: var(--spacing-0-5);
+  }
+
+  nav > ol > li > :is(a[href], button)::after {
+    content: "";
+    position: absolute;
+    inset-block-end: calc(-1 * var(--spacing-1));
+    inset-inline-start: 50%;
+    inline-size: max(100%, var(--spacing-11));
+    block-size: max(100%, var(--spacing-11));
+    transform: translateX(-50%);
+    z-index: -1;
+  }
+}
+
+/*
+ * DESIGN.md pattern 10: while Page pins its header (>= 40rem wide and >= 40rem tall), a bulk selection
+ * toolbar takes the filter row's slot on the page content line without changing header height or shifting
+ * the table; whenever Page unpins its header (useIsAutoHeightViewport: < 40rem wide or < 40rem tall /
+ * root text-zoomed), it sits after its table and sticks to the bottom edge across the full width so
+ * scrolling rows never show at its side. Astryx's TableSelectionToolbar renders a Section that escapes
+ * parent --container-padding-* via negative margins; resetting those tokens on the inner wrapper stops
+ * left-margin bleed, upward overlap with PageHeader subtitles or dividers, and downward bottom-edge
+ * clipping when sticky.
+ */
+.oc-selection-toolbar-slot {
+  display: grid;
+  align-items: center;
+  min-block-size: calc(var(--size-element-sm) + var(--spacing-4));
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-selection-toolbar-slot-layer {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+/* A tabs row in the slot sits at the slot's top, on the same line as a tabs row outside one (a page's other tabs). */
+.oc-selection-toolbar-slot-layer:has(> .oc-view-tabs) {
+  align-self: start;
+}
+
+.oc-selection-toolbar-slot-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.oc-selection-toolbar-slot-active {
+  align-self: start;
+}
+
+.oc-selection-toolbar {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-selection-toolbar-inner {
+  --container-padding-inline-start: 0px;
+  --container-padding-inline-end: 0px;
+  --container-padding-block-start: 0px;
+  --container-padding-block-end: 0px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: var(--radius-element);
+  overflow: clip;
+}
+
+.oc-selection-toolbar-sticky {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin-inline-start: calc(-1 * var(--container-padding-inline-start, 0px));
+  margin-inline-end: calc(-1 * var(--container-padding-inline-end, 0px));
+  inline-size: calc(100% + var(--container-padding-inline-start, 0px) + var(--container-padding-inline-end, 0px));
+  background-color: var(--color-background-surface);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
+  border-radius: var(--radius-none);
+}
+
+@media (width < 40rem) {
+  .oc-sign-in-content .oc-actions,
+  .oc-sign-in-content .oc-actions > button[type="submit"] {
+    flex: 1 1 100%;
+    inline-size: 100%;
+  }
+
+  .oc-inline-action-text button {
+    display: flex;
+    align-items: center;
+  }
+}
+
+/*
+ * DESIGN.md "Marks": the owner's file or our own tile before a name, at the icon's md or lg step. A tile is a gray
+ * fill with no border, so it never adds a frame inside a Panel. Every framework and connector file or glyph tile
+ * sits in a fixed square slot of the step, so every name in a Frameworks or Connectors list starts at the same
+ * place: a glyph tile fills it, and a file sits fitted and centred inside it one token step smaller without
+ * changing its proportions. A file is drawn as the owner made it; an owner's light and dark versions are both in
+ * the page and the appearance shows one.
+ *
+ * The mark is level with the first line of its name, so a name that wraps continues beside it. The mark and the
+ * name share their first baseline. A mark has no text of its own, so it carries a strut: an empty line of the
+ * name's type, centred in the mark, whose baseline lies where the name's baseline lies in its own line. The
+ * middle of the mark then lies on the middle of the name's first line, whatever wraps the name (a link's touch
+ * target, a heading's line, a cell). A body name is in the type the mark inherits; a title is in a heading's
+ * type, which the mark takes from the heading it holds. The strut takes no width.
+ */
+.oc-mark {
+  min-inline-size: 0;
+}
+
+.oc-mark[data-size="lg"] {
+  font-size: var(--text-heading-2-size);
+  line-height: var(--text-heading-2-leading);
+}
+
+.oc-mark[data-size="lg"]:has(h1) {
+  font-size: var(--text-heading-1-size);
+  line-height: var(--text-heading-1-leading);
+}
+
+/*
+ * The name fills the line beside the mark and wraps between its words; it moves under the mark only when one word
+ * would not fit beside it. A flex item's automatic minimum size is its longest word, and the maximum size clamps
+ * that to the line, so a word wider than the whole line breaks inside the line instead of past it. A table cell lets
+ * its text break anywhere, which would let a name shrink to one letter a line beside the mark, so the name takes the
+ * normal word breaking back.
+ *
+ * A title is the exception: the boxes around it take their minimum size from its longest word, and a percentage
+ * maximum does not reach them, so a word wider than the page would still push the page sideways. A title's name
+ * may break anywhere, which only ever happens to a word wider than the room beside the mark.
+ */
+.oc-mark-name {
+  align-self: baseline;
+  flex: 1 1 0;
+  max-inline-size: 100%;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.oc-mark[data-size="lg"] .oc-mark-name,
+.oc-mark[data-size="lg"] .oc-mark-name * {
+  overflow-wrap: anywhere;
+}
+
+.oc-mark-tile,
+.oc-mark-slot,
+.oc-mark-image {
+  box-sizing: border-box;
+  flex: none;
+}
+
+.oc-mark-tile,
+.oc-mark-slot {
+  align-self: baseline;
+}
+
+.oc-mark-tile::before,
+.oc-mark-slot::before {
+  content: "\200b";
+  content: "\200b" / "";
+  inline-size: 0;
+}
+
+.oc-mark-md {
+  block-size: var(--spacing-5);
+}
+
+.oc-mark-lg {
+  block-size: var(--spacing-6);
+}
+
+.oc-mark-square.oc-mark-md {
+  inline-size: var(--spacing-5);
+}
+
+.oc-mark-square.oc-mark-lg {
+  inline-size: var(--spacing-6);
+}
+
+.oc-mark-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--spacing-1-5);
+  border-radius: var(--radius-inner);
+  background-color: var(--color-background-gray);
+  white-space: nowrap;
+}
+
+.oc-mark-square {
+  padding-inline: 0;
+}
+
+.oc-mark-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.oc-mark-image {
+  display: block;
+  inline-size: auto;
+}
+
+.oc-mark-slot .oc-mark-image {
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+
+.oc-mark-slot.oc-mark-md .oc-mark-image {
+  block-size: var(--spacing-4);
+}
+
+.oc-mark-slot.oc-mark-lg .oc-mark-image {
+  block-size: var(--spacing-5);
+}
+
+.oc-mark-image[data-appearance="dark"],
+:root[data-theme="dark"] .oc-mark-image[data-appearance="light"] {
+  display: none;
+}
+
+:root[data-theme="dark"] .oc-mark-image[data-appearance="dark"] {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .oc-mark-image[data-appearance="light"] {
+    display: none;
+  }
+
+  :root:not([data-theme]) .oc-mark-image[data-appearance="dark"] {
+    display: block;
+  }
+}
+
+/*
+ * DESIGN.md pattern 9: the selection tray sits in the drawer footer above the button, so it never covers the form.
+ * The slot passes whatever a screen puts in it to the footer's own stack, and takes no room when it is empty.
+ */
+.oc-drawer-content {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.oc-peek-header-stacked {
+  min-inline-size: 0;
+  padding-inline: var(--spacing-4);
+  padding-block: var(--spacing-1) var(--spacing-4);
+}
+
+.oc-peek-header-title {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
+.oc-drawer-footer-slot {
+  display: contents;
+}
+
+.oc-tray {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.oc-tray-items {
+  display: flex;
+  gap: var(--spacing-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+/*
+ * The tokens are one line. When they do not fit it, the line stays laid out but unseen (so that it can be measured
+ * again when the drawer widens or an item goes), and the list shows instead, a few rows tall, scrolling.
+ */
+.oc-tray-line,
+.oc-tray-folded {
+  flex-flow: row nowrap;
+  align-items: center;
+  overflow: hidden;
+}
+
+.oc-tray-line > *,
+.oc-tray-folded > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.oc-tray-folded {
+  position: absolute;
+  inset-inline: 0;
+  block-size: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.oc-tray-list {
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-y: auto;
+  max-block-size: calc(var(--spacing-11) * 4);
+}
+
+/* Keyboard-focusable scroll regions in read-only overlays show an inset focus ring only on keyboard focus. */
+.oc-scroll-region:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.oc-scroll-region:focus-visible {
+  outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--color-accent));
+  outline-offset: calc(-1 * var(--focus-outline-width, 2px));
+}
+
+/*
+ * RecordPicker disabled rows keep their title at AA contrast in light and dark themes and
+ * never dimmer than the supporting subtitle underneath (DESIGN.md Pattern 9, DESIGN-GATE Check 12).
+ */
+.oc-picker-checkbox {
+  --color-text-disabled: var(--color-text-secondary);
+}
+
+/*
+ * Match Astryx BaseTypeahead's defaultItem sizing (minWidth: 0; width: 100%) on custom renderItem
+ * content and UnavailableOption wrappers so TypeaheadItem truncates cleanly inside option slots.
+ */
+.oc-person-picker-option {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+/*
+ * Plain, non-live visual mirror of Astryx FieldStatus detached error styling (FieldStatus.tsx)
+ * shown aria-hidden at the top of an open PersonPicker menu while the one attached FieldStatus
+ * remains in flow under the input so nothing below shifts.
+ */
+.oc-person-picker-menu-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-1);
+  padding-block: var(--spacing-2);
+  padding-inline: var(--spacing-2);
+  border-radius: var(--radius-element);
+  background-color: var(--color-error-muted);
+  color: var(--color-on-error-muted);
+  font-family: var(--font-family-body);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .oc-person-picker-menu-error {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+.oc-person-picker-menu-error-icon {
+  display: inline-flex;
+  align-items: center;
+  block-size: calc(var(--text-supporting-size) * var(--text-supporting-leading));
+  flex-shrink: 0;
+}

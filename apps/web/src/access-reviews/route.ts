@@ -1,0 +1,34 @@
+import { workspaceHref } from "../routes/paths";
+import { parsePageParam } from "../shared/pageParam";
+import type { AccessReviewStatus } from "./transport";
+
+/** `page` is the register's page, from 1. */
+export type AccessReviewRoute = { reviewId: string | null; status: AccessReviewStatus; page: number };
+
+export function parseAccessReviewRoute(search: string): AccessReviewRoute {
+  const params = new URLSearchParams(search);
+  const review = params.get("review");
+  return {
+    reviewId: review && /^[1-9][0-9]{0,18}$/.test(review) ? review : null,
+    status: params.get("status") === "completed" ? "completed" : "in_review",
+    page: parsePageParam(params.get("page")),
+  };
+}
+
+function params(next: Partial<AccessReviewRoute>): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (next.status === "completed") result.status = next.status;
+  if (next.reviewId) result.review = next.reviewId;
+  if (next.page && next.page > 1) result.page = String(next.page);
+  return result;
+}
+
+/** A `?view=access-reviews` search for in-place navigation. */
+export function accessReviewsSearch(next: Partial<AccessReviewRoute>): string {
+  return `?${new URLSearchParams({ view: "access-reviews", ...params(next) })}`;
+}
+
+/** A linkable `/audits/access-reviews` path for `<a href>`. */
+export function accessReviewsHref(next: Partial<AccessReviewRoute> = {}): string {
+  return workspaceHref("access-reviews", params(next));
+}

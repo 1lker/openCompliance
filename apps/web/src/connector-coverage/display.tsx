@@ -1,0 +1,175 @@
+import { Text } from "@astryxdesign/core/Text";
+import { Fragment } from "react";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { featureOffReason, partialReadReason, requirementsByFramework } from "../test-catalog/display";
+import { MachineText, TightStack } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
+import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { workspaceHref } from "../routes/paths";
+import type {
+  CoverageConnector,
+  CoverageConnectorState,
+  CoverageRequirement,
+  CoverageScopeKind,
+  CoverageTest,
+  CoverageUnreadScope,
+} from "./transport";
+
+/** The connector setup guide in the repository: the steps to connect each connector, step by step. */
+export const CONNECTOR_SETUP_GUIDE_URL = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md";
+
+/** The guide opened on the connector's own section, or at its top while the guide has none for it. */
+export function setupGuideHref(provider: CoverageConnector["provider"]) {
+  const anchor = providerDisplay[provider].setup.guideAnchor;
+  return anchor ? `${CONNECTOR_SETUP_GUIDE_URL}#${anchor}` : CONNECTOR_SETUP_GUIDE_URL;
+}
+
+type ConnectorState = {
+  /** The connection fact, drawn by the connection health family. */
+  health: ConnectionHealthState;
+  /** Why the connection reads as it does, as supporting text. */
+  detail?: string;
+  /** Why none of the connector's tests counts here, whatever a run recorded; absent when they can. */
+  notCounted?: string;
+  /** What a test says when this connector has run nothing that was recorded for it. */
+  notRun?: string;
+};
+
+export const CONNECTOR_STATES: Record<CoverageConnectorState, ConnectorState> = {
+  not_set_up: { health: "not_configured", notCounted: "Not connected, so none of its tests has run yet." },
+  never_run: {
+    health: "configured", detail: "No complete run yet",
+    notRun: "Connected, and none of its tests has completed a run yet.",
+  },
+  healthy: { health: "verified" },
+  degraded: { health: "degraded", detail: "Rate limited or partly read" },
+  failing: {
+    health: "failing", detail: "Access refused or unreachable",
+    notCounted: "Needs attention, so its earlier runs are not counted.",
+  },
+};
+
+const PEEK_PREFIX = "connector:";
+
+/** The link to the view, opened on one connector's side panel (legacy external callers). */
+export function coverageHref(provider?: CoverageConnector["provider"]) {
+  return workspaceHref("connector-coverage", provider ? { connector: provider } : undefined);
+}
+
+/** The `peek` URL parameter value naming one connector (`connector:<provider>`). */
+export function connectorPeekParam(provider: CoverageConnector["provider"]) {
+  return `${PEEK_PREFIX}${provider}`;
+}
+
+/** The link to Connector coverage with one connector open in its non-modal peek (`peek=connector:<provider>`). */
+export function connectorPeekHref(provider: CoverageConnector["provider"]) {
+  return workspaceHref("connector-coverage", { peek: connectorPeekParam(provider) });
+}
+
+/** The view-search string opening one connector in its peek (for in-screen navigation). */
+export function connectorPeekSearch(provider: CoverageConnector["provider"]) {
+  return `?view=connector-coverage&${new URLSearchParams({ peek: connectorPeekParam(provider) }).toString()}`;
+}
+
+/**
+ * The connector named in the URL: prefers `peek=connector:<id>` (DESIGN.md 1.4, C-3) and stays
+ * compatible with legacy `connector=<id>` links. Returns undefined when missing, malformed or
+ * ambiguous (more than one connector named).
+ */
+export function openedConnectorFromSearch(search: string): string | undefined {
+  const params = new URLSearchParams(search);
+  const peeks = params.getAll("peek");
+  const legacy = params.getAll("connector");
+  if (peeks.length > 1 || legacy.length > 1) return undefined;
+  if (peeks.length === 1) {
+    const value = peeks[0]!;
+    if (!value.startsWith(PEEK_PREFIX)) return undefined;
+    const provider = value.slice(PEEK_PREFIX.length);
+    if (!provider) return undefined;
+    if (legacy.length === 1 && legacy[0] !== provider) return undefined;
+    return provider;
+  }
+  return legacy.length === 1 ? legacy[0] : undefined;
+}
+
+/** `3 of 94`: a count with the total it is part of. */
+export function countOf(count: number, total: number) {
+  return `${count} of ${total}`;
+}
+
+/**
+ * Why a test does not count here now, or undefined when it does. A connector that needs attention
+ * still counts each test whose latest run read its whole scope, and a connected connector whose
+ * first run read only part of its scope says why, as any later partial run does.
+ */
+export function notCountedReason(connector: CoverageConnector, test: CoverageTest) {
+  if (test.covers) return undefined;
+  if (connector.provider === "people_joins" && connector.state === "not_set_up") {
+    return "No HR roster or import records recorded yet, so none of its tests has run.";
+  }
+  const state = CONNECTOR_STATES[connector.state];
+  if (state.notCounted) return state.notCounted;
+  if (test.unreadScopes.length > 0) {
+    return "Its latest run did not read its whole scope.";
+  }
+  const reason = partialReadReason(test.partialRunReason, test.partialReasons);
+  if (reason) {
+    return `Its latest run did not read its whole scope: ${reason}`;
+  }
+  if (test.lastCompleteRunAt) {
+    const offReason = featureOffReason(test.ruleId);
+    if (offReason) return `${offReason}.`;
+    return "Its latest run did not read its whole scope.";
+  }
+  return state.notRun ?? "This test has not completed a run yet.";
+}
+
+function isMachineScopeName(kind: CoverageScopeKind) {
+  return kind === "repository" || kind === "domain";
+}
+
+/** Why one configured scope did not read whole, in the product's words. */
+export function unreadScopeReason(scope: CoverageUnreadScope): string {
+  if (!scope.hasRun) return "Not run yet";
+  const reason = partialReadReason(scope.runReason, scope.reasons, scope.unsetSettings, scope.overlappingSettings);
+  return reason ?? "Coverage incomplete";
+}
+
+/** Configured scopes a test did not read whole, each named beside its reason. */
+export function UnreadScopes({ scopes }: { scopes: readonly CoverageUnreadScope[] }) {
+  return (
+    <TightStack>
+      {scopes.map((scope) => (
+        <Text key={scope.targetId} type="supporting">
+          {isMachineScopeName(scope.kind)
+            ? <MachineText as="span" type="supporting">{scope.targetName}</MachineText>
+            : scope.targetName}
+          <Text as="span" type="supporting" color="secondary">{`: ${unreadScopeReason(scope)}`}</Text>
+        </Text>
+      ))}
+    </TightStack>
+  );
+}
+
+/** Requirement codes grouped under the framework that defines them, the codes in monospace. */
+export function RequirementCodes({ requirements }: { requirements: CoverageRequirement[] }) {
+  return (
+    <TightStack>
+      {requirementsByFramework(requirements).map((group) => (
+        <Mark key={group.key} kind="framework" id={group.framework}>
+          <Text>
+            <Text as="span" type="supporting" color="secondary">{group.name}</Text>{" "}
+            <Text as="span" type="supporting">
+              {group.codes.map((requirement, index) => (
+                <Fragment key={requirement.identifier}>
+                  {index > 0 && ", "}
+                  <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+                </Fragment>
+              ))}
+            </Text>
+          </Text>
+        </Mark>
+      ))}
+    </TightStack>
+  );
+}

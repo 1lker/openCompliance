@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_RENDER_TOKEN_FILE: /run/secrets/render_api_token
+    secrets:
+      - render_api_token
+
+secrets:
+  render_api_token:
+    file: "${OPEN_COMPLIANCE_RENDER_TOKEN_FILE:?Set the host path to the Render API key}"

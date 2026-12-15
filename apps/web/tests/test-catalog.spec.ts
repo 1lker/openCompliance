@@ -1,0 +1,1418 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+import type { PeopleJoinsStatus } from "../src/people-joins/transport";
+import { expectSelectedTabPanel } from "./support/tabs";
+
+type Catalog = components["schemas"]["TestCatalog"];
+type Entry = components["schemas"]["TestCatalogEntry"];
+type Detail = components["schemas"]["TestRuleDetail"];
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
+const tester = { workspaceId: "northwind", memberId: "mara-lindqvist", role: "tester" } satisfies WorkspaceAccess;
+
+const changeApproval = {
+  version: "github.change-approval@1",
+  checks: "Every merged pull request was approved by someone other than its author, on its final changes, before it was merged.",
+  passesWhen: "The latest decision of an independent reviewer approves the final pull request head before the merge.",
+  failsWhen: "The pull request was merged without an independent approval of its final head, or the reviewer later requested changes.",
+  insufficientWhen: "Reviews or dismissals could not be read in full, for example because a permission is missing, GitHub limited requests or the source was unavailable.",
+};
+
+const soc2 = { framework: "aicpa-soc2-security", frameworkName: "SOC 2 Security (Common Criteria)", edition: "2017" };
+const iso27001 = { framework: "iso-iec-27001", frameworkName: "ISO/IEC 27001", edition: "2022" };
+const gdpr = { framework: "eu-gdpr", frameworkName: "GDPR", edition: "2016-679" };
+
+const github: Entry = {
+  ruleId: "github.change-approval", title: "Change approval", provider: "github", version: changeApproval.version,
+  permissions: ["pull_requests:read", "metadata:read"],
+  resourceScope: "Merged pull requests in the repository the GitHub connection is set up for.",
+  cadence: { kind: "scheduled", intervalHours: 24 },
+  requirements: [
+    { ...soc2, identifier: "CC5.2", title: "General technology controls" },
+    { ...soc2, identifier: "CC8.1", title: "Authorising and testing changes" },
+    { ...iso27001, identifier: "A.8.32", title: "Change management" },
+  ],
+  howToFix: "Require an approving review from someone other than the author before merging, and ask for a new review after pushing more changes. When evidence is insufficient, give the GitHub App read access to pull requests and run the check again.",
+  versions: [changeApproval],
+  connectorHealth: "configured",
+  state: "run",
+  scopes: [{
+    targetId: "77", targetName: "northwind/payments-api", result: "failed", ruleVersion: changeApproval.version,
+    versionKnown: true, checkId: "github-approval-6a1f", checkedAt: "2026-12-02T09:05:00Z", coverage: "partial",
+    coverageReasons: [], runReason: "source_page_limit", lastCompleteRunAt: "2026-12-01T09:04:00Z",
+  }],
+};
+
+const google: Entry = {
+  ruleId: "google-workspace.selected-super-admin-2sv", title: "Super admin 2-Step Verification", provider: "google_workspace",
+  version: "google-workspace.selected-super-admin-2sv@1",
+  permissions: ["https://www.googleapis.com/auth/admin.directory.user.readonly"],
+  resourceScope: "The super admin accounts selected in the connected Google Workspace tenant.",
+  cadence: { kind: "on_request" },
+  requirements: [
+    { ...soc2, identifier: "CC6.1", title: "Logical access protection" },
+    { ...iso27001, identifier: "A.5.17", title: "Authentication secrets" },
+    { ...iso27001, identifier: "A.8.5", title: "Secure authentication" },
+    { ...gdpr, identifier: "ART-32", title: "Security of processing" },
+  ],
+  howToFix: "Turn on 2-Step Verification for each listed account and enforce it in the Google Admin console. When evidence is insufficient, reconnect Google Workspace with read access to users and run the check again.",
+  versions: [{
+    version: "google-workspace.selected-super-admin-2sv@1",
+    checks: "Every selected super admin account is active, enrolled in 2-Step Verification and has it enforced.",
+    passesWhen: "Every selected account is an active super admin with 2-Step Verification enrolled and enforced.",
+    failsWhen: "A selected account is suspended, is not a super admin, or does not have 2-Step Verification enrolled and enforced.",
+    insufficientWhen: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
+  }],
+  connectorHealth: "not_configured",
+  state: "disabled",
+  scopes: [],
+};
+
+const awsRootMfa: Entry = {
+  ruleId: "aws.root-mfa", title: "Root user MFA", provider: "aws", version: "aws.root-mfa@1",
+  permissions: ["iam:GetAccountSummary"],
+  resourceScope: "The connected AWS account.",
+  cadence: { kind: "scheduled", intervalHours: 24 },
+  requirements: [
+    { ...iso27001, identifier: "A.8.5", title: "Secure authentication" },
+  ],
+  howToFix: "Turn on MFA for the AWS account root user.",
+  versions: [{
+    version: "aws.root-mfa@1",
+    checks: "The AWS account root user has multi-factor authentication enabled.",
+    passesWhen: "AccountMFAEnabled is 1.",
+    failsWhen: "AccountMFAEnabled is 0.",
+    insufficientWhen: "The account summary could not be read.",
+  }],
+  connectorHealth: "verified",
+  state: "run",
+  scopes: [{
+    targetId: "111122223333", targetName: "111122223333", result: "passed", ruleVersion: "aws.root-mfa@1",
+    versionKnown: true, checkId: "aws-root-mfa-1", checkedAt: "2026-12-03T06:00:00Z", coverage: "complete",
+    coverageReasons: [], runReason: null, lastCompleteRunAt: "2026-12-03T06:00:00Z",
+  }],
+};
+
+function catalog(access: WorkspaceAccess, entries: Entry[] = [github, google]): Catalog {
+  return {
+    access,
+    entries,
+    unknown: access.role === "operator" ? [{
+      ruleId: "github.retired-branch-protection", provider: "github",
+      scopes: [{
+        targetId: "77", targetName: "northwind/payments-api", result: "insufficient_evidence",
+        ruleVersion: "github.retired-branch-protection@3", versionKnown: false, checkId: "github-retired-2c9d",
+        checkedAt: "2026-11-12T08:30:00Z", coverage: "unknown", coverageReasons: ["source_unavailable"], runReason: null,
+        lastCompleteRunAt: null,
+      }],
+    }] : [],
+  };
+}
+
+function run(pullRequest: number, checkId: string, result: Detail["runs"][number]["result"], checkedAt: string) {
+  return {
+    checkId, title: "Change approval", pullRequest, ruleVersion: changeApproval.version, versionKnown: true,
+    targetName: "northwind/payments-api", result, checkedAt, coverage: "complete" as const, coverageReasons: [],
+  };
+}
+
+/** Where the workspace stands with the starter control that names the Google test. */
+type Adoption = "not_adopted" | "adopted" | "revised_away";
+
+const twoStepControl = { controlId: "21", title: "Two-step verification for administrators" };
+
+function detail(
+  access: WorkspaceAccess,
+  entry: Entry = github,
+  adoption: Adoption = "not_adopted",
+  settings: Detail["settings"] = [],
+): Detail {
+  const operating = access.role === "operator";
+  const isGoogle = entry.provider === "google_workspace";
+  return {
+    access,
+    entry,
+    settings,
+    runs: entry.provider === "github" && entry.state === "run" ? [
+      run(184, "github-approval-6a1f", "failed", "2026-12-02T09:00:00Z"),
+      run(183, "github-approval-5e02", "passed", "2026-12-02T08:40:00Z"),
+      { ...run(181, "github-approval-31c0", "insufficient_evidence", "2026-12-01T09:00:00Z"),
+        coverage: "partial", coverageReasons: ["missing_permission"] },
+    ] : [],
+    controls: operating && entry.state === "run"
+      ? [{ controlId: "12", title: "Independent change approval", controlRevision: 2, checkId: "github-approval-31c0" }]
+      : [],
+    intendedControls: !operating ? []
+      : isGoogle
+        ? (adoption === "adopted" ? [{ ...twoStepControl, controlRevision: 1, ruleVersion: entry.version }] : [])
+        : [
+          { controlId: "12", title: "Independent change approval", controlRevision: 2, ruleVersion: changeApproval.version },
+          { controlId: "15", title: "Independent approval of production changes", controlRevision: 1, ruleVersion: changeApproval.version },
+        ],
+    starterControls: operating && isGoogle && adoption === "not_adopted"
+      ? [{ entryId: "admin-two-step-verification", title: twoStepControl.title }]
+      : [],
+    detachedControls: operating && isGoogle && adoption === "revised_away"
+      ? [{ ...twoStepControl, controlRevision: 2 }]
+      : [],
+  };
+}
+
+async function mockCatalog(
+  page: Page,
+  access: WorkspaceAccess,
+  entries: Entry[] = [github, google],
+  adoption: Adoption = "not_adopted",
+  settingsByRule: Record<string, Detail["settings"]> = {},
+) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => route.fulfill({ json: catalog(access, entries) }));
+  await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access, rules: [], nextAfter: null, total: 0 } }));
+  for (const entry of entries) {
+    await page.route(`**/api/test-catalog/${entry.ruleId}*`, (route) =>
+      route.fulfill({ json: detail(access, entry, adoption, settingsByRule[entry.ruleId] ?? []) }));
+  }
+}
+
+test("operator reads both tests, opens a run's receipt and follows the link to the pinning control", async ({ page }) => {
+  await mockCatalog(page, operator);
+  await page.goto("/?view=tests");
+  await expect(page.getByRole("heading", { name: "Tests", level: 1 })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "2 of 2 tests" })).toBeVisible();
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
+  await expect(githubRow.getByText("Failed")).toBeVisible();
+  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText("Passed")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Unknown tests" })).toBeVisible();
+  await expect(page.getByText("github.retired-branch-protection")).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toContain("%");
+
+  await testsTable.getByRole("link", { name: "Change approval" }).click();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:github.change-approval");
+  const peek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(peek).toBeVisible();
+  await expect(peek).not.toHaveAttribute("aria-modal", "true");
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toHaveAttribute("aria-current", "true");
+  const fullRecord = peek.getByRole("link", { name: "Open full record" });
+  await expect(fullRecord).toHaveAttribute("href", "/tests?rule=github.change-approval");
+  await fullRecord.click();
+
+  await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeFocused();
+  await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Pull request #184" }))
+    .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
+  const receipt = page.getByRole("link", { name: "Pull request #181" });
+  await expect(receipt).toHaveAttribute("href", "/evidence?check=github-approval-31c0");
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
+  await expect(page).toHaveURL(/tab=mappings/);
+  const controls = page.getByRole("region", { name: "Controls", exact: true });
+  await expect(controls.getByRole("link", { name: "Independent change approval" }))
+    .toHaveAttribute("href", "/controls/12?revision=2");
+  await expect(controls.getByRole("link", { name: "Independent approval of production changes" }))
+    .toHaveAttribute("href", "/controls/15?revision=1");
+  await expect(controls.getByRole("row")).toHaveCount(3);
+  await page.getByRole("navigation", { name: "Test navigation" }).getByRole("link", { name: "Tests", exact: true }).click();
+  await expect(page).toHaveURL(/\/tests$/);
+
+  // Below 640 px, Supports and Last complete run remain visible and a row link opens the record page directly.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(testsTable.getByRole("columnheader")).toHaveCount(1);
+  const narrowChangeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
+  await expect(narrowChangeApprovalLink).toHaveAttribute("href", "/tests?rule=github.change-approval");
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
+  await expect(googleRow.getByText("No complete run")).toBeVisible();
+  await narrowChangeApprovalLink.click();
+  await expect(page).toHaveURL(/\/tests\?rule=github\.change-approval/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeFocused();
+});
+
+test("a test no control names yet points the operator to the starter control meant for it", async ({ page }) => {
+  await mockCatalog(page, operator);
+  await page.goto("/?view=tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow).toBeVisible();
+  // Both Supports and Last complete run remain visible at every width, including 360 px.
+  await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
+  await expect(googleRow.getByText("No complete run")).toBeVisible();
+  const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
+  await expect(githubRow.getByText(/1 Dec 2026/)).toBeVisible();
+
+  await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
+  const controls = page.getByRole("region", { name: "Controls", exact: true });
+  await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
+  await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
+  const requirements = page.getByRole("region", { name: "Requirements it can support" });
+  await expect(requirements.getByText("ART-32", { exact: true })).toBeVisible();
+});
+
+test("a control owner reads a test without links to the screens their presets do not open", async ({ page }) => {
+  const controlOwner = {
+    ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  await mockCatalog(page, controlOwner);
+  await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+  await expect(page.getByText("Connect Google Workspace to run this test", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connect Google Workspace" })).toHaveCount(0);
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
+  const controls = page.getByRole("region", { name: "Controls", exact: true });
+  await expect(controls.getByText(/Two-step verification for administrators/)).toBeVisible();
+  await expect(controls.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
+});
+
+test("the Okta test links to the Okta screen only for a member whose presets open it", async ({ page }) => {
+  const okta: Entry = {
+    ...google, ruleId: "okta.admin-mfa", title: "Administrator multi-factor authentication", provider: "okta",
+    version: "okta.admin-mfa@1", versions: google.versions.map((version) => ({ ...version, version: "okta.admin-mfa@1" })),
+  };
+  const controlOwner = {
+    ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  const administeringOwner = {
+    ...operator, presets: ["administrator", "control_owner"],
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...controlOwner.capabilities],
+  } satisfies WorkspaceAccess;
+  for (const [access, links] of [[administeringOwner, 1], [controlOwner, 0]] as const) {
+    await page.unrouteAll({ behavior: "wait" });
+    await mockCatalog(page, access, [github, google, okta]);
+    await page.goto("/?view=tests&rule=okta.admin-mfa");
+    await expect(page.getByText("Connect Okta to run this test", { exact: true }), access.presets.join(", ")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Connect Okta" }), access.presets.join(", ")).toHaveCount(links);
+  }
+});
+
+test("a JumpCloud test links to the JumpCloud screen only for a member whose presets open it", async ({ page }) => {
+  const jumpcloud: Entry = {
+    ...google, ruleId: "jumpcloud.admin-mfa", title: "JumpCloud requires MFA for every administrator of the Admin Portal",
+    provider: "jumpcloud", version: "jumpcloud.admin-mfa@1",
+    versions: google.versions.map((version) => ({ ...version, version: "jumpcloud.admin-mfa@1" })),
+  };
+  const controlOwner = {
+    ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  const administeringOwner = {
+    ...operator, presets: ["administrator", "control_owner"],
+    capabilities: [{ capability: "workspace_administration", reach: "workspace" }, ...controlOwner.capabilities],
+  } satisfies WorkspaceAccess;
+  for (const [access, links] of [[administeringOwner, 1], [controlOwner, 0]] as const) {
+    await page.unrouteAll({ behavior: "wait" });
+    await mockCatalog(page, access, [github, google, jumpcloud]);
+    await page.goto("/?view=tests&rule=jumpcloud.admin-mfa");
+    await expect(page.getByRole("link", { name: "Connect JumpCloud" }), access.presets.join(", ")).toHaveCount(links);
+  }
+});
+
+test("an adopted starter control is not offered again, and one revised away from the test is linked", async ({ page }) => {
+  const mappings = async (adoption: Adoption) => {
+    await page.unrouteAll({ behavior: "wait" });
+    await mockCatalog(page, operator, [github, google], adoption);
+    await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+    await page.getByRole("tab", { name: /^Mappings\b/ }).click();
+    return page.getByRole("region", { name: "Controls", exact: true });
+  };
+
+  const adopted = await mappings("adopted");
+  await expect(adopted.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls/21?revision=1");
+  await expect(adopted.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
+
+  const revised = await mappings("revised_away");
+  await expect(revised.getByRole("link", { name: twoStepControl.title })).toHaveAttribute("href", "/controls/21?revision=2");
+  await expect(revised.getByRole("link", { name: "Open Frameworks" })).toHaveCount(0);
+
+  const offered = await mappings("not_adopted");
+  await expect(offered.getByRole("link", { name: "Open Frameworks" })).toHaveAttribute("href", "/frameworks");
+  await expect(offered.getByRole("link", { name: twoStepControl.title })).toHaveCount(0);
+});
+
+test("a disabled or never-run test never reads as passed", async ({ page }) => {
+  await mockCatalog(page, operator, [{ ...github, state: "never_run", scopes: [] }, google]);
+  await page.goto("/?view=tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByText("Not run", { exact: true })).toBeVisible();
+  await expect(testsTable.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(testsTable.getByText("Passed", { exact: true })).toHaveCount(0);
+});
+
+test("a disabled test's record sends the operator to connect its source", async ({ page }) => {
+  await mockCatalog(page, operator);
+  await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Super admin 2-Step Verification", level: 1 })).toBeVisible();
+  await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
+  const connection = page.getByRole("term").filter({ hasText: /^Connection$/ }).locator("+ dd");
+  await expect(connection.getByText("Not connected", { exact: true })).toBeVisible();
+  await expect(connection.locator('[data-status-form="plain"]')).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connect Google Workspace" })).toHaveAttribute("href", "/google-workspace");
+  await expect(page.getByText("Passed", { exact: true })).toHaveCount(0);
+
+  // Details reads the permission by name; the provider's scope string waits behind "Technical details".
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  const reads = page.getByRole("region", { name: "What it reads" });
+  const permissions = reads.getByRole("term").filter({ hasText: /^Provider permissions$/ }).locator("+ dd");
+  await expect(permissions.getByText("Read directory users", { exact: true })).toBeVisible();
+  const scope = reads.getByText(/admin\.directory\.user\.readonly/);
+  await expect(scope).toBeHidden();
+  await reads.getByRole("button", { name: "Technical details" }).click();
+  await expect(scope).toBeVisible();
+});
+
+test("a reviewer reads only the tests behind their selections and no controls", async ({ page }) => {
+  const disconnectedSharedGoogle: Entry = {
+    ...google,
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [{
+      targetId: "tenant-1",
+      targetName: "northwind.example",
+      result: "failed",
+      ruleVersion: google.version,
+      versionKnown: true,
+      checkId: "google-2sv-1",
+      checkedAt: "2026-12-02T10:00:00Z",
+      coverage: "complete",
+      coverageReasons: [],
+      runReason: null,
+      lastCompleteRunAt: "2026-12-02T10:00:00Z",
+    }],
+  };
+  await mockCatalog(page, reviewer, [disconnectedSharedGoogle, awsRootMfa, github]);
+  await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [], nextAfter: null } }));
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText("Shared evidence", { exact: true })).toHaveCount(0);
+  await expect(googleRow.getByText("Disabled", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+
+  await testsTable.getByRole("link", { name: "Super admin 2-Step Verification" }).click();
+  const googlePeek = page.getByRole("dialog", { name: "Super admin 2-Step Verification" });
+  await expect(googlePeek).toBeVisible();
+  await expect(googlePeek.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(googlePeek.getByText("Shared evidence", { exact: true })).toHaveCount(0);
+
+  await page.goto("/?view=tests&rule=github.change-approval");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
+  await expect(page.getByRole("region", { name: "Controls", exact: true })).toHaveCount(0);
+  await expect(page.getByText("A.8.32", { exact: true })).toBeVisible();
+});
+
+test("a tester cannot open the tests view", async ({ page }) => {
+  let reads = 0;
+  await page.route("**/api/session", (route) => route.fulfill({ json: tester }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/test-catalog**", (route) => {
+    reads += 1;
+    return route.fulfill({ status: 403, json: { error: "operator_or_reviewer_required" } });
+  });
+  await page.goto("/?view=tests");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  expect(reads).toBe(0);
+});
+
+test("filters tests by search, provider, status and framework, keeps them in the URL across reload, and clears them", async ({ page }) => {
+  await mockCatalog(page, operator, [github, google, awsRootMfa]);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByRole("row")).toHaveCount(4);
+
+  await page.getByRole("combobox", { name: "Provider" }).click();
+  await page.getByRole("option", { name: "GitHub", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/provider=github/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(/provider=github/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Disabled", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/status=disabled/);
+  await expect(page.getByText("No tests match", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+  await expect(page).toHaveURL(/\/tests$/);
+  await expect(testsTable.getByRole("row")).toHaveCount(4);
+
+  await page.getByRole("combobox", { name: "Framework", exact: true }).click();
+  await page.getByRole("option", { name: "GDPR", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/framework=eu-gdpr/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(/framework=eu-gdpr/);
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Search tests" }).fill("2-Step");
+  await expect(page).toHaveURL(/q=2-Step/);
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+});
+
+/** A recorded result for one scope of a test. */
+function recorded(entry: Entry, result: Entry["scopes"][number]["result"]): Entry["scopes"][number] {
+  return {
+    targetId: `${entry.ruleId}-target`, targetName: "northwind", result, ruleVersion: entry.version, versionKnown: true,
+    checkId: `${entry.ruleId}-check`, checkedAt: "2026-12-03T06:00:00Z", coverage: result === "insufficient_evidence" ? "partial" : "complete",
+    coverageReasons: result === "insufficient_evidence" ? ["missing_permission"] : [], runReason: null,
+    lastCompleteRunAt: result === "insufficient_evidence" ? null : "2026-12-03T06:00:00Z",
+  };
+}
+
+/** GitHub was disconnected after its test recorded a failure. */
+const disconnectedFailedGithub: Entry = {
+  ...github, connectorHealth: "not_configured", state: "disabled", scopes: [recorded(github, "failed")],
+};
+/** Google Workspace was disconnected after its test recorded a pass. */
+const disconnectedPassedGoogle: Entry = { ...google, scopes: [recorded(google, "passed")] };
+const insufficientAzure: Entry = {
+  ...awsRootMfa, ruleId: "azure.mfa-for-admins", title: "Administrators use MFA", provider: "azure", version: "azure.mfa-for-admins@1",
+  scopes: [recorded({ ...awsRootMfa, ruleId: "azure.mfa-for-admins", version: "azure.mfa-for-admins@1" }, "insufficient_evidence")],
+};
+const neverRunAws: Entry = {
+  ...awsRootMfa, ruleId: "aws.cloudtrail-enabled", title: "CloudTrail is on", version: "aws.cloudtrail-enabled@1",
+  state: "never_run", scopes: [],
+};
+
+test("a failure recorded before its source was disconnected stays under Failed, and a pass it recorded never counts", async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, disconnectedPassedGoogle, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const counts = page.getByRole("list", { name: "Test results" });
+  await expect(counts.getByRole("link", { name: "Failed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Insufficient evidence 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Not run 1", exact: true })).toBeVisible();
+
+  const githubRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
+  await expect(githubRow.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(githubRow.getByText("Disabled", { exact: true })).toHaveCount(0);
+  const googleRow = testsTable.getByRole("row").filter({ has: page.getByRole("link", { name: "Super admin 2-Step Verification" }) });
+  await expect(googleRow.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(googleRow.getByText("Passed", { exact: true })).toHaveCount(0);
+
+  await counts.getByRole("link", { name: "Failed 1", exact: true }).click();
+  await expect(page).toHaveURL(/\/tests\?status=failed$/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Failed 1", exact: true })).toHaveAttribute("aria-current", "true");
+
+  await page.goto("/tests?status=passed");
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+
+  await page.goto("/tests?status=disabled");
+  await expect(testsTable.getByRole("row")).toHaveCount(3);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toBeVisible();
+});
+
+test("the result counts follow the other filters, open the list filtered to their result and come back with the URL", async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests?provider=aws");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const counts = page.getByRole("list", { name: "Test results" });
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Not run 1", exact: true })).toBeVisible();
+  await expect(counts.getByRole("link")).toHaveCount(2);
+
+  await counts.getByRole("link", { name: "Not run 1", exact: true }).click();
+  await expect(page).toHaveURL(/provider=aws/);
+  await expect(page).toHaveURL(/status=not_run/);
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "CloudTrail is on" })).toBeVisible();
+
+  await page.reload();
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "CloudTrail is on" })).toBeVisible();
+  await expect(counts.getByRole("link", { name: "Passed 1", exact: true })).toBeVisible();
+});
+
+test("on a phone the Status and Provider filters narrow the tests and come back with the URL", { tag: "@narrow" }, async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, awsRootMfa, insufficientAzure, neverRunAws]);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page).toHaveURL(/status=failed/);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+
+  await page.getByRole("list", { name: "Test results" }).getByRole("link", { name: "Passed 1", exact: true }).click();
+  await expect(page).toHaveURL(/status=passed/);
+  await page.getByRole("combobox", { name: "Provider" }).click();
+  await page.getByRole("option", { name: "Azure", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/provider=azure/);
+  await expect(testsTable.getByRole("link", { name: "Administrators use MFA" })).toHaveCount(0);
+  await expect(testsTable.getByRole("link", { name: "Root user MFA" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Test results" }).getByRole("link", { name: "Insufficient evidence 1", exact: true })).toBeVisible();
+});
+
+test("the Frameworks shown choice stays in the toolbar, never counts as a filter and keeps its URL parameter", async ({ page }) => {
+  await mockCatalog(page, operator, [github, google, awsRootMfa]);
+  await page.route("**/api/framework-packs", (route) => route.fulfill({
+    json: {
+      access: operator,
+      packs: [{
+        origin: "shipped",
+        framework: soc2.framework,
+        edition: soc2.edition,
+        name: "SOC 2 Security",
+        requirementCount: 61,
+        mappedRequirementCount: 12,
+        active: true,
+        activation: null,
+        recorded: null,
+        licenceNote: "",
+        sourceNote: "",
+        readiness: { met: 12, applicable: 60, percent: 20, dueSoon: 0, notMet: 48, notApplicable: 1 },
+      }],
+    },
+  }));
+  await page.goto("/tests");
+  const toolbar = page.getByRole("search", { name: "Filter tests" });
+  const scope = toolbar.getByRole("combobox", { name: "Frameworks shown" });
+  await expect(scope).toBeVisible();
+  await expect(scope).toHaveText(/Active frameworks/);
+  await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+
+  await scope.click();
+  await page.getByRole("option", { name: "All frameworks", exact: true }).click();
+  await expect(scope).toHaveText(/All frameworks/);
+  await expect(page).toHaveURL(/framework=all/);
+  await expect(toolbar.getByRole("button", { name: /^Filters \(/ })).toHaveCount(0);
+  await page.reload();
+  await expect(scope).toHaveText(/All frameworks/);
+});
+
+test("pages the catalog with Pagination, keeps the page in the URL across reload, and resets to page 1 when filtering", async ({ page }) => {
+  const many: Entry[] = Array.from({ length: 35 }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    return {
+      ...awsRootMfa,
+      ruleId: `aws.rule-${number}`,
+      title: `AWS control test ${number}`,
+      version: `aws.rule-${number}@1`,
+    };
+  });
+  await mockCatalog(page, operator, many);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await expect(testsTable.getByRole("row")).toHaveCount(31);
+
+  const pages = page.getByRole("navigation", { name: "Tests pages" });
+  const next = pages.getByRole("link", { name: /next/i });
+  await expect(next).toHaveAttribute("href", /page=2/);
+  await next.click();
+
+  await expect(page).toHaveURL(/page=2/);
+  await expect(testsTable.getByRole("row")).toHaveCount(6);
+  await expect(testsTable.getByRole("link", { name: "AWS control test 35" })).toBeVisible();
+  const previous = pages.getByRole("link", { name: /previous/i });
+  await expect(previous).toHaveAttribute("href", /\/tests$/);
+
+  await page.reload();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(testsTable.getByRole("row")).toHaveCount(6);
+
+  await page.getByRole("textbox", { name: "Search tests" }).fill("test 01");
+  await expect(page).toHaveURL(/q=test(\+|%20)01/);
+  expect(new URL(page.url()).searchParams.get("page")).toBeNull();
+  await expect(testsTable.getByRole("row")).toHaveCount(2);
+  await expect(testsTable.getByRole("link", { name: "AWS control test 01" })).toBeVisible();
+});
+
+test("opens a test in a non-modal peek beside the list, steps between tests, restores focus on Escape, and links straight to a record tab", async ({ page }) => {
+  await mockCatalog(page, operator, [github, google]);
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const changeApprovalLink = testsTable.getByRole("link", { name: "Change approval" });
+
+  // Keyboard open + Escape restores focus to the opening row link (DESIGN.md 1.5).
+  await changeApprovalLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Change approval" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/tests$/);
+  await expect(changeApprovalLink).toBeFocused();
+
+  await changeApprovalLink.click();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:github.change-approval");
+  const githubPeek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(githubPeek).toBeVisible();
+  await expect(githubPeek).not.toHaveAttribute("aria-modal", "true");
+  await expect(changeApprovalLink).toHaveAttribute("aria-current", "true");
+  await expect(githubPeek.getByRole("link", { name: "Pull request #184" }))
+    .toHaveAttribute("href", "/evidence?check=github-approval-6a1f");
+  await expect(githubPeek.getByRole("link", { name: "Mappings · 5" }))
+    .toHaveAttribute("href", "/tests?rule=github.change-approval&tab=mappings");
+
+  // Opening Define custom rule via keyboard while the non-modal peek covers the header hides the peek so two drawers
+  // are never visible at once; cancelling brings it back.
+  const defineButton = page.getByRole("button", { name: "Define custom rule" });
+  await defineButton.focus();
+  await page.keyboard.press("Enter");
+  const defineDrawer = page.getByRole("dialog", { name: "Define custom rule" });
+  await expect(defineDrawer).toBeVisible();
+  await expect(githubPeek).toHaveCount(0);
+  await defineDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(defineDrawer).toHaveCount(0);
+  await expect(githubPeek).toBeVisible();
+
+  // No scrim blocks the list behind the peek: clicking another row switches the peek directly.
+  await testsTable.getByRole("link", { name: "Super admin 2-Step Verification" }).click();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:google-workspace.selected-super-admin-2sv");
+  const googlePeek = page.getByRole("dialog", { name: "Super admin 2-Step Verification" });
+  await expect(googlePeek).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toHaveAttribute("aria-current", "true");
+
+  // Previous/Next buttons and K/J keyboard shortcuts step between rows.
+  await googlePeek.getByRole("button", { name: "Previous", exact: true }).click();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:github.change-approval");
+  await expect(githubPeek).toBeVisible();
+  await page.keyboard.press("j");
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:google-workspace.selected-super-admin-2sv");
+  await expect(googlePeek).toBeVisible();
+  await page.keyboard.press("k");
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:github.change-approval");
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/tests$/);
+
+  await changeApprovalLink.click();
+  await page.getByRole("dialog", { name: "Change approval" }).getByRole("link", { name: "Mappings · 5" }).click();
+  await expect(page).toHaveURL(/rule=github\.change-approval/);
+  await expect(page).toHaveURL(/tab=mappings/);
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Controls", exact: true })).toBeVisible();
+});
+
+test("browser Back closes a switched test peek directly to the filtered page and Escape does not leave a dismissed peek in history", async ({ page }) => {
+  test.setTimeout(120_000);
+  const awsEntries: Entry[] = Array.from({ length: 32 }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    return {
+      ...awsRootMfa,
+      ruleId: `aws.rule-${number}`,
+      title: `AWS control test ${number}`,
+      version: `aws.rule-${number}@1`,
+    };
+  });
+  await mockCatalog(page, operator, [github, google, ...awsEntries]);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [], nextBefore: null, hasMore: false, owners: [] } }));
+
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const row1Link = testsTable.getByRole("link", { name: "AWS control test 31" });
+  const row2Link = testsTable.getByRole("link", { name: "AWS control test 32" });
+  const readFilteredUrlState = () => {
+    const url = new URL(page.url());
+    return `${url.pathname}?provider=${url.searchParams.get("provider")}&page=${url.searchParams.get("page")}&peek=${url.searchParams.get("peek")}`;
+  };
+  const markTableMounted = async (token: string) => {
+    await testsTable.evaluate((el, value) => {
+      (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken = value;
+    }, token);
+  };
+  const readTableMountToken = () =>
+    testsTable.evaluate((el) => (el as HTMLElement & { __ocMountToken?: string }).__ocMountToken);
+
+  // Visit a prior workspace view so browser Back after closing a peek proves no extra history entry remains (IAN-468).
+  await page.goto("/controls");
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
+  await page.goto("/tests?provider=aws&page=2");
+  await expect(row1Link).toBeVisible();
+  await expect(row2Link).toBeVisible();
+  await markTableMounted("tests-list-initial");
+
+  // Open row 1 from the closed list, then click row 2 directly behind the open non-modal peek.
+  await row1Link.click();
+  await expect(page.getByRole("dialog", { name: "AWS control test 31" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:aws.rule-31");
+
+  await row2Link.click();
+  await expect(page.getByRole("dialog", { name: "AWS control test 32" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("test:aws.rule-32");
+
+  // Browser Back closes the peek directly back to the same filtered page instead of reopening row 1,
+  // keeping the table mounted and restoring focus to the last-shown row link.
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect(row1Link).toBeVisible();
+  await expect.poll(readTableMountToken).toBe("tests-list-initial");
+  await expect(row2Link).toBeFocused();
+
+  // Switching rows behind an open peek and closing with Escape keeps the list mounted, restores focus,
+  // and leaves no extra history entry: one Back leaves /tests for /controls.
+  await row1Link.click();
+  await expect(page.getByRole("dialog", { name: "AWS control test 31" })).toBeVisible();
+  await row2Link.click();
+  const switchedRow2 = page.getByRole("dialog", { name: "AWS control test 32" });
+  await expect(switchedRow2).toBeVisible();
+  await expect(switchedRow2.getByRole("heading", { name: "AWS control test 32", exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect.poll(readTableMountToken).toBe("tests-list-initial");
+  await expect(row2Link).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+  await expect(page.getByRole("heading", { name: "Controls", exact: true, level: 1 })).toBeVisible();
+
+  // Closing via the Close button (even with non-canonical query param order) also keeps the list mounted,
+  // restores focus, and leaves one Back to /controls.
+  await page.goto("/tests?page=2&provider=aws");
+  await expect(row1Link).toBeVisible();
+  await markTableMounted("tests-list-close");
+  await row1Link.click();
+  const row1Peek = page.getByRole("dialog", { name: "AWS control test 31" });
+  await expect(row1Peek).toBeVisible();
+  await row1Peek.getByRole("button", { name: "Close", exact: true }).click();
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect.poll(readTableMountToken).toBe("tests-list-close");
+  await expect(row1Link).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/controls$/);
+
+  // Direct deep-link / cross-page arrival into a peek falls back to replace on Escape and Close, staying on /tests.
+  await page.goto("/tests?provider=aws&page=2&peek=test%3Aaws.rule-31");
+  await expect(page.getByRole("dialog", { name: "AWS control test 31" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect(row1Link).toBeVisible();
+
+  await page.goto("/tests?provider=aws&page=2&peek=test%3Aaws.rule-31");
+  const deepPeek = page.getByRole("dialog", { name: "AWS control test 31" });
+  await expect(deepPeek).toBeVisible();
+  await deepPeek.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(readFilteredUrlState).toBe("/tests?provider=aws&page=2&peek=null");
+  await expect(row1Link).toBeVisible();
+});
+
+test("shows Test unavailable without stale summary facts when opening a peek returns 404", async ({ page }) => {
+  await mockCatalog(page, operator, [github, google]);
+  await page.route("**/api/test-catalog/github.change-approval*", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await testsTable.getByRole("link", { name: "Change approval" }).click();
+
+  const peek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByRole("heading", { name: "Test unavailable" })).toBeVisible();
+  await expect(peek.getByText(/not in the catalog/i)).toBeVisible();
+  await expect(peek.getByRole("term")).toHaveCount(0);
+  await expect(peek.getByText("Enabled", { exact: true })).toHaveCount(0);
+  await expect(peek.getByText("northwind/payments-api")).toHaveCount(0);
+  await expect(peek.getByRole("heading", { name: "Latest runs" })).toHaveCount(0);
+  await expect(peek.getByRole("heading", { name: "Record sections" })).toHaveCount(0);
+  await expect(peek.getByRole("link", { name: "Open full record" })).toHaveCount(0);
+
+  // Stepping to an available test clears the unavailable state and loads normally.
+  await peek.getByRole("button", { name: "Next", exact: true }).click();
+  const googlePeek = page.getByRole("dialog", { name: "Super admin 2-Step Verification" });
+  await expect(googlePeek).toBeVisible();
+  await expect(googlePeek.getByRole("heading", { name: "Latest runs" })).toBeVisible();
+  await expect(googlePeek.getByRole("heading", { name: "Test unavailable" })).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("omits stepping controls when a deep-linked test is not on the visible catalog page", async ({ page }) => {
+  const awsSecond: Entry = {
+    ...awsRootMfa,
+    ruleId: "aws.s3-block-public",
+    title: "AWS S3 account block public access",
+    version: "aws.s3-block-public@1",
+  };
+  await mockCatalog(page, operator, [github, awsRootMfa, awsSecond]);
+
+  await page.goto("/tests?provider=aws&peek=test%3Agithub.change-approval");
+  const peek = page.getByRole("dialog", { name: "Change approval" });
+  await expect(peek).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tests", exact: true }).locator("tbody tr")).toHaveCount(2);
+  await expect(peek.getByRole("button", { name: "Previous", exact: true })).toHaveCount(0);
+  await expect(peek.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
+});
+
+test("keeps the active tab in the URL across reload, shows a one-sentence description in the record body with full text in Details, and preserves catalog filters in the breadcrumb", async ({ page }) => {
+  const twoSentenceGithub: Entry = {
+    ...github,
+    versions: [{
+      ...changeApproval,
+      checks: "Checks independent review on every merged pull request. Dismissed reviews and missing permissions are reported separately.",
+    }],
+  };
+  const setting: Detail["settings"][number] = {
+    key: "resolution_days",
+    label: "Days to resolve",
+    description: "How many days an issue may stay open.",
+    kind: "days",
+    control: "days",
+    nameHint: "",
+    current: { state: "unset" },
+    default: null,
+    setBy: null,
+    setAt: null,
+  };
+  await mockCatalog(page, operator, [twoSentenceGithub, google], "not_adopted", {
+    [twoSentenceGithub.ruleId]: [setting],
+  });
+
+  await page.goto("/tests?provider=github");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  await testsTable.getByRole("link", { name: "Change approval" }).click();
+  await page.getByRole("dialog", { name: "Change approval" }).getByRole("link", { name: "Open full record" }).click();
+
+  await expect(page).toHaveURL(/rule=github\.change-approval/);
+  await expect(page).toHaveURL(/provider=github/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  const recordRegion = page.getByRole("region", { name: "Change approval", exact: true });
+  await expect(header).not.toContainText("Checks independent review on every merged pull request.");
+  await expect(recordRegion).toContainText("Checks independent review on every merged pull request.");
+  await expect(recordRegion).not.toContainText("Dismissed reviews and missing permissions");
+
+  await expect(page.getByRole("tab", { name: /^Runs 3$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Settings 1$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Mappings 5$/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Versions 1$/ })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(page).toHaveURL(/tab=details/);
+  await expect(page.getByText(/Dismissed reviews and missing permissions/)).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(/tab=details/);
+  await expect(page.getByText(/Dismissed reviews and missing permissions/)).toBeVisible();
+
+  await page.getByRole("tab", { name: /^Versions 1$/ }).click();
+  await expect(page).toHaveURL(/tab=versions/);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
+
+  const breadcrumb = page.getByRole("navigation", { name: "Test navigation" }).getByRole("link", { name: "Tests", exact: true });
+  await expect(breadcrumb).toHaveAttribute("href", "/tests?provider=github");
+  await breadcrumb.click();
+  await expect(page).toHaveURL(/\/tests\?provider=github$/);
+  await expect(testsTable.getByRole("link", { name: "Change approval" })).toBeVisible();
+  await expect(testsTable.getByRole("link", { name: "Super admin 2-Step Verification" })).toHaveCount(0);
+});
+
+test(
+  "a test record's sections are tabs that each name the panel they show, and on a phone every section stays a tab",
+  { tag: "@narrow" },
+  async ({ page }) => {
+    const setting: Detail["settings"][number] = {
+      key: "resolution_days",
+      label: "Days to resolve",
+      description: "How many days an issue may stay open.",
+      kind: "days",
+      control: "days",
+      nameHint: "",
+      current: { state: "unset" },
+      default: null,
+      setBy: null,
+      setAt: null,
+    };
+    await mockCatalog(page, operator, [github, google], "not_adopted", { [github.ruleId]: [setting] });
+    await page.goto("/tests?rule=github.change-approval");
+    await expect(page.getByRole("heading", { name: "Change approval", level: 1 })).toBeVisible();
+
+    const tablist = page.getByRole("tablist", { name: "Test sections", exact: true });
+    await expect(tablist.getByRole("tab")).toHaveCount(5);
+    await expectSelectedTabPanel(page, "Test sections", /^Runs\b/);
+
+    await tablist.getByRole("tab", { name: /^Versions\b/ }).click();
+    await expect(page).toHaveURL(/tab=versions/);
+    await expectSelectedTabPanel(page, "Test sections", /^Versions\b/);
+    await expect(page.getByRole("tabpanel").getByRole("heading", { name: /Version 1/, level: 2 })).toBeVisible();
+  },
+);
+
+test("a test version leaves out a condition it has no text for, and draws no conditions list when it has none", async ({ page }) => {
+  const noChecks: Entry = {
+    ...github,
+    versions: [
+      { ...changeApproval, checks: "" },
+      { version: "github.change-approval@0", checks: "", passesWhen: "", failsWhen: "", insufficientWhen: "" },
+    ],
+  };
+  await mockCatalog(page, operator, [noChecks, google]);
+
+  await page.goto("/tests?rule=github.change-approval&tab=versions");
+  const current = page.getByRole("region", { name: /^Version 1\b/ });
+  await expect(current.getByRole("term").filter({ hasText: /^Passes when$/ })).toHaveCount(1);
+  await expect(current.getByRole("term").filter({ hasText: /^Fails when$/ })).toHaveCount(1);
+  await expect(current.getByRole("term").filter({ hasText: /^Insufficient evidence when$/ })).toHaveCount(1);
+  await expect(current.getByRole("term").filter({ hasText: /^What it checks$/ })).toHaveCount(0);
+
+  const earlier = page.getByRole("region", { name: "Version 0", exact: true });
+  await expect(earlier).toBeVisible();
+  await expect(earlier.getByRole("term")).toHaveCount(0);
+});
+
+test("shows Retry when loading tests fails and loads the catalog on retry", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/test-catalog\/custom-rules(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, rules: [], nextAfter: null, total: 0 } }));
+  let failedOnce = false;
+  await page.route(/\/api\/test-catalog(?:\?|$)/, (route) => {
+    if (!failedOnce) {
+      failedOnce = true;
+      return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    }
+    return route.fulfill({ json: catalog(operator, [github, google]) });
+  });
+
+  await page.goto("/tests");
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: "Change approval" })).toBeVisible();
+});
+
+test("pages a test record's runs forward and backward, scopes paging errors to the Runs tab, and retries cleanly", async ({ page }) => {
+  const page1Runs = [
+    run(184, "github-approval-6a1f", "failed", "2026-12-02T09:00:00Z"),
+    run(183, "github-approval-5e02", "passed", "2026-12-02T08:40:00Z"),
+  ];
+  const page2Runs = [
+    run(179, "github-approval-10b4", "passed", "2026-11-30T09:00:00Z"),
+    run(178, "github-approval-09a1", "failed", "2026-11-29T09:00:00Z"),
+  ];
+  const requestedCursors: (string | null)[] = [];
+  let failForward = true;
+  let failBackward = false;
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/test-catalog\/github\.change-approval(?:\?|$)/, (route) => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    requestedCursors.push(after);
+    if (after === "cursor-page-2") {
+      if (failForward) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+      return route.fulfill({ json: { ...detail(operator, github), runs: page2Runs, nextAfter: null } });
+    }
+    if (failBackward) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    return route.fulfill({ json: { ...detail(operator, github), runs: page1Runs, nextAfter: "cursor-page-2" } });
+  });
+
+  await page.goto("/tests?rule=github.change-approval");
+  await expect(page.getByRole("tab", { name: /^Runs 2\+$/ })).toBeVisible();
+
+  const runsSection = page.getByRole("region", { name: "Runs" });
+  const runPages = runsSection.getByRole("navigation", { name: "Run pages" });
+  const next = runPages.getByRole("button", { name: "Go to next page" });
+  const previous = runPages.getByRole("button", { name: "Go to previous page" });
+
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toHaveCount(0);
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+
+  // Forward paging failure stays scoped to the Runs tab and does not leak onto other tabs.
+  await next.click();
+  const forwardAlert = runsSection.getByRole("alert");
+  await expect(forwardAlert).toBeVisible();
+  await expect(forwardAlert).toContainText(/older runs/i);
+  await expect(runsSection.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  await page.getByRole("tab", { name: /^Mappings\b/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+
+  await page.getByRole("tab", { name: /^Runs\b/ }).click();
+  await expect(runsSection.getByRole("alert")).toBeVisible();
+
+  // Retrying forward paging clears the error and loads page 2 runs.
+  failForward = false;
+  await runsSection.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toHaveCount(0);
+  await expect(previous).toBeEnabled();
+  await expect(next).toBeDisabled();
+  expect(requestedCursors.filter((cursor) => cursor === "cursor-page-2")).toHaveLength(2);
+
+  // Backward paging failure uses an accurate title (not "older runs") and stays scoped to Runs.
+  failBackward = true;
+  await previous.click();
+  const backwardAlert = runsSection.getByRole("alert");
+  await expect(backwardAlert).toBeVisible();
+  await expect(backwardAlert).not.toContainText(/older runs/i);
+  await expect(backwardAlert).toContainText(/newer runs/i);
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: /^Runs\b/ }).click();
+  await expect(runsSection.getByRole("alert")).toBeVisible();
+
+  // Retrying backward paging returns to page 1 cleanly.
+  failBackward = false;
+  await runsSection.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toHaveCount(0);
+  await expect(previous).toBeDisabled();
+  await expect(next).toBeEnabled();
+
+  // Clean Next -> Previous traversal without errors.
+  await next.click();
+  await expect(runsSection.getByRole("link", { name: "Pull request #179" })).toBeVisible();
+  await previous.click();
+  await expect(runsSection.getByRole("link", { name: "Pull request #184" })).toBeVisible();
+});
+
+test("a people-joins test shows API setupNote and setup guide links for admins, and makes zero /api/people-joins requests for reviewer, non-admin operator, and demo sessions", async ({ page }) => {
+  const peopleJoinsGuideHref = "https://github.com/1lker/openCompliance/blob/main/docs/connector-setup.md#people-joins-setup";
+  const setupNote = "No direct pre-employment screening connector exists until a vendor confirms a read-only credential.";
+  const peopleJoinsDisabled: Entry = {
+    ruleId: "people-joins-background-check-before-start",
+    title: "Pre-employment screening before start",
+    provider: "people_joins",
+    version: "people-joins-background-check-before-start@1",
+    permissions: ["HR people roster", "Pre-employment screening import"],
+    resourceScope: "Recent joiners on the composed HR people roster.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC1.4", title: "Commitment to competence" },
+    ],
+    howToFix: "Upload a complete screening export and run the people-joins checks.",
+    versions: [{
+      version: "people-joins-background-check-before-start@1",
+      checks: "Checks that every recent joiner completed pre-employment screening with an accepted outcome before starting.",
+      passesWhen: "Every recent joiner has an accepted pre-employment screening completed on or before their start date.",
+      failsWhen: "A recent joiner has a rejected or late screening, or is unmatched within tolerance.",
+      insufficientWhen: "The HR roster or screening import is missing, incomplete, or required test settings are unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const peopleJoinsNeverRun: Entry = {
+    ...peopleJoinsDisabled,
+    connectorHealth: "configured",
+    state: "never_run",
+  };
+  const statusFor = (access: WorkspaceAccess): PeopleJoinsStatus => ({
+    access,
+    health: "not_configured",
+    hrRosterSources: null,
+    latestScreeningImport: null,
+    latestTrainingImport: null,
+    apiTrainingSnapshots: [],
+    latestRun: null,
+    setupNote,
+  });
+
+  // 1. Admin operator: disabled state shows setupNote and #people-joins-setup link in list, peek, Runs tab, and Details tab.
+  let adminReads = 0;
+  await mockCatalog(page, operator, [github, peopleJoinsDisabled]);
+  await page.route(/\/api\/people-joins$/, (route) => {
+    adminReads += 1;
+    return route.fulfill({ json: statusFor(operator) });
+  });
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  const peopleJoinsRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
+  });
+  await expect(peopleJoinsRow).toContainText("Needs HR roster and imports");
+  await expect(peopleJoinsRow).not.toContainText("People joins is not connected");
+
+  await testsTable.getByRole("link", { name: peopleJoinsDisabled.title }).click();
+  const peek = page.getByRole("dialog", { name: peopleJoinsDisabled.title });
+  await expect(peek).toBeVisible();
+  await expect(peek.getByText(setupNote, { exact: true })).toBeVisible();
+  await expect(peek.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(peek.locator('a[href="/connectors"]')).toHaveCount(0);
+
+  await peek.getByRole("link", { name: "Open full record" }).click();
+  await expect(page).toHaveURL(/rule=people-joins-background-check-before-start/);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Add an HR roster and import records to run this test", level: 2 })).toBeVisible();
+  await expect(main.getByText(setupNote, { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  const setupDetail = main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd");
+  await expect(setupDetail).toHaveCount(1);
+  await expect(setupDetail).toHaveText(setupNote);
+  await expect(main.getByText(setupNote, { exact: true })).toHaveCount(1);
+  expect(adminReads).toBeGreaterThan(0);
+
+  // 2. Admin operator: never_run state also renders API setupNote and #people-joins-setup link on Runs and Details tabs.
+  await page.unrouteAll({ behavior: "wait" });
+  await mockCatalog(page, operator, [github, peopleJoinsNeverRun]);
+  await page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: statusFor(operator) }));
+  await page.goto("/tests?rule=people-joins-background-check-before-start");
+  await expect(main.getByRole("heading", { name: "No runs yet", level: 2 })).toBeVisible();
+  await expect(main.getByText(setupNote, { exact: true })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", peopleJoinsGuideHref);
+  await expect(main.locator('a[href="/connectors"]')).toHaveCount(0);
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
+  await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }).locator("+ dd")).toHaveText(setupNote);
+
+  // 3. Reviewer and non-admin operator: test opens cleanly with fallback guidance and makes ZERO /api/people-joins requests.
+  const controlOwner = {
+    ...operator,
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  } satisfies WorkspaceAccess;
+  for (const [label, access] of [["reviewer", reviewer], ["non-admin operator", controlOwner]] as const) {
+    await page.unrouteAll({ behavior: "wait" });
+    let forbiddenReads = 0;
+    await mockCatalog(page, access, [peopleJoinsDisabled]);
+    await page.route(/\/api\/people-joins$/, (route) => {
+      forbiddenReads += 1;
+      return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+    });
+
+    await page.goto("/tests");
+    await page.getByRole("table", { name: "Tests", exact: true }).getByRole("link", { name: peopleJoinsDisabled.title }).click();
+    const rolePeek = page.getByRole("dialog", { name: peopleJoinsDisabled.title });
+    await expect(rolePeek, label).toBeVisible();
+    await expect(rolePeek.getByRole("link", { name: "Open setup guide" }), label).toHaveAttribute("href", peopleJoinsGuideHref);
+    await expect(rolePeek.locator('a[href="/connectors"]'), label).toHaveCount(0);
+    await expect(rolePeek.getByText(setupNote, { exact: true }), label).toHaveCount(0);
+
+    await rolePeek.getByRole("link", { name: "Open full record" }).click();
+    await expect(main.getByRole("heading", { name: "Add an HR roster and import records to run this test", level: 2 }), label).toBeVisible();
+    await expect(main.getByRole("link", { name: "Open setup guide" }), label).toHaveAttribute("href", peopleJoinsGuideHref);
+    await expect(main.locator('a[href="/connectors"]'), label).toHaveCount(0);
+    await expect(main.getByText(setupNote, { exact: true }), label).toHaveCount(0);
+
+    await page.getByRole("tab", { name: "Details", exact: true }).click();
+    await expect(main.getByRole("term").filter({ hasText: /^Setup$/ }), label).toHaveCount(0);
+    expect(forbiddenReads, label).toBe(0);
+  }
+
+  // 4. Demo session: makes ZERO /api/people-joins requests.
+  const demoOperator = { workspaceId: "demo", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+  await page.unrouteAll({ behavior: "wait" });
+  let demoReads = 0;
+  await mockCatalog(page, demoOperator, [peopleJoinsDisabled]);
+  await page.route(/\/api\/people-joins$/, (route) => {
+    demoReads += 1;
+    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
+  });
+  await page.goto("/tests?rule=people-joins-background-check-before-start");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  expect(demoReads).toBe(0);
+});
+
+test("a screenless connector other than people joins shows its own disconnected state on Tests without HR roster text or people-joins requests", async ({ page }) => {
+  const sophosDisabled: Entry = {
+    ruleId: "sophos-central-sensor-coverage",
+    title: "Sophos Central endpoint protection coverage of managed computers",
+    provider: "sophos_central",
+    version: "sophos-central-sensor-coverage@1",
+    permissions: ["Service Principal Read-Only"],
+    resourceScope: "Managed computers matched against one Sophos Central tenant.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC6.8", title: "Controls to prevent or detect malicious software" },
+    ],
+    howToFix: "Install the Sophos Central endpoint agent and configure API credentials.",
+    versions: [{
+      version: "sophos-central-sensor-coverage@1",
+      checks: "Lists every endpoint in the Sophos Central tenant and joins them against the workspace device roster.",
+      passesWhen: "Every in-scope managed computer matches a healthy Sophos Central endpoint within the configured window.",
+      failsWhen: "An in-scope managed computer has no sensor, a stale sensor, or an unhealthy sensor.",
+      insufficientWhen: "The listing or device roster is unreadable or required test settings are unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const snowflakeDisabled: Entry = {
+    ruleId: "snowflake.users-mfa-or-sso",
+    title: "Every active Snowflake user has MFA or single sign-on",
+    provider: "snowflake",
+    version: "snowflake.users-mfa-or-sso@1",
+    permissions: ["SNOWFLAKE.SECURITY_VIEWER", "SNOWFLAKE.GOVERNANCE_VIEWER", "SNOWFLAKE.OBJECT_VIEWER"],
+    resourceScope: "Active human users in one Snowflake account.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC6.1", title: "Logical access security software, infrastructure, and architectures" },
+    ],
+    howToFix: "Enforce MFA or SSO authentication policies for active Snowflake users.",
+    versions: [{
+      version: "snowflake.users-mfa-or-sso@1",
+      checks: "Lists active human users in Snowflake ACCOUNT_USAGE and verifies MFA or SSO authentication.",
+      passesWhen: "Every active human Snowflake user has MFA enrolled or authenticates via SSO.",
+      failsWhen: "An active human Snowflake user authenticates with password only and lacks MFA.",
+      insufficientWhen: "ACCOUNT_USAGE views are unreadable or Snowflake is unavailable.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const tenableDisabled: Entry = {
+    ruleId: "tenable-vm.assets-scanned",
+    title: "In-scope assets recently scanned by Tenable VM",
+    provider: "tenable_vm",
+    version: "tenable-vm.assets-scanned@1",
+    permissions: ["Basic [16] with Can View on All Assets", "Can View [16] on Scans"],
+    resourceScope: "In-scope hosts, network devices, containers, and cloud assets in Tenable VM.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC7.1", title: "Detection and monitoring procedures for infrastructure and software" },
+    ],
+    howToFix: "Onboard every in-scope asset to Tenable VM and configure API credentials.",
+    versions: [{
+      version: "tenable-vm.assets-scanned@1",
+      checks: "Checks that every in-scope asset is present in Tenable VM and was scanned within scan_window_days.",
+      passesWhen: "Asset export completed cleanly and every in-scope asset was scanned within scan_window_days.",
+      failsWhen: "At least one in-scope asset is missing, never scanned, or stale.",
+      insufficientWhen: "Tenable VM credentials are unreadable or refused, or scan_window_days is unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const qualysDisabled: Entry = {
+    ruleId: "qualys-vmdr.hosts-scanned",
+    title: "In-scope hosts recently scanned by Qualys VMDR",
+    provider: "qualys_vmdr",
+    version: "qualys-vmdr.hosts-scanned@1",
+    permissions: ["Reader (API access; never Auditor)"],
+    resourceScope: "In-scope hosts discovered by Qualys VMDR on the configured regional platform.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC7.1", title: "Detection and monitoring procedures for infrastructure and software" },
+    ],
+    howToFix: "Onboard every in-scope host into Qualys VMDR and configure Reader API credentials.",
+    versions: [{
+      version: "qualys-vmdr.hosts-scanned@1",
+      checks: "Checks that every in-scope host is known to Qualys VMDR and was scanned within scan_window_days.",
+      passesWhen: "Host inventory completed cleanly and every in-scope host was scanned within scan_window_days.",
+      failsWhen: "At least one in-scope host is missing, never scanned, or stale.",
+      insufficientWhen: "Qualys VMDR credentials are unreadable or refused, or scan_window_days is unset.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+  const peopleJoinsDisabled: Entry = {
+    ruleId: "people-joins-background-check-before-start",
+    title: "Pre-employment screening before start",
+    provider: "people_joins",
+    version: "people-joins-background-check-before-start@1",
+    permissions: ["HR people roster", "Pre-employment screening import"],
+    resourceScope: "Recent joiners on the composed HR people roster.",
+    cadence: { kind: "on_request" },
+    requirements: [
+      { ...soc2, identifier: "CC1.4", title: "Commitment to competence" },
+    ],
+    howToFix: "Upload a complete screening export and run the people-joins checks.",
+    versions: [{
+      version: "people-joins-background-check-before-start@1",
+      checks: "Checks that every recent joiner completed pre-employment screening before starting.",
+      passesWhen: "Every recent joiner has an accepted screening completed on or before start date.",
+      failsWhen: "A recent joiner has a rejected or late screening.",
+      insufficientWhen: "The HR roster or screening import is missing or incomplete.",
+    }],
+    connectorHealth: "not_configured",
+    state: "disabled",
+    scopes: [],
+  };
+
+  let peopleJoinsReads = 0;
+  await mockCatalog(page, operator, [sophosDisabled, snowflakeDisabled, tenableDisabled, qualysDisabled, peopleJoinsDisabled]);
+  await page.route(/\/api\/people-joins$/, (route) => {
+    peopleJoinsReads += 1;
+    return route.fulfill({ status: 500, json: { error: "unexpected_call" } });
+  });
+
+  const screenlessCases = [
+    { entry: sophosDisabled, label: "Sophos Central" },
+    { entry: snowflakeDisabled, label: "Snowflake" },
+    { entry: tenableDisabled, label: "Tenable VM" },
+    { entry: qualysDisabled, label: "Qualys VMDR" },
+  ];
+
+  await page.goto("/tests");
+  const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+  for (const { entry, label } of screenlessCases) {
+    const row = testsTable.getByRole("row").filter({
+      has: page.getByRole("link", { name: entry.title }),
+    });
+    await expect(row).toContainText(`${label} is not connected`);
+    await expect(row).not.toContainText("Needs HR roster and imports");
+  }
+
+  const peopleJoinsRow = testsTable.getByRole("row").filter({
+    has: page.getByRole("link", { name: peopleJoinsDisabled.title }),
+  });
+  await expect(peopleJoinsRow).toContainText("Needs HR roster and imports");
+
+  const main = page.getByRole("main");
+  for (const [index, { entry, label }] of screenlessCases.entries()) {
+    if (index > 0) await page.goto("/tests");
+    await testsTable.getByRole("link", { name: entry.title }).click();
+    const peek = page.getByRole("dialog", { name: entry.title });
+    await expect(peek).toBeVisible();
+    await expect(peek).toContainText("Not connected");
+    await expect(peek).toContainText(`Runs appear here once ${label} is connected and collects its first result.`);
+    await expect(peek).not.toContainText("Needs HR roster and imports");
+
+    await peek.getByRole("link", { name: "Open full record" }).click();
+    await expect(main.getByRole("heading", { name: `Connect ${label} to run this test`, level: 2 })).toBeVisible();
+    await expect(main).not.toContainText("Needs HR roster and imports");
+  }
+  expect(peopleJoinsReads).toBe(0);
+});

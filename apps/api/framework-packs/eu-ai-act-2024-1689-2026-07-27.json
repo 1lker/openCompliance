@@ -1,0 +1,1772 @@
+{
+  "formatVersion": 2,
+  "framework": "eu-ai-act",
+  "name": "EU AI Act",
+  "edition": "2024-1689-2026-07-27",
+  "sourceEdition": "2024-1689 (consolidated 2026-07-27, amended by Reg. (EU) 2026/1744)",
+  "sourceNote": "Identifiers and headings follow Regulation (EU) 2024/1689 (OJ L, 2024/1689, 12.7.2024, https://eur-lex.europa.eu/eli/reg/2024/1689/oj) as amended by Regulation (EU) 2026/1744 (OJ L, 2026/1744, 24.7.2026, https://eur-lex.europa.eu/eli/reg/2026/1744/oj) and its EUR-Lex consolidated text of 27 July 2026 (https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27), grouped into sections reflecting the Regulation's chapters, sections and annexes. Each item carries the role it applies to, its risk class and the date it applies from. Where Regulation (EU) 2026/1744 postpones the obligations for high-risk systems, an item carries whichever later dates apply to it: the date for products under Annex I (appliesFromAnnexI), the date from which it becomes mandatory (effectiveMandatoryFrom), or both. Consult EUR-Lex (https://eur-lex.europa.eu) for the authentic wording.",
+  "licenceNote": "Published by the European Union in the Official Journal and on EUR-Lex. Reuse for commercial and non-commercial purposes is authorised under Commission Decision 2011/833/EU and the EUR-Lex legal notice on condition that the source is acknowledged (© European Union, https://eur-lex.europa.eu) and the meaning of the documents is not distorted. The European Union is not liable for any consequence of the reuse. Consolidated texts on EUR-Lex are available under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/); changes from the source texts are limited to the selection of operative provisions, grouping into sections, structured metadata fields and statutory clause extracts where split paragraphs or annex points have no separate headings. Only the texts published in the Official Journal are authentic.",
+  "requiredPolicies": [
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ART-9(1)",
+        "ART-9(2)",
+        "ART-17(1)(g)"
+      ],
+      "starterControl": "risk-management-policy"
+    },
+    {
+      "policy": "logging-and-monitoring-policy",
+      "title": "Logging and monitoring policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ART-19(1)",
+        "ART-26(6)"
+      ],
+      "starterControl": "logging-and-monitoring-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ART-17(1)(i)",
+        "ART-20(2)",
+        "ART-26(5)",
+        "ART-55(1)(c)",
+        "ART-73(1)-(2)",
+        "ART-73(3)",
+        "ART-73(4)",
+        "ART-75(1a)"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ART-25(4)"
+      ],
+      "starterControl": "supplier-security-policy"
+    },
+    {
+      "policy": "data-protection-policy",
+      "title": "Data protection policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "ART-4a(1)",
+        "ART-4a(2)",
+        "ART-26(9)"
+      ],
+      "starterControl": "data-protection-policy"
+    }
+  ],
+  "requirements": [
+    {
+      "identifier": "S1",
+      "title": "Chapter I: General provisions",
+      "appliesFrom": "2025-02-02",
+      "role": "all",
+      "riskClass": "general"
+    },
+    {
+      "identifier": "ART-4(1)",
+      "title": "AI literacy",
+      "parent": "S1",
+      "appliesFrom": "2025-02-02",
+      "amendedBy": "32026R1744",
+      "amendedFrom": "2026-07-27",
+      "role": "provider,deployer",
+      "riskClass": "general"
+    },
+    {
+      "identifier": "ART-4a(1)",
+      "title": "Processing of special categories of personal data for bias detection and correction — high-risk AI system providers",
+      "parent": "S1",
+      "appliesFrom": "2026-07-27",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-4a(2)",
+      "title": "Processing of special categories of personal data for bias detection and correction — providers and deployers of other AI systems and high-risk deployers",
+      "parent": "S1",
+      "appliesFrom": "2026-07-27",
+      "amendedBy": "32026R1744",
+      "role": "provider,deployer",
+      "riskClass": "general"
+    },
+    {
+      "identifier": "S2",
+      "title": "Chapter II: Prohibited AI practices",
+      "appliesFrom": "2025-02-02",
+      "role": "all",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(a)",
+      "title": "Subliminal, purposefully manipulative or deceptive techniques materially distorting behaviour and causing or reasonably likely to cause significant harm",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(b)",
+      "title": "Exploiting vulnerabilities due to age, disability or a specific social or economic situation to materially distort behaviour causing significant harm",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(ba)",
+      "title": "AI system generating or manipulating realistic images, videos, audio or similar material of intimate parts or sexually explicit activities without consent",
+      "parent": "S2",
+      "appliesFrom": "2026-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(bb)",
+      "title": "AI system generating or manipulating material or performance within the meaning of Article 2, points (c) and (e), of Directive 2011/93/EU",
+      "parent": "S2",
+      "appliesFrom": "2026-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(c)",
+      "title": "Evaluation or classification based on social behaviour or personal characteristics leading to unrelated or disproportionate detrimental treatment",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(d)",
+      "title": "Risk assessments of natural persons to assess or predict the risk of committing a criminal offence based solely on profiling or personality traits",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(e)",
+      "title": "AI systems that create or expand facial recognition databases through the untargeted scraping of facial images from the internet or CCTV footage",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(f)",
+      "title": "AI systems to infer emotions of a natural person in the areas of workplace and education institutions, except for medical or safety reasons",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(g)",
+      "title": "Biometric categorisation systems categorising natural persons based on biometric data to deduce or infer race, political opinions, beliefs or sexual orientation",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "provider,deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(1)(h)",
+      "title": "Use of 'real-time' remote biometric identification systems in publicly accessible spaces for law enforcement, unless strictly necessary for listed objectives",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(2)",
+      "title": "Conditions, safeguards and limitations for law enforcement use of 'real-time' remote biometric identification systems in publicly accessible spaces",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(3)",
+      "title": "Prior authorisation by a judicial or independent administrative authority for law enforcement use of 'real-time' remote biometric identification systems",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "ART-5(4)",
+      "title": "Notification of each law enforcement use of a 'real-time' remote biometric identification system to the market surveillance and data protection authorities",
+      "parent": "S2",
+      "appliesFrom": "2025-02-02",
+      "role": "deployer",
+      "riskClass": "prohibited"
+    },
+    {
+      "identifier": "S3",
+      "title": "Chapter III, Section 1: Classification of AI systems as high-risk",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-6(1)",
+      "title": "Classification rules for high-risk AI systems — products and safety components covered by Union harmonisation legislation listed in Annex I",
+      "parent": "S3",
+      "appliesFrom": "2028-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-6(2)",
+      "title": "Classification rules for high-risk AI systems — AI systems referred to in Annex III",
+      "parent": "S3",
+      "appliesFrom": "2027-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-6(3)",
+      "title": "Classification rules for high-risk AI systems — derogation for Annex III systems posing no significant risk of harm (excluding profiling)",
+      "parent": "S3",
+      "appliesFrom": "2027-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-6(4)",
+      "title": "Classification rules for high-risk AI systems — documentation and registration of assessment that an Annex III system is not high-risk",
+      "parent": "S3",
+      "appliesFrom": "2027-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S4",
+      "title": "Chapter III, Section 2: Requirements for high-risk AI systems",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-8(1)",
+      "title": "Compliance with the requirements — high-risk AI systems shall comply with Chapter III, Section 2 taking into account intended purpose and state of the art",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-8(2)",
+      "title": "Compliance with the requirements — products containing AI systems subject to both this Regulation and Annex I, Section A Union harmonisation legislation",
+      "parent": "S4",
+      "appliesFrom": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-9(1)",
+      "title": "Risk management system — establish, implement, document and maintain a risk management system in relation to high-risk AI systems",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-9(2)",
+      "title": "Risk management system — continuous iterative lifecycle process: risk identification, estimation, post-market evaluation and targeted risk management measures",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-9(4)-(5)",
+      "title": "Risk management system — combined requirement interactions, acceptable residual risk, design elimination, mitigation and control, and deployer information",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-9(6)-(8)",
+      "title": "Risk management system — testing high-risk AI systems against prior defined metrics and probabilistic thresholds throughout development and before market",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-9(9)",
+      "title": "Risk management system — consideration of likely adverse impact on persons under the age of 18 and other vulnerable groups",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-10(1)",
+      "title": "Data and data governance — training, validation and testing data sets meeting the quality criteria in paragraphs 2 to 4 and Article 4a(1)",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-10(2)",
+      "title": "Data and data governance — data governance and management practices for training, validation and testing data sets (design, collection, preparation, bias, gaps)",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-10(3)",
+      "title": "Data and data governance — data sets relevant, sufficiently representative, to the best extent possible free of errors and complete with statistical properties",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-10(4)",
+      "title": "Data and data governance — data sets taking into account specific geographical, contextual, behavioural or functional setting characteristics",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-11(1)",
+      "title": "Technical documentation — drawn up before placing on the market or putting into service, kept up to date, containing Annex IV (simplified form for SMEs/SMCs)",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-11(2)",
+      "title": "Technical documentation — single set of technical documentation for high-risk AI systems related to products under Annex I, Section A",
+      "parent": "S4",
+      "appliesFrom": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-12(1)-(2)",
+      "title": "Record-keeping — automatic recording of events (logs) over the lifetime of the system enabling traceability for risks, post-market and operational monitoring",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-12(3)",
+      "title": "Record-keeping — minimum logging capabilities for Annex III, point 1(a) remote biometric identification systems",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-13(1)",
+      "title": "Transparency and provision of information to deployers — sufficiently transparent operation enabling deployers to interpret output and use it appropriately",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-13(2)-(3)",
+      "title": "Transparency and provision of information to deployers — concise, complete, correct, clear and accessible instructions for use with Article 13(3) elements",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-14(1)-(3)",
+      "title": "Human oversight — effective oversight by natural persons through measures built into the system or appropriate to be implemented by the deployer",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-14(4)",
+      "title": "Human oversight — enable natural persons to understand capacities and limitations, monitor operation, interpret output, disregard, override or stop the system",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-14(5)",
+      "title": "Human oversight — separate verification and confirmation by at least two natural persons for Annex III, point 1(a) remote biometric identification systems",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-15(1)&(3)",
+      "title": "Accuracy, robustness and cybersecurity — appropriate levels consistently throughout lifecycle and declaration of accuracy levels and metrics in instructions",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-15(4)",
+      "title": "Accuracy, robustness and cybersecurity — resilience regarding errors, faults, inconsistencies, technical redundancy and mitigation of feedback loops",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-15(5)",
+      "title": "Accuracy, robustness and cybersecurity — resilience against unauthorised third-party attempts to alter use, outputs or performance and AI specific attacks",
+      "parent": "S4",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S5",
+      "title": "Chapter III, Section 3: Obligations of providers and authorised representatives (Articles 16–22)",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-16(a)",
+      "title": "Obligations of providers of high-risk AI systems — ensure high-risk AI systems are compliant with Chapter III, Section 2",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-16(b)",
+      "title": "Obligations of providers of high-risk AI systems — indicate name, registered trade name or registered trade mark and contact address",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-16(k)",
+      "title": "Obligations of providers of high-risk AI systems — demonstrate conformity with Section 2 upon a reasoned request of a national competent authority",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-16(l)",
+      "title": "Obligations of providers of high-risk AI systems — ensure compliance with accessibility requirements under Directives (EU) 2016/2102 and (EU) 2019/882",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17",
+      "title": "Quality management system",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(a)",
+      "title": "Strategy for regulatory compliance, including compliance with conformity assessment procedures and procedures for management of modifications",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(b)",
+      "title": "Techniques, procedures and systematic actions to be used for the design, design control and design verification of the high-risk AI system",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(c)",
+      "title": "Techniques, procedures and systematic actions to be used for the development, quality control and quality assurance of the high-risk AI system",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(d)",
+      "title": "Examination, test and validation procedures to be carried out before, during and after development of the high-risk AI system, and their frequency",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(e)",
+      "title": "Technical specifications, including standards, to be applied and means to ensure Section 2 compliance where harmonised standards are not applied in full",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(f)",
+      "title": "Systems and procedures for data management, including acquisition, collection, analysis, labelling, storage, filtration, mining, aggregation and retention",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(g)",
+      "title": "The risk management system referred to in Article 9",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(h)",
+      "title": "The setting-up, implementation and maintenance of a post-market monitoring system, in accordance with Article 72",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(i)",
+      "title": "Procedures related to the reporting of a serious incident in accordance with Article 73",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(j)",
+      "title": "Handling of communication with national competent authorities, other relevant authorities, notified bodies, other operators, customers or interested parties",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(k)",
+      "title": "Systems and procedures for record-keeping of all relevant documentation and information",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(l)",
+      "title": "Resource management, including security-of-supply related measures",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-17(1)(m)",
+      "title": "An accountability framework setting out the responsibilities of the management and other staff with regard to all aspects of Article 17(1)",
+      "parent": "ART-17",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-18(1)",
+      "title": "Documentation keeping",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-19(1)",
+      "title": "Automatically generated logs",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-20(1)",
+      "title": "Corrective actions and duty of information — immediately take corrective actions, withdraw, disable or recall non-conforming systems and inform operators",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-20(2)",
+      "title": "Corrective actions and duty of information — investigate causes of Article 79(1) risks and inform market surveillance authorities and notified bodies",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-21(1)",
+      "title": "Cooperation with competent authorities — provide all information and documentation necessary to demonstrate Section 2 conformity upon reasoned request",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-21(2)",
+      "title": "Cooperation with competent authorities — grant requesting competent authority access to automatically generated logs under provider control upon request",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-22(1)-(2)",
+      "title": "Authorised representatives of providers of high-risk AI systems — written mandate by third-country providers and enabling representative to perform tasks",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-22(3)",
+      "title": "Authorised representatives of providers of high-risk AI systems — perform mandated verification, documentation keeping, cooperation and registration tasks",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "authorized_representative",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-22(4)",
+      "title": "Authorised representatives of providers of high-risk AI systems — terminate mandate if provider acts contrary to this Regulation and inform authorities",
+      "parent": "S5",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "authorized_representative",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S6",
+      "title": "Chapter III, Section 3: Obligations of importers, distributors and responsibilities along the AI value chain (Articles 23–25)",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "importer,distributor",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-23(1)",
+      "title": "Obligations of importers — verify conformity assessment, technical documentation, CE marking, EU declaration of conformity, instructions and representative",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "importer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-23(2)",
+      "title": "Obligations of importers — do not place non-conforming or falsified systems on the market and inform provider, representative and authorities of risks",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "importer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-23(3)",
+      "title": "Obligations of importers — indicate name, registered trade name or registered trade mark and contact address on system, packaging or documentation",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "importer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-23(4)",
+      "title": "Obligations of importers — ensure storage or transport conditions under importer responsibility do not jeopardise compliance with Chapter III, Section 2",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "importer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-23(5)",
+      "title": "Obligations of importers — keep copy of notified body certificate, instructions for use and EU declaration of conformity for 10 years",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "importer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-23(6)-(7)",
+      "title": "Obligations of importers — provide necessary conformity information and documentation upon reasoned request and cooperate with competent authorities",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "importer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-24(1)",
+      "title": "Obligations of distributors — verify CE marking, copy of EU declaration of conformity, instructions for use and provider and importer compliance",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "distributor",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-24(2)",
+      "title": "Obligations of distributors — do not make non-conforming systems available on the market and inform provider or importer of Article 79(1) risks",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "distributor",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-24(3)",
+      "title": "Obligations of distributors — ensure storage or transport conditions under distributor responsibility do not jeopardise compliance with Section 2",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "distributor",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-24(4)",
+      "title": "Obligations of distributors — take or ensure corrective actions, withdrawal or recall and immediately inform provider, importer and competent authorities",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "distributor",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-24(5)-(6)",
+      "title": "Obligations of distributors — provide conformity information and documentation upon reasoned request and cooperate with competent authorities",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "distributor",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-25(1)",
+      "title": "Responsibilities along the AI value chain — circumstances where distributor, importer, deployer or third-party is considered a provider under Article 16",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "importer,distributor,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-25(2)",
+      "title": "Responsibilities along the AI value chain — close cooperation, technical documentation, limitations and targeted technical access from initial provider",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-25(3)",
+      "title": "Responsibilities along the AI value chain — product manufacturer considered provider of Annex I, Section A safety-component high-risk AI systems",
+      "parent": "S6",
+      "appliesFrom": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-25(4)",
+      "title": "Responsibilities along the AI value chain — written agreement with third-party suppliers of AI systems, models, tools, services, components or processes",
+      "parent": "S6",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S7",
+      "title": "Chapter III, Section 3: Obligations of deployers and fundamental rights impact assessment (Articles 26–27)",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(1)",
+      "title": "Obligations of deployers of high-risk AI systems — take appropriate technical and organisational measures to use systems in accordance with instructions",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(2)",
+      "title": "Obligations of deployers of high-risk AI systems — assign human oversight to natural persons with necessary competence, training, authority and support",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(4)",
+      "title": "Obligations of deployers of high-risk AI systems — ensure input data under deployer control is relevant and sufficiently representative for intended purpose",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(5)",
+      "title": "Obligations of deployers of high-risk AI systems — monitor operation, suspend use where Article 79(1) risk arises and inform provider, distributor, authorities",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(6)",
+      "title": "Obligations of deployers of high-risk AI systems — keep automatically generated logs under deployer control for an appropriate period of at least six months",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(7)",
+      "title": "Obligations of deployers of high-risk AI systems — inform workers' representatives and affected workers before putting into service or use at the workplace",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(8)",
+      "title": "Obligations of deployers of high-risk AI systems — public authorities and Union bodies comply with Article 49 registration and do not use unregistered systems",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(9)",
+      "title": "Obligations of deployers of high-risk AI systems — use Article 13 information to carry out data protection impact assessment under GDPR or Directive 2016/680",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(10)",
+      "title": "Obligations of deployers of high-risk AI systems — authorisation, limits, documentation and reporting for law enforcement post-remote biometric identification",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(11)",
+      "title": "Obligations of deployers of high-risk AI systems — inform natural persons that they are subject to use of an Annex III system making or assisting decisions",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-26(12)",
+      "title": "Obligations of deployers of high-risk AI systems — cooperate with relevant competent authorities in any action taken to implement this Regulation",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-27(1)",
+      "title": "Fundamental rights impact assessment for high-risk AI systems — perform assessment prior to deploying Annex III systems (public bodies, banking, insurance)",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-27(2)",
+      "title": "Fundamental rights impact assessment for high-risk AI systems — update assessment where any element listed in paragraph 1 has changed or is no longer up to date",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-27(3)",
+      "title": "Fundamental rights impact assessment for high-risk AI systems — notify the market surveillance authority of results using the Article 27(5) template",
+      "parent": "S7",
+      "appliesFrom": "2027-12-02",
+      "amendedBy": "32026R1744",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S8",
+      "title": "Chapter III, Section 5 & Chapter VIII: Standards, conformity assessment, certificates, registration and EU database",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,authorized_representative,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-43(1)",
+      "title": "Conformity assessment — procedures for Annex III, point 1 high-risk AI systems (Annex VI internal control or Annex VII notified body assessment)",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-43(2)",
+      "title": "Conformity assessment — internal control procedure (Annex VI) for high-risk AI systems referred to in points 2 to 8 of Annex III",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-43(3)",
+      "title": "Conformity assessment — procedures under Union harmonisation legislation listed in Section A of Annex I, incorporating Chapter III, Section 2 and Article 17",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2028-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-43(4)",
+      "title": "Conformity assessment — new conformity assessment procedure in the event of a substantial modification",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-47(1)-(4)",
+      "title": "EU declaration of conformity",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-48(1)-(5)",
+      "title": "CE marking",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-49(1)",
+      "title": "Registration — registration by provider or authorised representative in the EU database before placing on the market or putting into service Annex III systems",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,authorized_representative",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-49(2)",
+      "title": "Registration — registration by provider or authorised representative in the EU database for Annex III systems concluded not high-risk under Article 6(3)",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,authorized_representative",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-49(3)",
+      "title": "Registration — registration of deployers that are public authorities or Union institutions, bodies, offices or agencies and their use of Annex III systems",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-49(4)",
+      "title": "Registration — secure non-public EU database registration for Annex III points 1, 6 and 7 systems in law enforcement, migration, asylum and border control",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-49(5)",
+      "title": "Registration — national-level registration of high-risk AI systems referred to in point 2 of Annex III",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-71(2)-(3)",
+      "title": "EU database for high-risk AI systems listed in Annex III",
+      "parent": "S8",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,authorized_representative,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S9",
+      "title": "Chapter IV, Article 50: Transparency obligations for providers and deployers of certain AI systems",
+      "appliesFrom": "2026-08-02",
+      "role": "provider,deployer",
+      "riskClass": "limited_transparency"
+    },
+    {
+      "identifier": "ART-50(1)",
+      "title": "Design and develop AI systems interacting directly with natural persons so persons are informed they are interacting with an AI system unless obvious",
+      "parent": "S9",
+      "appliesFrom": "2026-08-02",
+      "role": "provider",
+      "riskClass": "limited_transparency"
+    },
+    {
+      "identifier": "ART-50(2)",
+      "title": "Ensure outputs of AI systems generating synthetic audio, image, video or text content are marked in a machine-readable format and detectable as artificial",
+      "parent": "S9",
+      "appliesFrom": "2026-08-02",
+      "role": "provider",
+      "riskClass": "limited_transparency"
+    },
+    {
+      "identifier": "ART-50(3)",
+      "title": "Inform natural persons exposed to an emotion recognition or biometric categorisation system of its operation and process personal data under Union law",
+      "parent": "S9",
+      "appliesFrom": "2026-08-02",
+      "role": "deployer",
+      "riskClass": "limited_transparency"
+    },
+    {
+      "identifier": "ART-50(4)(a)",
+      "title": "Disclose that image, audio or video content constituting a deep fake has been artificially generated or manipulated",
+      "parent": "S9",
+      "appliesFrom": "2026-08-02",
+      "role": "deployer",
+      "riskClass": "limited_transparency"
+    },
+    {
+      "identifier": "ART-50(4)(b)",
+      "title": "Disclose that text published with the purpose of informing the public on matters of public interest has been artificially generated or manipulated",
+      "parent": "S9",
+      "appliesFrom": "2026-08-02",
+      "role": "deployer",
+      "riskClass": "limited_transparency"
+    },
+    {
+      "identifier": "ART-50(5)",
+      "title": "Provide Article 50(1) to (4) information in a clear and distinguishable manner at the latest at first interaction or exposure, meeting accessibility rules",
+      "parent": "S9",
+      "appliesFrom": "2026-08-02",
+      "role": "provider,deployer",
+      "riskClass": "limited_transparency"
+    },
+    {
+      "identifier": "S10",
+      "title": "Chapter V: General-purpose AI models",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-52(1)",
+      "title": "Procedure",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai_systemic"
+    },
+    {
+      "identifier": "ART-53(1)(a)",
+      "title": "Obligations for providers of general-purpose AI models — draw up and keep up-to-date technical documentation (Annex XI) for AI Office and national authorities",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-53(1)(b)",
+      "title": "Obligations for providers of general-purpose AI models — draw up, update and make available downstream information and documentation (Annex XII)",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-53(1)(c)",
+      "title": "Obligations for providers of general-purpose AI models — put in place a policy to comply with Union law on copyright and related rights",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-53(1)(d)",
+      "title": "Obligations for providers of general-purpose AI models — draw up and make publicly available a sufficiently detailed summary of training content",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-53(3)",
+      "title": "Obligations for providers of general-purpose AI models — cooperate as necessary with the Commission and national competent authorities",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-54(1)-(2)",
+      "title": "Authorised representatives of providers of general-purpose AI models — written mandate by third-country providers and enabling tasks",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-54(3)-(5)",
+      "title": "Authorised representatives of providers of general-purpose AI models — mandated verification, documentation keeping, cooperation and mandate termination",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "authorized_representative",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-55(1)(a)",
+      "title": "Obligations of providers of general-purpose AI models with systemic risk — perform model evaluation, including adversarial testing, for systemic risks",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai_systemic"
+    },
+    {
+      "identifier": "ART-55(1)(b)",
+      "title": "Obligations of providers of general-purpose AI models with systemic risk — assess and mitigate possible systemic risks at Union level and their sources",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai_systemic"
+    },
+    {
+      "identifier": "ART-55(1)(c)",
+      "title": "Obligations of providers of general-purpose AI models with systemic risk — keep track of, document and report serious incidents and corrective measures",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai_systemic"
+    },
+    {
+      "identifier": "ART-55(1)(d)",
+      "title": "Obligations of providers of general-purpose AI models with systemic risk — ensure an adequate level of cybersecurity protection for model and infrastructure",
+      "parent": "S10",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai_systemic"
+    },
+    {
+      "identifier": "S11",
+      "title": "Chapter VI: Measures in support of innovation (Articles 59–61)",
+      "appliesFrom": "2026-08-02",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-59(1)",
+      "title": "Further processing of personal data for developing certain AI systems in the public interest in the AI regulatory sandbox",
+      "parent": "S11",
+      "appliesFrom": "2026-08-02",
+      "role": "provider",
+      "riskClass": "general"
+    },
+    {
+      "identifier": "ART-60(4)",
+      "title": "Testing of high-risk AI systems in real world conditions outside AI regulatory sandboxes — conditions for testing (plan, approval, registration, consent)",
+      "parent": "S11",
+      "appliesFrom": "2026-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-60(5)",
+      "title": "Testing of high-risk AI systems in real world conditions outside AI regulatory sandboxes — right of subjects to withdraw consent and request data deletion",
+      "parent": "S11",
+      "appliesFrom": "2026-08-02",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-60(7)-(8)",
+      "title": "Testing of high-risk AI systems in real world conditions outside AI regulatory sandboxes — serious incident reporting, suspension, termination and outcomes",
+      "parent": "S11",
+      "appliesFrom": "2026-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-60a(5)-(6)",
+      "title": "Testing of high-risk AI systems covered by Union harmonisation legislation in Section B of Annex I in real-world conditions outside AI regulatory sandboxes",
+      "parent": "S11",
+      "appliesFrom": "2026-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-61(1)-(2)",
+      "title": "Informed consent to participate in testing in real world conditions outside AI regulatory sandboxes",
+      "parent": "S11",
+      "appliesFrom": "2026-08-02",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S12",
+      "title": "Chapter IX: Post-market monitoring, information sharing and market surveillance",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "all",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-72(1)-(2)",
+      "title": "Post-market monitoring by providers and post-market monitoring plan for high-risk AI systems — establish, document and run post-market monitoring system",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-72(3)",
+      "title": "Post-market monitoring by providers and post-market monitoring plan for high-risk AI systems — post-market monitoring plan as part of Annex IV documentation",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-73(1)-(2)",
+      "title": "Reporting of serious incidents — report serious incidents to market surveillance authorities immediately and no later than 15 days after awareness",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-73(3)",
+      "title": "Reporting of serious incidents — report widespread infringement or Article 3, point (49)(b) serious incident immediately and no later than two days",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-73(4)",
+      "title": "Reporting of serious incidents — report serious incident involving the death of a person immediately and no later than 10 days after awareness",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-73(6)",
+      "title": "Reporting of serious incidents — perform necessary investigations, risk assessment and corrective action without delay and cooperate with authorities",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-74(12)-(13)",
+      "title": "Market surveillance and control of AI systems in the Union market",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-75(1a)",
+      "title": "Market surveillance and control of AI systems and mutual assistance",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-78(1)",
+      "title": "Confidentiality",
+      "parent": "S12",
+      "appliesFrom": "2025-08-02",
+      "role": "all",
+      "riskClass": "general"
+    },
+    {
+      "identifier": "ART-79(2)&(4)",
+      "title": "Procedure at national level for dealing with AI systems presenting a risk",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "role": "all",
+      "riskClass": "general"
+    },
+    {
+      "identifier": "ART-80(4)-(5)",
+      "title": "Procedure for dealing with AI systems classified by the provider as non-high-risk in application of Annex III",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-82(2)",
+      "title": "Compliant AI systems which present a risk",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,importer,distributor,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-83(1)",
+      "title": "Formal non-compliance",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-86(1)",
+      "title": "Right to explanation of individual decision-making",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-87",
+      "title": "Reporting of infringements and protection of reporting persons",
+      "parent": "S12",
+      "appliesFrom": "2026-08-02",
+      "role": "all",
+      "riskClass": "general"
+    },
+    {
+      "identifier": "S13",
+      "title": "Chapter XIII: Final provisions (Article 111)",
+      "appliesFrom": "2026-12-02",
+      "role": "all",
+      "riskClass": "general"
+    },
+    {
+      "identifier": "ART-111(1)",
+      "title": "AI systems that are components of Annex X large-scale IT systems placed on the market or put into service before 2 August 2027 (comply by 31 December 2030)",
+      "parent": "S13",
+      "appliesFrom": "2030-12-31",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-111(2)",
+      "title": "High-risk AI systems placed on the market or put into service before Chapter III applies (significant design changes; public authorities by 2 August 2030)",
+      "parent": "S13",
+      "appliesFrom": "2030-08-02",
+      "amendedBy": "32026R1744",
+      "role": "provider,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ART-111(3)",
+      "title": "Providers of general-purpose AI models placed on the market before 2 August 2025 shall take the necessary steps to comply by 2 August 2027",
+      "parent": "S13",
+      "appliesFrom": "2027-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ART-111(4)",
+      "title": "Providers of AI systems generating synthetic content placed on the market before 2 August 2026 shall comply with Article 50(2) by 2 December 2026",
+      "parent": "S13",
+      "appliesFrom": "2026-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider",
+      "riskClass": "limited_transparency"
+    },
+    {
+      "identifier": "S14",
+      "title": "Annex IV: Technical documentation referred to in Article 11(1)",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.1",
+      "title": "A general description of the AI system",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.2",
+      "title": "A detailed description of the elements of the AI system and of the process for its development",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.3",
+      "title": "Detailed information about the monitoring, functioning and control of the AI system",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.4",
+      "title": "A description of the appropriateness of the performance metrics for the specific AI system",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.5",
+      "title": "A detailed description of the risk management system in accordance with Article 9",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.6",
+      "title": "A description of relevant changes made by the provider to the system through its lifecycle",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.7",
+      "title": "A list of the harmonised standards applied in full or in part, or a detailed description of the solutions adopted to meet Chapter III, Section 2",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.8",
+      "title": "A copy of the EU declaration of conformity referred to in Article 47",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IV.9",
+      "title": "A detailed description of the system in place to evaluate the AI system performance in the post-market phase in accordance with Article 72",
+      "parent": "S14",
+      "appliesFrom": "2027-12-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S15",
+      "title": "Annexes V–IX: EU declaration of conformity, conformity assessment procedures and registration information",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,authorized_representative,deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-V.1-8",
+      "title": "EU declaration of conformity",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-VI.2-4",
+      "title": "Conformity assessment procedure based on internal control",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-VII.3",
+      "title": "Quality management system",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-VII.4",
+      "title": "Control of the technical documentation",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-VII.5",
+      "title": "Surveillance of the approved quality management system",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "appliesFromAnnexI": "2028-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-VIII.A",
+      "title": "Section A — Information to be submitted by providers of high-risk AI systems in accordance with Article 49(1)",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "provider,authorized_representative",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-VIII.B",
+      "title": "Section B — Information to be submitted by providers of high-risk AI systems in accordance with Article 49(2)",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "amendedBy": "32026R1744",
+      "role": "provider,authorized_representative",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-VIII.C",
+      "title": "Section C — Information to be submitted by deployers of high-risk AI systems in accordance with Article 49(3)",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "effectiveMandatoryFrom": "2027-12-02",
+      "role": "deployer",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "ANNEX-IX.1-5",
+      "title": "Information to be submitted upon registration of high-risk AI systems listed in Annex III in relation to testing in real world conditions under Article 60",
+      "parent": "S15",
+      "appliesFrom": "2026-08-02",
+      "role": "provider",
+      "riskClass": "high_risk"
+    },
+    {
+      "identifier": "S16",
+      "title": "Annexes XI and XII: Technical documentation and transparency information for providers of general-purpose AI models",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ANNEX-XI.S1.1",
+      "title": "Annex XI, Section 1 — A general description of the general-purpose AI model",
+      "parent": "S16",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ANNEX-XI.S1.2",
+      "title": "Annex XI, Section 1 — A detailed description of the elements of the model and relevant information of the process for its development",
+      "parent": "S16",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ANNEX-XI.S2.1",
+      "title": "Annex XI, Section 2 — A detailed description of the evaluation strategies, including evaluation results, criteria, metrics and identification of limitations",
+      "parent": "S16",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai_systemic"
+    },
+    {
+      "identifier": "ANNEX-XI.S2.2",
+      "title": "Annex XI, Section 2 — Detailed description of measures for conducting internal and/or external adversarial testing (e.g. red teaming) and model adaptations",
+      "parent": "S16",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai_systemic"
+    },
+    {
+      "identifier": "ANNEX-XI.S2.3",
+      "title": "Annex XI, Section 2 — A detailed description of the system architecture explaining how software components build on or feed into each other",
+      "parent": "S16",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai_systemic"
+    },
+    {
+      "identifier": "ANNEX-XII.1",
+      "title": "Annex XII — A general description of the general-purpose AI model",
+      "parent": "S16",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    },
+    {
+      "identifier": "ANNEX-XII.2",
+      "title": "Annex XII — A description of the elements of the model and of the process for its development",
+      "parent": "S16",
+      "appliesFrom": "2025-08-02",
+      "role": "gpai_provider",
+      "riskClass": "gpai"
+    }
+  ]
+}

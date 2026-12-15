@@ -1,0 +1,252 @@
+{
+  "formatVersion": 1,
+  "framework": "eu-gdpr",
+  "name": "GDPR",
+  "edition": "2016-679",
+  "sourceNote": "Identifiers are article numbers of Regulation (EU) 2016/679, grouped into project-defined sections. Consult the official source for the requirement wording.",
+  "licenceNote": "The regulation text is published by the European Union.",
+  "requirements": [
+    {
+      "identifier": "S1",
+      "title": "Principles and lawful basis"
+    },
+    {
+      "identifier": "ART-5",
+      "title": "Processing principles",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-6",
+      "title": "Lawful basis for processing",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-7",
+      "title": "Conditions for consent",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-8",
+      "title": "Children's consent for online services",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-9",
+      "title": "Special categories of data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-10",
+      "title": "Criminal conviction data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-11",
+      "title": "Processing without identification",
+      "parent": "S1"
+    },
+    {
+      "identifier": "S2",
+      "title": "Data subject rights"
+    },
+    {
+      "identifier": "ART-12",
+      "title": "Transparent communication with data subjects",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-13",
+      "title": "Information when data is collected from the person",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-14",
+      "title": "Information when data comes from elsewhere",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-15",
+      "title": "Right of access",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-16",
+      "title": "Right to rectification",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-17",
+      "title": "Right to erasure",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-18",
+      "title": "Right to restrict processing",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-19",
+      "title": "Notifying recipients of changes",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-20",
+      "title": "Right to data portability",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-21",
+      "title": "Right to object",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-22",
+      "title": "Automated decisions and profiling",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-23",
+      "title": "Restrictions by law",
+      "parent": "S2"
+    },
+    {
+      "identifier": "S3",
+      "title": "Controller and processor duties"
+    },
+    {
+      "identifier": "ART-24",
+      "title": "Controller responsibility",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-25",
+      "title": "Data protection by design and by default",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-26",
+      "title": "Joint controllers",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-27",
+      "title": "Representatives outside the Union",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-28",
+      "title": "Processors",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-29",
+      "title": "Processing under authority",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-30",
+      "title": "Records of processing activities",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-31",
+      "title": "Cooperation with the supervisory authority",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-32",
+      "title": "Security of processing",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-33",
+      "title": "Breach notification to the authority",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-34",
+      "title": "Breach communication to data subjects",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-35",
+      "title": "Data protection impact assessment",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-36",
+      "title": "Prior consultation",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-37",
+      "title": "Designating a data protection officer",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-38",
+      "title": "Position of the data protection officer",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-39",
+      "title": "Tasks of the data protection officer",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-40",
+      "title": "Codes of conduct",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-42",
+      "title": "Certification mechanisms",
+      "parent": "S3"
+    },
+    {
+      "identifier": "S4",
+      "title": "International transfers"
+    },
+    {
+      "identifier": "ART-44",
+      "title": "General principle for transfers",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-45",
+      "title": "Transfers based on adequacy",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-46",
+      "title": "Transfers with appropriate safeguards",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-47",
+      "title": "Binding corporate rules",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-48",
+      "title": "Transfers not authorised by Union law",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-49",
+      "title": "Derogations for specific situations",
+      "parent": "S4"
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "data-protection-policy",
+      "title": "Data protection policy",
+      "need": "required_when_proportionate",
+      "requirements": [
+        "ART-24"
+      ],
+      "starterControl": "data-protection-policy"
+    }
+  ]
+}

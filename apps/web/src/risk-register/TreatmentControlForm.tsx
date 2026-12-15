@@ -1,0 +1,56 @@
+import { useCallback, useEffect, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import ExactControlPicker from "../controls/ExactControlPicker";
+import type { Control } from "../controls/transport";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+
+/** Bridges ExactControlPicker's render-prop selection into FormDrawer's footer submit state. */
+function PickerBridge({ selected, locked, onSync }: {
+  selected: Control | undefined;
+  locked: boolean;
+  onSync: (selected: Control | undefined, locked: boolean) => void;
+}) {
+  useEffect(() => {
+    onSync(selected, locked);
+  }, [selected, locked, onSync]);
+  return null;
+}
+
+export default function TreatmentControlForm({ access, riskRevision, busy, error, onAccessError, save, cancel }: {
+  access: WorkspaceAccess;
+  riskRevision: number;
+  busy: boolean;
+  error: string;
+  onAccessError: (failure: unknown) => void;
+  save: (control: Control) => void;
+  cancel: () => void;
+}) {
+  const [choice, setChoice] = useState<{ selected?: Control; locked: boolean }>({ locked: false });
+  const syncChoice = useCallback((nextSelected: Control | undefined, nextLocked: boolean) => {
+    setChoice((current) => (current.selected === nextSelected && current.locked === nextLocked
+      ? current : { selected: nextSelected, locked: nextLocked }));
+  }, []);
+
+  return (
+    <FormDrawer
+      title="Add treatment control"
+      subtitle={`Links a control to risk revision ${riskRevision}`}
+      size="wide"
+      submitLabel="Link treatment control"
+      isSubmitting={busy}
+      isSubmitDisabled={choice.locked || !choice.selected}
+      disabledReason={!choice.selected ? "Choose a control to link." : undefined}
+      isDirty={choice.selected !== undefined}
+      error={error || undefined}
+      onSubmit={() => { if (choice.selected && !choice.locked) save(choice.selected); }}
+      onClose={cancel}
+    >
+      <ExactControlPicker
+        access={access}
+        disabled={busy}
+        onAccessError={onAccessError}
+        actions={(selected, locked) => <PickerBridge selected={selected} locked={locked} onSync={syncChoice} />}
+      />
+    </FormDrawer>
+  );
+}

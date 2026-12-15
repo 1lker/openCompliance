@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE: /run/secrets/intune_client_certificate
+    secrets:
+      - intune_client_certificate
+
+secrets:
+  intune_client_certificate:
+    file: "${OPEN_COMPLIANCE_INTUNE_CLIENT_CERTIFICATE_FILE:?Set the host path to the Microsoft Intune client certificate PEM file}"

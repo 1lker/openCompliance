@@ -1,0 +1,120 @@
+import { useMemo, type ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
+import { workspaceHref } from "../routes/paths";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { AreaNav, ViewTabs, type AreaNavItem } from "../ui/layout";
+import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
+import { providerDisplay } from "./providerDisplay";
+import {
+  CONNECTOR_TAB_VIEWS,
+  firstAllowedConnectorsAreaHref,
+  isProwlerRecordPath,
+  VIEW_TO_PROVIDER,
+  visibleConnectorOverviewItems,
+  type ConnectorAreaView,
+  type ConnectorTabView,
+} from "./sections";
+
+export {
+  firstAllowedConnectorsAreaHref,
+  firstAllowedConnectorsAreaView,
+  isConnectorAreaView,
+  type ConnectorAreaView,
+  type ConnectorProviderView,
+  type ConnectorTabView,
+} from "./sections";
+
+/** The member's Connectors views as tab links, each at the address it always had. */
+function connectorsTabs(access: WorkspaceAccess | undefined): readonly AreaNavItem[] {
+  return visibleConnectorOverviewItems(access).map((item) => ({ id: item.view, label: item.label, href: workspaceHref(item.view) }));
+}
+
+function ConnectorsViewTabs({ view, end }: { view: ConnectorTabView; end?: ReactNode }) {
+  const { access } = useWorkspaceRoute();
+  const tabs = useMemo(() => connectorsTabs(access), [access]);
+  return <ViewTabs label="Connectors sections" tabs={tabs} currentId={view} end={end} />;
+}
+
+/**
+ * The Connectors tabs row of a view page (tabs.md, toolbar.md): the member's views as plain text tabs, with the open
+ * view's own filters, facts or quiet links at the right end of the same row. A member who may open one view gets no
+ * tabs and the row holds only `end`; with neither there is no row. View pages pass it to a nested `PageHostProvider`
+ * as `areaTabs`.
+ */
+export function connectorsViewTabs(access: WorkspaceAccess, view: ConnectorTabView, end: ReactNode): ReactNode {
+  const hasEnd = end !== undefined && end !== null && end !== false;
+  if (visibleConnectorOverviewItems(access).length < 2 && !hasEnd) return undefined;
+  return <ConnectorsViewTabs view={view} end={hasEnd ? end : undefined} />;
+}
+
+/**
+ * Area host for Connectors: All connectors, Connector coverage, Prowler scans, and every connector's own page.
+ * - The three views, for a member who may open more than one: the page title is `"Connectors"` and the views are tabs
+ *   under it, each at the address it always had. A view page replaces these tabs with `connectorsViewTabs`, which adds
+ *   its filters or links at the end of the same row.
+ * - A connector's own page and a Prowler scan record keep their own title and a breadcrumb back to Connectors; they
+ *   are records of the area, not one of its views, so they show none of its tabs.
+ */
+export default function ConnectorsShell({
+  view,
+  children,
+}: {
+  view: ConnectorAreaView;
+  children: ReactNode;
+}): ReactNode {
+  const { access, locationHref } = useWorkspaceRoute();
+  const isProwlerRecord = isProwlerRecordPath(view, locationHref);
+  const tabs = useMemo(() => connectorsTabs(access), [access]);
+  const isTabbedView = CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecord && tabs.length > 1;
+
+  const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(() => {
+    const firstAllowedHref = firstAllowedConnectorsAreaHref(access);
+    const connectorsParentHref =
+      firstAllowedHref && firstAllowedHref !== workspaceHref(view)
+        ? firstAllowedHref
+        : undefined;
+
+    if (view === "connectors") {
+      return [{ label: "Evidence" }, { label: "Connectors" }];
+    }
+    if (view === "connector-coverage") {
+      return [
+        { label: "Evidence" },
+        { label: "Connectors" },
+        { label: "Connector coverage" },
+      ];
+    }
+    if (view === "prowler-scans") {
+      if (isProwlerRecord) {
+        return [
+          { label: "Evidence" },
+          { label: "Connectors", href: connectorsParentHref },
+          { label: "Prowler scans", href: workspaceHref("prowler-scans") },
+        ];
+      }
+      return [
+        { label: "Evidence" },
+        { label: "Connectors" },
+        { label: "Prowler scans" },
+      ];
+    }
+    const provider = VIEW_TO_PROVIDER.get(view);
+    const providerLabel = provider ? providerDisplay[provider].label : view;
+    return [
+      { label: "Evidence" },
+      { label: "Connectors", href: connectorsParentHref ?? workspaceHref("connectors") },
+      { label: providerLabel },
+    ];
+  }, [access, isProwlerRecord, view]);
+
+  return (
+    <PageHostProvider
+      title={isTabbedView ? "Connectors" : undefined}
+      mark={isTabbedView ? null : undefined}
+      areaTabs={isTabbedView ? <AreaNav label="Connectors sections" currentId={view} items={tabs} /> : null}
+      areaBreadcrumbs={areaBreadcrumbs}
+    >
+      {children}
+    </PageHostProvider>
+  );
+}

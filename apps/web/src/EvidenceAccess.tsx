@@ -1,0 +1,334 @@
+import { Button } from "@astryxdesign/core/Button";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, type WorkspaceAccess } from "./api";
+import { BODY_LIMIT_1K } from "./shared/limits";
+import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
+import { useActionToast } from "./ui/feedback";
+import { Actions, ContentStack, PageFailure, PageHeaderMenu, Region, TightStack } from "./ui/layout";
+import { RegionSkeleton } from "./ui/states/PageSkeleton";
+import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
+import { Notice } from "./ui/states";
+import { codeFromInput } from "./workspace-session/signInLink";
+
+export function EvidenceSignIn({
+  onSuccess,
+  showHeading = true,
+  returnTo,
+  invitationCode,
+}: {
+  onSuccess: () => void;
+  showHeading?: boolean;
+  returnTo?: string;
+  /** The code of the invitation or sign-in link the page was opened with. */
+  invitationCode?: string;
+}) {
+  const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
+  const [knownWorkspace, setKnownWorkspace] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = withRequestTimeout(controller.signal, SESSION_TIMEOUT_MS);
+
+    void loadSignInOptions(signal).then(
+      (options) => {
+        if (controller.signal.aborted) return;
+        setKnownWorkspace(options.workspaceId);
+        setMethod(options.oidc ? "oidc" : "code");
+      },
+      () => {
+        if (!controller.signal.aborted) setMethod("unavailable");
+      },
+    );
+    return () => controller.abort();
+  }, [attempt]);
+
+  const sectionLevel = showHeading ? 3 : 2;
+  return (
+    <ContentStack as={showHeading ? "section" : "div"}>
+      {showHeading && <Heading level={2}>Sign in to view evidence</Heading>}
+      {method === "loading" && <RegionSkeleton label="Loading sign-in options" rows={2} />}
+      {method === "unavailable" && (
+        <PageFailure
+          kind="load"
+          title="Could not load sign-in options."
+          onRetry={() => {
+            setMethod("loading");
+            setAttempt((previous) => previous + 1);
+          }}
+        />
+      )}
+      {method === "oidc" && (
+        <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} knownWorkspace={knownWorkspace}
+          invitationCode={invitationCode} />
+      )}
+      {method === "code" && (
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} />
+      )}
+    </ContentStack>
+  );
+}
+
+/**
+ * One line above a sign-in form's submit while it cannot be pressed, saying what it needs. It sits with the submit,
+ * as a form drawer's footer sets its reason, not between the submit and the field.
+ */
+function SignInBlocked({ id, children }: { id: string; children: string }) {
+  return <Text id={id} type="supporting" color="secondary" role="status">{children}</Text>;
+}
+
+function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: {
+  headingLevel: 2 | 3;
+  returnTo?: string;
+  /** The deployment's one workspace, which then need not be typed. */
+  knownWorkspace: string | null;
+  /** The code of the invitation link the page was opened with; it names the workspace. */
+  invitationCode?: string;
+}) {
+  const [workspaceId, setWorkspaceId] = useState("");
+  const blockedId = useId();
+  const asksWorkspace = !invitationCode && !knownWorkspace;
+  const blocked = asksWorkspace && !workspaceId.trim();
+  const submittedWorkspace = invitationCode ? "" : knownWorkspace ?? workspaceId;
+  const encodedReturnTo = returnTo
+    && new URLSearchParams({ workspaceId: submittedWorkspace, returnTo }).toString().length <= BODY_LIMIT_1K
+    ? returnTo
+    : undefined;
+
+  return (
+    <Region title="Single sign-on" level={headingLevel}>
+      <form method="post" action="/api/oidc/start">
+        {encodedReturnTo && <input type="hidden" name="returnTo" value={encodedReturnTo} />}
+        {invitationCode && <input type="hidden" name="invitation" value={invitationCode} />}
+        {!asksWorkspace && !invitationCode && <input type="hidden" name="workspaceId" value={submittedWorkspace} />}
+        <ContentStack>
+          <Text as="p" color="secondary">
+            {invitationCode
+              ? "Continue with your work account to accept your invitation. Your first sign-in links that account to this workspace."
+              : asksWorkspace
+                ? "This workspace signs in through your organization's identity provider. Enter the workspace ID your administrator gave you, then sign in there with your work account."
+                : "This workspace signs in through your organization's identity provider. Continue to sign in there with your work account."}
+          </Text>
+          {asksWorkspace && (
+            <FormLayout defaultOptionality="required">
+              <TextInput
+                label="Workspace ID"
+                htmlName="workspaceId"
+                type="text"
+                autoCapitalize="none"
+                hasAutoCorrect={false}
+                hasSpellCheck={false}
+                isRequired
+                value={workspaceId}
+                onChange={setWorkspaceId}
+              />
+            </FormLayout>
+          )}
+          <TightStack>
+            {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
+            <Actions>
+              <Button type="submit" variant="primary" label="Continue with SSO" isDisabled={blocked}
+                aria-describedby={blocked ? blockedId : undefined} />
+            </Actions>
+          </TightStack>
+        </ContentStack>
+      </form>
+    </Region>
+  );
+}
+
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
+  headingLevel: 2 | 3;
+  onSuccess: () => void;
+  invitationCode?: string;
+}) {
+  const [code, setCode] = useState(invitationCode ?? "");
+  const [fromLink, setFromLink] = useState(Boolean(invitationCode));
+  const [error, setError] = useState<SignInErrorNotice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const blockedId = useId();
+  const throttled = error?.kind === "throttled";
+  const blocked = !code.trim() && !busy && !throttled;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await changeSession(codeFromInput(code));
+      setCode("");
+      onSuccess();
+    } catch (failure) {
+      setCode("");
+      setFromLink(false);
+      setError(signInErrorNotice(failure));
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Region title="Sign in with a link" level={headingLevel}>
+      <form onSubmit={(event) => void submit(event)}>
+        <ContentStack>
+          <Text as="p" color="secondary">
+            {fromLink
+              ? "Your link is filled in. Sign in to continue; the link then stops working."
+              : "Open the invitation or sign-in link an administrator sent you, or paste it here."}
+          </Text>
+          <FormLayout defaultOptionality="required">
+            <TextInput
+              label="Sign-in link or code"
+              type="password"
+              autoComplete="one-time-code"
+              isRequired
+              isDisabled={busy}
+              value={code}
+              onChange={setCode}
+            />
+          </FormLayout>
+          {error && (
+            <Notice
+              status={throttled ? "warning" : "error"}
+              announcement={throttled ? "status" : "alert"}
+              title={error.title}
+            />
+          )}
+          <TightStack>
+            {blocked && <SignInBlocked id={blockedId}>Paste your sign-in link to continue.</SignInBlocked>}
+            <Actions>
+              <Button type="submit" variant="primary" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
+                aria-describedby={blocked ? blockedId : undefined} />
+            </Actions>
+          </TightStack>
+        </ContentStack>
+      </form>
+    </Region>
+  );
+}
+
+type ExportAction = "export" | "bundle";
+
+const exportErrors: Record<ExportAction, string> = {
+  export: "Could not download this evidence.",
+  bundle: "Could not download this verification bundle.",
+};
+
+export function EvidenceExportAction({
+  access,
+  checkId,
+  bundleAvailable,
+  onEnd,
+}: {
+  access: WorkspaceAccess;
+  checkId: string;
+  bundleAvailable?: boolean;
+  onEnd: () => void;
+}) {
+  const [busy, setBusy] = useState<ExportAction>();
+  const toast = useActionToast();
+  const pending = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function download(action: ExportAction) {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(action);
+    try {
+      const bundle = action === "bundle";
+      const fetchArtifact = bundle ? downloadVerificationBundle : exportCheck;
+      const blob = await fetchArtifact(checkId, access.workspaceId, controller.signal);
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = bundle ? "evidence-bundle.tar" : "evidence.json";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      toast.done(bundle ? "Verification bundle downloaded" : "Evidence downloaded");
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 401) {
+        onEnd();
+      } else {
+        toast.failed(exportErrors[action]);
+      }
+    } finally {
+      pending.current = undefined;
+      if (!controller.signal.aborted) setBusy(undefined);
+    }
+  }
+
+  return (
+    <Actions stretchBelow="narrow">
+      <Button
+        label="Download evidence"
+        variant="secondary"
+        isLoading={busy === "export"}
+        isDisabled={busy !== undefined}
+        onClick={() => void download("export")}
+      />
+      {bundleAvailable && (
+        <PageHeaderMenu
+          label="More evidence actions"
+          isDisabled={busy !== undefined}
+          items={[
+            {
+              label: "Download verification bundle",
+              isDisabled: busy !== undefined,
+              onClick: () => void download("bundle"),
+            },
+          ]}
+        />
+      )}
+    </Actions>
+  );
+}
+
+export function useWorkspaceSignOut(onEnd: () => void, resetKey?: string) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef<AbortController | undefined>(undefined);
+
+  useEffect(() => {
+    pending.current?.abort();
+    pending.current = undefined;
+    setBusy(false);
+    setError("");
+  }, [resetKey]);
+
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function signOut() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      await changeSession();
+      if (!controller.signal.aborted) onEnd();
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 401) {
+        onEnd();
+      } else {
+        setError("Could not sign out. Try again.");
+      }
+    } finally {
+      pending.current = undefined;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return { busy, error, signOut };
+}

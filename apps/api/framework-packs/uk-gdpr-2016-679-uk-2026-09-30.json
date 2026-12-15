@@ -1,0 +1,342 @@
+{
+  "formatVersion": 2,
+  "framework": "uk-gdpr",
+  "name": "UK GDPR",
+  "edition": "2016-679-uk-2026-09-30",
+  "sourceEdition": "Retained Regulation (EU) 2016/679 as amended to 30 September 2026",
+  "sourceNote": "Identifiers and article, Annex and section headings are taken from the UK GDPR as published on legislation.gov.uk (retained Regulation (EU) 2016/679 as amended to 30 September 2026, including amendments under the Data (Use and Access) Act 2025 and the Children’s Wellbeing and Schools Act 2026, https://www.legislation.gov.uk/eur/2016/679/contents/2026-09-30) and section 164A of the Data Protection Act 2018 (https://www.legislation.gov.uk/ukpga/2018/12/section/164A), grouped into project-defined sections that follow the EU GDPR pack. Consult https://www.legislation.gov.uk for the authentic wording.",
+  "licenceNote": "Contains public sector information licensed under the Open Government Licence v3.0 (https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), taken from https://www.legislation.gov.uk. The base text of the retained regulation comes from EUR-Lex and is reused under Commission Decision 2011/833/EU (© European Union, https://eur-lex.europa.eu).",
+  "requiredPolicies": [
+    {
+      "policy": "data-protection-policy",
+      "title": "Data protection policy",
+      "need": "required_when_proportionate",
+      "requirements": [
+        "ART-24"
+      ],
+      "starterControl": "data-protection-policy"
+    }
+  ],
+  "requirements": [
+    {
+      "identifier": "S1",
+      "title": "Principles, lawful basis and purpose limitation"
+    },
+    {
+      "identifier": "ART-5",
+      "title": "Principles relating to processing of personal data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-6",
+      "title": "Lawfulness of processing",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ANNEX-1",
+      "title": "Lawfulness of processing: recognised legitimate interests",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-7",
+      "title": "Conditions for consent",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-8",
+      "title": "Conditions applicable to child's consent in relation to information society services",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-8ZA",
+      "title": "Child’s consent in relation to information society services: age verification",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-8A",
+      "title": "Purpose limitation: further processing",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ANNEX-2",
+      "title": "Purpose limitation: processing to be treated as compatible with original purpose",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-9",
+      "title": "Processing of special categories of personal data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-10",
+      "title": "Processing of personal data relating to criminal convictions and offences",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-11",
+      "title": "Processing which does not require identification",
+      "parent": "S1"
+    },
+    {
+      "identifier": "ART-11A",
+      "title": "Further provision about processing of special categories of personal data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "S2",
+      "title": "Data subject rights, automated decisions and complaints"
+    },
+    {
+      "identifier": "ART-12",
+      "title": "Transparent information, communication and modalities for the exercise of the rights of the data subject",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-12A",
+      "title": "Meaning of “applicable time period”",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-13",
+      "title": "Information to be provided where personal data are collected from the data subject",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-14",
+      "title": "Information to be provided where personal data have not been obtained from the data subject",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-15",
+      "title": "Right of access by the data subject",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-16",
+      "title": "Right to rectification",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-17",
+      "title": "Right to erasure (‘right to be forgotten’)",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-18",
+      "title": "Right to restriction of processing",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-19",
+      "title": "Notification obligation regarding rectification or erasure of personal data or restriction of processing",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-20",
+      "title": "Right to data portability",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-21",
+      "title": "Right to object",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-22A",
+      "title": "Automated processing and significant decisions",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-22B",
+      "title": "Restrictions on automated decision-making",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-22C",
+      "title": "Safeguards for automated decision-making",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-22D",
+      "title": "Further provision about automated decision-making",
+      "parent": "S2"
+    },
+    {
+      "identifier": "ART-23",
+      "title": "Restrictions",
+      "parent": "S2"
+    },
+    {
+      "identifier": "DPA-164A",
+      "title": "Complaints by data subjects to controllers",
+      "parent": "S2"
+    },
+    {
+      "identifier": "S3",
+      "title": "Controller and processor duties"
+    },
+    {
+      "identifier": "ART-24",
+      "title": "Responsibility of the controller",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-25",
+      "title": "Data protection by design and by default",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-26",
+      "title": "Joint controllers",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-27",
+      "title": "Representatives of controllers or processors not established in the United Kingdom",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-28",
+      "title": "Processor",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-29",
+      "title": "Processing under the authority of the controller or processor",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-30",
+      "title": "Records of processing activities",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-31",
+      "title": "Cooperation with the Commission",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-32",
+      "title": "Security of processing",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-33",
+      "title": "Notification of a personal data breach to the Commission",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-34",
+      "title": "Communication of a personal data breach to the data subject",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-35",
+      "title": "Data protection impact assessment",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-36",
+      "title": "Prior consultation",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-37",
+      "title": "Designation of the data protection officer",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-38",
+      "title": "Position of the data protection officer",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-39",
+      "title": "Tasks of the data protection officer",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-40",
+      "title": "Codes of conduct",
+      "parent": "S3"
+    },
+    {
+      "identifier": "ART-42",
+      "title": "Certification",
+      "parent": "S3"
+    },
+    {
+      "identifier": "S4",
+      "title": "International transfers"
+    },
+    {
+      "identifier": "ART-44A",
+      "title": "General principles for transfers",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-45A",
+      "title": "Transfers approved by regulations",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-45B",
+      "title": "The data protection test",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-45C",
+      "title": "Transfers approved by regulations: monitoring",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-46",
+      "title": "Transfers subject to appropriate safeguards",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-47",
+      "title": "Transfers subject to appropriate safeguards: Binding corporate rules",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-47A",
+      "title": "Transfers subject to appropriate safeguards: further provision",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-49",
+      "title": "Derogations for specific situations",
+      "parent": "S4"
+    },
+    {
+      "identifier": "ART-49A",
+      "title": "Restriction in the public interest",
+      "parent": "S4"
+    },
+    {
+      "identifier": "S5",
+      "title": "Research, archiving and statistical safeguards"
+    },
+    {
+      "identifier": "ART-84A",
+      "title": "Research, archives and statistics",
+      "parent": "S5"
+    },
+    {
+      "identifier": "ART-84B",
+      "title": "Additional requirements when processing for RAS purposes",
+      "parent": "S5"
+    },
+    {
+      "identifier": "ART-84C",
+      "title": "Appropriate safeguards",
+      "parent": "S5"
+    },
+    {
+      "identifier": "ART-84D",
+      "title": "Appropriate safeguards: further provision",
+      "parent": "S5"
+    }
+  ]
+}

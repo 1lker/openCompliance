@@ -1,0 +1,608 @@
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use sqlx::PgPool;
+
+use super::{
+    config::Config,
+    destinations::{self, DestinationTestHooks, NotificationSeal},
+    message::Message,
+    store::{self, Claimed, EMAIL, NewDelivery, SLACK, TEAMS, WEBHOOK},
+    transport::{self, AttemptOutcome, DestinationSend, Failure},
+};
+use crate::{
+    AppState,
+    access::Member,
+    connector_contract::schedule::{LEASE_SECONDS, POLL_INTERVAL},
+    control_register::{PAGE_SIZE, policies::distribution},
+    github_inventory, my_work,
+    net_guard::DestinationKind,
+    notification_events::NotificationCategory,
+};
+
+/// Prepares digests and alerts and delivers what is due, every poll interval. Always spawned at
+/// server startup so workspace-configured destinations deliver without server env vars, while
+/// halting cleanly whenever the installation is paused.
+pub async fn run(state: AppState, config: Arc<Config>, seal: Option<Arc<NotificationSeal>>) {
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        if run_once_with_seal(&state, &config, seal.as_deref())
+            .await
+            .is_err()
+        {
+            tracing::warn!("Could not complete a notification run");
+        }
+    }
+}
+
+pub async fn run_once(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
+    run_once_with_seal(state, config, None).await
+}
+
+pub async fn run_once_with_seal(
+    state: &AppState,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+) -> Result<(), sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused(&state.pool).await? {
+        return Ok(());
+    }
+    let _ = distribution::run_once(&state.pool, None).await?;
+    prepare_digests(state, config).await?;
+    prepare_collection_alerts(&state.pool, config).await?;
+    while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
+    Ok(())
+}
+
+/// Channels on which a message reports something that happened before the channel was set up.
+/// Such a message is recorded as not sent there instead of arriving as a backlog.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct BeforeSetup {
+    email: bool,
+    webhook: bool,
+}
+
+impl BeforeSetup {
+    fn at(set_up: &[(String, DateTime<Utc>)], raised_at: DateTime<Utc>) -> Self {
+        let before = |channel: &str| {
+            set_up
+                .iter()
+                .any(|(set_up, at)| set_up == channel && raised_at < *at)
+        };
+        Self {
+            email: before(EMAIL),
+            webhook: before(WEBHOOK),
+        }
+    }
+}
+
+/// Result of queueing deliveries for one recipient across configured channels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum QueueOutcome {
+    /// At least one configured channel queued a deliverable notification.
+    Queued,
+    /// Delivery rows were recorded as suppressed (or no channel was configured).
+    Suppressed,
+    /// Every configured channel was already queued under the same deduplication key.
+    Deduped,
+}
+
+async fn enqueue_email_for_member(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    member: &str,
+    key: &str,
+    message: &Message,
+    before_setup: bool,
+) -> Result<(Option<i64>, Option<Failure>), sqlx::Error> {
+    let suppressed = if before_setup {
+        Some(Failure::BeforeSetup)
+    } else {
+        match store::contact(connection, workspace, member).await? {
+            None => Some(Failure::MemberInactive),
+            Some(None) => Some(Failure::NoContactAddress),
+            Some(Some(_)) => None,
+        }
+    };
+    let inserted = store::enqueue(
+        connection,
+        NewDelivery {
+            workspace,
+            channel: EMAIL,
+            recipient: Some(member),
+            destination_id: None,
+            destination_name_snapshot: None,
+            retried_from_delivery_id: None,
+            dedupe_key: format!("{key}:{EMAIL}:{member}"),
+            message,
+            suppressed,
+        },
+    )
+    .await?;
+    Ok((inserted, suppressed))
+}
+
+/// The server-configured channels a per-member message goes to for one recipient, with the reason
+/// it cannot be sent when that is already known.
+pub(crate) async fn queue_for(
+    connection: &mut sqlx::PgConnection,
+    config: &Config,
+    workspace: &str,
+    member: &str,
+    key: &str,
+    message: &Message,
+    before_setup: BeforeSetup,
+) -> Result<QueueOutcome, sqlx::Error> {
+    let mut enqueued_deliverable = 0usize;
+    let mut enqueued_suppressed = 0usize;
+    let mut conflicted = 0usize;
+    if config.smtp.is_some() {
+        let (inserted, suppressed) = enqueue_email_for_member(
+            connection,
+            workspace,
+            member,
+            key,
+            message,
+            before_setup.email,
+        )
+        .await?;
+        if inserted.is_some() {
+            if suppressed.is_some() {
+                enqueued_suppressed += 1;
+            } else {
+                enqueued_deliverable += 1;
+            }
+        } else {
+            conflicted += 1;
+        }
+    }
+    if config.webhook.is_some() {
+        let suppressed = before_setup.webhook.then_some(Failure::BeforeSetup);
+        let inserted = store::enqueue(
+            connection,
+            NewDelivery {
+                workspace,
+                channel: WEBHOOK,
+                recipient: Some(member),
+                destination_id: None,
+                destination_name_snapshot: None,
+                retried_from_delivery_id: None,
+                dedupe_key: format!("{key}:{WEBHOOK}:{member}"),
+                message,
+                suppressed,
+            },
+        )
+        .await?;
+        if inserted.is_some() {
+            if suppressed.is_some() {
+                enqueued_suppressed += 1;
+            } else {
+                enqueued_deliverable += 1;
+            }
+        } else {
+            conflicted += 1;
+        }
+    }
+    if enqueued_deliverable > 0 {
+        Ok(QueueOutcome::Queued)
+    } else if enqueued_suppressed == 0 && conflicted > 0 {
+        Ok(QueueOutcome::Deduped)
+    } else {
+        Ok(QueueOutcome::Suppressed)
+    }
+}
+
+/// Prepares today's digest for each active member once the workspace's digest hour has passed:
+/// one message listing their overdue and due soon work, or nothing when there is none.
+pub async fn prepare_digests(state: &AppState, config: &Config) -> Result<(), sqlx::Error> {
+    if !config.has_channel() {
+        return Ok(());
+    }
+    loop {
+        let mut connection = state.pool.acquire().await?;
+        let candidates =
+            store::digest_candidates(&mut connection, config.digest_hour_utc, PAGE_SIZE as i64)
+                .await?;
+        drop(connection);
+        if candidates.is_empty() {
+            return Ok(());
+        }
+        prepare_page(state, config, candidates).await?;
+    }
+}
+
+async fn prepare_page(
+    state: &AppState,
+    config: &Config,
+    candidates: Vec<store::Candidate>,
+) -> Result<(), sqlx::Error> {
+    for candidate in candidates {
+        let mut tx = state.pool.begin().await?;
+        let Some(day) =
+            store::claim_digest(&mut tx, &candidate.workspace_id, &candidate.member_id).await?
+        else {
+            continue;
+        };
+        let member = Member::new(
+            &candidate.workspace_id,
+            &candidate.member_id,
+            candidate.role,
+            &candidate.presets,
+        );
+        let due_soon_days = if candidate.has_workspace_settings {
+            candidate
+                .workspace_due_soon_days
+                .and_then(|days| u16::try_from(days).ok())
+        } else {
+            config.due_soon_days
+        };
+        let github_installation =
+            github_inventory::current_installation(state, &member.workspace_id);
+        let work = my_work::due_work(&mut tx, &member, due_soon_days, github_installation).await?;
+        if let Some(message) = Message::digest(work) {
+            let key = format!("work_digest:{day}");
+            let _ = queue_for(
+                &mut tx,
+                config,
+                &member.workspace_id,
+                &member.member_id,
+                &key,
+                &message,
+                BeforeSetup::default(),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+    }
+    Ok(())
+}
+
+fn channel_str_for_kind(kind: &str) -> Option<&'static str> {
+    match kind {
+        SLACK => Some(SLACK),
+        TEAMS => Some(TEAMS),
+        WEBHOOK => Some(WEBHOOK),
+        _ => None,
+    }
+}
+
+/// Notifies workspace administrators (by email) and workspace destinations / server webhook (once
+/// per destination, never once per member) for each collection alert scheduled collection raised.
+/// Alerts raised before a channel or destination was set up are recorded as `before_setup`.
+pub async fn prepare_collection_alerts(pool: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
+    let channels: Vec<&str> = [
+        config.smtp.is_some().then_some(EMAIL),
+        config.webhook.is_some().then_some(WEBHOOK),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    loop {
+        let mut tx = pool.begin().await?;
+        let set_up = if channels.is_empty() {
+            Vec::new()
+        } else {
+            store::channels_set_up(&mut tx, &channels).await?
+        };
+        let alerts =
+            store::take_collection_alerts(&mut tx, config.has_channel(), PAGE_SIZE as i64).await?;
+        if alerts.is_empty() {
+            return tx.commit().await;
+        }
+        for alert in alerts {
+            let message = Message::CollectionIncomplete {
+                runs: i64::from(alert.incomplete_runs),
+                raised_at: alert.raised_at,
+            };
+            let key = format!("collection_incomplete:{}", alert.id);
+            let before_setup = BeforeSetup::at(&set_up, alert.raised_at);
+
+            // Email goes to each active administrator individually.
+            if config.smtp.is_some() {
+                for operator in store::administrators(&mut tx, &alert.workspace_id).await? {
+                    let _ = enqueue_email_for_member(
+                        &mut tx,
+                        &alert.workspace_id,
+                        &operator,
+                        &key,
+                        &message,
+                        before_setup.email,
+                    )
+                    .await?;
+                }
+            }
+
+            // Server-level webhook is a workspace alert: deliver ONCE per alert, never N times.
+            if config.webhook.is_some() {
+                let suppressed = before_setup.webhook.then_some(Failure::BeforeSetup);
+                let _ = store::enqueue(
+                    &mut tx,
+                    NewDelivery {
+                        workspace: &alert.workspace_id,
+                        channel: WEBHOOK,
+                        recipient: None,
+                        destination_id: None,
+                        destination_name_snapshot: None,
+                        retried_from_delivery_id: None,
+                        dedupe_key: format!("{key}:{WEBHOOK}"),
+                        message: &message,
+                        suppressed,
+                    },
+                )
+                .await?;
+            }
+
+            // Workspace destinations (Slack, Teams, signed custom webhooks): ONCE per subscribed
+            // enabled destination, never once per member.
+            for dest in destinations::subscribed_for_category(
+                &mut tx,
+                &alert.workspace_id,
+                NotificationCategory::ConnectorHealth,
+            )
+            .await?
+            {
+                let Some(channel) = channel_str_for_kind(&dest.kind) else {
+                    continue;
+                };
+                let suppressed =
+                    (alert.raised_at < dest.created_at).then_some(Failure::BeforeSetup);
+                let _ = store::enqueue(
+                    &mut tx,
+                    NewDelivery {
+                        workspace: &alert.workspace_id,
+                        channel,
+                        recipient: None,
+                        destination_id: Some(dest.id),
+                        destination_name_snapshot: Some(&dest.name),
+                        retried_from_delivery_id: None,
+                        dedupe_key: format!("{key}:dest:{}", dest.id),
+                        message: &message,
+                        suppressed,
+                    },
+                )
+                .await?;
+            }
+        }
+        tx.commit().await?;
+    }
+}
+
+/// Queues a test message to the operator who asked for it, on every server-configured channel.
+pub async fn queue_test(
+    connection: &mut sqlx::PgConnection,
+    config: &Config,
+    operator: &Member,
+    key: &str,
+) -> Result<(), sqlx::Error> {
+    let _ = queue_for(
+        connection,
+        config,
+        &operator.workspace_id,
+        &operator.member_id,
+        &format!("test:{key}"),
+        &Message::Test,
+        BeforeSetup::default(),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Queues a test message targeting a single workspace destination.
+pub(crate) async fn queue_destination_test(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    destination_id: i64,
+    destination_name: &str,
+    destination_kind: DestinationKind,
+    key: &str,
+) -> Result<i64, sqlx::Error> {
+    store::enqueue(
+        connection,
+        NewDelivery {
+            workspace,
+            channel: destination_kind.as_str(),
+            recipient: None,
+            destination_id: Some(destination_id),
+            destination_name_snapshot: Some(destination_name),
+            retried_from_delivery_id: None,
+            dedupe_key: format!("test:{key}:dest:{destination_id}"),
+            message: &Message::Test,
+            suppressed: None,
+        },
+    )
+    .await?
+    .ok_or(sqlx::Error::RowNotFound)
+}
+
+async fn attempt(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    claimed: &Claimed,
+    test_hooks: Option<&DestinationTestHooks>,
+) -> AttemptOutcome {
+    let message = &claimed.message.0;
+    // A member deactivated after the message was queued receives nothing, on any channel.
+    let contact = match claimed.recipient_member_id.as_deref() {
+        Some(member) => {
+            let Ok(mut connection) = pool.acquire().await else {
+                return AttemptOutcome::err(Failure::Unreachable, None);
+            };
+            match store::contact(&mut connection, &claimed.workspace_id, member).await {
+                Ok(Some(address)) => address,
+                Ok(None) => return AttemptOutcome::err(Failure::MemberInactive, None),
+                Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+            }
+        }
+        None => None,
+    };
+
+    if let Some(destination_id) = claimed.destination_id {
+        let Ok(mut connection) = pool.acquire().await else {
+            return AttemptOutcome::err(Failure::Unreachable, None);
+        };
+        let dest = match destinations::load_for_delivery(
+            &mut connection,
+            &claimed.workspace_id,
+            destination_id,
+        )
+        .await
+        {
+            Ok(Some(dest)) => dest,
+            Ok(None) => return AttemptOutcome::err(Failure::NotConfigured, None),
+            Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+        };
+        drop(connection);
+
+        if !dest.enabled && message.event() != "test" {
+            return AttemptOutcome::err(Failure::NotConfigured, None);
+        }
+        let Some(seal) = seal else {
+            return AttemptOutcome::err(Failure::NotConfigured, None);
+        };
+        let Some(url) = seal.open_url(&claimed.workspace_id, dest.id, &dest.sealed_url) else {
+            return AttemptOutcome::err(Failure::NotConfigured, None);
+        };
+
+        let (body, signing_secret) = match dest.kind {
+            DestinationKind::Slack => (
+                message.slack(&config.public_origin, &claimed.workspace_id),
+                None,
+            ),
+            DestinationKind::Teams => (
+                message.teams(&config.public_origin, &claimed.workspace_id),
+                None,
+            ),
+            DestinationKind::Webhook => {
+                let Some(sealed_secret) = dest.sealed_signing_secret.as_deref() else {
+                    return AttemptOutcome::err(Failure::NotConfigured, None);
+                };
+                let Some(secret) =
+                    seal.open_signing_secret(&claimed.workspace_id, dest.id, sealed_secret)
+                else {
+                    return AttemptOutcome::err(Failure::NotConfigured, None);
+                };
+                let body = message.webhook(
+                    &config.public_origin,
+                    &claimed.workspace_id,
+                    claimed.id,
+                    claimed.recipient_member_id.as_deref(),
+                );
+                (body, Some(secret))
+            }
+        };
+
+        return transport::send_destination(
+            DestinationSend {
+                kind: dest.kind,
+                destination_id: dest.id,
+                url: url.as_str(),
+                signing_secret: signing_secret.as_deref(),
+                delivery_id: claimed.id,
+                event: message.event(),
+                timestamp: claimed.now_epoch,
+                body,
+            },
+            test_hooks,
+        )
+        .await;
+    }
+
+    // A delivery queued for a workspace destination that was later deleted (ON DELETE SET NULL
+    // cleared destination_id while keeping destination_name_snapshot) must never fall through to
+    // the global server webhook.
+    if claimed.destination_name_snapshot.is_some() {
+        return AttemptOutcome::err(Failure::NotConfigured, None);
+    }
+
+    match claimed.channel.as_str() {
+        EMAIL => {
+            let Some(smtp) = config.smtp.as_ref() else {
+                return AttemptOutcome::err(Failure::NotConfigured, None);
+            };
+            let Some(address) = contact else {
+                return AttemptOutcome::err(Failure::NoContactAddress, None);
+            };
+            let (subject, body) = message.email(&config.public_origin);
+            transport::send_email(smtp, &address, subject, body).await
+        }
+        WEBHOOK => {
+            let Some(webhook) = config.webhook.as_ref() else {
+                return AttemptOutcome::err(Failure::NotConfigured, None);
+            };
+            let body = message.webhook(
+                &config.public_origin,
+                &claimed.workspace_id,
+                claimed.id,
+                claimed.recipient_member_id.as_deref(),
+            );
+            transport::send_webhook(
+                webhook,
+                claimed.id,
+                message.event(),
+                claimed.now_epoch,
+                body,
+            )
+            .await
+        }
+        _ => AttemptOutcome::err(Failure::NotConfigured, None),
+    }
+}
+
+/// Sends up to one page of the deliveries that are due, in one workspace or all, and returns
+/// how many it attempted. Each delivery is leased just before its own attempt, so the webhook
+/// timestamp is the time of sending and a slow message never lets another worker take the next.
+pub async fn deliver_due(
+    pool: &PgPool,
+    config: &Config,
+    workspace: Option<&str>,
+) -> Result<usize, sqlx::Error> {
+    deliver_due_with_hooks(pool, config, None, workspace, None).await
+}
+
+/// Like [`deliver_due`], supplying the server's [`NotificationSeal`] so workspace-configured
+/// Slack, Teams, and custom webhook destinations can be decrypted and delivered.
+pub async fn deliver_due_with_seal(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    workspace: Option<&str>,
+) -> Result<usize, sqlx::Error> {
+    deliver_due_with_hooks(pool, config, seal, workspace, None).await
+}
+
+/// Like [`deliver_due_with_seal`], also accepting test-only hooks in test builds.
+pub async fn deliver_due_with_hooks(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    workspace: Option<&str>,
+    test_hooks: Option<&DestinationTestHooks>,
+) -> Result<usize, sqlx::Error> {
+    if open_compliance_core::installation_identity::is_paused(pool).await? {
+        return Ok(0);
+    }
+    let mut attempted = 0;
+    while attempted < PAGE_SIZE {
+        let mut connection = pool.acquire().await?;
+        let Some(delivery) = store::claim_next(&mut connection, workspace, LEASE_SECONDS).await?
+        else {
+            break;
+        };
+        drop(connection);
+        let outcome = attempt(pool, config, seal, &delivery, test_hooks).await;
+        let mut connection = pool.acquire().await?;
+        store::finish(
+            &mut connection,
+            &delivery,
+            outcome,
+            config.max_attempts,
+            config.retry_after.as_secs_f64(),
+        )
+        .await?;
+        attempted += 1;
+    }
+    Ok(attempted)
+}

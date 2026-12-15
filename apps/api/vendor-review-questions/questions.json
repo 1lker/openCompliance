@@ -1,0 +1,4200 @@
+{
+  "formatVersion": 1,
+  "generatedOn": "2026-12-05",
+  "tieringRuleVersion": 2,
+  "sourceNote": "Written by the Open Compliance project in its own words. Mapped to the vendor tiering rules, vendor register and review model, starter control library, and shipped SOC 2 Security (2017), ISO/IEC 27001:2022, and EU GDPR framework packs. Control themes are grounded in open/public-domain primary references (NIST, CISA, UK NCSC OGL v3.0, ENISA, EU GDPR and Decision (EU) 2021/914 Annex II, and MVSP CC0). No non-statutory retention periods, SLAs, or deadlines are prescribed.",
+  "licenceNote": "Original Open Compliance content licensed under Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Zero question text is copied or paraphrased from CSA CAIQ/AI-CAIQ, Shared Assessments SIG, EDUCAUSE HECVAT, VSA, CIS Controls, PCI SAQs, ENX/VDA ISA, BSI C5, or any proprietary or commercial questionnaire. SOC 2 and ISO/IEC 27001 are referenced strictly by requirement identifiers.",
+  "domains": [
+    {
+      "id": "governance-and-assurance",
+      "title": "Governance & Assurance",
+      "description": "Security ownership, independent certifications or assurance reports, formal security policies, risk management, personnel controls, and internal oversight."
+    },
+    {
+      "id": "access-and-identity",
+      "title": "Access & Identity",
+      "description": "Customer SSO/MFA, vendor workforce MFA, least-privilege provisioning, access reviews, privileged-account separation, and scoped permissions when the vendor connects to customer systems."
+    },
+    {
+      "id": "encryption-and-data-protection",
+      "title": "Encryption & Data Protection",
+      "description": "Data hosting regions, cryptography in transit and at rest, key management, multi-tenant isolation, leakage safeguards, and verifiable data return or deletion at offboarding."
+    },
+    {
+      "id": "application-and-cloud-security",
+      "title": "Application & Cloud Security",
+      "description": "Cloud hosting architecture, environment separation, network segmentation, hardened configurations and managed endpoints, secure development practices, physical facility protection, and vulnerability disclosure."
+    },
+    {
+      "id": "vulnerability-and-change-management",
+      "title": "Vulnerability & Change Management",
+      "description": "Automated vulnerability scanning, severity-based remediation targets, independent penetration testing, peer-reviewed change approval, CI/CD integrity, and customer notice of material changes."
+    },
+    {
+      "id": "logging-and-incident-response",
+      "title": "Logging & Incident Response",
+      "description": "Security reporting channels, tamper-protected logging, log retention and customer audit trails, continuous monitoring, tested incident response plans, breach history, and GDPR Art. 33(2) processor notification."
+    },
+    {
+      "id": "business-continuity-and-recovery",
+      "title": "Business Continuity & Recovery",
+      "description": "Public status communications, separated immutable backups, periodic restore testing, documented BC/DR plans, recovery targets (RTO/RPO), and service redundancy for critical dependencies."
+    },
+    {
+      "id": "subprocessors-and-supply-chain",
+      "title": "Subprocessors & Supply Chain",
+      "description": "Subprocessor inventory and disclosure, pre-onboarding and ongoing due diligence, GDPR Art. 28(4) flow-down terms, advance change notice and objection rights, software dependency hygiene, and exit support."
+    },
+    {
+      "id": "privacy-and-gdpr",
+      "title": "Privacy & GDPR Art. 28 / International Transfers",
+      "description": "Privacy notices, GDPR Art. 28 Data Processing Agreement terms, instruction-only processing, personnel confidentiality, data subject rights and DPIA assistance, audit rights, DPO contacts, and Chapter V transfer safeguards."
+    },
+    {
+      "id": "ai-and-data-handling",
+      "title": "AI & Data Handling",
+      "description": "AI/ML processing disclosure, no-training guarantees, prompt/output retention controls, upstream model providers, tenant isolation of RAG/embeddings, AI application security, automated-decision oversight, and special-category safeguards."
+    }
+  ],
+  "questions": [
+    {
+      "id": "VRQ-GOV-01",
+      "domain": "governance-and-assurance",
+      "text": "Who holds named responsibility for information security and privacy at the vendor, and what is their direct contact address for security or review inquiries?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Named role or team (for example, CISO, Head of Security, or dedicated security inbox) and verified contact channel on the vendor's website or contract.",
+      "findingTrigger": "Blank response, no identifiable security owner, or only an unmonitored general sales address.",
+      "findingTitle": "No named security and privacy contact",
+      "starterControls": [
+        "roles-and-responsibilities",
+        "supplier-security",
+        "external-contacts"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC1.3",
+          "CC2.3",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.2",
+          "A.5.19"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: Good Practices for Supply Chain Cybersecurity",
+          "url": "https://www.enisa.europa.eu/publications/good-practices-for-supply-chain-cybersecurity",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-GOV-02",
+      "domain": "governance-and-assurance",
+      "text": "Which current, independently audited security certifications or assurance reports cover the specific service and hosting regions we will use?",
+      "answerType": "multi_choice",
+      "options": [
+        {
+          "id": "soc2_type2",
+          "label": "SOC 2 Type II"
+        },
+        {
+          "id": "soc2_type1",
+          "label": "SOC 2 Type I"
+        },
+        {
+          "id": "iso_27001",
+          "label": "ISO/IEC 27001"
+        },
+        {
+          "id": "iso_27701",
+          "label": "ISO/IEC 27701"
+        },
+        {
+          "id": "iso_42001",
+          "label": "ISO/IEC 42001"
+        },
+        {
+          "id": "cyber_essentials_plus",
+          "label": "UK Cyber Essentials / Cyber Essentials Plus"
+        },
+        {
+          "id": "pci_dss",
+          "label": "PCI DSS Attestation of Compliance"
+        },
+        {
+          "id": "bsi_c5",
+          "label": "BSI C5 Attestation"
+        },
+        {
+          "id": "other",
+          "label": "Other independent certification or attestation"
+        },
+        {
+          "id": "none",
+          "label": "None currently held"
+        }
+      ],
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "List of active certifications or attestation reports scoped to the exact product and infrastructure in use.",
+      "findingTrigger": "Selection is None currently held for a High-tier vendor (High-tier reviews must examine an assurance report or a certificate), or listed certifications exclude the in-scope service.",
+      "findingTitle": "No current security certification or assurance report",
+      "starterControls": [
+        "supplier-security",
+        "internal-audit",
+        "privacy-accountability"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.19",
+          "A.5.22",
+          "A.5.35"
+        ],
+        "eu-gdpr": [
+          "ART-28",
+          "ART-42"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-GOV-03",
+      "domain": "governance-and-assurance",
+      "text": "Provide the latest independent assurance report, valid certificate document, or public security overview page covering the in-scope service.",
+      "answerType": "document_or_url",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Uploaded document version in Documents (attached to the vendor review as its report or certificate) or canonical vendor security/trust URL.",
+      "findingTrigger": "No verifiable document or public security page provided for Medium/High tier, or certificate is named without its underlying document version (which does not satisfy High-tier review evidence requirements).",
+      "findingTitle": "No verifiable assurance report or security overview",
+      "starterControls": [
+        "supplier-security",
+        "supplier-security-policy"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.19",
+          "A.5.22"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-GOV-04",
+      "domain": "governance-and-assurance",
+      "text": "What is the expiration date of the vendor's primary security certificate, or the end date of the audit period covered by its latest assurance report?",
+      "answerType": "date",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Certificate expiry date (recorded with the certificate on the vendor review) or SOC 2 / attestation report coverage period end date and bridge letter if past period end.",
+      "findingTrigger": "Date is expired or missing for a High-tier vendor without an active renewal bridge letter, or the audit report has a qualified opinion, scope gaps or material exceptions.",
+      "findingTitle": "Primary security certificate or report is expired",
+      "starterControls": [
+        "supplier-security",
+        "internal-audit"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.22",
+          "A.5.35"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: How to Assess and Gain Confidence in Your Supply Chain Cyber Security (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/assess-supply-chain-cyber-security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-GOV-05",
+      "domain": "governance-and-assurance",
+      "text": "Does the vendor maintain a written information security policy approved by senior leadership, distributed to all staff, and reviewed on a defined schedule?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Summary of the information security policy framework, approval date, or attestation within an independent audit report.",
+      "findingTrigger": "Answer is No, or policy has no leadership approval or defined review cycle.",
+      "findingTitle": "No approved information security policy",
+      "starterControls": [
+        "security-policy",
+        "leadership-oversight",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC1.2",
+          "CC2.2",
+          "CC5.3",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "5",
+          "A.5.1",
+          "A.5.4",
+          "A.5.19"
+        ],
+        "eu-gdpr": [
+          "ART-24"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST Cybersecurity Framework (CSF) 2.0 (CSWP 29)",
+          "url": "https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-GOV-06",
+      "domain": "governance-and-assurance",
+      "text": "Does the vendor perform documented security and privacy risk assessments on a defined schedule and before significant service changes, tracking findings to closure?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Risk management policy summary, attestation in SOC 2 / ISO 27001 report, or description of risk treatment workflow.",
+      "findingTrigger": "Answer is No, or risks are not tracked with owners and remediation follow-up.",
+      "findingTitle": "No recurring security and privacy risk assessments",
+      "starterControls": [
+        "risk-assessment",
+        "risk-management-policy",
+        "security-in-projects",
+        "corrective-action"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC3.2",
+          "CC3.4",
+          "CC4.2",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "6",
+          "8",
+          "10",
+          "A.5.8"
+        ],
+        "eu-gdpr": [
+          "ART-24",
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST Cybersecurity Framework (CSF) 2.0 (CSWP 29)",
+          "url": "https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-GOV-07",
+      "domain": "governance-and-assurance",
+      "text": "Are personnel with access to customer systems or data subject to pre-employment screening (where permitted by law), written confidentiality terms, and recurring security and privacy training?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "HR security policy summary, onboarding/training attestation, or coverage in an independent assurance report.",
+      "findingTrigger": "Answer is No for any element (screening where lawful, confidentiality obligations, or recurring training).",
+      "findingTitle": "Incomplete personnel screening, confidentiality, or training",
+      "starterControls": [
+        "background-checks",
+        "confidentiality-terms",
+        "awareness-training",
+        "code-of-conduct"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC1.1",
+          "CC1.4",
+          "CC2.2"
+        ],
+        "iso-iec-27001": [
+          "7",
+          "A.6.1",
+          "A.6.2",
+          "A.6.3",
+          "A.6.6"
+        ],
+        "eu-gdpr": [
+          "ART-29",
+          "ART-39"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-GOV-08",
+      "domain": "governance-and-assurance",
+      "text": "Does an independent internal or external function review conformance with the vendor's security controls and verify closure of corrective actions?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Internal audit charter or independent assessment cadence confirmation, or current ISO 27001 / SOC 2 Type II report.",
+      "findingTrigger": "Answer is No, or identified control deficiencies are not formally tracked to verified remediation.",
+      "findingTitle": "No independent security conformance review",
+      "starterControls": [
+        "internal-audit",
+        "corrective-action",
+        "leadership-oversight"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.1",
+          "CC4.2"
+        ],
+        "iso-iec-27001": [
+          "9",
+          "10",
+          "A.5.35",
+          "A.5.36"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-IAM-01",
+      "domain": "access-and-identity",
+      "text": "Which authentication methods does the vendor support for our organization's users signing in to the service?",
+      "answerType": "single_choice",
+      "options": [
+        {
+          "id": "sso_and_mfa_included",
+          "label": "Enterprise SSO (SAML 2.0 / OIDC) and MFA included in our plan"
+        },
+        {
+          "id": "mfa_included_sso_addon",
+          "label": "MFA included; enterprise SSO available on higher plan or add-on"
+        },
+        {
+          "id": "mfa_only",
+          "label": "MFA supported; no enterprise SSO"
+        },
+        {
+          "id": "password_only",
+          "label": "Password authentication only (no MFA or SSO)"
+        }
+      ],
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Vendor identity documentation confirming SAML 2.0 / OIDC SSO and MFA availability (and whether SSO requires an upgraded plan tier).",
+      "findingTrigger": "Answer is Password authentication only (no MFA or SSO), or SSO/MFA is unavailable on the plan being procured for Medium/High tier.",
+      "findingTitle": "Password-only user authentication without MFA or SSO",
+      "starterControls": [
+        "authentication-standard",
+        "access-control-rules"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.17",
+          "A.8.5"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-63-4: Digital Identity Guidelines",
+          "url": "https://csrc.nist.gov/pubs/sp/800/63/4/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-IAM-02",
+      "domain": "access-and-identity",
+      "text": "Is strong multi-factor authentication (MFA) enforced for all vendor employees and contractors accessing production infrastructure, source code, or customer data?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Access control policy or assurance report confirming mandatory MFA across identity provider, cloud consoles, VPN/bastions, and code repositories.",
+      "findingTrigger": "Answer is No, or exemptions exist for vendor administrative or support personnel.",
+      "findingTitle": "Vendor workforce MFA not enforced across production access",
+      "starterControls": [
+        "admin-two-step-verification",
+        "authentication-standard"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.17",
+          "A.8.5"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-63-4: Digital Identity Guidelines",
+          "url": "https://csrc.nist.gov/pubs/sp/800/63/4/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-IAM-03",
+      "domain": "access-and-identity",
+      "text": "Are production and customer-data access rights assigned to unique individual user identities under role-based least privilege, prohibiting shared accounts?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Access control policy or SOC 2 / ISO 27001 controls confirming unique accounts, RBAC, and prohibition of shared administrative credentials.",
+      "findingTrigger": "Answer is No, or shared logins are used for production administration or customer support access.",
+      "findingTitle": "Shared accounts or missing least-privilege production access",
+      "starterControls": [
+        "access-control-rules",
+        "access-requests"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC6.2",
+          "CC6.3"
+        ],
+        "iso-iec-27001": [
+          "A.5.15",
+          "A.5.16",
+          "A.8.3"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-IAM-04",
+      "domain": "access-and-identity",
+      "text": "Does the vendor require documented manager or owner approval before granting access, and promptly revoke access when personnel leave or change roles?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Joiner/mover/leaver procedure summary or assurance report testing of onboarding approvals and timely deprovisioning.",
+      "findingTrigger": "Answer is No, or offboarding revocation is ad hoc without verification against HR terminations.",
+      "findingTitle": "No formal access approval or timely offboarding revocation",
+      "starterControls": [
+        "access-requests",
+        "leavers-and-movers"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.2",
+          "CC6.3"
+        ],
+        "iso-iec-27001": [
+          "A.5.11",
+          "A.5.16",
+          "A.5.18",
+          "A.6.5"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-IAM-05",
+      "domain": "access-and-identity",
+      "text": "Does the vendor conduct periodic, documented access reviews of production systems, databases, and privileged accounts to remove unnecessary permissions?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Access review policy or assurance report evidence confirming recurring user access recertification and timely revocation of exceptions.",
+      "findingTrigger": "Answer is No, or privileged production accounts are excluded from periodic access reviews.",
+      "findingTitle": "No periodic access reviews for production and privileged accounts",
+      "starterControls": [
+        "access-review",
+        "privileged-access"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.2",
+          "CC6.3"
+        ],
+        "iso-iec-27001": [
+          "A.5.18",
+          "A.8.2"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-IAM-06",
+      "domain": "access-and-identity",
+      "text": "Are privileged administrative rights and powerful system utilities restricted to authorized personnel, separated from everyday accounts or granted just-in-time with audit logging?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Privileged access management documentation or assurance report verifying separation of administrative duties and logged elevation.",
+      "findingTrigger": "Answer is No, or vendor support/engineering staff hold standing unlogged access to customer production data.",
+      "findingTitle": "Unrestricted or unlogged privileged administrative access",
+      "starterControls": [
+        "privileged-access",
+        "separation-of-duties"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC5.1",
+          "CC6.1",
+          "CC6.3"
+        ],
+        "iso-iec-27001": [
+          "A.5.3",
+          "A.8.2",
+          "A.8.18"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-IAM-07",
+      "domain": "access-and-identity",
+      "text": "Because this vendor accesses our systems or networks, does the integration enforce least-privilege technical scopes (such as read-only roles, scoped API/OAuth permissions, and short-lived credentials)?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "tierAnswers.system_access",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor gets access to your systems or networks."
+      },
+      "evidenceExpected": "Integration permission manifest, OAuth scope table, IAM policy document, or architecture diagram confirming minimum necessary access.",
+      "findingTrigger": "Answer is No, or integration demands broad administrative or write permissions unnecessary for the contracted function.",
+      "findingTitle": "Customer integration lacks least-privilege technical scopes",
+      "starterControls": [
+        "access-control-rules",
+        "privileged-access",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.15",
+          "A.5.19",
+          "A.5.20",
+          "A.8.2"
+        ],
+        "eu-gdpr": [
+          "ART-25",
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-IAM-08",
+      "domain": "access-and-identity",
+      "text": "When the vendor connects to our systems or networks, can our team independently revoke access immediately, restrict connectivity (such as IP allowlisting or private links), and inspect logs of vendor actions?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "tierAnswers.system_access",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown for High-tier vendors that get access to your systems or networks."
+      },
+      "evidenceExpected": "Technical documentation showing customer-controlled token/role revocation, network access controls, and auditable vendor activity logs.",
+      "findingTrigger": "Answer is No, or vendor access cannot be revoked by our administrators without vendor intervention.",
+      "findingTitle": "Customer cannot independently revoke or audit vendor access",
+      "starterControls": [
+        "access-control-rules",
+        "logging-and-monitoring",
+        "network-security",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC6.6",
+          "CC7.2",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.19",
+          "A.5.20",
+          "A.8.15",
+          "A.8.20"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-DAT-01",
+      "domain": "encryption-and-data-protection",
+      "text": "In which countries or cloud hosting regions is our data stored, backed up, and processed (including remote support access), and can we select a specific data residency region?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Vendor regional hosting documentation, DPA processing-location schedule, or subprocessor list specifying primary and backup regions.",
+      "findingTrigger": "Processing countries are undisclosed, conflict with the country recorded on the vendor, or omit backup/support locations.",
+      "findingTitle": "Data hosting, backup, or support regions undisclosed",
+      "starterControls": [
+        "cloud-services",
+        "international-transfers",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.14",
+          "A.5.19",
+          "A.5.23"
+        ],
+        "eu-gdpr": [
+          "ART-28",
+          "ART-44"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: Cloud Security Guide for SMEs",
+          "url": "https://www.enisa.europa.eu/publications/cloud-security-guide-for-smes",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-DAT-02",
+      "domain": "encryption-and-data-protection",
+      "text": "Is all customer data encrypted in transit over public and untrusted networks using current, strongly configured transport encryption (such as TLS 1.2 or TLS 1.3 with deprecated protocols disabled)?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Security architecture overview, public TLS configuration check, or assurance report confirming current TLS enforcement.",
+      "findingTrigger": "Answer is No, or unencrypted endpoints / deprecated SSL or TLS 1.0/1.1 protocols are permitted for customer traffic.",
+      "findingTitle": "Customer data not strongly encrypted in transit",
+      "starterControls": [
+        "encryption",
+        "information-transfer"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC6.7"
+        ],
+        "iso-iec-27001": [
+          "A.5.14",
+          "A.8.24"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-DAT-03",
+      "domain": "encryption-and-data-protection",
+      "text": "Is customer data encrypted at rest across production databases, object/file storage, search indexes, and backups using strong, vetted cryptographic algorithms?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Encryption policy or assurance report specifying at-rest encryption coverage across primary stores and backups.",
+      "findingTrigger": "Answer is No, or backups, logs, or secondary data stores holding customer data are stored unencrypted.",
+      "findingTitle": "Customer data or backups not encrypted at rest",
+      "starterControls": [
+        "encryption",
+        "backups"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC6.7",
+          "CC7.5"
+        ],
+        "iso-iec-27001": [
+          "A.8.13",
+          "A.8.24"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-57 Part 1 Rev. 5: Recommendation for Key Management",
+          "url": "https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-DAT-04",
+      "domain": "encryption-and-data-protection",
+      "text": "How are cryptographic keys generated, stored, rotated, and protected from unauthorized access?",
+      "answerType": "single_choice",
+      "options": [
+        {
+          "id": "cmk_or_byok_available",
+          "label": "Dedicated KMS/HSM with customer-managed keys (CMK/BYOK) supported"
+        },
+        {
+          "id": "vendor_kms_hsm_managed",
+          "label": "Vendor-managed KMS/HSM with strict access controls and documented rotation"
+        },
+        {
+          "id": "standard_cloud_managed",
+          "label": "Default cloud-provider-managed encryption keys"
+        },
+        {
+          "id": "unmanaged_or_embedded",
+          "label": "No formal key management lifecycle or keys stored with application code/data"
+        }
+      ],
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Key management documentation or assurance report verifying HSM/KMS isolation, key access controls, and lifecycle rotation.",
+      "findingTrigger": "Answer indicates no formal key management lifecycle, or keys are stored with application code, configuration, or data.",
+      "findingTitle": "Inadequate cryptographic key management lifecycle",
+      "starterControls": [
+        "encryption"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC6.7"
+        ],
+        "iso-iec-27001": [
+          "A.8.24"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-57 Part 1 Rev. 5: Recommendation for Key Management",
+          "url": "https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-DAT-05",
+      "domain": "encryption-and-data-protection",
+      "text": "In multi-tenant environments, are customer environments and data logically or physically isolated and tested to prevent cross-tenant access?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Multi-tenant architecture overview, tenant-isolation controls description, or penetration-test confirmation of tenant boundary testing.",
+      "findingTrigger": "Answer is No for a multi-tenant SaaS/cloud service, or tenant separation relies solely on client-side filtering.",
+      "findingTitle": "Multi-tenant customer data isolation not verified",
+      "starterControls": [
+        "access-control-rules",
+        "network-security",
+        "cloud-services"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC6.6",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.23",
+          "A.8.3",
+          "A.8.22"
+        ],
+        "eu-gdpr": [
+          "ART-25",
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "ENISA: Cloud Security Guide for SMEs",
+          "url": "https://www.enisa.europa.eu/publications/cloud-security-guide-for-smes",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-DAT-06",
+      "domain": "encryption-and-data-protection",
+      "text": "Does the vendor classify sensitive customer data, apply data-leakage controls, and prohibit copying real customer production data into development or test environments without authorization and sanitization?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Data handling policy, test-data policy, or assurance report confirming separation of production and test data.",
+      "findingTrigger": "Answer is No, or unmasked customer production data is used in development, QA, or demo environments.",
+      "findingTitle": "Production customer data not protected from non-production use",
+      "starterControls": [
+        "information-classification",
+        "data-leakage-prevention",
+        "environment-separation",
+        "security-testing"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.1",
+          "CC5.2",
+          "CC6.7",
+          "CC8.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.12",
+          "A.8.11",
+          "A.8.12",
+          "A.8.31",
+          "A.8.33"
+        ],
+        "eu-gdpr": [
+          "ART-25",
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-DAT-07",
+      "domain": "encryption-and-data-protection",
+      "text": "Can our organization export our data in a standard machine-readable format, and does the vendor securely delete or sanitize all copies (including backups within their scheduled expiry cycle) upon request or contract end?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Data retention and disposal policy, contract/DPA exit clauses, and export capability documentation.",
+      "findingTrigger": "Answer is No, or vendor retains customer data indefinitely after termination without a statutory basis.",
+      "findingTitle": "No standard data export or assured deletion on termination",
+      "starterControls": [
+        "deletion-and-disposal",
+        "records-protection",
+        "cloud-services"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.5",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.23",
+          "A.5.33",
+          "A.7.10",
+          "A.7.14",
+          "A.8.10"
+        ],
+        "eu-gdpr": [
+          "ART-5",
+          "ART-17",
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-88 Rev. 2: Guidelines for Media Sanitization",
+          "url": "https://csrc.nist.gov/pubs/sp/800/88/r2/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-DAT-08",
+      "domain": "encryption-and-data-protection",
+      "text": "Upon contract termination or offboarding, will the vendor provide written confirmation (such as a signed attestation or deletion confirmation) verifying return or secure deletion of our data?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Contractual offboarding clause or DPA provision committing to written confirmation of data return or deletion (supports data disposition confirmation at offboarding).",
+      "findingTrigger": "Answer is No, preventing verifiable closure of vendor offboarding obligations.",
+      "findingTitle": "No written data return or deletion confirmation at offboarding",
+      "starterControls": [
+        "deletion-and-disposal",
+        "processing-arrangements",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.5",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.11",
+          "A.5.20",
+          "A.8.10"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-88 Rev. 2: Guidelines for Media Sanitization",
+          "url": "https://csrc.nist.gov/pubs/sp/800/88/r2/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-APP-01",
+      "domain": "application-and-cloud-security",
+      "text": "Which underlying cloud infrastructure or datacenter providers host the service, and what is the high-level deployment architecture (multi-tenant SaaS, single-tenant cloud, or self-hosted)?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Architecture summary or trust/security page naming hosting providers (IaaS/colocation) and deployment tenancy model.",
+      "findingTrigger": "Hosting provider or deployment model is undisclosed or materially inconsistent with the subprocessor list.",
+      "findingTitle": "Underlying cloud hosting or deployment architecture undisclosed",
+      "starterControls": [
+        "cloud-services",
+        "asset-inventory",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.9",
+          "A.5.19",
+          "A.5.23"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "ENISA: Cloud Security Guide for SMEs",
+          "url": "https://www.enisa.europa.eu/publications/cloud-security-guide-for-smes",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-APP-02",
+      "domain": "application-and-cloud-security",
+      "text": "Are development, staging/testing, and production environments strictly separated with distinct network boundaries, accounts, and secrets?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Infrastructure architecture overview or SOC 2 / ISO 27001 control description verifying environment segregation.",
+      "findingTrigger": "Answer is No, or development and production share accounts, databases, or cryptographic secrets.",
+      "findingTitle": "Development, testing, and production environments not separated",
+      "starterControls": [
+        "environment-separation",
+        "configuration-management"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC5.2"
+        ],
+        "iso-iec-27001": [
+          "A.8.9",
+          "A.8.31"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-APP-03",
+      "domain": "application-and-cloud-security",
+      "text": "Are production networks segmented with boundary filtering (firewalls/WAF), blocking direct public internet exposure of internal databases, storage buckets, and administrative interfaces?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Network security architecture summary, cloud security posture evidence, or assurance report covering boundary controls.",
+      "findingTrigger": "Answer is No, or administrative ports (SSH/RDP) or production databases are directly exposed to the public internet.",
+      "findingTitle": "Production networks lack segmentation or expose internal services",
+      "starterControls": [
+        "network-security",
+        "data-leakage-prevention"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.6",
+          "CC6.7"
+        ],
+        "iso-iec-27001": [
+          "A.8.20",
+          "A.8.21",
+          "A.8.22"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-APP-04",
+      "domain": "application-and-cloud-security",
+      "text": "Are production servers built from hardened baseline configurations with restricted software installation, and are vendor corporate endpoints centrally managed, disk-encrypted, and protected against malware?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Configuration management and endpoint security policies or assurance report evidence covering MDM, full-disk encryption, and EDR/anti-malware.",
+      "findingTrigger": "Answer is No, or staff access production environments from unmanaged or unencrypted personal devices.",
+      "findingTitle": "Servers unhardened or workforce endpoints unmanaged",
+      "starterControls": [
+        "configuration-management",
+        "endpoint-management",
+        "malware-protection",
+        "remote-working"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC5.2",
+          "CC6.6",
+          "CC6.7",
+          "CC6.8",
+          "CC7.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.37",
+          "A.6.7",
+          "A.8.1",
+          "A.8.7",
+          "A.8.9",
+          "A.8.19"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-APP-05",
+      "domain": "application-and-cloud-security",
+      "text": "Does the vendor follow a documented secure software development lifecycle (SDLC) including security design reviews, secure coding practices, automated secret scanning, and pre-release security testing?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "SDLC policy summary, SAST/DAST/secret-scanning description, or SOC 2 / ISO 27001 SDLC audit evidence.",
+      "findingTrigger": "Answer is No, or code reaches production without automated or manual security verification.",
+      "findingTitle": "No documented secure software development lifecycle",
+      "starterControls": [
+        "secure-development",
+        "security-testing",
+        "source-code-access",
+        "data-leakage-prevention"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC6.7",
+          "CC8.1"
+        ],
+        "iso-iec-27001": [
+          "A.8.4",
+          "A.8.25",
+          "A.8.26",
+          "A.8.27",
+          "A.8.28",
+          "A.8.29"
+        ],
+        "eu-gdpr": [
+          "ART-25",
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-218: Secure Software Development Framework (SSDF) v1.1",
+          "url": "https://csrc.nist.gov/pubs/sp/800/218/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-APP-06",
+      "domain": "application-and-cloud-security",
+      "text": "Are physical facilities and datacenters hosting production systems protected by perimeter access controls, visitor logging, environmental safeguards, and independent physical audits (directly or inherited from certified cloud providers)?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Physical security overview or subservice-organization assurance coverage (for example, hyperscaler SOC 2 / ISO 27001 physical controls).",
+      "findingTrigger": "Answer is No, or self-hosted/on-premises infrastructure lacks documented physical and environmental protections.",
+      "findingTitle": "Physical facility and datacenter security protections unverified",
+      "starterControls": [
+        "physical-access",
+        "equipment-protection",
+        "cloud-services"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.4",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.23",
+          "A.7.1",
+          "A.7.2",
+          "A.7.3",
+          "A.7.4",
+          "A.7.5"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-APP-07",
+      "domain": "application-and-cloud-security",
+      "text": "Does the vendor maintain a public vulnerability disclosure policy or contact (such as security.txt) and clear rules for coordinated security reporting or authorized customer testing?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Public vulnerability disclosure page URL, RFC 9116 security.txt link, or contractual security-testing policy.",
+      "findingTrigger": "Answer is No, with no documented channel for external researchers or customers to report security flaws safely.",
+      "findingTitle": "No public vulnerability disclosure channel or policy",
+      "starterControls": [
+        "customer-communication",
+        "vulnerability-management"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.3",
+          "CC7.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.6",
+          "A.8.8"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-218: Secure Software Development Framework (SSDF) v1.1",
+          "url": "https://csrc.nist.gov/pubs/sp/800/218/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-VUL-01",
+      "domain": "vulnerability-and-change-management",
+      "text": "Does the vendor run automated vulnerability scanning across production infrastructure, container images, web applications, and third-party software dependencies?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Vulnerability management policy or assurance report describing scanning scope, tooling classes, and recurring cadence.",
+      "findingTrigger": "Answer is No, or major layers (such as third-party dependencies or cloud infrastructure) are omitted from scanning.",
+      "findingTitle": "Automated vulnerability scanning missing across key layers",
+      "starterControls": [
+        "vulnerability-management"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.8",
+          "CC7.1"
+        ],
+        "iso-iec-27001": [
+          "A.8.8"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-VUL-02",
+      "domain": "vulnerability-and-change-management",
+      "text": "What are the vendor's documented remediation timeframes by severity level (critical, high, medium, low) for patching identified vulnerabilities?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Excerpt from vulnerability management policy stating severity tiers and internal remediation targets (evaluated against our operator-defined risk tolerance).",
+      "findingTrigger": "No documented remediation targets exist, or stated timeframes are unacceptable for our program's risk tolerance.",
+      "findingTitle": "Vulnerability patching timeframes undefined or insufficient",
+      "starterControls": [
+        "vulnerability-management",
+        "corrective-action"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.2",
+          "CC7.1"
+        ],
+        "iso-iec-27001": [
+          "A.8.8"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-VUL-03",
+      "domain": "vulnerability-and-change-management",
+      "text": "Does an independent third party perform penetration testing of the in-scope application and infrastructure on a defined schedule, and can an executive summary or attestation letter be shared?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Third-party penetration test attestation letter or executive summary (available publicly or under NDA).",
+      "findingTrigger": "Answer is No, or testing is performed solely by internal developers without independent verification.",
+      "findingTitle": "No independent third-party penetration testing program",
+      "starterControls": [
+        "security-testing",
+        "vulnerability-management",
+        "internal-audit"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.1",
+          "CC7.1",
+          "CC8.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.35",
+          "A.8.8",
+          "A.8.29"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-VUL-04",
+      "domain": "vulnerability-and-change-management",
+      "text": "What was the completion date of the most recent independent penetration test covering the in-scope service?",
+      "answerType": "date",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Latest penetration test letter of attestation showing test date, scope, and retest/remediation status of critical and high findings.",
+      "findingTrigger": "No test date provided, test is stale relative to the vendor's stated cadence, or critical/high findings remain open without an agreed remediation plan.",
+      "findingTitle": "Recent independent penetration test missing or stale",
+      "starterControls": [
+        "security-testing",
+        "vulnerability-management",
+        "corrective-action"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.2",
+          "CC7.1"
+        ],
+        "iso-iec-27001": [
+          "A.8.8",
+          "A.8.29"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-VUL-05",
+      "domain": "vulnerability-and-change-management",
+      "text": "Does the vendor enforce a documented change management process requiring authorization, security/functional testing, and independent peer review before changes are deployed to production?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Change management policy or SOC 2 / ISO 27001 change-control testing results.",
+      "findingTrigger": "Answer is No, or engineers can self-approve and push unreviewed changes directly to production.",
+      "findingTitle": "Production changes lack approval, testing, or peer review",
+      "starterControls": [
+        "change-approval",
+        "change-management-policy",
+        "separation-of-duties"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC5.1",
+          "CC5.2",
+          "CC8.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.3",
+          "A.8.32"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-218: Secure Software Development Framework (SSDF) v1.1",
+          "url": "https://csrc.nist.gov/pubs/sp/800/218/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-53 Rev. 5: Security and Privacy Controls for Information Systems and Organizations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-VUL-06",
+      "domain": "vulnerability-and-change-management",
+      "text": "Are source code repositories and CI/CD build pipelines protected with branch protection, immutable version history, build provenance/integrity checks, and restricted deployment credentials?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Description of repository/CI/CD protections or assurance report covering production branch enforcement and pipeline security.",
+      "findingTrigger": "Answer is No, or production builds are created manually from developer workstations without audit trails.",
+      "findingTitle": "Source repositories or CI/CD pipelines lack integrity controls",
+      "starterControls": [
+        "change-approval",
+        "source-code-access",
+        "configuration-management"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC5.2",
+          "CC6.1",
+          "CC8.1"
+        ],
+        "iso-iec-27001": [
+          "A.8.4",
+          "A.8.9",
+          "A.8.32"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-218: Secure Software Development Framework (SSDF) v1.1",
+          "url": "https://csrc.nist.gov/pubs/sp/800/218/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-VUL-07",
+      "domain": "vulnerability-and-change-management",
+      "text": "Does the vendor notify customers in advance of significant architectural, hosting, or security changes that materially alter the service's risk profile or compliance commitments?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Contractual notice clause, changelog/advisory policy, or customer communication procedure.",
+      "findingTrigger": "Answer is No, allowing unilateral material degradation of security posture without customer visibility.",
+      "findingTitle": "No advance notice of material security or architecture changes",
+      "starterControls": [
+        "customer-communication",
+        "supplier-security",
+        "change-management-policy"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.3",
+          "CC8.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.22",
+          "A.8.32"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: Cloud Security Guide for SMEs",
+          "url": "https://www.enisa.europa.eu/publications/cloud-security-guide-for-smes",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-LOG-01",
+      "domain": "logging-and-incident-response",
+      "text": "What is the dedicated channel (email, portal, or on-call contact) for reporting suspected security incidents or receiving security advisories from the vendor?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Published security contact address, advisory mailing list, or contractual incident escalation channel.",
+      "findingTrigger": "No clear incident reporting or advisory channel provided.",
+      "findingTitle": "No dedicated security incident reporting or advisory channel",
+      "starterControls": [
+        "incident-response",
+        "customer-communication",
+        "external-contacts"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.3",
+          "CC7.3",
+          "CC7.4"
+        ],
+        "iso-iec-27001": [
+          "A.5.24",
+          "A.6.8"
+        ],
+        "eu-gdpr": [
+          "ART-33"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-61 Rev. 3: Incident Response Recommendations and Considerations for Cybersecurity Risk Management",
+          "url": "https://csrc.nist.gov/pubs/sp/800/61/r3/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-LOG-02",
+      "domain": "logging-and-incident-response",
+      "text": "Are authentication, administrative, and security-relevant events logged centrally across production systems with synchronized clocks and protections against unauthorized modification or deletion?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Logging and monitoring policy or assurance report verifying centralized SIEM/log aggregation, NTP/time sync, and log integrity controls.",
+      "findingTrigger": "Answer is No, or logs are stored only locally on ephemeral servers where administrators can overwrite them.",
+      "findingTitle": "Production security logs not centralized or tamper-protected",
+      "starterControls": [
+        "logging-and-monitoring",
+        "logging-and-monitoring-policy"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.1",
+          "CC7.2"
+        ],
+        "iso-iec-27001": [
+          "A.8.15",
+          "A.8.16",
+          "A.8.17"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-92: Guide to Computer Security Log Management",
+          "url": "https://csrc.nist.gov/pubs/sp/800/92/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-LOG-03",
+      "domain": "logging-and-incident-response",
+      "text": "How long does the vendor retain production security and audit logs, and are customer-facing audit logs available for our team to view or export?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Logging policy or product documentation stating log retention duration and audit-log export capabilities (for example, UI download, API, or SIEM stream).",
+      "findingTrigger": "No defined log retention period exists, or customer-facing audit logs are unavailable for a Medium/High-tier system of record.",
+      "findingTitle": "Log retention undefined or customer audit logs unavailable",
+      "starterControls": [
+        "logging-and-monitoring",
+        "logging-and-monitoring-policy",
+        "records-protection"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.5",
+          "CC7.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.33",
+          "A.8.15"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-92: Guide to Computer Security Log Management",
+          "url": "https://csrc.nist.gov/pubs/sp/800/92/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-LOG-04",
+      "domain": "logging-and-incident-response",
+      "text": "Does the vendor operate continuous security monitoring, automated alerting for suspicious activity, and threat-intelligence tracking with assigned personnel to triage alerts?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Security monitoring policy, SOC/on-call coverage summary, or assurance report confirming continuous alert review.",
+      "findingTrigger": "Answer is No, or security logs are collected passively without alerting or active review.",
+      "findingTitle": "No continuous security monitoring and alert triage",
+      "starterControls": [
+        "logging-and-monitoring",
+        "threat-intelligence"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC3.2",
+          "CC7.2",
+          "CC7.3"
+        ],
+        "iso-iec-27001": [
+          "A.5.7",
+          "A.8.16"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST Cybersecurity Framework (CSF) 2.0 (CSWP 29)",
+          "url": "https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-61 Rev. 3: Incident Response Recommendations and Considerations for Cybersecurity Risk Management",
+          "url": "https://csrc.nist.gov/pubs/sp/800/61/r3/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-LOG-05",
+      "domain": "logging-and-incident-response",
+      "text": "Does the vendor maintain a written incident response plan that defines triage, containment, forensic evidence preservation, and post-incident reviews, and test it on a defined schedule?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Incident response policy summary, date of most recent tabletop/exercise, or SOC 2 / ISO 27001 incident-management controls.",
+      "findingTrigger": "Answer is No, or the incident response plan has never been exercised or reviewed.",
+      "findingTitle": "No written or regularly tested incident response plan",
+      "starterControls": [
+        "incident-response",
+        "incident-review"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.2",
+          "CC7.3",
+          "CC7.4",
+          "CC7.5"
+        ],
+        "iso-iec-27001": [
+          "A.5.24",
+          "A.5.25",
+          "A.5.26",
+          "A.5.27",
+          "A.5.28"
+        ],
+        "eu-gdpr": [
+          "ART-32",
+          "ART-33"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-61 Rev. 3: Incident Response Recommendations and Considerations for Cybersecurity Risk Management",
+          "url": "https://csrc.nist.gov/pubs/sp/800/61/r3/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-LOG-06",
+      "domain": "logging-and-incident-response",
+      "text": "What is the vendor's contractual commitment and stated notification timeframe for alerting customers after confirming a security incident affecting customer data or service availability?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Contract security addendum or DPA clause specifying incident notification trigger, channel, and commitment (evaluated by our operator against program needs).",
+      "findingTrigger": "No contractual incident notification commitment exists, or the stated window prevents our team from meeting legal or customer notification duties.",
+      "findingTitle": "No contractual incident notification commitment or timeframe",
+      "starterControls": [
+        "incident-response",
+        "breach-notification",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.3",
+          "CC7.4",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.26"
+        ],
+        "eu-gdpr": [
+          "ART-28",
+          "ART-33"
+        ]
+      },
+      "sources": [
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-LOG-07",
+      "domain": "logging-and-incident-response",
+      "text": "Has the vendor experienced any confirmed security incident or personal data breach affecting customer systems or data during the current or preceding review cycle?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Written disclosure statement or incident post-mortem summary detailing root cause and verified remediation (a Yes answer requires explanatory notes in the review).",
+      "findingTrigger": "Answer is Yes with unresolved root causes or refusal to share remediation summary; note that a disclosed, well-remediated past incident is reviewed for residual risk rather than automatic rejection.",
+      "findingTitle": "Recent security incident or data breach requires risk review",
+      "starterControls": [
+        "incident-review",
+        "corrective-action",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.2",
+          "CC7.5",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.22",
+          "A.5.27"
+        ],
+        "eu-gdpr": [
+          "ART-33"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-LOG-08",
+      "domain": "logging-and-incident-response",
+      "text": "For personal data we share, does the vendor commit contractually to notify us 'without undue delay' after becoming aware of a personal data breach (GDPR Art. 33(2)) and supply the details needed for our statutory 72-hour supervisory authority assessment (GDPR Art. 33(1), 33(3))?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data."
+      },
+      "evidenceExpected": "Executed or standard DPA breach-notification clause referencing prompt processor-to-controller notification and cooperation on root cause, affected records, and mitigation.",
+      "findingTrigger": "Answer is No, or DPA imposes an open-ended or delayed notification window incompatible with GDPR Art. 33(1)–(2).",
+      "findingTitle": "DPA lacks GDPR Art. 33 breach notification commitment",
+      "starterControls": [
+        "breach-notification",
+        "processing-arrangements"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC7.4",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.26"
+        ],
+        "eu-gdpr": [
+          "ART-28",
+          "ART-33",
+          "ART-34"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 9/2022 on personal data breach notification under GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-92022-personal-data-breach-notification-under_en",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-BCR-01",
+      "domain": "business-continuity-and-recovery",
+      "text": "Provide the URL of the vendor's public service status page or outage notification channel.",
+      "answerType": "document_or_url",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Live status page URL with subscription options (email, RSS, webhook) or documented outage notification process.",
+      "findingTrigger": "No status or outage communication mechanism available for a service our team relies on.",
+      "findingTitle": "No public service status page or outage notice channel",
+      "starterControls": [
+        "customer-communication",
+        "business-continuity"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.3",
+          "CC9.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.29",
+          "A.5.30"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: Cloud Security Guide for SMEs",
+          "url": "https://www.enisa.europa.eu/publications/cloud-security-guide-for-smes",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-BCR-02",
+      "domain": "business-continuity-and-recovery",
+      "text": "Are customer data and critical configurations backed up automatically to a logically or geographically separate location with encryption and protection against ransomware or unauthorized tampering?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Backup policy summary or assurance report verifying automated backup cadence, separate storage location, encryption, and immutability/isolation.",
+      "findingTrigger": "Answer is No, or backups are stored in the same security domain without tamper protection or separate credentials.",
+      "findingTitle": "Backups lack separation, encryption, or ransomware protection",
+      "starterControls": [
+        "backups",
+        "backup-policy",
+        "encryption"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC7.5"
+        ],
+        "iso-iec-27001": [
+          "A.8.13",
+          "A.8.24"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA Cross-Sector Cybersecurity Performance Goals (CPGs v2.0)",
+          "url": "https://www.cisa.gov/cross-sector-cybersecurity-performance-goals-cpgs",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-34 Rev. 1: Contingency Planning Guide for Federal Information Systems",
+          "url": "https://csrc.nist.gov/pubs/sp/800/34/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-BCR-03",
+      "domain": "business-continuity-and-recovery",
+      "text": "Does the vendor regularly test restoring backups to verify data integrity and recovery procedures, and keep dated records of those tests?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Backup restoration test summary, most recent test confirmation, or SOC 2 / ISO 27001 backup testing coverage.",
+      "findingTrigger": "Answer is No, or backups are created without documented restore verification.",
+      "findingTitle": "Backup restore procedures not regularly tested or logged",
+      "starterControls": [
+        "backups",
+        "backup-policy"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC7.5"
+        ],
+        "iso-iec-27001": [
+          "A.8.13"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-34 Rev. 1: Contingency Planning Guide for Federal Information Systems",
+          "url": "https://csrc.nist.gov/pubs/sp/800/34/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-BCR-04",
+      "domain": "business-continuity-and-recovery",
+      "text": "Because an outage of this vendor would stop a service in our program scope, does the vendor maintain a documented business continuity and disaster recovery (BC/DR) plan that is exercised on a defined schedule?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "tierAnswers.service_dependency",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when an outage of the vendor would stop a service in program scope."
+      },
+      "evidenceExpected": "BC/DR policy summary, date and high-level outcome of most recent DR exercise, or assurance report evidence.",
+      "findingTrigger": "Answer is No, or BC/DR plan has not been tested or updated following major infrastructure changes.",
+      "findingTitle": "No documented and exercised business continuity plan",
+      "starterControls": [
+        "business-continuity",
+        "business-continuity-policy",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC7.5",
+          "CC9.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.21",
+          "A.5.22",
+          "A.5.29",
+          "A.5.30"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-34 Rev. 1: Contingency Planning Guide for Federal Information Systems",
+          "url": "https://csrc.nist.gov/pubs/sp/800/34/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-BCR-05",
+      "domain": "business-continuity-and-recovery",
+      "text": "What are the vendor's documented Recovery Time Objective (RTO) and Recovery Point Objective (RPO) for the in-scope service?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "tierAnswers.service_dependency",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown for High-tier vendors whose outage would stop a service in program scope."
+      },
+      "evidenceExpected": "Service Level Agreement (SLA), BC/DR documentation, or architecture sheet stating target RTO and RPO (evaluated by our operator against our own service availability commitments).",
+      "findingTrigger": "RTO or RPO is undefined, or exceeds the maximum tolerable downtime/data loss for our dependent service.",
+      "findingTitle": "Recovery time and point objectives (RTO/RPO) undefined",
+      "starterControls": [
+        "business-continuity",
+        "business-continuity-policy"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC7.5",
+          "CC9.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.29",
+          "A.5.30"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-34 Rev. 1: Contingency Planning Guide for Federal Information Systems",
+          "url": "https://csrc.nist.gov/pubs/sp/800/34/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: Cloud Security Guide for SMEs",
+          "url": "https://www.enisa.europa.eu/publications/cloud-security-guide-for-smes",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-BCR-06",
+      "domain": "business-continuity-and-recovery",
+      "text": "Is the service deployed across redundant availability zones or regions with automated failover, capacity monitoring, and denial-of-service (DDoS) mitigation?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "tierAnswers.service_dependency",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown for High-tier vendors whose outage would stop a service in program scope."
+      },
+      "evidenceExpected": "High-availability architecture overview, SLA uptime commitments, or assurance report covering redundancy and capacity controls.",
+      "findingTrigger": "Answer is No, indicating single points of failure for an outage-critical vendor dependency.",
+      "findingTitle": "Service lacks multi-zone redundancy, failover, or DDoS protection",
+      "starterControls": [
+        "capacity-and-redundancy",
+        "business-continuity",
+        "network-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.6",
+          "CC9.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.30",
+          "A.8.6",
+          "A.8.14",
+          "A.8.20"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-34 Rev. 1: Contingency Planning Guide for Federal Information Systems",
+          "url": "https://csrc.nist.gov/pubs/sp/800/34/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: NIS2 Technical Implementation Guidance (Reg. (EU) 2024/2690)",
+          "url": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-SUB-01",
+      "domain": "subprocessors-and-supply-chain",
+      "text": "Does the vendor engage third-party subprocessors or critical external service providers to host, process, or access our data or deliver the in-scope service?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Vendor confirmation matching its DPA and trust/subprocessor disclosures.",
+      "findingTrigger": "Informational gating question; triggers VRQ-SUB-02 through VRQ-SUB-05 when answered Yes (contradiction with known hosting/cloud dependencies triggers a transparency finding).",
+      "findingTitle": "Subprocessor use undisclosed or inconsistent with architecture",
+      "starterControls": [
+        "supplier-security",
+        "processing-arrangements"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.19",
+          "A.5.21"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-SUB-02",
+      "domain": "subprocessors-and-supply-chain",
+      "text": "Provide the current list or public URL of all subprocessors, stating each subprocessor's legal name, service performed, and processing location.",
+      "answerType": "document_or_url",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-SUB-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-SUB-01 (uses third-party subprocessors)."
+      },
+      "evidenceExpected": "Public subprocessors webpage URL or DPA Annex III schedule naming entities, functions, and countries.",
+      "findingTrigger": "Answer is Yes to VRQ-SUB-01 but no current subprocessor list or location detail is provided.",
+      "findingTitle": "Current subprocessor list with locations not provided",
+      "starterControls": [
+        "supplier-security",
+        "processing-arrangements"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.19",
+          "A.5.21"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-SUB-03",
+      "domain": "subprocessors-and-supply-chain",
+      "text": "Does the vendor conduct security and privacy due diligence on subprocessors before onboarding them and reassess critical subprocessors periodically?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-SUB-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-SUB-01."
+      },
+      "evidenceExpected": "Vendor's third-party risk management policy summary or SOC 2 / ISO 27001 supplier-management control attestation.",
+      "findingTrigger": "Answer is No, leaving fourth-party supply chain risks unassessed.",
+      "findingTitle": "Subprocessors not assessed before onboarding or periodically",
+      "starterControls": [
+        "supplier-security",
+        "supplier-security-policy"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.19",
+          "A.5.21",
+          "A.5.22"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Minimum Viable Secure Product (MVSP) v3.0 Controls (CC0 1.0)",
+          "url": "https://mvsp.dev/mvsp.en/",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-SUB-04",
+      "domain": "subprocessors-and-supply-chain",
+      "text": "Does the vendor bind every subprocessor to written security and data-protection obligations at least as protective as those in our agreement, and remain liable to us for subprocessor performance (GDPR Art. 28(4))?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-SUB-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-SUB-01."
+      },
+      "evidenceExpected": "DPA or master agreement subprocessor flow-down and liability clause.",
+      "findingTrigger": "Answer is No, or vendor disclaims responsibility for subprocessor compliance.",
+      "findingTitle": "Subprocessors not bound to equivalent security and GDPR terms",
+      "starterControls": [
+        "processing-arrangements",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.21"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-SUB-05",
+      "domain": "subprocessors-and-supply-chain",
+      "text": "Does the vendor provide advance notice (such as an email/RSS subscription or written notice) before adding or replacing subprocessors, with a documented mechanism for us to object on reasonable security or privacy grounds (GDPR Art. 28(2))?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-SUB-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown for High-tier vendors when VRQ-SUB-01 is answered Yes."
+      },
+      "evidenceExpected": "DPA subprocessor-change clause and subscription URL for advance subprocessor notifications.",
+      "findingTrigger": "Answer is No, preventing controller oversight and authorization over new subprocessors.",
+      "findingTitle": "No advance subprocessor change notice or objection mechanism",
+      "starterControls": [
+        "processing-arrangements",
+        "supplier-security",
+        "customer-communication"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.3",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.22"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-SUB-06",
+      "domain": "subprocessors-and-supply-chain",
+      "text": "Does the vendor track third-party software components and open-source dependencies (for example, via automated dependency inventory or SBOM) and enforce equivalent security standards on any outsourced software development?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Software composition analysis / SBOM practice summary and outsourced-development security oversight documentation.",
+      "findingTrigger": "Answer is No, leaving third-party library vulnerabilities or contractor-written code unmonitored.",
+      "findingTitle": "Third-party software dependencies or outsourced code unmonitored",
+      "starterControls": [
+        "outsourced-development",
+        "vulnerability-management",
+        "secure-development"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC7.1",
+          "CC8.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.21",
+          "A.8.8",
+          "A.8.30"
+        ],
+        "eu-gdpr": [
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-218: Secure Software Development Framework (SSDF) v1.1",
+          "url": "https://csrc.nist.gov/pubs/sp/800/218/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "CISA ICT SCRM Task Force: Vendor Supply Chain Risk Management (SCRM) Template",
+          "url": "https://www.cisa.gov/resources-tools/resources/vendor-supply-chain-risk-management-scrm-template",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-SUB-07",
+      "domain": "subprocessors-and-supply-chain",
+      "text": "Does the agreement address orderly service exit, including customer data retrieval, decommissioning support, and cascading deletion across subprocessors?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Contract termination and transition clauses covering data export window, offboarding support, and subprocessor data deletion.",
+      "findingTrigger": "Answer is No, creating lock-in or unverified residual data copies across fourth parties at exit.",
+      "findingTitle": "Contract lacks orderly exit and cascading subprocessor deletion",
+      "starterControls": [
+        "cloud-services",
+        "deletion-and-disposal",
+        "supplier-security"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.5",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.23",
+          "A.8.10"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "ENISA: Cloud Security Guide for SMEs",
+          "url": "https://www.enisa.europa.eu/publications/cloud-security-guide-for-smes",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-01",
+      "domain": "privacy-and-gdpr",
+      "text": "Provide the URL of the vendor's current public privacy notice or privacy policy.",
+      "answerType": "document_or_url",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Publicly accessible privacy notice URL describing data practices and privacy contact details.",
+      "findingTrigger": "No privacy notice is published for a vendor handling contact, user, or customer personal data.",
+      "findingTitle": "No current public privacy notice published",
+      "starterControls": [
+        "privacy-notices"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.3"
+        ],
+        "iso-iec-27001": [
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-12",
+          "ART-13",
+          "ART-14"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-02",
+      "domain": "privacy-and-gdpr",
+      "text": "Provide the URL or executed reference of the vendor's GDPR Art. 28-compliant Data Processing Agreement (DPA).",
+      "answerType": "document_or_url",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data (a Data Processing Agreement or recorded exemption is required for approval)."
+      },
+      "evidenceExpected": "Standard DPA URL or signed DPA reference and signature date (required on the vendor record before approval unless a legal exemption is recorded).",
+      "findingTrigger": "No Art. 28-compliant DPA is available when the vendor receives personal or special-category data (blocks approval unless a valid legal exemption is recorded).",
+      "findingTitle": "No GDPR Art. 28 data processing agreement available",
+      "starterControls": [
+        "processing-arrangements",
+        "supplier-security",
+        "data-protection-policy"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-03",
+      "domain": "privacy-and-gdpr",
+      "text": "Does the vendor commit to process personal data solely on our documented instructions (GDPR Art. 28(3)(a) and Art. 29) and refrain from selling, profiling, or repurposing our data for independent commercial purposes?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data."
+      },
+      "evidenceExpected": "DPA processing-scope clause confirming instruction-only processing and prohibition on secondary commercial reuse (or explicit controller-role documentation if vendor acts as independent controller).",
+      "findingTrigger": "Answer is No, or contract grants broad rights for the vendor to repurpose customer personal data without documented controller instruction.",
+      "findingTitle": "No commitment to process personal data only on instructions",
+      "starterControls": [
+        "processing-arrangements",
+        "lawful-basis",
+        "privacy-by-design"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-5",
+          "ART-28",
+          "ART-29"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-04",
+      "domain": "privacy-and-gdpr",
+      "text": "Are all vendor personnel authorized to process personal data bound by written confidentiality obligations or an appropriate statutory duty of confidentiality (GDPR Art. 28(3)(b))?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data."
+      },
+      "evidenceExpected": "DPA confidentiality clause and confirmation that employee/contractor agreements include binding post-employment confidentiality.",
+      "findingTrigger": "Answer is No, violating GDPR Art. 28(3)(b).",
+      "findingTitle": "Personnel handling personal data lack confidentiality terms",
+      "starterControls": [
+        "confidentiality-terms",
+        "processing-arrangements"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC1.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.6.6"
+        ],
+        "eu-gdpr": [
+          "ART-28",
+          "ART-29"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-05",
+      "domain": "privacy-and-gdpr",
+      "text": "Does the vendor provide technical tools or operational assistance to help us respond to data subject rights requests (access, rectification, erasure, restriction, portability, objection) within GDPR Art. 12(3)'s statutory one-month window?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data."
+      },
+      "evidenceExpected": "DPA data-subject-rights assistance clause and self-service or support workflow for exporting/correcting/deleting individual records.",
+      "findingTrigger": "Answer is No, impairing our ability to meet statutory GDPR Art. 12–21 deadlines.",
+      "findingTitle": "No assistance for GDPR data subject rights requests",
+      "starterControls": [
+        "data-subject-requests",
+        "processing-arrangements"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-12",
+          "ART-15",
+          "ART-16",
+          "ART-17",
+          "ART-18",
+          "ART-19",
+          "ART-20",
+          "ART-21",
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-06",
+      "domain": "privacy-and-gdpr",
+      "text": "Does the vendor maintain processor records of processing activities (GDPR Art. 30(2)) and commit to assist us with Data Protection Impact Assessments (DPIAs) and supervisory authority consultations (GDPR Art. 28(3)(f), Art. 35–36)?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data."
+      },
+      "evidenceExpected": "DPA DPIA-assistance clause and confirmation of Art. 30(2) processor records.",
+      "findingTrigger": "Answer is No, leaving gaps in GDPR Art. 28(3)(f) and Art. 35–36 compliance.",
+      "findingTitle": "Missing processor processing records or DPIA assistance",
+      "starterControls": [
+        "processing-records",
+        "impact-assessments",
+        "processing-arrangements"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-28",
+          "ART-30",
+          "ART-35",
+          "ART-36"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-07",
+      "domain": "privacy-and-gdpr",
+      "text": "Does the DPA grant us access to all information necessary to demonstrate GDPR Art. 28 compliance and provide for audits or inspections (GDPR Art. 28(3)(h))?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data."
+      },
+      "evidenceExpected": "DPA audit-rights clause (for example, access to independent third-party audit reports plus on-site or remote audit rights if reports are insufficient or after an incident).",
+      "findingTrigger": "Answer is No, or audit rights are excluded entirely in conflict with GDPR Art. 28(3)(h).",
+      "findingTitle": "DPA excludes GDPR Art. 28 compliance audit rights",
+      "starterControls": [
+        "processing-arrangements",
+        "supplier-security",
+        "internal-audit"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC4.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.22",
+          "A.5.35"
+        ],
+        "eu-gdpr": [
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supply Chain Security Guidance: 12 Principles (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/collection/supply-chain-security",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-08",
+      "domain": "privacy-and-gdpr",
+      "text": "Provide the contact details of the vendor's Data Protection Officer (DPO) or privacy lead, and its EU/UK Representative where applicable under GDPR Art. 27 and Art. 37–39.",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data."
+      },
+      "evidenceExpected": "Published DPO / privacy contact address (and Art. 27 representative details if the vendor is established outside the EEA/UK and subject to GDPR).",
+      "findingTrigger": "No privacy or DPO contact provided for a processor handling personal data.",
+      "findingTitle": "No Data Protection Officer or EU/UK privacy contact provided",
+      "starterControls": [
+        "data-protection-officer",
+        "processing-arrangements",
+        "external-contacts"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.3"
+        ],
+        "iso-iec-27001": [
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-27",
+          "ART-37",
+          "ART-38",
+          "ART-39"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-09",
+      "domain": "privacy-and-gdpr",
+      "text": "Will personal data we share be transferred to, stored in, or remotely accessed by vendor personnel or subprocessors located outside the EEA/UK (or outside our originating legal jurisdiction)?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "in",
+        "value": [
+          "personal",
+          "special_category"
+        ],
+        "note": "Shown when the vendor receives personal or special-category data."
+      },
+      "evidenceExpected": "Data-flow and processing-location disclosure covering hosting, backups, support, and engineering access.",
+      "findingTrigger": "Informational gating question; triggers VRQ-PRI-10 and VRQ-PRI-11 when answered Yes (contradiction with the country recorded on the vendor or subprocessor locations triggers a review finding).",
+      "findingTitle": "Cross-border personal data transfers undisclosed or inconsistent",
+      "starterControls": [
+        "international-transfers",
+        "processing-records"
+      ],
+      "frameworkRequirements": {
+        "iso-iec-27001": [
+          "A.5.14",
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-30",
+          "ART-44"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Recommendations 01/2020 on measures that supplement transfer tools",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/recommendations/recommendations-012020-measures-supplement-transfer_en",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "UK NCSC: Supplier Assurance Questions (OGL v3.0)",
+          "url": "https://www.ncsc.gov.uk/guidance/supplier-assurance-questions",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-10",
+      "domain": "privacy-and-gdpr",
+      "text": "Which valid GDPR Chapter V transfer mechanism(s) govern cross-border transfers of our personal data?",
+      "answerType": "multi_choice",
+      "options": [
+        {
+          "id": "adequacy_decision",
+          "label": "EU/UK Adequacy Decision (including certified EU-U.S. DPF where applicable)"
+        },
+        {
+          "id": "eu_sccs_2021",
+          "label": "2021 EU Standard Contractual Clauses (Decision (EU) 2021/914)"
+        },
+        {
+          "id": "uk_idta_addendum",
+          "label": "UK IDTA or UK Addendum to the EU SCCs"
+        },
+        {
+          "id": "bcrs",
+          "label": "Approved Binding Corporate Rules (BCRs)"
+        },
+        {
+          "id": "other_valid",
+          "label": "Other documented Chapter V safeguard or statutory derogation"
+        },
+        {
+          "id": "none",
+          "label": "None currently in place"
+        }
+      ],
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-PRI-09",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-PRI-09 (cross-border processing or remote access)."
+      },
+      "evidenceExpected": "Executed DPA incorporating applicable transfer instruments (EU adequacy decision, 2021 EU SCCs Decision (EU) 2021/914 with completed Annexes I–III, UK IDTA/Addendum, or approved BCRs).",
+      "findingTrigger": "Selection is None currently in place or relies solely on retired/invalid mechanisms, blocking lawful cross-border transfer under GDPR Art. 44–49.",
+      "findingTitle": "No valid GDPR Chapter V cross-border transfer mechanism",
+      "starterControls": [
+        "international-transfers",
+        "processing-arrangements",
+        "legal-requirements"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC3.1",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.14",
+          "A.5.31",
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-44",
+          "ART-45",
+          "ART-46",
+          "ART-47",
+          "ART-48",
+          "ART-49"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Recommendations 01/2020 on measures that supplement transfer tools",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/recommendations/recommendations-012020-measures-supplement-transfer_en",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-PRI-11",
+      "domain": "privacy-and-gdpr",
+      "text": "Does the vendor provide Transfer Impact Assessment (TIA) documentation, supplementary technical safeguards (such as strong encryption and key controls), and a documented procedure to challenge unlawful government access requests and notify us where legally permitted?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-PRI-09",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-PRI-09."
+      },
+      "evidenceExpected": "Published TIA whitepaper/pack, government-request handling policy, transparency report, and SCC Clause 14/15 commitments.",
+      "findingTrigger": "Answer is No when personal data is transferred to a non-adequate third country.",
+      "findingTitle": "Missing Transfer Impact Assessment or government access safeguards",
+      "starterControls": [
+        "international-transfers",
+        "encryption",
+        "legal-requirements",
+        "external-contacts"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC3.1",
+          "CC6.1"
+        ],
+        "iso-iec-27001": [
+          "A.5.14",
+          "A.5.31",
+          "A.8.24"
+        ],
+        "eu-gdpr": [
+          "ART-44",
+          "ART-46",
+          "ART-48"
+        ]
+      },
+      "sources": [
+        {
+          "title": "EDPB Recommendations 01/2020 on measures that supplement transfer tools",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/recommendations/recommendations-012020-measures-supplement-transfer_en",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-AI-01",
+      "domain": "ai-and-data-handling",
+      "text": "Does the vendor's service use artificial intelligence or machine learning models (whether self-hosted or via third-party model APIs) to process, analyze, or generate outputs from our data?",
+      "answerType": "yes_no",
+      "requiredForTiers": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "conditionalOn": null,
+      "evidenceExpected": "Product documentation, AI addendum, or subprocessor list disclosing AI/ML features (and whether AI features are opt-in or enabled by default).",
+      "findingTrigger": "Informational gating question; triggers VRQ-AI-02 through VRQ-AI-07 when answered Yes (undisclosed AI features processing customer data trigger a transparency finding).",
+      "findingTitle": "AI or ML processing of customer data undisclosed",
+      "starterControls": [
+        "supplier-security",
+        "privacy-by-design",
+        "risk-assessment"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC3.2",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.19",
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-25",
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST AI Risk Management Framework (AI RMF 1.0)",
+          "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST AI 600-1: AI Risk Management Framework: Generative Artificial Intelligence Profile",
+          "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-AI-02",
+      "domain": "ai-and-data-handling",
+      "text": "Does the vendor contractually guarantee that our inputs, prompts, uploaded files, outputs, and usage telemetry are NOT used to train or fine-tune shared or foundational AI models (unless we explicitly opt in)?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-AI-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-AI-01 (service uses AI/ML models on our data)."
+      },
+      "evidenceExpected": "Master agreement, AI terms, or DPA clause explicitly prohibiting model training on customer data (and matching contractual terms with upstream model providers).",
+      "findingTrigger": "Answer is No, or customer data is used by default to train models shared across customers without an opt-out.",
+      "findingTitle": "No guarantee against training shared AI models on customer data",
+      "starterControls": [
+        "processing-arrangements",
+        "privacy-by-design",
+        "data-leakage-prevention"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.7",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.20",
+          "A.5.34",
+          "A.8.12"
+        ],
+        "eu-gdpr": [
+          "ART-5",
+          "ART-25",
+          "ART-28"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST AI 600-1: AI Risk Management Framework: Generative Artificial Intelligence Profile",
+          "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-218A: Secure Software Development Practices for Generative AI and Dual-Use Foundation Models",
+          "url": "https://csrc.nist.gov/pubs/sp/800/218/a/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-AI-03",
+      "domain": "ai-and-data-handling",
+      "text": "How are AI prompts, context payloads, and generated outputs retained and accessed by the vendor and any upstream model providers?",
+      "answerType": "single_choice",
+      "options": [
+        {
+          "id": "zero_data_retention",
+          "label": "Zero data retention (not stored beyond processing; no human review)"
+        },
+        {
+          "id": "short_bounded_no_human_review",
+          "label": "Bounded short-term retention for abuse/operations only, no routine human review"
+        },
+        {
+          "id": "configurable_customer_retention",
+          "label": "Customer-configurable retention and deletion controls"
+        },
+        {
+          "id": "retained_indefinitely_or_human_reviewed",
+          "label": "Retained indefinitely or subject to routine human review without opt-out"
+        }
+      ],
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-AI-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-AI-01."
+      },
+      "evidenceExpected": "AI data-handling documentation or zero-data-retention (ZDR) agreement specifying retention windows and whether human reviewers can view prompts.",
+      "findingTrigger": "Answer is Retained indefinitely or subject to routine human review without opt-out, or lacks customer consent and confidentiality controls.",
+      "findingTitle": "AI prompts or outputs retained indefinitely or reviewed by staff",
+      "starterControls": [
+        "records-protection",
+        "deletion-and-disposal",
+        "privacy-by-design"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.5",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.33",
+          "A.8.10"
+        ],
+        "eu-gdpr": [
+          "ART-5",
+          "ART-25"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST AI 600-1: AI Risk Management Framework: Generative Artificial Intelligence Profile",
+          "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST AI Risk Management Framework (AI RMF 1.0)",
+          "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-AI-04",
+      "domain": "ai-and-data-handling",
+      "text": "Which AI models and upstream model providers (subprocessors) process our data, and in which geographic regions are inference endpoints hosted?",
+      "answerType": "short_text",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-AI-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-AI-01."
+      },
+      "evidenceExpected": "AI subprocessor disclosure naming foundation-model providers, model families, and regional inference endpoints.",
+      "findingTrigger": "Upstream model providers or inference locations are undisclosed or omitted from the official subprocessor list.",
+      "findingTitle": "Upstream AI model providers or hosting regions undisclosed",
+      "starterControls": [
+        "supplier-security",
+        "processing-arrangements",
+        "international-transfers"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.14",
+          "A.5.19",
+          "A.5.21"
+        ],
+        "eu-gdpr": [
+          "ART-28",
+          "ART-44"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST AI Risk Management Framework (AI RMF 1.0)",
+          "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-161 Rev. 1 (Update 1): Cybersecurity Supply Chain Risk Management Practices",
+          "url": "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-AI-05",
+      "domain": "ai-and-data-handling",
+      "text": "Are customer-specific embeddings, vector indexes, retrieval-augmented generation (RAG) stores, and fine-tuned model weights isolated per tenant so one customer's data cannot influence or appear in another customer's outputs?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "medium",
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-AI-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown when the vendor answers Yes to VRQ-AI-01."
+      },
+      "evidenceExpected": "AI architecture documentation describing tenant-scoped vector/RAG partitioning, access-control enforcement at retrieval time, and weight isolation.",
+      "findingTrigger": "Answer is No, creating risk of cross-tenant data leakage through shared indexes or shared model weights.",
+      "findingTitle": "AI embeddings, RAG indexes, or weights lack tenant isolation",
+      "starterControls": [
+        "access-control-rules",
+        "data-leakage-prevention",
+        "cloud-services"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC6.7",
+          "CC9.2"
+        ],
+        "iso-iec-27001": [
+          "A.5.23",
+          "A.8.3",
+          "A.8.12"
+        ],
+        "eu-gdpr": [
+          "ART-25",
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST AI 600-1: AI Risk Management Framework: Generative Artificial Intelligence Profile",
+          "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-218A: Secure Software Development Practices for Generative AI and Dual-Use Foundation Models",
+          "url": "https://csrc.nist.gov/pubs/sp/800/218/a/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "ENISA: Cloud Security Guide for SMEs",
+          "url": "https://www.enisa.europa.eu/publications/cloud-security-guide-for-smes",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-AI-06",
+      "domain": "ai-and-data-handling",
+      "text": "Does the vendor implement application-level AI security safeguards, including prompt-injection defenses, input/output validation, and least-privilege sandboxing with confirmation gates for any tool-calling or agentic actions?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-AI-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown for High-tier vendors when VRQ-AI-01 is answered Yes."
+      },
+      "evidenceExpected": "AI security architecture or testing documentation describing guardrails, privilege boundaries for AI tool calls, and output validation.",
+      "findingTrigger": "Answer is No for generative or agentic AI features interacting with customer systems or sensitive data.",
+      "findingTitle": "AI features lack prompt-injection and tool-calling safeguards",
+      "starterControls": [
+        "secure-development",
+        "security-testing",
+        "access-control-rules"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC6.1",
+          "CC8.1"
+        ],
+        "iso-iec-27001": [
+          "A.8.3",
+          "A.8.25",
+          "A.8.26",
+          "A.8.29"
+        ],
+        "eu-gdpr": [
+          "ART-25",
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST AI 600-1: AI Risk Management Framework: Generative Artificial Intelligence Profile",
+          "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST SP 800-218A: Secure Software Development Practices for Generative AI and Dual-Use Foundation Models",
+          "url": "https://csrc.nist.gov/pubs/sp/800/218/a/final",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST AI Risk Management Framework (AI RMF 1.0)",
+          "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-AI-07",
+      "domain": "ai-and-data-handling",
+      "text": "Does the vendor perform AI risk assessments and pre-release safety/adversarial evaluations, and support human review and transparency when AI contributes to decisions affecting individuals (GDPR Art. 22)?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "answers.VRQ-AI-01",
+        "operator": "eq",
+        "value": "yes",
+        "note": "Shown for High-tier vendors when VRQ-AI-01 is answered Yes."
+      },
+      "evidenceExpected": "AI governance policy, model card / system transparency documentation, and confirmation of human-in-the-loop controls where applicable.",
+      "findingTrigger": "Answer is No when AI outputs affect end users or produce legally/similarly significant automated decisions.",
+      "findingTitle": "No AI risk assessments or human oversight for automated decisions",
+      "starterControls": [
+        "automated-decisions",
+        "risk-assessment",
+        "impact-assessments",
+        "privacy-accountability"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC3.2",
+          "CC3.4"
+        ],
+        "iso-iec-27001": [
+          "6",
+          "A.5.8",
+          "A.5.34"
+        ],
+        "eu-gdpr": [
+          "ART-22",
+          "ART-24",
+          "ART-35"
+        ]
+      },
+      "sources": [
+        {
+          "title": "NIST AI Risk Management Framework (AI RMF 1.0)",
+          "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "NIST AI 600-1: AI Risk Management Framework: Generative Artificial Intelligence Profile",
+          "url": "https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "id": "VRQ-AI-08",
+      "domain": "ai-and-data-handling",
+      "text": "Because this vendor receives special-category personal data (GDPR Art. 9), does the vendor apply enhanced technical and organizational safeguards, such as pseudonymization, field-level encryption, stricter access segregation, or exclusion from non-essential AI and analytics pipelines?",
+      "answerType": "yes_no_na",
+      "requiredForTiers": [
+        "high"
+      ],
+      "conditionalOn": {
+        "field": "dataShared",
+        "operator": "eq",
+        "value": "special_category",
+        "note": "Shown when the vendor receives special-category personal data (GDPR Art. 9)."
+      },
+      "evidenceExpected": "Documented enhanced safeguards for special-category data (health, biometric, racial/ethnic, political, religious, or similar sensitive attributes) and confirmation of exclusion from non-essential analytics or AI training.",
+      "findingTrigger": "Answer is No when the vendor receives special-category personal data, leaving heightened GDPR Art. 9 and Art. 32 risks untreated.",
+      "findingTitle": "Special-category personal data lacks enhanced technical safeguards",
+      "starterControls": [
+        "information-classification",
+        "data-leakage-prevention",
+        "encryption",
+        "privacy-by-design",
+        "lawful-basis"
+      ],
+      "frameworkRequirements": {
+        "aicpa-soc2-security": [
+          "CC2.1",
+          "CC6.1",
+          "CC6.7"
+        ],
+        "iso-iec-27001": [
+          "A.5.12",
+          "A.5.34",
+          "A.8.11",
+          "A.8.24"
+        ],
+        "eu-gdpr": [
+          "ART-9",
+          "ART-25",
+          "ART-32"
+        ]
+      },
+      "sources": [
+        {
+          "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, GDPR)",
+          "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "Commission Implementing Decision (EU) 2021/914: EU Standard Contractual Clauses (incl. Annex II TOMs)",
+          "url": "https://eur-lex.europa.eu/eli/dec_impl/2021/914/oj",
+          "dateRead": "2026-12-05"
+        },
+        {
+          "title": "EDPB Guidelines 07/2020 on the concepts of controller and processor in the GDPR",
+          "url": "https://www.edpb.europa.eu/our-work-tools/our-documents/guidelines/guidelines-072020-concepts-controller-and-processor-gdpr_en",
+          "dateRead": "2026-12-05"
+        }
+      ]
+    }
+  ]
+}

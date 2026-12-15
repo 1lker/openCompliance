@@ -1,0 +1,53 @@
+[package]
+name = "open-compliance-aws"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+getrandom.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+aws-config.workspace = true
+aws-sdk-sts.workspace = true
+aws-sdk-s3control.workspace = true
+aws-sdk-cloudtrail.workspace = true
+aws-sdk-iam.workspace = true
+aws-sdk-kms.workspace = true
+aws-sdk-lambda.workspace = true
+aws-sdk-guardduty.workspace = true
+aws-sdk-ec2.workspace = true
+aws-sdk-ecr.workspace = true
+aws-sdk-accessanalyzer.workspace = true
+aws-sdk-config.workspace = true
+aws-sdk-securityhub.workspace = true
+aws-sdk-rds.workspace = true
+aws-sdk-sns.workspace = true
+aws-sdk-sqs.workspace = true
+aws-sdk-ssm.workspace = true
+aws-sdk-efs.workspace = true
+aws-sdk-elasticache.workspace = true
+aws-sdk-opensearch.workspace = true
+aws-sdk-redshift.workspace = true
+aws-sdk-dax.workspace = true
+aws-sdk-backup.workspace = true
+aws-sdk-redshiftserverless.workspace = true
+aws-smithy-http-client.workspace = true
+csv.workspace = true
+hmac.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+url.workspace = true
+open-compliance-core.workspace = true
+open-compliance-connectors.workspace = true
+
+[dev-dependencies]
+open-compliance-core = { workspace = true, features = ["test-support"] }
+open-compliance-migrations.workspace = true

@@ -1,0 +1,110 @@
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import type { WorkspaceAccess } from "../api";
+import type { ApiError } from "../shared/apiError";
+import { TEXT_MAX } from "../shared/limits";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
+import type { CreateFindingValidation } from "./helpers";
+
+export interface CreateFindingFormProps {
+  isOpen: boolean;
+  access: WorkspaceAccess;
+  title: string;
+  onTitleChange: (value: string) => void;
+  scope: string;
+  onScopeChange: (value: string) => void;
+  testerId: string;
+  onTesterIdChange: (value: string) => void;
+  onReturnedTesterIdsChange: (ids: ReadonlySet<string>) => void;
+  ownerId: string;
+  onOwnerIdChange: (value: string) => void;
+  onReturnedOwnerIdsChange: (ids: ReadonlySet<string>) => void;
+  submitted: boolean;
+  busy: boolean;
+  error: string;
+  validation: CreateFindingValidation;
+  onAuthFailure: (error?: ApiError) => void;
+  onSubmit: () => Promise<void>;
+  onCancel: () => void;
+}
+
+/** Operator FormDrawer to assign a scoped external finding to a tester and remediation owner. */
+export function CreateFindingForm({
+  isOpen,
+  access,
+  title,
+  onTitleChange,
+  scope,
+  onScopeChange,
+  testerId,
+  onTesterIdChange,
+  onReturnedTesterIdsChange,
+  ownerId,
+  onOwnerIdChange,
+  onReturnedOwnerIdsChange,
+  submitted,
+  busy,
+  error,
+  validation,
+  onAuthFailure,
+  onSubmit,
+  onCancel,
+}: CreateFindingFormProps) {
+  const isDirty = title !== "" || scope !== "" || testerId !== "" || ownerId !== "";
+
+  return (
+    <FormDrawer
+      isOpen={isOpen}
+      title="New finding"
+      size="wide"
+      onClose={onCancel}
+      onSubmit={() => void onSubmit()}
+      submitLabel="Create finding"
+      isSubmitting={busy}
+      isDirty={isDirty}
+      disabledReason={validation.missing}
+      error={error || undefined}
+    >
+      <TextInput
+        label="Title"
+        value={title}
+        onChange={onTitleChange}
+        isDisabled={busy}
+        status={submitted && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
+      />
+      <TextArea
+        label="Scope"
+        value={scope}
+        onChange={onScopeChange}
+        isDisabled={busy}
+        rows={4}
+        maxLength={TEXT_MAX}
+        description="What was tested and where."
+        status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
+      />
+      <PersonPicker
+        access={access}
+        role="tester"
+        label="Tester"
+        value={testerId}
+        onChange={onTesterIdChange}
+        onReturnedIdsChange={onReturnedTesterIdsChange}
+        onAuthFailure={onAuthFailure}
+        isDisabled={busy}
+        status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
+      />
+      <PersonPicker
+        access={access}
+        role="operator"
+        label="Remediation owner"
+        value={ownerId}
+        onChange={onOwnerIdChange}
+        onReturnedIdsChange={onReturnedOwnerIdsChange}
+        onAuthFailure={onAuthFailure}
+        isDisabled={busy}
+        status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
+      />
+    </FormDrawer>
+  );
+}

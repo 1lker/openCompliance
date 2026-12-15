@@ -1,0 +1,12 @@
+name: open-compliance-demo
+services:
+  app:
+    environment:
+      DEMO_DATA: "true"
+      PUBLIC_DEMO: "true"
+  db:
+    volumes:
+      - demo-data:/var/lib/postgresql/data
+
+volumes:
+  demo-data:

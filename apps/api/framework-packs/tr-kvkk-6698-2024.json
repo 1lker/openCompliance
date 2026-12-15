@@ -1,0 +1,348 @@
+{
+  "formatVersion": 2,
+  "framework": "tr-kvkk",
+  "name": "KVKK (Law No. 6698)",
+  "edition": "6698-2024",
+  "sourceEdition": "Law No. 6698 of 24 March 2016, as amended by Law No. 7499 (applying from 1 June 2024), with the implementing regulations, communiqués and binding Personal Data Protection Board decisions in force in December 2026",
+  "sourceNote": "Identifiers and headings name the operative articles of Law No. 6698 (Kişisel Verilerin Korunması Kanunu, as amended by Law No. 7499) and of its binding regulations, communiqués and Board decisions (2018/10, 2019/10, 2019/271, 2024/959, 2025/1572, 2025/2393, 2026/347), grouped into project-defined sections S1 to S8. English headings are taken from the Personal Data Protection Authority’s official English translations on kvkk.gov.tr: Law No. 6698 (https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law), By-Law on Erasure, Destruction or Anonymization of Personal Data (https://www.kvkk.gov.tr/Icerik/6636/By-Law-on-Erasure-Destruction-or-Anonymization-of-Personal-Data), By-Law on the Procedures and Principles for the Transfer of Personal Data Abroad (https://www.kvkk.gov.tr/Icerik/7996/-The-Procedures-And-Principles-For-The-Transfer-Of-Personal-Data-Abroad), Communiqué on the Obligation to Inform (https://www.kvkk.gov.tr/Icerik/6637/Communique-On-Principles-And-Procedures-To-Be-Followed-In-Fullfillment-Of-The-Obligation-To-Inform), By-Law on Data Controllers Registry (https://www.kvkk.gov.tr/Icerik/6635/By-Law-On-Data-Controllers-Registry), Board Decision No. 2019/10 (https://www.kvkk.gov.tr/Icerik/6647/The-Board-Decision-No-2019-10-of-24-01-2019-about-Procedures-and-Principles-of-Personal-Data-Breach-Notification-) and Board Decision No. 2019/271 (https://www.kvkk.gov.tr/Icerik/6599/Board-Decision-on-Minimum-Elements-that-Should-be-Included-in-the-Communication-of-the-breach-by-the-Data-Controller-to-the-Data-Subject). Where no official English translation exists (Board Decision No. 2018/10, https://www.kvkk.gov.tr/Icerik/4110/2018-10), the official Turkish headings are used. Consult mevzuat.gov.tr, resmigazete.gov.tr and kvkk.gov.tr for the authoritative Turkish texts.",
+  "licenceNote": "Officially published Turkish laws, regulations, communiqués and Board decisions may be reused freely under Article 31 of Law No. 5846 on Intellectual and Artistic Works, so no attribution is required. It contains no text from the Personal Data Protection Authority’s explanatory guides (Rehberler), which carry restrictive copyright notices.",
+  "requirements": [
+    {
+      "identifier": "S1",
+      "title": "Principles, lawful basis and special categories"
+    },
+    {
+      "identifier": "MADDE-4",
+      "title": "General Principles",
+      "parent": "S1"
+    },
+    {
+      "identifier": "MADDE-5",
+      "title": "Conditions for processing personal data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "MADDE-6",
+      "title": "Conditions for processing of special categories of personal data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "MADDE-6-4",
+      "title": "Adequate measures, as determined by the Board, shall also be implemented in the processing of special categories of personal data",
+      "parent": "S1"
+    },
+    {
+      "identifier": "S2",
+      "title": "Retention, erasure, destruction and anonymisation"
+    },
+    {
+      "identifier": "MADDE-7",
+      "title": "Erasure, destruction or anonymization of personal data",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-5",
+      "title": "Principles regarding the Personal Data Storage and Disposal Policy",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-7",
+      "title": "Principles",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-8",
+      "title": "Erasure of personal data",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-9",
+      "title": "Destruction of personal data",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-10",
+      "title": "Anonymization of personal data",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-11",
+      "title": "Time periods for ex officio erasure, destruction and anonymization of personal data",
+      "parent": "S2"
+    },
+    {
+      "identifier": "SYA-12",
+      "title": "Time period for erasure and destruction of personal data upon request of data subject",
+      "parent": "S2"
+    },
+    {
+      "identifier": "S3",
+      "title": "Domestic and cross-border data transfers"
+    },
+    {
+      "identifier": "MADDE-8",
+      "title": "Transfer of personal data",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-1",
+      "title": "Transfer of personal data abroad: adequacy decision regarding the country, sectors within that country, or international organizations",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-4A",
+      "title": "Transfer of personal data abroad: agreement not classified as an international convention between public institutions and organizations, with Board’s approval",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-4B",
+      "title": "Transfer of personal data abroad: binding corporate rules approved by the Board",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-4C",
+      "title": "Transfer of personal data abroad: standard contract published by the Board",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-5",
+      "title": "The standard contract shall be notified to the Authority by the data controller or data processor within five business days following its signature",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-4CH",
+      "title": "Transfer of personal data abroad: written commitment containing provisions to ensure adequate protection, and the Board’s approval",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-6",
+      "title": "Transfer of personal data abroad in the absence of an adequacy decision and appropriate safeguards, provided that such transfer is occasional",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-8",
+      "title": "Safeguards and provisions of Article 9 also apply to onward transfers of personal data transferred abroad and transfers to international organizations",
+      "parent": "S3"
+    },
+    {
+      "identifier": "MADDE-9-9",
+      "title": "Transfer of personal data abroad only with the approval of the Board where the interest of Türkiye or the data subject would be seriously harmed",
+      "parent": "S3"
+    },
+    {
+      "identifier": "YDA-7",
+      "title": "Transfer of personal data abroad by the processor",
+      "parent": "S3"
+    },
+    {
+      "identifier": "S4",
+      "title": "Transparency and illumination obligation"
+    },
+    {
+      "identifier": "MADDE-10",
+      "title": "Obligation of Data Controller to Inform",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-5-A",
+      "title": "Principles and procedures: obligation to inform in any case of processing, prior to a purpose change, with proof of fulfilment by the data controller",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-5-CH",
+      "title": "Information to be given to data subject within the scope of the obligation to inform shall conform to those given in the Registry",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-5-F",
+      "title": "Where processing is on the basis of explicit consent, procedures of the obligation to inform and obtaining explicit consent shall be performed separately",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-5-G",
+      "title": "Principles and procedures: specified, explicit and legitimate purpose; clear and plain language; legal basis, recipient group and method of obtaining data",
+      "parent": "S4"
+    },
+    {
+      "identifier": "AYD-6",
+      "title": "The Obligation to Inform in cases where personal data are not obtained directly from data subject",
+      "parent": "S4"
+    },
+    {
+      "identifier": "S5",
+      "title": "Data subject rights and application handling"
+    },
+    {
+      "identifier": "MADDE-11-A",
+      "title": "To learn whether his/her personal data are processed or not, and to demand for information as to if his/her personal data have been processed",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-C",
+      "title": "To learn the purpose of processing and compliance with the purpose, and to know the third parties to whom personal data are transferred in country or abroad",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-D",
+      "title": "To request the rectification of the incomplete or inaccurate data, if any",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-E",
+      "title": "To request the erasure or destruction of his/her personal data under the conditions referred to in Article 7",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-F",
+      "title": "To request reporting of the operations carried out pursuant to sub-paragraphs (d) and (e) to third parties to whom his/her personal data have been transferred",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-G",
+      "title": "To object to the occurrence of a result against the person himself/herself by analyzing the data processed solely through automated systems",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-11-GH",
+      "title": "To claim compensation for the damage arising from the unlawful processing of his/her personal data",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-13",
+      "title": "Request to the Data Controller",
+      "parent": "S5"
+    },
+    {
+      "identifier": "MADDE-14",
+      "title": "Complaint to the Board",
+      "parent": "S5"
+    },
+    {
+      "identifier": "S6",
+      "title": "Data security, audits, confidentiality and breach notification"
+    },
+    {
+      "identifier": "MADDE-12-1",
+      "title": "Take all necessary technical and organizational measures to prevent unlawful processing and unlawful access and to ensure protection of personal data",
+      "parent": "S6"
+    },
+    {
+      "identifier": "MADDE-12-2",
+      "title": "Data controller shall jointly be responsible with persons processing personal data on its behalf for taking the measures laid down in the first paragraph",
+      "parent": "S6"
+    },
+    {
+      "identifier": "MADDE-12-3",
+      "title": "Data controller is obliged to carry out the necessary audits, or have them made, in its own institution or organization, to ensure implementation of this Law",
+      "parent": "S6"
+    },
+    {
+      "identifier": "MADDE-12-4",
+      "title": "Data controllers and data processors shall not disclose personal data contrary to this Law nor use them for other purposes; obligation continues after office",
+      "parent": "S6"
+    },
+    {
+      "identifier": "MADDE-12-5",
+      "title": "Where processed data are obtained by others by unlawful means, communicate the breach to the data subject and notify it to the Board within the shortest time",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2019-10-LOG",
+      "title": "The Board Decision No. 2019/10 of 24.01.2019 about Procedures and Principles of Personal Data Breach Notification",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2019-271",
+      "title": "Board Decision on Minimum Elements that Should be Included in the Communication of the breach by the Data Controller to the Data Subject",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-1",
+      "title": "Özel nitelikli kişisel verilerin güvenliğine yönelik sistemli, yönetilebilir ve sürdürülebilir ayrı bir politika ve prosedürün belirlenmesi",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-2",
+      "title": "Özel nitelikli kişisel verilerin işlenmesi süreçlerinde yer alan çalışanlara yönelik",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-3",
+      "title": "Özel nitelikli kişisel verilerin işlendiği, muhafaza edildiği ve/veya erişildiği ortamlar, elektronik ortam ise",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-4",
+      "title": "Özel nitelikli kişisel verilerin işlendiği, muhafaza edildiği ve/veya erişildiği ortamlar, fiziksel ortam ise",
+      "parent": "S6"
+    },
+    {
+      "identifier": "KK-2018-10-5",
+      "title": "Özel nitelikli kişisel veriler aktarılacaksa",
+      "parent": "S6"
+    },
+    {
+      "identifier": "S7",
+      "title": "VERBİS registration, processing inventory, representative and contact person"
+    },
+    {
+      "identifier": "MADDE-16",
+      "title": "Data Controllers’ Registry",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-5-CH",
+      "title": "Data controllers under registration obligation are obliged to prepare Personal Data Processing Inventory",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-8-2",
+      "title": "Data controllers who become obliged to register later shall register with the Registry within thirty days following their entry into the obligation",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-11-2",
+      "title": "Representatives of data controllers not established in Türkiye shall submit certified copy of decision for the designation of a representative to the Authority",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-11-4",
+      "title": "Data controllers in Türkiye and representatives of data controllers not established in Türkiye shall enter contact person information into the Registry",
+      "parent": "S7"
+    },
+    {
+      "identifier": "VERBIS-13",
+      "title": "Changes in Registry records",
+      "parent": "S7"
+    },
+    {
+      "identifier": "S8",
+      "title": "Authority cooperation, enforcement, sanctions and exemptions"
+    },
+    {
+      "identifier": "MADDE-15-3",
+      "title": "Data controller shall send the information and documents demanded by the Board within fifteen days, and shall enable, where necessary, on-the-spot examination",
+      "parent": "S8"
+    },
+    {
+      "identifier": "MADDE-15-5",
+      "title": "Board decision to remedy infringements shall be implemented within thirty days at the latest; compliance with decisions to stop processing or transfer abroad",
+      "parent": "S8"
+    },
+    {
+      "identifier": "MADDE-17",
+      "title": "Crimes",
+      "parent": "S8"
+    },
+    {
+      "identifier": "MADDE-18",
+      "title": "Misdemeanours",
+      "parent": "S8"
+    },
+    {
+      "identifier": "MADDE-28",
+      "title": "Exemptions",
+      "parent": "S8"
+    }
+  ]
+}

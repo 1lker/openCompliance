@@ -1,0 +1,71 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { ScopeEntryPicker } from "../program-scope/ScopeEntryPicker";
+import { scopeKinds } from "../program-scope/transport";
+import { LINKED_ITEMS_MAX } from "../shared/limits";
+import { ContentStack, RowWithAction } from "../ui/layout";
+import { SelectionTray, type TrayItem } from "../ui/pickers/RecordPicker";
+import type { RiskScopeSelection } from "./transport";
+
+const MAX_SCOPE_ENTRIES = LINKED_ITEMS_MAX;
+
+type PickerProps = {
+  access: WorkspaceAccess;
+  selected: RiskScopeSelection[];
+  onChange: (selected: RiskScopeSelection[]) => void;
+  onAccessError: (failure: unknown) => void;
+  disabled: boolean;
+};
+
+/**
+ * Scope entry selector inside RiskForm: delegates to the shared server-searched ScopeEntryPicker
+ * (RecordPicker + SelectionTray) with names and types only (no raw IDs), loading only when opened.
+ */
+export default function RiskScopePicker({ access, selected, onChange, onAccessError, disabled }: PickerProps) {
+  const [open, setOpen] = useState(false);
+  const trayItems: TrayItem[] = selected.map((entry) => ({
+    key: entry.id,
+    label: entry.name,
+    detail: <Text type="supporting" color="secondary">{scopeKinds[entry.kind]}</Text>,
+    onRemove: () => onChange(selected.filter(({ id }) => id !== entry.id)),
+  }));
+  const trigger = (
+    <Button
+      label={open ? "Hide scope choices" : "Choose scope entries"}
+      variant="secondary"
+      aria-expanded={open}
+      aria-controls={open ? "risk-scope-choices" : undefined}
+      isDisabled={disabled}
+      onClick={() => setOpen((current) => !current)}
+    />
+  );
+
+  return (
+    <ContentStack as="section" aria-labelledby="risk-scope-heading">
+      <RowWithAction
+        summary={<Heading id="risk-scope-heading" level={3} accessibilityLevel={2}>Scope entries</Heading>}
+        action={trigger}
+      />
+      {!open && selected.length > 0 && (
+        <SelectionTray items={trayItems} count={selected.length} limit={MAX_SCOPE_ENTRIES} isDisabled={disabled} />
+      )}
+      {open && (
+        <ContentStack id="risk-scope-choices">
+          <ScopeEntryPicker
+            access={access}
+            mode="register"
+            selected={selected}
+            onChange={onChange}
+            limit={MAX_SCOPE_ENTRIES}
+            trayPlacement="drawer-footer"
+            disabled={disabled}
+            onAccessError={onAccessError}
+          />
+        </ContentStack>
+      )}
+    </ContentStack>
+  );
+}

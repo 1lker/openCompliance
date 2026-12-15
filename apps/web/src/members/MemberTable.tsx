@@ -1,0 +1,326 @@
+import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import type { ReactNode } from "react";
+import { distinctContactEmail, hasDisplayName, memberLabel } from "../people/personRecord";
+import { DateText } from "../ui/DateText";
+import { ItemLines, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import { Person } from "../ui/Person";
+import { LifecycleText } from "../ui/status/LifecycleText";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
+import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
+
+export type MemberAction = "role" | "presets" | "code" | "deactivate";
+
+/** Accessible name of a row's action menu; the member ID is added only where people share a name. */
+export function memberActionsLabel(member: MemberRow, sharedNames: ReadonlySet<string>) {
+  const name = memberLabel(member);
+  return sharedNames.has(name) ? `Actions for ${name} (${member.memberId})` : `Actions for ${name}`;
+}
+
+/** The names that need the member ID beside them: those two members share, and "Name not set". */
+function sharedMemberNames(members: readonly MemberRow[]) {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const member of members) {
+    const name = memberLabel(member);
+    if (seen.has(name) || !hasDisplayName(member)) shared.add(name);
+    seen.add(name);
+  }
+  return shared;
+}
+
+/** How a stacked entry says the member signs in, with an unused code's expiry; nothing for an ended membership. */
+function signInDetail(member: MemberRow, method: SignInMethod): ReactNode {
+  if (member.role === null) return null;
+  if (member.exampleRoster) return "Example roster";
+  if (method === "oidc") {
+    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked";
+  }
+  return (
+    <>
+      {signInLinkSummary(member)}
+      {member.codeExpiresAt && <>{"\u00a0· "}{unusedLinkLabel(member)} <CheckTimestamp value={member.codeExpiresAt} /></>}
+    </>
+  );
+}
+
+/**
+ * The member's entry, every line under the name: the name, one supporting line (the address and, only where two
+ * members share a name, the ID), the role, and, stacked, status with the sign-in state and last sign-in on one line.
+ */
+function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarrow, isActivePeek, peekHref, onOpenPeek }: {
+  member: MemberRow;
+  method: SignInMethod;
+  isSelf: boolean;
+  showId: boolean;
+  showExampleTag: boolean;
+  isNarrow: boolean;
+  isActivePeek: boolean;
+  peekHref?: string;
+  onOpenPeek?: (member: MemberRow) => void;
+}) {
+  const name = memberLabel(member);
+  const nameNode = onOpenPeek && peekHref ? (
+    <Link
+      href={peekHref}
+      aria-current={isActivePeek ? "true" : undefined}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        event.currentTarget.focus();
+        onOpenPeek(member);
+      }}
+    >
+      <bdi>{name}</bdi>
+    </Link>
+  ) : (
+    <bdi>{name}</bdi>
+  );
+  const exampleNote = showExampleTag && member.exampleRoster && member.role === null && (
+    <Text type="supporting" color="secondary">
+      Example roster
+    </Text>
+  );
+  return (
+    <Person
+      person={{ id: member.memberId, displayName: member.displayName ?? "", active: true }}
+      nameContent={nameNode}
+      markers={isSelf ? "You" : undefined}
+      secondary={distinctContactEmail(member.displayName, member.contactEmail)}
+      showId={showId}
+      lines={(
+        <ItemLines>
+          <Text type="supporting" color="secondary">{narrowRole(member)}</Text>
+          {isNarrow && (
+            <MemberStatus
+              member={member}
+              detail={narrowDetail(member, signInDetail(member, method))}
+            />
+          )}
+          {exampleNote}
+        </ItemLines>
+      )}
+    />
+  );
+}
+
+/** The role under the name: an operator's presets name what they do. */
+function narrowRole(member: MemberRow) {
+  if (!member.role) return "No role";
+  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets) : memberRoles[member.role];
+}
+
+/** Active is on; an ended membership is a plain word. */
+function MemberStatus({ member, detail }: { member: MemberRow; detail?: ReactNode }) {
+  return <LifecycleText kind="member" state={member.role ? "active" : "ended"} detail={detail} />;
+}
+
+/** Scheduled retention date or tombstone marker shown on deactivated member rows. */
+function MemberRetentionLine({ member }: { member: MemberRow }) {
+  if (member.role !== null) return null;
+  if (member.tombstonedAt) {
+    return <LifecycleText kind="retention" state="tombstoned" date={member.tombstonedAt} size="supporting" />;
+  }
+  if (member.retentionDueAt) {
+    return (
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        Retention due <DateText value={member.retentionDueAt} />
+      </Text>
+    );
+  }
+  return null;
+}
+
+function narrowRetentionSummary(member: MemberRow): ReactNode {
+  if (member.role !== null) return null;
+  if (member.tombstonedAt) {
+    return <>Tombstoned <DateText value={member.tombstonedAt} /></>;
+  }
+  if (member.retentionDueAt) {
+    return <>Retention due <DateText value={member.retentionDueAt} /></>;
+  }
+  return null;
+}
+
+/** A stacked entry says the status and its dates in one sentence: how an active member signs in and when they last did, the end and retention state of an ended one. */
+function narrowDetail(member: MemberRow, signIn: ReactNode): ReactNode {
+  if (member.role) {
+    return signIn ? <>{signIn}{"\u00a0· "}<LastSignIn member={member} /></> : <LastSignIn member={member} />;
+  }
+  const deactivated = member.deactivatedAt ? <CheckTimestamp value={member.deactivatedAt} /> : null;
+  const retention = narrowRetentionSummary(member);
+  if (deactivated && retention) {
+    return <>{deactivated}{"\u00a0· "}{retention}</>;
+  }
+  return deactivated ?? retention ?? undefined;
+}
+
+function LastSignIn({ member }: { member: MemberRow }) {
+  return member.lastSignedInAt
+    ? <>Last sign-in <CheckTimestamp value={member.lastSignedInAt} /></>
+    : <>Not signed in yet</>;
+}
+
+function SignIn({ member, method }: { member: MemberRow; method: SignInMethod }) {
+  if (member.role === null) return <Text color="secondary">Not available</Text>;
+  if (member.exampleRoster) return <Text color="secondary">Example roster</Text>;
+  if (method === "oidc") {
+    return <Text>{member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Invited" : "Identity provider, not linked"}</Text>;
+  }
+  return (
+    <TightStack>
+      <Text>{signInLinkSummary(member)}</Text>
+      {member.codeExpiresAt && (
+        <Text type="supporting">{unusedLinkLabel(member)} <CheckTimestamp value={member.codeExpiresAt} /></Text>
+      )}
+    </TightStack>
+  );
+}
+
+export default function MemberTable({
+  members,
+  method,
+  selfId,
+  isFetching = false,
+  pagination,
+  activePeekId = null,
+  peekHref,
+  onOpenPeek,
+  onAction,
+}: {
+  members: MemberRow[];
+  method: SignInMethod;
+  selfId: string;
+  isFetching?: boolean;
+  pagination?: ReactNode;
+  activePeekId?: string | null;
+  peekHref?: (memberId: string) => string;
+  onOpenPeek?: (member: MemberRow) => void;
+  onAction: (member: MemberRow, action: MemberAction) => void;
+}) {
+  const sharedNames = sharedMemberNames(members);
+  const hasActions = members.some((member) => Boolean(member.role && !member.exampleRoster));
+  const hasMixedRoster = members.some((member) => member.exampleRoster)
+    && members.some((member) => !member.exampleRoster);
+  const actions: TableColumn<MemberRow> = {
+    key: "actions",
+    header: <VisuallyHidden>Actions</VisuallyHidden>,
+    width: pixel(56),
+    align: "end",
+    renderCell: (member) => member.role && !member.exampleRoster && (
+      <RowHoverActions>
+        <MoreMenu
+          data-member-actions={member.memberId}
+          label={memberActionsLabel(member, sharedNames)}
+          alignment="end"
+          items={[
+            { label: "Change role", onClick: () => onAction(member, "role") },
+            ...(member.role === "operator" ? [{ label: "Change permissions", onClick: () => onAction(member, "presets") }] : []),
+            ...(method === "accessCode" || !member.identityLinked
+              ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code") }]
+              : []),
+            ...(member.memberId === selfId ? [] : [
+              { type: "divider" as const },
+              { label: "Deactivate", variant: "destructive" as const, onClick: () => onAction(member, "deactivate") },
+            ]),
+          ]}
+        />
+      </RowHoverActions>
+    ),
+  };
+  const memberColumn: TableColumn<MemberRow> = {
+    key: "member",
+    header: "Member",
+    width: proportional(3, { minWidth: 0 }),
+    renderCell: (member) => (
+      <MemberIdentity
+        member={member}
+        method={method}
+        isSelf={member.memberId === selfId}
+        showId={sharedNames.has(memberLabel(member))}
+        showExampleTag={hasMixedRoster}
+        isNarrow={false}
+        isActivePeek={activePeekId === member.memberId}
+        peekHref={peekHref?.(member.memberId)}
+        onOpenPeek={onOpenPeek}
+      />
+    ),
+  };
+  const signInColumn: TableColumn<MemberRow> = {
+    key: "signIn",
+    header: "Sign-in",
+    width: proportional(2, { minWidth: 0 }),
+    renderCell: (member) => <SignIn member={member} method={method} />,
+  };
+  // One column set at every width: Role sits under the name and Last sign-in under Status, so Member, Status,
+  // Sign-in and the row menu each keep room in the Settings pane without wrapping a value.
+  const columns: TableColumn<MemberRow>[] = [
+    memberColumn,
+    {
+      key: "status",
+      header: "Status",
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: (member) => (
+        <TightStack>
+          <MemberStatus member={member} />
+          {member.role ? (
+            <Text type="supporting" color="secondary">
+              <LastSignIn member={member} />
+            </Text>
+          ) : (
+            <>
+              {member.deactivatedAt && <Text type="supporting"><CheckTimestamp value={member.deactivatedAt} /></Text>}
+              <MemberRetentionLine member={member} />
+              {member.lastSignedInAt && (
+                <Text type="supporting" color="secondary">
+                  <LastSignIn member={member} />
+                </Text>
+              )}
+            </>
+          )}
+        </TightStack>
+      ),
+    },
+    signInColumn,
+    ...(hasActions ? [actions] : []),
+  ];
+  const narrowColumns: TableColumn<MemberRow>[] = [
+    {
+      key: "member",
+      header: "Member",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (member) => (
+        <MemberIdentity
+          member={member}
+          method={method}
+          isSelf={member.memberId === selfId}
+          showId={sharedNames.has(memberLabel(member))}
+          showExampleTag={hasMixedRoster}
+          isNarrow
+          isActivePeek={activePeekId === member.memberId}
+          peekHref={peekHref?.(member.memberId)}
+          onOpenPeek={onOpenPeek}
+        />
+      ),
+    },
+    ...(hasActions ? [actions] : []),
+  ];
+  return (
+    <RegisterTable
+      kind="records"
+      aria-label="Workspace members"
+      aria-busy={isFetching}
+      data={members}
+      idKey="memberId"
+      verticalAlign="top"
+      textOverflow="wrap"
+      columns={columns}
+      narrowColumns={narrowColumns}
+      pagination={pagination}
+    />
+  );
+}

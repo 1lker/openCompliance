@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_JIRA_TOKEN_FILE: /run/secrets/jira_token
+    secrets:
+      - jira_token
+
+secrets:
+  jira_token:
+    file: "${OPEN_COMPLIANCE_JIRA_TOKEN_FILE:?Set the host path to the Jira Cloud API or OAuth token}"

@@ -1,0 +1,115 @@
+import { Link } from "@astryxdesign/core/Link";
+import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
+import type { ReactNode, Ref } from "react";
+import { useIsNarrow } from "../ui/breakpoints";
+import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
+import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
+import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
+import type { Risk } from "./transport";
+
+function ownerFact(risk: Risk): string {
+  const name = risk.owner ? personName(risk.owner) : UNKNOWN_MEMBER_LABEL;
+  const status = personStatus(risk.owner, risk.ownerActive);
+  return status ? `${name} (${status})` : name;
+}
+
+/** The facts that sit under a risk's title: owner, likelihood and impact, treatment. */
+function riskMetaFacts(risk: Risk) {
+  const treatment = riskTreatmentLabel(risk);
+  const activity = risk.treatment ? null : treatmentActivitySummary(risk);
+  return [
+    ownerFact(risk),
+    riskRatingCompact(risk) ?? "Not assessed",
+    activity ? `${treatment}, strategy not set` : (treatment ?? "Treatment not set"),
+  ];
+}
+
+/**
+ * The Risk register as Controls' one-column list (list-row spec): each row is the risk's title with its one
+ * status in the title line's end slot, over one muted line of owner, likelihood and impact, and treatment. The
+ * whole row opens the peek beside the list; below 640 px the title links straight to the full risk record.
+ */
+export default function RiskRegisterTable({
+  risks,
+  currentId,
+  onOpenPeek,
+  pagination,
+  recentlySavedRowId,
+  onRecentlySavedEnd,
+  plugins,
+  tableRef,
+  ariaBusy,
+  searchQuery,
+  list,
+  page,
+  facets,
+}: {
+  risks: readonly Risk[];
+  /** Risk ID currently open in the side peek, marked with aria-current. */
+  currentId: string | null;
+  onOpenPeek?: (riskId: string) => void;
+  pagination?: ReactNode;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
+  plugins?: Record<string, TablePlugin<Risk>>;
+  tableRef?: Ref<HTMLTableElement>;
+  ariaBusy?: boolean;
+  searchQuery?: string;
+  /** The register list the rows belong to, kept in the links they open. */
+  list?: RiskList;
+  /** The register's page, kept in the peek links. */
+  page?: number;
+  /** What narrows the register list, kept in the peek links. */
+  facets?: RiskFacets;
+}) {
+  const narrow = useIsNarrow();
+  const titleLink = (risk: Risk) => (narrow ? (
+    <Link href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
+      {risk.title}
+    </Link>
+  ) : (
+    <Link
+      href={riskPeekHref(risk.id, searchQuery, list, page, facets)}
+      aria-current={currentId === risk.id ? "true" : undefined}
+      onClick={onOpenPeek ? (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        onOpenPeek(risk.id);
+      } : undefined}
+    >
+      {risk.title}
+    </Link>
+  ));
+
+  const columns: TableColumn<Risk>[] = [{
+    key: "title",
+    header: "Risk",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (risk) => (
+      <RowSummary
+        title={titleLink(risk)}
+        status={<RiskStatusCell risk={risk} isOneLine />}
+        meta={<InlineFacts items={riskMetaFacts(risk)} />}
+      />
+    ),
+  }];
+
+  return (
+    <RegisterTable
+      kind="records"
+      tableRef={tableRef}
+      aria-label="Recorded risks"
+      aria-busy={ariaBusy}
+      data={risks}
+      idKey="id"
+      columns={columns}
+      isOneColumnList
+      plugins={plugins}
+      pagination={pagination}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={onRecentlySavedEnd}
+    />
+  );
+}

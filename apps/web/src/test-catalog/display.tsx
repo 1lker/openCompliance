@@ -1,0 +1,306 @@
+import { Link } from "@astryxdesign/core/Link";
+import { Text } from "@astryxdesign/core/Text";
+import { RUN_REASONS } from "../collection-coverage/coverageText";
+import { providerDisplay } from "../connectors/providerDisplay";
+import { workspaceHref } from "../routes/paths";
+import { InlineRow, MachineText, TightStack } from "../ui/layout";
+import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
+import type { TestStatusFilter } from "./route";
+import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRun, TestScopeState } from "./transport";
+
+const REASON_LABELS: Record<CoverageReason, string> = {
+  missing_permission: "A permission is missing",
+  pagination_gap: "Not every page could be read",
+  rate_limit: "The provider limited requests",
+  source_unavailable: "The source was unavailable",
+  out_of_licence: "Outside the provider licence",
+  unconfirmed_roster: "A roster difference is not yet decided",
+  setting_not_set: "A test setting is not set",
+  overlapping_settings: "Test settings overlap",
+};
+
+const settingListFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
+function settingNotSetText(unsetSettings?: readonly string[]): string {
+  if (!unsetSettings || unsetSettings.length === 0) return REASON_LABELS.setting_not_set;
+  if (unsetSettings.length === 1) return `${unsetSettings[0]} is not set`;
+  return `${settingListFormat.format(unsetSettings)} are not set`;
+}
+
+function overlappingSettingsText(overlappingSettings?: readonly string[]): string {
+  if (!overlappingSettings || overlappingSettings.length === 0) return REASON_LABELS.overlapping_settings;
+  if (overlappingSettings.length === 1) return `${overlappingSettings[0]} has overlapping values`;
+  return `${settingListFormat.format(overlappingSettings)} overlap`;
+}
+
+/**
+ * The words of the link to a test's source: "Connect" while the source is not connected, so the link names the step the
+ * Connection fact and the empty Runs tab ask for, and the source's own "Open" label once it is.
+ */
+export function setupActionLabel(entry: Pick<TestCatalogEntry, "provider" | "connectorHealth">): string {
+  const provider = providerDisplay[entry.provider];
+  // People joins is not connected as such: an HR roster and imports set it up, so its screen keeps its own label.
+  if (entry.provider === "people_joins") return provider.setup.label;
+  return entry.connectorHealth === "not_configured" ? `Connect ${provider.label}` : provider.setup.label;
+}
+
+export function testHref(ruleId?: string) {
+  return workspaceHref("tests", ruleId ? { rule: ruleId } : undefined);
+}
+
+/** `github.change-approval@1` reads as `Version 1`; any other form is shown whole. */
+export function versionLabel(version: string) {
+  const at = version.lastIndexOf("@");
+  return at > 0 && at < version.length - 1 ? `Version ${version.slice(at + 1)}` : version;
+}
+
+export function cadenceText(cadence: TestCadence, reviewer = false) {
+  if (cadence.kind === "on_request") return reviewer ? "On request" : "When an operator runs it";
+  return cadence.intervalHours === 1 ? "Every hour" : `Every ${cadence.intervalHours} hours`;
+}
+
+export function reasonText(
+  reasons: CoverageReason[],
+  unsetSettings?: readonly string[],
+  overlappingSettings?: readonly string[],
+) {
+  return reasons
+    .map((reason) => {
+      if (reason === "setting_not_set") return settingNotSetText(unsetSettings);
+      if (reason === "overlapping_settings") return overlappingSettingsText(overlappingSettings);
+      return REASON_LABELS[reason];
+    })
+    .join(", ");
+}
+
+/** Why a run read only part of its scope, in the GitHub schedule's words when it recorded a reason. */
+export function partialReadReason(
+  runReason: string | null,
+  coverageReasons: CoverageReason[],
+  unsetSettings?: readonly string[],
+  overlappingSettings?: readonly string[],
+) {
+  const scheduled = runReason ? RUN_REASONS.get(runReason) : undefined;
+  if (scheduled) return scheduled;
+  return coverageReasons.length > 0 ? reasonText(coverageReasons, unsetSettings, overlappingSettings) : undefined;
+}
+
+const FEATURE_OFF_REASONS: Record<string, string> = {
+  "github.dependabot-critical-within-sla": "Dependabot alerts are off",
+  "github.dependabot-high-within-sla": "Dependabot alerts are off",
+  "github.dependabot-medium-low-within-sla": "Dependabot alerts are off",
+  "github.code-scanning-critical-high-within-sla": "Code scanning is off",
+  "github.secret-alerts-resolved": "Secret scanning is off",
+};
+
+/** Why an alert-SLA rule with complete coverage still recorded insufficient evidence: its feature is off. */
+export function featureOffReason(ruleId: string): string | undefined {
+  return FEATURE_OFF_REASONS[ruleId];
+}
+
+/** Why one recorded run could not decide, shared between the test peek and the test record runs table. */
+export function runInsufficientReason(run: TestRun, ruleId?: string): string | undefined {
+  if (run.result !== "insufficient_evidence") return undefined;
+  if (run.coverageReasons.length > 0) {
+    return reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings);
+  }
+  return run.coverage === "complete" && ruleId ? featureOffReason(ruleId) : undefined;
+}
+
+/** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
+function scopeReason(scope: TestScopeState, ruleId?: string) {
+  const reason = partialReadReason(scope.runReason, scope.coverageReasons, scope.unsetSettings, scope.overlappingSettings);
+  if (reason) return reason;
+  if (scope.coverage === "complete") {
+    return scope.result === "insufficient_evidence" && ruleId ? featureOffReason(ruleId) : undefined;
+  }
+  return "Coverage incomplete";
+}
+
+/**
+ * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
+ * this release does not describe is said once by its caller, so its version is not repeated.
+ */
+export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId }: {
+  scope: TestScopeState;
+  showTarget: boolean;
+  ruleKnown?: boolean;
+  ruleId?: string;
+}) {
+  const reason = scopeReason(scope, ruleId);
+  return (
+    <TightStack>
+      <InlineRow>
+        <CheckResultBadge result={scope.result} />
+        {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
+      </InlineRow>
+      {reason && <Text color="secondary">{reason}</Text>}
+      {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
+    </TightStack>
+  );
+}
+
+/** Requirement codes grouped under the framework that defines them. */
+export function requirementsByFramework(requirements: TestRequirement[]) {
+  const groups = new Map<string, { framework: string; name: string; codes: TestRequirement[] }>();
+  for (const requirement of requirements) {
+    const key = `${requirement.framework}/${requirement.edition}`;
+    const group = groups.get(key) ?? { framework: requirement.framework, name: requirement.frameworkName, codes: [] };
+    group.codes.push(requirement);
+    groups.set(key, group);
+  }
+  return [...groups.entries()].map(([key, group]) => ({ key, ...group }));
+}
+
+/** Why a disabled test does not run: its provider's custom reason, or `<label> is not connected`. */
+export function disabledReason(entry: TestCatalogEntry): string {
+  const provider = providerDisplay[entry.provider];
+  return provider.disabledTestReason ?? `${provider.label} is not connected`;
+}
+
+/**
+ * Why a test's latest result could not decide, in the words its peek uses: the reason of the first scope that
+ * recorded insufficient evidence, or nothing when the test decided.
+ */
+export function undecidedReason(entry: TestCatalogEntry, reviewer = false): string | undefined {
+  if (testEntryResult(entry, reviewer) !== "insufficient_evidence") return undefined;
+  for (const scope of entry.scopes) {
+    if (scope.result !== "insufficient_evidence") continue;
+    const reason = scopeReason(scope, entry.ruleId);
+    if (reason) return reason;
+  }
+  return undefined;
+}
+
+/** Disabled and never run are not outcomes: neither is shown as a pass. */
+export function EntryState({
+  entry,
+  settingsHref,
+  reviewer = false,
+}: {
+  entry: TestCatalogEntry;
+  settingsHref?: string;
+  reviewer?: boolean;
+}) {
+  if (entry.state === "disabled") {
+    if (reviewer) {
+      if (entry.scopes.length === 0) {
+        return <Text color="secondary">Shared evidence</Text>;
+      }
+    } else {
+      return (
+        <TightStack>
+          <LifecycleText kind="test" state="disabled" />
+          <Text color="secondary">{disabledReason(entry)}</Text>
+        </TightStack>
+      );
+    }
+  }
+  if (entry.state === "never_run" || entry.scopes.length === 0) return <CheckResultBadge result="not_run" />;
+  const settingsLink = settingsHref && entry.scopes.some((scope) =>
+    scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
+    ? settingsHref
+    : undefined;
+  return (
+    <TightStack>
+      {entry.scopes.map((scope) => (
+        <ScopeResult
+          key={scope.targetId}
+          scope={scope}
+          showTarget={entry.scopes.length > 1 || entry.provider === "github"}
+          ruleId={entry.ruleId}
+        />
+      ))}
+      {settingsLink && <Link href={settingsLink} hasUnderline>Open test settings</Link>}
+    </TightStack>
+  );
+}
+
+/** The latest run in any scope that read its full scope. */
+export function lastCompleteRun(scopes: TestScopeState[]) {
+  return scopes
+    .map((scope) => scope.lastCompleteRunAt)
+    .filter((value): value is string => typeof value === "string")
+    .sort()
+    .at(-1);
+}
+
+/** The first sentence of a rule's description, for the one-line record header (DESIGN.md 4.7). */
+export function firstSentence(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  const boundary = /\.\s+(?=[A-Z])/.exec(trimmed);
+  return boundary ? trimmed.slice(0, boundary.index + 1) : trimmed;
+}
+
+/** Any sentences after `firstSentence(text)` so Details never repeats the record header's summary. */
+export function restOfChecks(text: string): string {
+  const trimmed = text.trim();
+  const lead = firstSentence(trimmed);
+  if (!lead || lead === trimmed) return "";
+  return trimmed.slice(lead.length).trim();
+}
+
+/** Worst-first outcome priority for classifying a test with multiple scopes. */
+const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidence", "passed", "not_applicable", "not_run"];
+
+/**
+ * The latest result a test counts under: the worst of its scopes' latest results, or not run while its connected source
+ * has recorded none. A test whose source is no longer connected keeps a recorded failure or insufficient evidence, so
+ * neither hides behind Disabled, but nothing else it recorded counts: no current run proves a pass. A reviewer reads
+ * the results shared with them whatever the connection. Null when the test counts under no result.
+ */
+export function testEntryResult(entry: TestCatalogEntry, reviewer = false): CheckResult | null {
+  const disabled = entry.state === "disabled";
+  if (entry.scopes.length === 0) return disabled ? null : "not_run";
+  if (entry.state === "never_run") return "not_run";
+  const worst = RESULT_PRIORITY.find((candidate) => entry.scopes.some((scope) => scope.result === candidate)) ?? "not_run";
+  if (disabled && !reviewer && worst !== "failed" && worst !== "insufficient_evidence") return null;
+  return worst;
+}
+
+/** Whether a test's source is not connected; a reviewer reads it so only when nothing of it is shared with them. */
+export function testEntryDisabled(entry: TestCatalogEntry, reviewer = false): boolean {
+  return entry.state === "disabled" && (!reviewer || entry.scopes.length === 0);
+}
+
+/** Whether a test is among the chosen Status values: by its result, or by Disabled while its source is not connected. */
+export function matchesTestStatus(entry: TestCatalogEntry, statuses: readonly TestStatusFilter[], reviewer = false): boolean {
+  if (statuses.length === 0) return true;
+  if (statuses.includes("disabled") && testEntryDisabled(entry, reviewer)) return true;
+  const result = testEntryResult(entry, reviewer);
+  return result !== null && statuses.includes(result);
+}
+
+/** The results counted above the tests list, worst first. */
+export const COUNTED_RESULTS = ["failed", "insufficient_evidence", "passed", "not_run"] as const;
+export type CountedResult = (typeof COUNTED_RESULTS)[number];
+
+/** How many of the tests count under each counted result; a test counts under one result at most. */
+export function countResults(entries: readonly TestCatalogEntry[], reviewer = false): Record<CountedResult, number> {
+  const counts: Record<CountedResult, number> = { failed: 0, insufficient_evidence: 0, passed: 0, not_run: 0 };
+  for (const entry of entries) {
+    const result = testEntryResult(entry, reviewer);
+    if (result !== null && result !== "not_applicable") counts[result] += 1;
+  }
+  return counts;
+}
+
+export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: string }[] = [
+  { value: "failed", label: CHECK_RESULT_FORMS.failed.label },
+  { value: "insufficient_evidence", label: CHECK_RESULT_FORMS.insufficient_evidence.label },
+  { value: "passed", label: CHECK_RESULT_FORMS.passed.label },
+  { value: "not_applicable", label: CHECK_RESULT_FORMS.not_applicable.label },
+  { value: "not_run", label: CHECK_RESULT_FORMS.not_run.label },
+  { value: "disabled", label: LIFECYCLES.test.disabled.label },
+];
+
+/** Concise one-line status for narrow register rows (DESIGN.md 4.3, three-layer row). */
+export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatalogEntry; reviewer?: boolean }) {
+  const result = testEntryResult(entry, reviewer);
+  if (result) return <CheckResultBadge result={result} />;
+  return reviewer
+    ? <Text color="secondary">Shared evidence</Text>
+    : <LifecycleText kind="test" state="disabled" />;
+}

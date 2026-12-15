@@ -1,0 +1,220 @@
+use std::{fmt::Write, io};
+
+use axum::http::{HeaderMap, HeaderValue, header};
+use sha2::{Digest, Sha256};
+use sqlx::PgConnection;
+use url::{Host, Url};
+
+use super::unauthorized;
+use crate::{AppError, ErrorCode, errors, oidc_store};
+
+pub const DEMO_WORKSPACE: &str = "demo";
+/// The workspace the approval example seeds.
+pub const WORKSPACE: &str = "approval-example";
+/// Matches the default expiry of the sessions table.
+pub const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
+
+#[derive(Clone)]
+pub struct AccessPolicy {
+    origin: HeaderValue,
+    secure: bool,
+    pub public_demo: bool,
+    pub approval_example: bool,
+    pub oidc: Option<OidcSessionPolicy>,
+    /// The public Trust Center site, when `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` is set.
+    pub trust_center: Option<crate::trust_center_site::TrustCenterSite>,
+}
+
+#[derive(Clone)]
+pub struct OidcSessionPolicy {
+    pub issuer: String,
+    pub acr: String,
+    pub generation: i64,
+}
+
+impl AccessPolicy {
+    pub fn new(origin: &str, seed_demo: bool, public_demo: bool) -> io::Result<Self> {
+        let valid_origin = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "APP_ORIGIN must be an HTTPS origin or a loopback HTTP origin",
+            )
+        };
+        let url = Url::parse(origin).map_err(|_| valid_origin())?;
+        let loopback = match url.host() {
+            Some(Host::Domain("localhost")) => true,
+            Some(Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(Host::Ipv6(ip)) => ip.is_loopback(),
+            _ => false,
+        };
+        let secure = url.scheme() == "https";
+        if !(secure || (url.scheme() == "http" && loopback))
+            || url.host().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.path() != "/"
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err(valid_origin());
+        }
+        if public_demo && !(seed_demo && loopback) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "PUBLIC_DEMO requires DEMO_DATA and a loopback APP_ORIGIN",
+            ));
+        }
+
+        Ok(Self {
+            origin: HeaderValue::from_str(&url.origin().ascii_serialization())
+                .map_err(|_| valid_origin())?,
+            secure,
+            public_demo,
+            approval_example: false,
+            oidc: None,
+            trust_center: None,
+        })
+    }
+
+    pub fn origin(&self) -> &str {
+        self.origin.to_str().expect("Configured origin uses ASCII")
+    }
+
+    pub fn secure(&self) -> bool {
+        self.secure
+    }
+
+    pub fn require_private_mode(&self) -> Result<(), AppError> {
+        if self.public_demo {
+            Err(errors::not_found())
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn require_origin(&self, headers: &HeaderMap) -> Result<(), AppError> {
+        let mut values = headers.get_all(header::ORIGIN).iter();
+        if values.next() == Some(&self.origin) && values.next().is_none() {
+            Ok(())
+        } else {
+            Err(errors::forbidden(ErrorCode::OriginNotAllowed))
+        }
+    }
+
+    fn cookie_name(&self) -> &'static str {
+        if self.secure {
+            "__Host-oc_session"
+        } else {
+            "oc_loopback_session"
+        }
+    }
+
+    pub fn cookie(&self, value: &str, max_age: u32) -> [(header::HeaderName, HeaderValue); 1] {
+        let secure = if self.secure { "; Secure" } else { "" };
+        let cookie = format!(
+            "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}",
+            self.cookie_name(),
+        );
+        let mut value =
+            HeaderValue::from_str(&cookie).expect("Internal session cookie is valid ASCII");
+        value.set_sensitive(true);
+        [(header::SET_COOKIE, value)]
+    }
+
+    pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        digest_token(unique_cookie(headers, self.cookie_name())?)
+    }
+}
+
+pub fn unique_cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Option<&'a str> {
+    let mut matches = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|part| part.trim().split_once('='))
+        .filter_map(|(name, value)| (name == cookie_name).then_some(value));
+    let token = matches.next()?;
+    matches.next().is_none().then_some(token)
+}
+
+pub fn random_token() -> Result<String, getrandom::Error> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)?;
+    let mut token = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(token, "{byte:02x}").expect("Formatting into a string cannot fail");
+    }
+    Ok(token)
+}
+
+pub fn digest_token(token: &str) -> Option<[u8; 32]> {
+    (token.len() == 64
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    .then(|| Sha256::digest(token.as_bytes()).into())
+}
+
+/// Hold the sign-in policy row in share mode until the transaction ends, so a change of
+/// sign-in mode cannot commit between the session check and this transaction's writes.
+/// Refuses a session issued under a mode that is no longer current.
+pub async fn require_current_sign_in(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+) -> Result<(), AppError> {
+    if sign_in_is_current(connection, policy)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        Ok(())
+    } else {
+        Err(unauthorized())
+    }
+}
+
+/// The check behind `require_current_sign_in`, for a caller that answers with its own errors.
+pub async fn sign_in_is_current(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+) -> Result<bool, sqlx::Error> {
+    match &policy.oidc {
+        Some(config) => oidc_store::require_current_policy(connection, config.generation).await,
+        None => oidc_store::require_preview_policy(connection).await,
+    }
+}
+
+pub async fn event(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    kind: &str,
+    check_id: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, check_id) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(kind)
+    .bind(check_id)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Membership changes lock the workspace row first, then membership rows. Every path that
+/// adds, demotes or removes a member takes this lock, so the last-operator rule is checked
+/// against a count no concurrent transaction can change. A membership change that also moves
+/// records (a member handover) locks them between the two: the workspace row, the records, then
+/// the membership row, the order of the records' own writers.
+pub async fn lock_workspace(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(workspace)
+        .execute(connection)
+        .await?;
+    Ok(())
+}

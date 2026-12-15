@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE: /run/secrets/okta_private_key
+    secrets:
+      - okta_private_key
+
+secrets:
+  okta_private_key:
+    file: "${OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE:?Set the host path to the Okta service app private key}"

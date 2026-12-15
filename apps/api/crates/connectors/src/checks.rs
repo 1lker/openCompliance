@@ -1,0 +1,760 @@
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{PgConnection, PgPool, types::Json};
+use utoipa::ToSchema;
+
+use crate::{
+    access::{DEMO_WORKSPACE, Member},
+    connector_contract::{
+        CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
+        health::HealthState,
+    },
+};
+
+/// Summaries per page when the caller sends no `limit`.
+pub const DEFAULT_PAGE_SIZE: u16 = 25;
+/// Largest `limit` a caller may ask for.
+pub const MAX_PAGE_SIZE: u16 = 100;
+
+/// SQL: whether the remediation task `task` is still open; connector tasks close at their proving
+/// run. A task whose fix is recorded stays open until it is verified.
+pub const TASK_OPEN: &str = "(task.verified_at IS NULL AND (task.source_kind <> 'connector_check'
+    OR connector_check_fixed_by(task.workspace_id, task.failure_check_id) IS NULL))";
+
+/// SQL: whether the task `task` follows the check `check`: it was opened from that check or from
+/// the auditor's disposition on it, or, for a connector check, from any run of the same rule and
+/// target. `$1` is the workspace.
+pub fn follows_check(check: &str) -> String {
+    format!(
+        "(task.failure_check_id = {check}
+          OR (task.source_kind = 'review_disposition' AND task.source_id = {check})
+          OR (task.source_kind = 'connector_check' AND task.source_id = connector_check_subject($1, {check})))"
+    )
+}
+
+/// SQL: whether the member `member`, a current internal member of the workspace `$1` whose presets
+/// grant at least assigned work, owns an open remediation task that names the check `check`: the
+/// only checks a member whose contribution reaches their assigned work reads.
+pub fn open_task_names(member: &str, check: &str) -> String {
+    format!(
+        "(EXISTS (SELECT 1 FROM workspace_members assignee
+                  WHERE (assignee.workspace_id, assignee.member_id) = ($1, {member})
+                    AND {assigned})
+          AND EXISTS (SELECT 1 FROM remediation_tasks task
+                      WHERE task.workspace_id = $1 AND task.owner_member_id = {member}
+                        AND {TASK_OPEN} AND {follows}))",
+        assigned = open_compliance_core::route_guard::ASSIGNED_WORK.member_sql("assignee"),
+        follows = follows_check(check),
+    )
+}
+
+/// SQL: whether the member `member`, a current internal member of the workspace `$1` whose presets
+/// grant approval, is reading a check that has a recorded exception proposal (pending or decided).
+pub fn exception_proposal_check(member: &str, check: &str) -> String {
+    format!(
+        "(EXISTS (SELECT 1 FROM workspace_members approver
+                  WHERE (approver.workspace_id, approver.member_id) = ($1, {member})
+                    AND {approves})
+          AND EXISTS (SELECT 1 FROM check_exception_proposals proposal
+                      WHERE (proposal.workspace_id, proposal.check_id) = ($1, {check})))",
+        approves = open_compliance_core::route_guard::APPROVE.member_sql("approver"),
+    )
+}
+
+/// The checks a member reads: every check of the workspace for an operator, those shared with a
+/// reviewer through a grant (failing closed once any released engagement selecting the check has
+/// restricted, withdrawn, or ended access without another unrestricted open engagement), those an
+/// assignee's open tasks name, and for an approval-only member those with an exception proposal.
+/// `$2` is the reviewer, assignee or approver, null for a full-workspace operator.
+fn check_scope() -> String {
+    let team_open = "e.completed_at IS NULL
+         AND e.revoked_at IS NULL
+         AND e.released_at IS NOT NULL
+         AND (
+             e.access_starts_on IS NULL
+             OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on
+         )";
+    format!(
+        "checks.workspace_id = $1
+         AND checks.tombstoned_at IS NULL
+         AND ($2::text IS NULL OR EXISTS (
+             SELECT 1 FROM review_grants
+             WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
+         ) OR {named} OR {exception_check})
+         AND (
+             $2::text IS NULL
+             OR NOT EXISTS (
+                 SELECT 1 FROM audit_engagement_checks c
+                 JOIN audit_engagements e
+                   ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
+                 JOIN audit_engagement_reviewers r
+                   ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                 WHERE c.workspace_id = checks.workspace_id
+                   AND c.check_id = checks.id
+                   AND r.member_id = $2
+                   AND e.released_at IS NOT NULL
+                   AND NOT (
+                       r.removed_at IS NULL
+                       AND e.completed_at IS NULL
+                       AND e.revoked_at IS NULL
+                       AND e.access_starts_on IS NOT NULL
+                       AND (now() AT TIME ZONE 'UTC')::date < e.access_starts_on
+                       AND c.withdrawn_at IS NULL
+                       AND NOT (
+                           'check_receipts' = ANY(e.restricted_export_classes)
+                           OR c.redaction_id IS NOT NULL
+                       )
+                   )
+             )
+             OR EXISTS (
+                 SELECT 1 FROM audit_engagement_checks c
+                 JOIN audit_engagements e
+                   ON (e.workspace_id, e.id) = (c.workspace_id, c.engagement_id)
+                 JOIN audit_engagement_reviewers r
+                   ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                 WHERE c.workspace_id = checks.workspace_id
+                   AND c.check_id = checks.id
+                   AND r.member_id = $2
+                   AND r.removed_at IS NULL
+                   AND {team_open}
+                   AND c.withdrawn_at IS NULL
+                   AND NOT (
+                       'check_receipts' = ANY(e.restricted_export_classes)
+                       OR c.redaction_id IS NOT NULL
+                   )
+             )
+         )",
+        named = open_task_names("$2", "checks.id"),
+        exception_check = exception_proposal_check("$2", "checks.id"),
+    )
+}
+
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Check {
+    id: String,
+    title: String,
+    description: String,
+    repository: String,
+    checked_at: DateTime<Utc>,
+    status: CheckStatus,
+    rule: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bundle_available: Option<bool>,
+    #[schema(value_type = Vec<Observation>)]
+    observations: Json<Vec<Observation>>,
+    /// Connector rule source and coverage; absent for checks recorded before the contract.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<CheckSource>)]
+    source: Option<Json<CheckSource>>,
+    /// Present when a script reported the check for a custom rule through an API token: the
+    /// result is self-reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<SelfReportedSource>)]
+    self_reported: Option<Json<SelfReportedSource>>,
+}
+
+/// The custom rule and the API token behind a self-reported check, and the coverage the script
+/// stated.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfReportedSource {
+    rule_id: String,
+    rule_title: String,
+    token_name: String,
+    coverage: ResultCoverage,
+    #[schema(required = true)]
+    coverage_reason: Option<String>,
+}
+
+/// The coverage a self-reported result carries.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schema(as = CustomResultCoverage)]
+pub enum ResultCoverage {
+    Complete,
+    Incomplete,
+    /// The result came without a coverage statement.
+    NotStated,
+}
+
+/// The self-reported source of the check `check` of the workspace `workspace` as a JSON object, or
+/// NULL for a check no script reported. The rule's title is the one of the version the result was
+/// reported under.
+pub fn self_reported_json(workspace: &str, check: &str) -> String {
+    format!(
+        "(SELECT jsonb_build_object(
+                     'ruleId', reported.rule_id, 'ruleTitle', rule.title,
+                     'tokenName', token.name, 'coverage', reported.coverage,
+                     'coverageReason', reported.coverage_reason)
+          FROM custom_rule_results reported
+          JOIN custom_rule_versions rule
+            ON (rule.workspace_id, rule.rule_id, rule.version)
+             = (reported.workspace_id, reported.rule_id, reported.rule_version)
+          JOIN api_tokens token
+            ON (token.workspace_id, token.id) = (reported.workspace_id, reported.api_token_id)
+          WHERE reported.workspace_id = {workspace} AND reported.check_id = {check})"
+    )
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CheckSource {
+    provider: Provider,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rule_id: Option<String>,
+    target_name: String,
+    coverage: CoverageState,
+    coverage_reasons: Vec<CoverageReason>,
+    /// Labels of test settings recorded as not set when `setting_not_set` is among the
+    /// coverage reasons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unset_settings: Vec<String>,
+    /// Labels of test settings recorded as overlapping when `overlapping_settings` is among the
+    /// coverage reasons.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    overlapping_settings: Vec<String>,
+    /// Latest recorded connection health of the provider; null when none is recorded.
+    #[schema(required = true)]
+    health: Option<HealthState>,
+}
+
+impl Check {
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub fn repository(&self) -> &str {
+        &self.repository
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "check_status", rename_all = "snake_case")]
+pub enum CheckStatus {
+    Passed,
+    Failed,
+    InsufficientEvidence,
+    NotApplicable,
+}
+
+/// What date on an open audit engagement the next audit milestone names.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AuditMilestoneKind {
+    /// Point-in-time engagement's as-of date (`as_of_on`).
+    AsOf,
+    /// First day of an operating period that has not started yet (`period_from`).
+    PeriodStarts,
+    /// End of an operating period that has not ended yet (`period_until`).
+    PeriodEnds,
+    /// First day of audit team access that has not started yet (`access_starts_on`).
+    AccessStarts,
+    /// Last day of audit team access (`access_ends_on`, excluding the open-ended `9999-12-31` sentinel).
+    AccessEnds,
+}
+
+impl TryFrom<String> for AuditMilestoneKind {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "as_of" => Ok(Self::AsOf),
+            "period_starts" => Ok(Self::PeriodStarts),
+            "period_ends" => Ok(Self::PeriodEnds),
+            "access_starts" => Ok(Self::AccessStarts),
+            "access_ends" => Ok(Self::AccessEnds),
+            _ => Err("unknown audit milestone kind"),
+        }
+    }
+}
+
+/// Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
+/// description line.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NextAuditMilestone {
+    pub engagement_id: String,
+    pub engagement_title: String,
+    #[sqlx(try_from = "String")]
+    pub kind: AuditMilestoneKind,
+    pub date: NaiveDate,
+}
+
+/// Paused-collection state exposed to internal workspace members on Home so non-administrators can
+/// see why collection is paused without calling the administrator-only installation identity route.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionPauseNotice {
+    pub mode: open_compliance_core::installation_identity::InstallationMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub restored_from_backup_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Overview {
+    total: i64,
+    passed: i64,
+    failed: i64,
+    insufficient_evidence: i64,
+    /// Distinct repositories among checks whose source is neither a Google Workspace tenant nor a
+    /// custom rule's self-reported subject.
+    repository_count: i64,
+    /// Distinct Google Workspace tenants among checks.
+    tenant_count: i64,
+    #[schema(required = true)]
+    latest_checked_at: Option<DateTime<Utc>>,
+    #[sqlx(json)]
+    recent_checks: Vec<CheckSummary>,
+    /// Nearest upcoming date of an open audit engagement visible to the caller; absent when no
+    /// open engagement has an upcoming date or the caller cannot read engagements.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_audit_milestone: Option<NextAuditMilestone>,
+    /// Present for internal workspace members (excluding the public demo) when evidence collection
+    /// is paused after a backup restore.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection_pause: Option<CollectionPauseNotice>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<Member>,
+}
+
+#[derive(Debug, Deserialize, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckSummary {
+    id: String,
+    title: String,
+    repository: String,
+    checked_at: DateTime<Utc>,
+    status: CheckStatus,
+    /// Connector provider of the check's source; absent for checks recorded before the contract.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    provider: Option<Provider>,
+    /// Present when a script reported the check for a custom rule through an API token: the
+    /// result is self-reported.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    self_reported: Option<SelfReportedSource>,
+    /// Scheduled deletion date under the `connector_receipts` retention rule, when configured.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retention_due_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Default, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckSummaries {
+    checks: Vec<CheckSummary>,
+    #[schema(required = true)]
+    next_cursor: Option<CheckCursor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub access: Option<Member>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckCursor {
+    pub checked_at: DateTime<Utc>,
+    pub id: String,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct Observation {
+    id: String,
+    label: String,
+    detail: String,
+    recorded_at: DateTime<Utc>,
+    source: String,
+    /// What names this observation's record at its source (a GitHub account and review number),
+    /// for the check's Details. Absent on an observation recorded without any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identifiers: Option<Vec<ObservationIdentifier>>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct ObservationIdentifier {
+    label: String,
+    value: String,
+}
+
+fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
+    match member {
+        Some(member) if member.is_operator() => Some((&member.workspace_id, None)),
+        Some(member) => member
+            .reviewer_scope()
+            .or(member.task_scope())
+            .or_else(|| {
+                member
+                    .exception_approval_scope()
+                    .then_some(member.member_id.as_str())
+            })
+            .map(|reader| (member.workspace_id.as_str(), Some(reader))),
+        None => Some((DEMO_WORKSPACE, None)),
+    }
+}
+
+/// Whether `check_id` is currently readable by `member` under [`check_scope`].
+pub async fn in_scope(
+    connection: &mut PgConnection,
+    member: &Member,
+    check_id: &str,
+) -> Result<bool, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(Some(member)) else {
+        return Ok(false);
+    };
+    sqlx::query_scalar(&format!(
+        "SELECT EXISTS (
+             SELECT 1 FROM checks
+             WHERE {check_scope} AND checks.id = $3
+         )",
+        check_scope = check_scope(),
+    ))
+    .bind(workspace)
+    .bind(reviewer)
+    .bind(check_id)
+    .fetch_one(connection)
+    .await
+}
+
+/// Reads one authorized check with all its observations; empty when the check is not in scope.
+pub async fn read(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+    check_id: &str,
+) -> Result<Vec<Check>, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(Vec::new());
+    };
+    read_scoped(connection, workspace, reviewer, &[check_id]).await
+}
+
+/// Reads the scheduled retention date of one authorized check without altering `Check`
+/// serialization (which is hashed into `evidence_revision_digest`).
+pub async fn read_retention_due_at(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+    check_id: &str,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar(&format!(
+        "SELECT checks.retention_due_at
+         FROM checks
+         WHERE {check_scope} AND checks.id = $3",
+        check_scope = check_scope(),
+    ))
+    .bind(workspace)
+    .bind(reviewer)
+    .bind(check_id)
+    .fetch_optional(connection)
+    .await
+    .map(Option::flatten)
+}
+
+/// Reads one check of a workspace as its operators see it, for a writer that records the check's
+/// evidence revision without a signed-in member.
+pub async fn read_for_operators(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_id: &str,
+) -> Result<Vec<Check>, sqlx::Error> {
+    read_scoped(connection, workspace, None, &[check_id]).await
+}
+
+/// Reads several checks of a workspace as its operators see them, in one query and in no
+/// particular order; a check that does not exist is left out.
+pub async fn read_many_for_operators(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_ids: &[&str],
+) -> Result<Vec<Check>, sqlx::Error> {
+    read_scoped(connection, workspace, None, check_ids).await
+}
+
+async fn read_scoped(
+    connection: &mut PgConnection,
+    workspace: &str,
+    reviewer: Option<&str>,
+    check_ids: &[&str],
+) -> Result<Vec<Check>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        r#"
+        SELECT checks.*,
+               CASE WHEN EXISTS (
+                   SELECT 1 FROM github_change_captures
+                   WHERE workspace_id = checks.workspace_id AND check_id = checks.id
+               ) THEN TRUE END AS bundle_available,
+               COALESCE(evidence.observations, '[]'::jsonb) AS observations,
+               CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
+                   'provider', record.provider,
+                   'ruleId', CASE WHEN ('setting_not_set' = ANY(record.coverage_reasons)
+                                        OR 'overlapping_settings' = ANY(record.coverage_reasons))
+                                       AND jsonb_array_length(
+                                           CASE WHEN jsonb_typeof(record.record->'settings') = 'array'
+                                                THEN record.record->'settings'
+                                                ELSE '[]'::jsonb
+                                           END
+                                       ) > 0
+                                  THEN record.rule_id END,
+                   'targetName', record.target_name,
+                   'coverage', record.coverage,
+                   'coverageReasons', to_jsonb(record.coverage_reasons),
+                   'unsetSettings', to_jsonb({unset_settings}),
+                   'overlappingSettings', to_jsonb({overlapping_settings}),
+                   'health', (
+                       SELECT health.state FROM connector_health_events health
+                       WHERE health.workspace_id = checks.workspace_id
+                         AND health.provider = record.provider
+                       ORDER BY health.id DESC LIMIT 1
+                   )
+               ) END AS source,
+               {self_reported} AS self_reported
+        FROM checks
+        LEFT JOIN connector_check_records record
+          ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+        CROSS JOIN LATERAL (
+            SELECT jsonb_agg(
+                jsonb_build_object(
+                    'id', id,
+                    'label', label,
+                    'detail', detail,
+                    'recordedAt', recorded_at,
+                    'source', source
+                ) || CASE WHEN identifiers IS NULL THEN jsonb_build_object()
+                          ELSE jsonb_build_object('identifiers', identifiers) END
+                ORDER BY recorded_at, id
+            ) AS observations
+            FROM observations
+            WHERE workspace_id = checks.workspace_id AND check_id = checks.id
+        ) AS evidence
+        WHERE {check_scope} AND checks.id = ANY($3)
+        "#,
+        unset_settings = UNSET_SETTINGS_SQL,
+        overlapping_settings = OVERLAPPING_SETTINGS_SQL,
+        self_reported = self_reported_json("checks.workspace_id", "checks.id"),
+        check_scope = check_scope(),
+    ))
+    .bind(workspace)
+    .bind(reviewer)
+    .bind(check_ids)
+    .fetch_all(connection)
+    .await
+}
+
+/// Server-side filters applied to [`summaries`].
+#[derive(Default)]
+pub struct CheckSummaryFilters<'a> {
+    pub search: Option<&'a str>,
+    pub results: Option<&'a [CheckStatus]>,
+    pub providers: Option<&'a [Provider]>,
+    pub repository: Option<&'a str>,
+}
+
+/// One page of authorized check summaries, newest first. `search` keeps checks whose title,
+/// repository, target name, rule ID or identifier contains the text, ignoring case; `results`,
+/// `providers` and `repository`, when given, keep matching checks.
+pub async fn summaries(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+    limit: u16,
+    cursor: Option<CheckCursor>,
+    filters: CheckSummaryFilters<'_>,
+) -> Result<CheckSummaries, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(CheckSummaries::default());
+    };
+    let after = if cursor.is_some() {
+        "AND checks.checked_at <= $8 AND (checks.checked_at < $8 OR checks.id > $9)"
+    } else {
+        ""
+    };
+    let sql = format!(
+        "SELECT jsonb_build_object(
+                    'id', checks.id, 'title', checks.title, 'repository', checks.repository,
+                    'checkedAt', checks.checked_at, 'status', checks.status,
+                    'provider', record.provider, 'selfReported', {self_reported},
+                    'retentionDueAt', checks.retention_due_at
+                )
+         FROM checks
+         LEFT JOIN connector_check_records record
+           ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+         WHERE {check_scope}
+           AND ($4::text IS NULL
+                OR strpos(lower(checks.title), lower($4)) > 0
+                OR strpos(lower(checks.repository), lower($4)) > 0
+                OR strpos(lower(checks.id), lower($4)) > 0
+                OR (record.rule_id IS NOT NULL AND strpos(lower(record.rule_id), lower($4)) > 0)
+                OR (record.target_name IS NOT NULL AND strpos(lower(record.target_name), lower($4)) > 0)
+                OR EXISTS (
+                    SELECT 1
+                    FROM custom_rule_results reported
+                    JOIN custom_rule_versions rule
+                      ON (rule.workspace_id, rule.rule_id, rule.version)
+                       = (reported.workspace_id, reported.rule_id, reported.rule_version)
+                    WHERE reported.workspace_id = checks.workspace_id
+                      AND reported.check_id = checks.id
+                      AND (strpos(lower(reported.rule_id), lower($4)) > 0
+                           OR strpos(lower(rule.title), lower($4)) > 0)
+                ))
+           AND ($5::check_status[] IS NULL OR checks.status = ANY($5))
+           AND ($6::text[] IS NULL OR record.provider = ANY($6))
+           AND ($7::text IS NULL
+                OR lower(checks.repository) = lower($7)
+                OR (record.target_name IS NOT NULL AND lower(record.target_name) = lower($7)))
+           {after}
+         ORDER BY checks.checked_at DESC, checks.id LIMIT $3",
+        self_reported = self_reported_json("checks.workspace_id", "checks.id"),
+        check_scope = check_scope(),
+    );
+    let provider_names = filters.providers.map(|list| {
+        list.iter()
+            .map(|provider| provider.as_str().to_owned())
+            .collect::<Vec<_>>()
+    });
+    let query = sqlx::query_scalar::<_, Json<CheckSummary>>(&sql)
+        .bind(workspace)
+        .bind(reviewer)
+        .bind(i64::from(limit) + 1)
+        .bind(filters.search)
+        .bind(filters.results.map(<[CheckStatus]>::to_vec))
+        .bind(provider_names)
+        .bind(filters.repository);
+    let query = if let Some(cursor) = cursor {
+        query.bind(cursor.checked_at).bind(cursor.id)
+    } else {
+        query
+    };
+    let mut checks: Vec<CheckSummary> = query
+        .fetch_all(connection)
+        .await?
+        .into_iter()
+        .map(|Json(summary)| summary)
+        .collect();
+    let next_cursor = if checks.len() > usize::from(limit) {
+        checks.truncate(usize::from(limit));
+        checks.last().map(|check| CheckCursor {
+            checked_at: check.checked_at,
+            id: check.id.clone(),
+        })
+    } else {
+        None
+    };
+    Ok(CheckSummaries {
+        checks,
+        next_cursor,
+        access: None,
+    })
+}
+
+pub async fn overview(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+) -> Result<Overview, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(Overview::default());
+    };
+    overview_in(connection, workspace, reviewer).await
+}
+
+/// How many of a workspace's checks have each result, and when the latest was checked: the
+/// overview's totals over every check of the workspace, for a caller that reads them without a
+/// member, such as an API token.
+pub async fn workspace_totals(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<CheckTotals, sqlx::Error> {
+    let overview = overview_in(connection, workspace, None).await?;
+    Ok(CheckTotals {
+        total: overview.total,
+        passed: overview.passed,
+        failed: overview.failed,
+        insufficient_evidence: overview.insufficient_evidence,
+        latest_checked_at: overview.latest_checked_at,
+    })
+}
+
+/// Counts of checks by their result, with no check named.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckTotals {
+    /// Every check, whatever its result, not applicable included.
+    total: i64,
+    passed: i64,
+    failed: i64,
+    insufficient_evidence: i64,
+    /// When the latest check was checked; null while there is none.
+    #[schema(required = true)]
+    latest_checked_at: Option<DateTime<Utc>>,
+}
+
+async fn overview_in(
+    connection: &mut PgConnection,
+    workspace: &str,
+    reviewer: Option<&str>,
+) -> Result<Overview, sqlx::Error> {
+    sqlx::query_as(&format!(
+        r#"
+        WITH authorized AS NOT MATERIALIZED (
+            SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
+                   checks.retention_due_at,
+                   record.provider, record.target_id, {self_reported} AS self_reported,
+                   custom_result.check_id IS NOT NULL AS custom_rule_result
+            FROM checks
+            LEFT JOIN connector_check_records record
+              ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+            LEFT JOIN custom_rule_results custom_result
+              ON (custom_result.workspace_id, custom_result.check_id)
+               = (checks.workspace_id, checks.id)
+            WHERE {check_scope}
+        ), recent AS (
+            SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT 5
+        )
+        SELECT count(*) AS total,
+               count(*) FILTER (WHERE status = 'passed') AS passed,
+               count(*) FILTER (WHERE status = 'failed') AS failed,
+               count(*) FILTER (WHERE status = 'insufficient_evidence') AS insufficient_evidence,
+               count(DISTINCT repository COLLATE "C")
+                   FILTER (WHERE provider IS DISTINCT FROM 'google_workspace'
+                                 AND NOT custom_rule_result
+                                 AND (target_id IS NULL OR target_id NOT LIKE 'prowler:%')) AS repository_count,
+               count(DISTINCT repository COLLATE "C")
+                   FILTER (WHERE provider = 'google_workspace') AS tenant_count,
+               max(checked_at) AS latest_checked_at,
+               (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                   'id', id, 'title', title, 'repository', repository,
+                   'checkedAt', checked_at, 'status', status, 'provider', provider,
+                   'selfReported', self_reported, 'retentionDueAt', retention_due_at
+               ) ORDER BY checked_at DESC, id), '[]'::jsonb) FROM recent) AS recent_checks
+        FROM authorized
+        "#,
+        self_reported = self_reported_json("checks.workspace_id", "checks.id"),
+        check_scope = check_scope(),
+    ))
+    .bind(workspace)
+    .bind(reviewer)
+    .fetch_one(connection)
+    .await
+}
+
+pub async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    sqlx::raw_sql(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo.sql"
+    )))
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await
+}
+
+pub mod export;
+pub mod reviewer_guard;

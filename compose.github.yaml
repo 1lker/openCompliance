@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE: /run/secrets/github_app_private_key
+    secrets:
+      - github_app_private_key
+
+secrets:
+  github_app_private_key:
+    file: "${OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE:?Set the host path to the GitHub App private key}"

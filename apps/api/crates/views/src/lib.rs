@@ -1,0 +1,82 @@
+//! Views across features: my work, notifications, policy distribution reminders, workspace
+//! activity, a member's owned work and its handover, connector coverage, the connector inventory
+//! routes, needs attention, the setup checklist, the test catalogue routes and view, and the status
+//! an API token reads. It uses `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`,
+//! `aws`, `identity` (a handover's membership change), `controls`, `remediation` and `audit`; only
+//! the router uses it.
+
+pub mod api_status;
+pub mod check_routes;
+pub mod connector_coverage;
+pub mod connector_inventory_routes;
+pub mod custom_rule_view;
+pub mod iso27001_isms;
+pub mod member_handover;
+pub mod my_work;
+pub mod needs_attention;
+pub mod notifications;
+pub mod ops_metrics;
+pub mod policy_reminders;
+mod routes;
+pub mod setup_checklist;
+pub mod test_catalog_routes;
+pub mod test_catalog_view;
+pub mod test_settings_routes;
+pub mod workspace_activity;
+
+use open_compliance_audit::{audit_engagement, vendors};
+use open_compliance_aws::aws_connector;
+use open_compliance_azure::azure;
+use open_compliance_azure_devops::azure_devops;
+use open_compliance_bitbucket::bitbucket;
+use open_compliance_cloudflare::cloudflare;
+use open_compliance_connectors::{
+    checks, connector_contract, connector_inventory, device_roster, test_settings,
+};
+use open_compliance_controls::{
+    check_review, check_review_store, control_register, evidence_documents, framework_packs,
+    test_catalog,
+};
+use open_compliance_core::{
+    ApiError, AppError, AppState, ErrorCode, access, api_tokens, capabilities, config, errors,
+    limits, net_guard, notification_events, oidc_provider, page_cursor, people, route_guard,
+    secret_wipe, server_secret, valid_id, validation,
+};
+use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
+use open_compliance_datadog::datadog;
+use open_compliance_digitalocean::digitalocean_connector;
+use open_compliance_entra::entra;
+use open_compliance_github::{
+    github_inventory, github_repositories, github_routes, github_store, github_tests,
+    portable_bundle,
+};
+use open_compliance_gitlab::gitlab;
+use open_compliance_google::google_routes;
+use open_compliance_google_cloud::google_cloud;
+use open_compliance_heroku::heroku_connector;
+use open_compliance_hr::{bamboohr, deel, rippling};
+use open_compliance_identity::members;
+use open_compliance_intune::intune;
+use open_compliance_jamf_pro::jamf_pro;
+use open_compliance_jira::jira;
+use open_compliance_jumpcloud::jumpcloud_connector;
+use open_compliance_kandji::kandji;
+use open_compliance_knowbe4::knowbe4;
+use open_compliance_linear::linear;
+use open_compliance_microsoft_defender_endpoint::microsoft_defender_endpoint;
+use open_compliance_mongodb_atlas::mongodb_atlas_connector;
+use open_compliance_netlify::netlify;
+use open_compliance_okta::okta_connector;
+use open_compliance_onepassword::onepassword;
+use open_compliance_pagerduty::pagerduty_connector;
+use open_compliance_qualys_vmdr::qualys_vmdr;
+use open_compliance_remediation::remediation_tasks;
+use open_compliance_render::render_connector;
+use open_compliance_snowflake::snowflake;
+use open_compliance_snyk::snyk;
+use open_compliance_sophos_central::sophos_central;
+use open_compliance_supabase::supabase;
+use open_compliance_tenable_vm::tenable_vm;
+use open_compliance_vercel::vercel;
+
+pub use routes::routes;

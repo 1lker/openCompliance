@@ -1,0 +1,4466 @@
+{
+  "formatVersion": 2,
+  "framework": "tr-big-rehberi",
+  "name": "Bilgi ve İletişim Güvenliği Rehberi",
+  "edition": "1.1-2026-03",
+  "sourceEdition": "Version 1.1, 1 March 2026",
+  "sourceNote": "Identifiers and criticality levels follow the numbered security measures of the Information and Communication Security Guide (Bilgi ve İletişim Güvenliği Rehberi), version 1.1: three measure chapters (3 to 5), 15 domains and 62 sub-domains, with 661 measures. A measure carries the guide’s criticality level (1, 2 or 3); the one measure that applies at every level lists all three. Titles are English translations of the guide’s measure names, restated by this project. The measures’ own wording is not reproduced.",
+  "licenceNote": "Adapted from the Information and Communication Security Guide, version 1.1 (1 March 2026), by T.C. Cumhurbaşkanlığı Siber Güvenlik Başkanlığı (Presidency of the Republic of Türkiye, Cybersecurity Presidency), https://www.siberguvenlik.gov.tr, licensed under Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/. Changes: measure names are translated into English and restated as short titles, and the structure is written as a data file. This pack is not endorsed by the licensor.",
+  "requirements": [
+    {
+      "identifier": "3",
+      "title": "Security measures for asset groups"
+    },
+    {
+      "identifier": "3.1",
+      "title": "Network and system security",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.1.1",
+      "title": "Hardware asset inventory management",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.1.1",
+      "title": "Hardware inventory management",
+      "parent": "3.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.1.2",
+      "title": "Hardware inventory content management",
+      "parent": "3.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.1.3",
+      "title": "Management of hardware not recorded in hardware inventory",
+      "parent": "3.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.1.4",
+      "title": "Use of active discovery tools",
+      "parent": "3.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.1.5",
+      "title": "Detection of new hardware via DHCP logging mechanism",
+      "parent": "3.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.1.6",
+      "title": "Data storage units of end-of-life devices",
+      "parent": "3.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.1.7",
+      "title": "Authentication at corporate network access points",
+      "parent": "3.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.1.8",
+      "title": "Use of client certificates for authenticating hardware assets",
+      "parent": "3.1.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.1.9",
+      "title": "Hard disk security",
+      "parent": "3.1.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.2",
+      "title": "Software asset inventory management",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.2.1",
+      "title": "Software inventory management",
+      "parent": "3.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.2.2",
+      "title": "Software inventory content management",
+      "parent": "3.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.2.3",
+      "title": "Vendor support for software",
+      "parent": "3.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.2.4",
+      "title": "Management of software not recorded in software inventory",
+      "parent": "3.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.2.5",
+      "title": "Use of software inventory management tools",
+      "parent": "3.1.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.2.6",
+      "title": "Integration of software and hardware inventories",
+      "parent": "3.1.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.2.7",
+      "title": "Application allowlist management",
+      "parent": "3.1.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.3",
+      "title": "Threat and vulnerability management",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.3.1",
+      "title": "Use of software update tools",
+      "parent": "3.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.3.2",
+      "title": "Prevention of malicious software",
+      "parent": "3.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.3.3",
+      "title": "Vulnerability and patch management",
+      "parent": "3.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.3.4",
+      "title": "Isolation of servers and applications with high or critical vulnerabilities",
+      "parent": "3.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.3.5",
+      "title": "Preventing end users from unauthorised installation or removal of programs",
+      "parent": "3.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.3.6",
+      "title": "Risk-analysis-based prioritisation of security vulnerabilities",
+      "parent": "3.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.3.7",
+      "title": "Performing security hardening",
+      "parent": "3.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.3.8",
+      "title": "Use of operating system patch management tools",
+      "parent": "3.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.3.9",
+      "title": "Use of vulnerability scanning tools",
+      "parent": "3.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.3.10",
+      "title": "Recording active ports, services and protocols in the asset inventory",
+      "parent": "3.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.4",
+      "title": "Email server and client security",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.4.1",
+      "title": "Blocking open mail relay",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.2",
+      "title": "Use of SMTP authentication",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.3",
+      "title": "Use of organisation-approved web browsers and email clients",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.4",
+      "title": "Blocking access to malicious URLs in email content",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.5",
+      "title": "Spam protection",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.6",
+      "title": "Denial-of-service (DoS) protection",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.7",
+      "title": "Email content inspection",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.8",
+      "title": "Blocking spoofed or altered emails",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.9",
+      "title": "Blocking risky, unauthorised and executable file types",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.10",
+      "title": "Use of anti-malware applications for email",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.11",
+      "title": "Security hardening of email systems",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.12",
+      "title": "Ensuring email communications security",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.13",
+      "title": "Email server architecture",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.14",
+      "title": "Email services procured from third parties",
+      "parent": "3.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.4.15",
+      "title": "Use of approved browser and email client add-ons",
+      "parent": "3.1.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.4.16",
+      "title": "Restricting script execution in email clients",
+      "parent": "3.1.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.4.17",
+      "title": "Encrypted and signed email exchanges",
+      "parent": "3.1.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.4.18",
+      "title": "Remote access to email servers",
+      "parent": "3.1.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.4.19",
+      "title": "Executing email attachments in sandboxes",
+      "parent": "3.1.4",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.5",
+      "title": "Malware protection",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.5.1",
+      "title": "Deployment and central management of anti-malware applications",
+      "parent": "3.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.5.2",
+      "title": "Malware scanning of portable drives",
+      "parent": "3.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.5.3",
+      "title": "Disabling automatic code execution on devices",
+      "parent": "3.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.5.4",
+      "title": "Configuring and keeping anti-malware applications up to date",
+      "parent": "3.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.5.5",
+      "title": "Enabling built-in operating system security mechanisms",
+      "parent": "3.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.5.6",
+      "title": "Centralised collection of anti-malware logs",
+      "parent": "3.1.5",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.5.7",
+      "title": "Logging of DNS queries",
+      "parent": "3.1.5",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.5.8",
+      "title": "Logging of command-line activity",
+      "parent": "3.1.5",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.6",
+      "title": "Network security",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.6.1",
+      "title": "Network topology",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.2",
+      "title": "Secure configuration of network devices",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.3",
+      "title": "Applying security updates on network devices",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.4",
+      "title": "Use of denylists or allowlists",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.5",
+      "title": "Blocking unauthorised network traffic",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.6",
+      "title": "Network isolation and segmentation",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.7",
+      "title": "DoS and DDoS protection",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.8",
+      "title": "Access to internal resources from the internet",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.9",
+      "title": "Maintaining an inventory of wireless access points",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.10",
+      "title": "Guest network management",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.11",
+      "title": "Configuring local host firewalls",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.12",
+      "title": "IP telephony usage",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.13",
+      "title": "Maintaining logs for IP telephony systems",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.14",
+      "title": "Password policy for IP telephony usage",
+      "parent": "3.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.6.15",
+      "title": "Network access controls",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.16",
+      "title": "Documenting network device configurations",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.17",
+      "title": "Network packet capture and logging",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.18",
+      "title": "Logging on network perimeter devices",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.19",
+      "title": "Use of network-based intrusion detection and prevention systems (IDS/IPS)",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.20",
+      "title": "Application-layer traffic filtering",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.21",
+      "title": "Use of network-based URL filters",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.22",
+      "title": "Use of URL categorisation services",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.23",
+      "title": "Logging of accessed URLs",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.24",
+      "title": "Detection of wireless access points connected to the corporate network",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.25",
+      "title": "Restricting wireless network access of clients",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.26",
+      "title": "Blocking peer-to-peer wireless network access",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.27",
+      "title": "Blocking access via wireless peripheral devices",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.28",
+      "title": "Preventing application-level attacks",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.29",
+      "title": "IP telephony access control lists",
+      "parent": "3.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.6.30",
+      "title": "Network device configuration management",
+      "parent": "3.1.6",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.6.31",
+      "title": "Out-of-band and secure management of network devices",
+      "parent": "3.1.6",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.6.32",
+      "title": "Management of devices connecting remotely to the organisation",
+      "parent": "3.1.6",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.6.33",
+      "title": "Use of cryptographic network devices",
+      "parent": "3.1.6",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.6.34",
+      "title": "Wireless communications security",
+      "parent": "3.1.6",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.6.35",
+      "title": "Disabling use of wireless peripherals",
+      "parent": "3.1.6",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.6.36",
+      "title": "Secure data transfer across networks",
+      "parent": "3.1.6",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.7",
+      "title": "Data leakage prevention",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.7.1",
+      "title": "Establishing a data classification policy",
+      "parent": "3.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.7.2",
+      "title": "Data security clauses in services procured from service providers",
+      "parent": "3.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.7.3",
+      "title": "Critical data inventory management",
+      "parent": "3.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.7.4",
+      "title": "Decommissioning critical data and systems not regularly accessed",
+      "parent": "3.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.7.5",
+      "title": "Use of cloud services",
+      "parent": "3.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.7.6",
+      "title": "Portable media management",
+      "parent": "3.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.7.7",
+      "title": "Transmission of critical data over networks",
+      "parent": "3.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.7.8",
+      "title": "Network-level data leakage prevention (DLP)",
+      "parent": "3.1.7",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.7.9",
+      "title": "Securing data at rest",
+      "parent": "3.1.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.7.10",
+      "title": "Blocking removable/portable media",
+      "parent": "3.1.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.8",
+      "title": "Maintaining and monitoring trace and audit logs",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.8.1",
+      "title": "Maintaining trace and audit logs",
+      "parent": "3.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.8.2",
+      "title": "Audit log management",
+      "parent": "3.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.8.3",
+      "title": "Use of time servers (NTP synchronisation)",
+      "parent": "3.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.8.4",
+      "title": "Detailed event logging",
+      "parent": "3.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.8.5",
+      "title": "Allocating sufficient storage capacity for logs",
+      "parent": "3.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.8.6",
+      "title": "Centralised log management",
+      "parent": "3.1.8",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.8.7",
+      "title": "Use of log analysis tools",
+      "parent": "3.1.8",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.8.8",
+      "title": "Regular configuration of SIEM / cyber threat and event management systems",
+      "parent": "3.1.8",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.9",
+      "title": "Virtualisation security",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.9.1",
+      "title": "Use of up-to-date virtualisation software versions",
+      "parent": "3.1.9",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.9.2",
+      "title": "Capacity planning for virtualisation",
+      "parent": "3.1.9",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.9.3",
+      "title": "Virtual machine lifecycle management",
+      "parent": "3.1.9",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.9.4",
+      "title": "Operating system hardening and security controls on virtual machines",
+      "parent": "3.1.9",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.9.5",
+      "title": "Environment security for procured virtualisation services",
+      "parent": "3.1.9",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.9.6",
+      "title": "Auditing and monitoring virtual machine image integrity",
+      "parent": "3.1.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.9.7",
+      "title": "Virtual network security",
+      "parent": "3.1.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.9.8",
+      "title": "Isolation of production and test environments",
+      "parent": "3.1.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.9.9",
+      "title": "Access control for virtualisation management interfaces",
+      "parent": "3.1.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.9.10",
+      "title": "Certificate management for virtualisation environments",
+      "parent": "3.1.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.9.11",
+      "title": "Controlling inter-virtual-machine network traffic",
+      "parent": "3.1.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.9.12",
+      "title": "Securing communications with storage environments",
+      "parent": "3.1.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.9.13",
+      "title": "Isolation of underlying physical resources",
+      "parent": "3.1.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.10",
+      "title": "Cybersecurity incident management",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.10.1",
+      "title": "Preparation of cyber incident response plans",
+      "parent": "3.1.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.10.2",
+      "title": "Designating personnel for cyber incident management (SOME)",
+      "parent": "3.1.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.10.3",
+      "title": "Preparation of incident contact directory documentation",
+      "parent": "3.1.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.10.4",
+      "title": "Managing cyber threat notifications",
+      "parent": "3.1.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.10.5",
+      "title": "Standardising and issuing cyber incident reports",
+      "parent": "3.1.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.10.6",
+      "title": "Cyber incident management services procured from third parties",
+      "parent": "3.1.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.10.7",
+      "title": "Periodic cyber incident drills for SOME personnel",
+      "parent": "3.1.10",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.10.8",
+      "title": "Cyber incident management scoring and prioritisation",
+      "parent": "3.1.10",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.11",
+      "title": "Penetration testing and security audits",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.11.1",
+      "title": "Conducting penetration tests and security audits",
+      "parent": "3.1.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.11.2",
+      "title": "Conducting penetration tests by user profile",
+      "parent": "3.1.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.11.3",
+      "title": "Managing components that cannot undergo penetration testing",
+      "parent": "3.1.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.11.4",
+      "title": "Managing accounts created for penetration testing",
+      "parent": "3.1.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.11.5",
+      "title": "Conducting remediation verification tests",
+      "parent": "3.1.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.11.6",
+      "title": "Severity rating of penetration test and security audit findings",
+      "parent": "3.1.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.11.7",
+      "title": "Preparing dedicated test environments",
+      "parent": "3.1.11",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.11.8",
+      "title": "Frequency of penetration tests and security audits",
+      "parent": "3.1.11",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.11.9",
+      "title": "Conducting regular red team exercises",
+      "parent": "3.1.11",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.11.10",
+      "title": "Security checking of software and hardware added to the corporate network",
+      "parent": "3.1.11",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.12",
+      "title": "Authentication and access management",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.12.1",
+      "title": "Establishing and enforcing an access control policy",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.2",
+      "title": "User account management",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.3",
+      "title": "Management of failed login attempts",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.4",
+      "title": "Changing default usernames and passwords",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.5",
+      "title": "Use of administrator accounts",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.6",
+      "title": "Terminating idle sessions",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.7",
+      "title": "Authentication controls",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.8",
+      "title": "Updating user access rights",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.9",
+      "title": "Remote access by external stakeholders",
+      "parent": "3.1.12",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.12.10",
+      "title": "Disabling unused accounts",
+      "parent": "3.1.12",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.12.11",
+      "title": "Operation of administrator accounts",
+      "parent": "3.1.12",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.12.12",
+      "title": "Restricting access to scripting languages",
+      "parent": "3.1.12",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.12.13",
+      "title": "Maintaining an inventory of identity management and authentication systems",
+      "parent": "3.1.12",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.12.14",
+      "title": "Centralised authentication",
+      "parent": "3.1.12",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.12.15",
+      "title": "Multi-factor authentication (MFA)",
+      "parent": "3.1.12",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.12.16",
+      "title": "Secure storage of authentication credentials",
+      "parent": "3.1.12",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.12.17",
+      "title": "Service account management",
+      "parent": "3.1.12",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.12.18",
+      "title": "Detecting anomalies in account login behaviour",
+      "parent": "3.1.12",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.12.19",
+      "title": "Recording privileged and user sessions",
+      "parent": "3.1.12",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.12.20",
+      "title": "Security of system administrator duties",
+      "parent": "3.1.12",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.12.21",
+      "title": "Ensuring data and password security",
+      "parent": "3.1.12",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.13",
+      "title": "Disaster recovery and business continuity management",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.13.1",
+      "title": "Creating a backup plan",
+      "parent": "3.1.13",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.13.2",
+      "title": "Periodic review of the backup plan",
+      "parent": "3.1.13",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.13.3",
+      "title": "Generating trace logs for backup operations",
+      "parent": "3.1.13",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.13.4",
+      "title": "Backup restoration testing",
+      "parent": "3.1.13",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.13.5",
+      "title": "Storage, security and disposal of backup media",
+      "parent": "3.1.13",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.13.6",
+      "title": "Defining business continuity scope",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.7",
+      "title": "Preparing business continuity plans",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.8",
+      "title": "Defining roles and responsibilities for business continuity",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.9",
+      "title": "Accounting for third-party services in business continuity",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.10",
+      "title": "Testing business continuity plans",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.11",
+      "title": "Secure storage of business continuity plans",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.12",
+      "title": "Preparing disaster recovery plans",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.13",
+      "title": "Defining roles and responsibilities for disaster recovery plans",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.14",
+      "title": "Accounting for third-party services in disaster recovery",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.15",
+      "title": "Testing disaster recovery plans",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.16",
+      "title": "Secure storage of disaster recovery plans",
+      "parent": "3.1.13",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.13.17",
+      "title": "Ensuring continuity of critical systems",
+      "parent": "3.1.13",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.13.18",
+      "title": "Establishing a disaster recovery centre",
+      "parent": "3.1.13",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.14",
+      "title": "Remote working",
+      "parent": "3.1"
+    },
+    {
+      "identifier": "3.1.14.1",
+      "title": "Preparing and enforcing a remote working policy",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.2",
+      "title": "Ensuring equipment security for remote work",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.3",
+      "title": "Secure file sharing during remote work",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.4",
+      "title": "Providing remote working awareness training",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.5",
+      "title": "Anti-malware applications on remote devices",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.6",
+      "title": "Using up-to-date operating systems and applications",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.7",
+      "title": "Secure remote access to corporate resources",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.8",
+      "title": "Use of approved video conferencing applications",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.9",
+      "title": "Strong password usage for remote access and conferencing",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.10",
+      "title": "Using up-to-date video conferencing applications",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.11",
+      "title": "Preventing unauthorised joining of video conferences",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.12",
+      "title": "Controlling screen sharing and chat in video conferences",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.13",
+      "title": "Video conference participant management",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.14",
+      "title": "Naming conventions for video conference meeting rooms",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.15",
+      "title": "Active host firewall on user computers",
+      "parent": "3.1.14",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.1.14.16",
+      "title": "Enabling waiting room functionality in video conferences",
+      "parent": "3.1.14",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.1.14.17",
+      "title": "Endpoint-level data leakage prevention",
+      "parent": "3.1.14",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.14.18",
+      "title": "Restricting remote access to organisation-owned computers",
+      "parent": "3.1.14",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.1.14.19",
+      "title": "Managing devices connecting remotely to the organisation",
+      "parent": "3.1.14",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2",
+      "title": "Application and data security",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.2.1",
+      "title": "Authentication",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.1.1",
+      "title": "Application user management capability",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.2",
+      "title": "Prohibition of shared accounts",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.3",
+      "title": "Generating trace logs for authentication events",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.4",
+      "title": "Security of authentication credentials",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.5",
+      "title": "Setting initial passwords securely",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.6",
+      "title": "Prohibition of default usernames and passwords",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.7",
+      "title": "No hardcoded authentication credentials in source code",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.8",
+      "title": "Application password management",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.9",
+      "title": "Protecting authentication functions against attacks",
+      "parent": "3.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.1.10",
+      "title": "Supporting strong authentication methods",
+      "parent": "3.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.1.11",
+      "title": "Security of account recovery options",
+      "parent": "3.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.1.12",
+      "title": "Detection of unused application accounts",
+      "parent": "3.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.1.13",
+      "title": "Use of centralised authentication mechanisms",
+      "parent": "3.2.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.2",
+      "title": "Session management",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.2.1",
+      "title": "Generating a new session and session ID after authentication",
+      "parent": "3.2.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.2.2",
+      "title": "Validating and securing session identifiers",
+      "parent": "3.2.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.2.3",
+      "title": "Terminating user sessions securely",
+      "parent": "3.2.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.2.4",
+      "title": "Use of session security mechanisms",
+      "parent": "3.2.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.2.5",
+      "title": "Allowing users to manage active sessions",
+      "parent": "3.2.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.3",
+      "title": "Authorisation",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.3.1",
+      "title": "Application authorisation checks",
+      "parent": "3.2.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.3.2",
+      "title": "Logging access to critical data and resources",
+      "parent": "3.2.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.3.3",
+      "title": "Applying the principle of least privilege",
+      "parent": "3.2.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.3.4",
+      "title": "Context-aware and advanced access control",
+      "parent": "3.2.3",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.4",
+      "title": "Security of files and resources",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.4.1",
+      "title": "Storing configuration files, audit logs and trace logs separately from user data",
+      "parent": "3.2.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.4.2",
+      "title": "Restricting external access to application components",
+      "parent": "3.2.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.4.3",
+      "title": "Disabling client-side caching for critical data",
+      "parent": "3.2.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.4.4",
+      "title": "Not storing application resources in insecure environments",
+      "parent": "3.2.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.4.5",
+      "title": "Inspecting files received from untrusted sources",
+      "parent": "3.2.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.4.6",
+      "title": "Restricting access to application resources",
+      "parent": "3.2.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.4.7",
+      "title": "Hosting open-source codebases internally",
+      "parent": "3.2.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.5",
+      "title": "Secure installation and configuration",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.5.1",
+      "title": "Using patched and updated components in applications",
+      "parent": "3.2.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.5.2",
+      "title": "Resource-sharing (CORS) and content security hardening",
+      "parent": "3.2.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.5.3",
+      "title": "Protected and isolated application deployments",
+      "parent": "3.2.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.5.4",
+      "title": "Restricting server and runtime access to the application and authorised users",
+      "parent": "3.2.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.5.5",
+      "title": "Using least-privileged accounts for server-to-server communications",
+      "parent": "3.2.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.5.6",
+      "title": "Controlled application deployment on production systems",
+      "parent": "3.2.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.5.7",
+      "title": "Secure compilation and build flags",
+      "parent": "3.2.5",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.5.8",
+      "title": "Monitoring configuration changes",
+      "parent": "3.2.5",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.5.9",
+      "title": "Alerting on system resource depletion",
+      "parent": "3.2.5",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.5.10",
+      "title": "Rotatable keys and passwords",
+      "parent": "3.2.5",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.5.11",
+      "title": "Encrypting server-to-server communications",
+      "parent": "3.2.5",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.6",
+      "title": "Secure software development",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.6.1",
+      "title": "Security requirements and secure design",
+      "parent": "3.2.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.6.2",
+      "title": "Prohibition of real production data in test and development environments",
+      "parent": "3.2.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.6.3",
+      "title": "Ensuring procured applications contain no unintended features or backdoors",
+      "parent": "3.2.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.6.4",
+      "title": "Turkish language support in application interfaces",
+      "parent": "3.2.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.6.5",
+      "title": "Use of up-to-date client and server technologies",
+      "parent": "3.2.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.6.6",
+      "title": "Conducting application security testing",
+      "parent": "3.2.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.6.7",
+      "title": "Conducting source code security analysis",
+      "parent": "3.2.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.6.8",
+      "title": "Applying secure software development lifecycle processes",
+      "parent": "3.2.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.7",
+      "title": "Database and record management",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.7.1",
+      "title": "Prohibition of shared accounts and enforcement of least privilege in databases",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.2",
+      "title": "Prohibition of storing corporate data in unauthorised cloud storage services",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.3",
+      "title": "Restricting database and data-store access to authorised users only",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.4",
+      "title": "Restricting database exports to authorised users",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.5",
+      "title": "Prohibition of default database accounts and passwords",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.6",
+      "title": "Establishing password policies for database users",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.7",
+      "title": "Prohibition of real data in test and development databases",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.8",
+      "title": "Preventing users from modifying database audit logs",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.9",
+      "title": "Maintaining current database versions and security patches",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.10",
+      "title": "Prohibition of storing special-category personal data in plaintext in databases",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.11",
+      "title": "Securing remote connections to databases",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.12",
+      "title": "Granting database privileges via roles and profiles",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.13",
+      "title": "Preparing database recovery procedures",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.14",
+      "title": "Securing database backups",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.15",
+      "title": "Not using default database configurations",
+      "parent": "3.2.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.7.16",
+      "title": "Logging privileged database user operations",
+      "parent": "3.2.7",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.7.17",
+      "title": "Auditing privileges on critical database tables and views",
+      "parent": "3.2.7",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.7.18",
+      "title": "Logging all database user operations",
+      "parent": "3.2.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.7.19",
+      "title": "Secure deletion of critical data whose retention period has expired",
+      "parent": "3.2.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.7.20",
+      "title": "Masking non-primary data served from database servers",
+      "parent": "3.2.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.7.21",
+      "title": "Inspecting and controlling queries sent to databases",
+      "parent": "3.2.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.7.22",
+      "title": "Securing data at rest on database servers holding critical data",
+      "parent": "3.2.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.8",
+      "title": "Error handling and logging",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.8.1",
+      "title": "Exception handling and failing closed to a secure state",
+      "parent": "3.2.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.8.2",
+      "title": "Generating trace logs for errors and defined events",
+      "parent": "3.2.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.8.3",
+      "title": "Preventing special-category personal data in error messages or logs",
+      "parent": "3.2.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.8.4",
+      "title": "Including accurate timestamps in trace logs",
+      "parent": "3.2.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.8.5",
+      "title": "Protecting the security of trace logs",
+      "parent": "3.2.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.8.6",
+      "title": "Preventing trace logs from being exploited as an attack vector",
+      "parent": "3.2.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.9",
+      "title": "Communications security",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.9.1",
+      "title": "Secure use of SSL/TLS protocols",
+      "parent": "3.2.9",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.9.2",
+      "title": "Certificate validation checks",
+      "parent": "3.2.9",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.9.3",
+      "title": "Use of HTTP Strict Transport Security (HSTS)",
+      "parent": "3.2.9",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.9.4",
+      "title": "Detection of invalid or misconfigured certificates",
+      "parent": "3.2.9",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.9.5",
+      "title": "Logging SSL/TLS errors",
+      "parent": "3.2.9",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.9.6",
+      "title": "Encrypting critical data in transit",
+      "parent": "3.2.9",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.9.7",
+      "title": "Use of organisation-approved certificates",
+      "parent": "3.2.9",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.10",
+      "title": "Preventing malicious operations",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.10.1",
+      "title": "Server-side input validation",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.2",
+      "title": "Logging input validation failures",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.3",
+      "title": "Preventing unauthorised program execution by applications",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.4",
+      "title": "Not storing critical information in hidden form fields",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.5",
+      "title": "Protection against CSRF attacks",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.6",
+      "title": "Preventing database query language injection attacks (SQLi/NoSQLi)",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.7",
+      "title": "Preventing OS command injection vulnerabilities",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.8",
+      "title": "Preventing buffer/memory overflow attacks",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.9",
+      "title": "Preventing file inclusion vulnerabilities",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.10",
+      "title": "Preventing XML-based attacks",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.11",
+      "title": "Validating characters in unstructured data",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.12",
+      "title": "Comprehensive input validation",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.13",
+      "title": "Inspecting uploaded files",
+      "parent": "3.2.10",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.10.14",
+      "title": "Detecting and controlling unexpectedly large requests",
+      "parent": "3.2.10",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.10.15",
+      "title": "Use of TS ISO/IEC 19790-24759 approved cryptographic modules and random number generators",
+      "parent": "3.2.10",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.10.16",
+      "title": "Detecting and enforcing character encoding",
+      "parent": "3.2.10",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.10.17",
+      "title": "Preventing application-level denial-of-service attacks",
+      "parent": "3.2.10",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.11",
+      "title": "Security of external system integrations",
+      "parent": "3.2"
+    },
+    {
+      "identifier": "3.2.11.1",
+      "title": "Exposing web services over secure protocols",
+      "parent": "3.2.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.11.2",
+      "title": "Authorised configuration and management of web services",
+      "parent": "3.2.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.11.3",
+      "title": "Authentication and authorisation checks on web service calls",
+      "parent": "3.2.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.11.4",
+      "title": "Input and output validation on exposed web services",
+      "parent": "3.2.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.11.5",
+      "title": "Web service configuration and administration controls",
+      "parent": "3.2.11",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.2.11.6",
+      "title": "Verifying expected operation of integrated external web services",
+      "parent": "3.2.11",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.11.7",
+      "title": "Ensuring application resilience and stability on external failures",
+      "parent": "3.2.11",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.11.8",
+      "title": "Rate limiting and resource throttling on web service calls",
+      "parent": "3.2.11",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.2.11.9",
+      "title": "Logging calls between external systems and applications",
+      "parent": "3.2.11",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.2.11.10",
+      "title": "Securing communications with critical infrastructure systems",
+      "parent": "3.2.11",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3",
+      "title": "Portable device and media security",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.3.1",
+      "title": "Smartphone and tablet security",
+      "parent": "3.3"
+    },
+    {
+      "identifier": "3.3.1.1",
+      "title": "Acceptable use of smartphones and tablets",
+      "parent": "3.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.1.2",
+      "title": "Prohibiting jailbreaking or rooting of mobile devices",
+      "parent": "3.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.1.3",
+      "title": "Training users on mobile application permissions",
+      "parent": "3.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.1.4",
+      "title": "Maintaining a mobile device inventory",
+      "parent": "3.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.1.5",
+      "title": "Prohibiting use of public charging stations",
+      "parent": "3.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.1.6",
+      "title": "Remote factory reset of lost or compromised mobile devices",
+      "parent": "3.3.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.3.1.7",
+      "title": "Wiping data from mobile devices sent for repair",
+      "parent": "3.3.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.3.1.8",
+      "title": "Installing security software on mobile devices",
+      "parent": "3.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.1.9",
+      "title": "Mobile device management (MDM)",
+      "parent": "3.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.1.10",
+      "title": "Using portable devices in segregated systems/containers",
+      "parent": "3.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.1.11",
+      "title": "Mobile device password policies",
+      "parent": "3.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.1.12",
+      "title": "Wiping device data after excessive failed login attempts",
+      "parent": "3.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.1.13",
+      "title": "Maintaining a list of supported mobile devices",
+      "parent": "3.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.1.14",
+      "title": "Blocking outdated mobile devices from accessing systems",
+      "parent": "3.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.1.15",
+      "title": "Defining a travel usage policy for mobile devices",
+      "parent": "3.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.2",
+      "title": "Laptop computer security",
+      "parent": "3.3"
+    },
+    {
+      "identifier": "3.3.2.1",
+      "title": "Acceptable use of laptop computers",
+      "parent": "3.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.2.2",
+      "title": "Installing security software on laptops",
+      "parent": "3.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.2.3",
+      "title": "Wiping data from laptops sent for repair",
+      "parent": "3.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.2.4",
+      "title": "Full-disk encryption on laptops",
+      "parent": "3.3.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.3.2.5",
+      "title": "Managing access to external storage media on laptops",
+      "parent": "3.3.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.2.6",
+      "title": "Centralised laptop management",
+      "parent": "3.3.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.2.7",
+      "title": "Blocking outdated laptops from accessing systems",
+      "parent": "3.3.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.2.8",
+      "title": "Defining a travel usage policy for laptops",
+      "parent": "3.3.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.3.3",
+      "title": "Portable media security (CD/DVD, removable storage media)",
+      "parent": "3.3"
+    },
+    {
+      "identifier": "3.3.3.1",
+      "title": "Acceptable use of portable storage media",
+      "parent": "3.3.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.3.2",
+      "title": "Storage and usage conditions for portable media",
+      "parent": "3.3.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.3.3.3",
+      "title": "Securing data stored on portable media",
+      "parent": "3.3.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.3.3.4",
+      "title": "Secure disposal of portable media",
+      "parent": "3.3.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.3.3.5",
+      "title": "Backing up information stored on portable media",
+      "parent": "3.3.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.4",
+      "title": "Internet of Things (IoT) device security",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.4.1",
+      "title": "Network services and communications",
+      "parent": "3.4"
+    },
+    {
+      "identifier": "3.4.1.1",
+      "title": "Restricting network ports on IoT devices",
+      "parent": "3.4.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.1.2",
+      "title": "Security controls for IoT network services",
+      "parent": "3.4.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.1.3",
+      "title": "Secure configuration of IoT devices",
+      "parent": "3.4.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.1.4",
+      "title": "Secure disposal or reuse of IoT devices",
+      "parent": "3.4.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.1.5",
+      "title": "Blocking unauthorised IoT devices from connecting to the corporate network",
+      "parent": "3.4.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.1.6",
+      "title": "Enabling IoT device firewalls",
+      "parent": "3.4.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.4.1.7",
+      "title": "Secure connection of IoT devices to wireless access points",
+      "parent": "3.4.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.4.1.8",
+      "title": "Centralised management of IoT devices",
+      "parent": "3.4.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.4.1.9",
+      "title": "Encrypting data transmitted over networks by IoT devices",
+      "parent": "3.4.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.4.2",
+      "title": "Internal data storage",
+      "parent": "3.4"
+    },
+    {
+      "identifier": "3.4.2.1",
+      "title": "IoT data backup",
+      "parent": "3.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.2.2",
+      "title": "Authorised access to internal IoT data",
+      "parent": "3.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.2.3",
+      "title": "Wiping critical data from retired or reassigned IoT devices",
+      "parent": "3.4.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.4.3",
+      "title": "Authentication and authorisation",
+      "parent": "3.4"
+    },
+    {
+      "identifier": "3.4.3.1",
+      "title": "Enabling session timeout/termination on IoT devices",
+      "parent": "3.4.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.3.2",
+      "title": "IoT authentication policy",
+      "parent": "3.4.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.3.3",
+      "title": "Restricting user privileges on IoT devices",
+      "parent": "3.4.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.3.4",
+      "title": "Changing default authentication credentials on IoT devices",
+      "parent": "3.4.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.3.5",
+      "title": "Secure reset mechanisms on IoT devices",
+      "parent": "3.4.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.4",
+      "title": "API and connection security",
+      "parent": "3.4"
+    },
+    {
+      "identifier": "3.4.4.1",
+      "title": "Changing default API authentication credentials",
+      "parent": "3.4.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.4.2",
+      "title": "IoT API and connection security",
+      "parent": "3.4.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.4.3",
+      "title": "Use of web application firewalls (WAF) for IoT interfaces",
+      "parent": "3.4.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.4.4.4",
+      "title": "Use of secure communication protocols for system APIs",
+      "parent": "3.4.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.4.5",
+      "title": "Other security measures",
+      "parent": "3.4"
+    },
+    {
+      "identifier": "3.4.5.1",
+      "title": "Controlling IoT firmware and software updates",
+      "parent": "3.4.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.5.2",
+      "title": "Restricting physical access to IoT devices",
+      "parent": "3.4.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.4.5.3",
+      "title": "Obtaining code analysis reports for embedded operating systems",
+      "parent": "3.4.5",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.4.5.4",
+      "title": "Implementing safeguards against electromagnetic leakage on IoT devices",
+      "parent": "3.4.5",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.4.5.5",
+      "title": "Protection against reverse engineering",
+      "parent": "3.4.5",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.4.5.6",
+      "title": "Secure boot on IoT devices",
+      "parent": "3.4.5",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.4.5.7",
+      "title": "Delivering IoT updates over trusted channels",
+      "parent": "3.4.5",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.5",
+      "title": "Personnel security",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.5.1",
+      "title": "General security measures",
+      "parent": "3.5"
+    },
+    {
+      "identifier": "3.5.1.1",
+      "title": "Conducting security vetting and background investigations",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.1.2",
+      "title": "Defining acceptable use rules for assets",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.1.3",
+      "title": "Defining a clear desk and clear screen policy",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.1.4",
+      "title": "Including information security clauses in employment contracts",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.1.5",
+      "title": "Enforcing a social media usage policy",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.1.6",
+      "title": "Defining a disciplinary process for information security breaches",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.1.7",
+      "title": "Defining roles, responsibilities and minimum competencies",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.1.8",
+      "title": "Termination or change of employment responsibilities",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.1.9",
+      "title": "Communicating confidentiality requirements to personnel",
+      "parent": "3.5.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.2",
+      "title": "Training and awareness activities",
+      "parent": "3.5"
+    },
+    {
+      "identifier": "3.5.2.1",
+      "title": "Delivering security awareness training",
+      "parent": "3.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.2.2",
+      "title": "Providing training on incident detection and reporting",
+      "parent": "3.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.2.3",
+      "title": "Conducting skills and competency gap analysis",
+      "parent": "3.5.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.5.3",
+      "title": "Supplier relationship security",
+      "parent": "3.5"
+    },
+    {
+      "identifier": "3.5.3.1",
+      "title": "Defining an information security policy for supplier relationships",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.2",
+      "title": "Confidentiality undertakings for demos and proof-of-concept (PoC) engagements",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.3",
+      "title": "Addressing information security in supplier agreements",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.4",
+      "title": "ICT supply chain security",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.5",
+      "title": "Defining security acceptance criteria for suppliers",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.6",
+      "title": "Defining communication methods with suppliers",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.7",
+      "title": "Managing changes in contractor-supplied products and services",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.8",
+      "title": "Clarifying prime contractor and subcontractor responsibilities",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.9",
+      "title": "Monitoring supplier services",
+      "parent": "3.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.5.3.10",
+      "title": "Establishing a supply chain monitoring process",
+      "parent": "3.5.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.6",
+      "title": "Physical premises security",
+      "parent": "3"
+    },
+    {
+      "identifier": "3.6.1",
+      "title": "General security measures",
+      "parent": "3.6"
+    },
+    {
+      "identifier": "3.6.1.1",
+      "title": "Physical security perimeter",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.2",
+      "title": "Adequacy and competency of physical security unit",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.3",
+      "title": "Physical entry and exit controls",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.4",
+      "title": "Inspection of external physical security elements",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.5",
+      "title": "Visitor entry and exit controls",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.6",
+      "title": "Defining response procedures for unauthorised physical access",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.7",
+      "title": "Cabling security",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.8",
+      "title": "Protection against external and environmental threats",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.9",
+      "title": "CCTV camera systems for premises",
+      "parent": "3.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.1.10",
+      "title": "Security of working areas",
+      "parent": "3.6.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.6.1.11",
+      "title": "Supporting utility services",
+      "parent": "3.6.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.6.1.12",
+      "title": "Using physical security system data in cyber incident detection",
+      "parent": "3.6.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.6.1.13",
+      "title": "Enhanced visitor physical access security",
+      "parent": "3.6.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.6.1.14",
+      "title": "Enhanced physical access security",
+      "parent": "3.6.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.6.2",
+      "title": "System room and data centre security measures",
+      "parent": "3.6"
+    },
+    {
+      "identifier": "3.6.2.1",
+      "title": "System room and data centre security policy",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.2",
+      "title": "Transfer of physical assets out of system rooms and data centres",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.3",
+      "title": "Secure area access authorisation",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.4",
+      "title": "Security of third-party services in system rooms and data centres",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.5",
+      "title": "Environmental condition controls",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.6",
+      "title": "CCTV camera systems for system rooms and data centres",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.7",
+      "title": "Supporting utility services for system rooms and data centres",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.8",
+      "title": "Protection of system rooms and data centres against environmental threats",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.9",
+      "title": "Hardware maintenance and security",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.10",
+      "title": "Cabling security in system rooms and data centres",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.11",
+      "title": "Physical entry controls for system rooms and data centres",
+      "parent": "3.6.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.2.12",
+      "title": "Real-time monitoring of environmental conditions",
+      "parent": "3.6.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.6.2.13",
+      "title": "Using physical access logs in cyber incident detection",
+      "parent": "3.6.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.6.2.14",
+      "title": "Establishing controlled physical access mantraps/checkpoints",
+      "parent": "3.6.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.6.2.15",
+      "title": "HVAC and climate control redundancy",
+      "parent": "3.6.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "3.6.3",
+      "title": "Protection against electromagnetic emanations (TEMPEST)",
+      "parent": "3.6"
+    },
+    {
+      "identifier": "3.6.3.1",
+      "title": "Equipment placement plan for system rooms and data centres",
+      "parent": "3.6.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "3.6.3.2",
+      "title": "TEMPEST certification of devices processing classified information",
+      "parent": "3.6.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "3.6.3.3",
+      "title": "Compliance with TEMPEST facility installation rules",
+      "parent": "3.6.3",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4",
+      "title": "Security measures for application and technology domains"
+    },
+    {
+      "identifier": "4.1",
+      "title": "Personal data security",
+      "parent": "4"
+    },
+    {
+      "identifier": "4.1.1",
+      "title": "Record management",
+      "parent": "4.1"
+    },
+    {
+      "identifier": "4.1.1.1",
+      "title": "Preparation and management of the Personal Data Processing Inventory",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.2",
+      "title": "Preparation of the Personal Data Retention and Destruction Policy",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.3",
+      "title": "Not using personal data as primary keys in databases",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.4",
+      "title": "Restricting database export of personal data to authorised users",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.5",
+      "title": "Not storing personal data in insecure environments",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.6",
+      "title": "Input and output validation on personal data",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.7",
+      "title": "Not storing personal data in hidden form fields",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.8",
+      "title": "Preserving privacy in error messages",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.9",
+      "title": "Secure storage of special-category personal data",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.10",
+      "title": "Destruction of temporarily held personal data",
+      "parent": "4.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.1.11",
+      "title": "Privacy-oriented database design",
+      "parent": "4.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.1.2",
+      "title": "Access log management",
+      "parent": "4.1"
+    },
+    {
+      "identifier": "4.1.2.1",
+      "title": "Logging access to personal data",
+      "parent": "4.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.2.2",
+      "title": "Archiving personal data access logs",
+      "parent": "4.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.2.3",
+      "title": "Securing personal data access logs",
+      "parent": "4.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.2.4",
+      "title": "Secure transmission of personal data access logs",
+      "parent": "4.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.2.5",
+      "title": "Detecting unauthorised access to personal data",
+      "parent": "4.1.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.1.2.6",
+      "title": "Excluding special-category personal data from access logs",
+      "parent": "4.1.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.1.3",
+      "title": "Authorisation",
+      "parent": "4.1"
+    },
+    {
+      "identifier": "4.1.3.1",
+      "title": "Use of authorisation mechanisms for personal data",
+      "parent": "4.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.3.2",
+      "title": "Use of authentication mechanisms for personal data",
+      "parent": "4.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.3.3",
+      "title": "Restricting access to personal data",
+      "parent": "4.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.3.4",
+      "title": "Establishing access control policies for personal data",
+      "parent": "4.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.3.5",
+      "title": "Use of multi-factor authentication for personal data access",
+      "parent": "4.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.1.3.6",
+      "title": "Verifying access for personal data flows across external systems and applications",
+      "parent": "4.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.1.3.7",
+      "title": "Verifying access for personal data flows between sub-components",
+      "parent": "4.1.3",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.1.4",
+      "title": "Encryption",
+      "parent": "4.1"
+    },
+    {
+      "identifier": "4.1.4.1",
+      "title": "Encrypting communications carrying personal data",
+      "parent": "4.1.4",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.4.2",
+      "title": "Masking personal data",
+      "parent": "4.1.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.1.4.3",
+      "title": "Protecting the integrity of personal data",
+      "parent": "4.1.4",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.1.4.4",
+      "title": "Encrypting communications between system sub-components handling personal data",
+      "parent": "4.1.4",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.1.5",
+      "title": "Backup, erasure, destruction and anonymisation",
+      "parent": "4.1"
+    },
+    {
+      "identifier": "4.1.5.1",
+      "title": "Restricting system backups of personal data to authorised users",
+      "parent": "4.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.5.2",
+      "title": "Erasure of personal data",
+      "parent": "4.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.5.3",
+      "title": "Destruction of personal data",
+      "parent": "4.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.5.4",
+      "title": "Anonymisation of personal data",
+      "parent": "4.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.5.5",
+      "title": "Securing backups containing personal data",
+      "parent": "4.1.5",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.5.6",
+      "title": "Destruction of expired backups containing personal data",
+      "parent": "4.1.5",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.1.6",
+      "title": "Illumination (privacy notice) management",
+      "parent": "4.1"
+    },
+    {
+      "identifier": "4.1.6.1",
+      "title": "Delivering privacy illumination notices at the right time",
+      "parent": "4.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.6.2",
+      "title": "Retaining proof of privacy illumination delivery",
+      "parent": "4.1.6",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.6.3",
+      "title": "Updating privacy illumination notices within applications",
+      "parent": "4.1.6",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.1.7",
+      "title": "Explicit consent management",
+      "parent": "4.1"
+    },
+    {
+      "identifier": "4.1.7.1",
+      "title": "Defining elements of explicit consent",
+      "parent": "4.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.7.2",
+      "title": "Recording explicit consent",
+      "parent": "4.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.7.3",
+      "title": "Querying explicit consent status",
+      "parent": "4.1.7",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.7.4",
+      "title": "Obtaining explicit consent within applications",
+      "parent": "4.1.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.1.7.5",
+      "title": "Updating explicit consent texts",
+      "parent": "4.1.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.1.7.6",
+      "title": "Managing requests relating to explicit consent",
+      "parent": "4.1.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.1.7.7",
+      "title": "Retaining wet-signed explicit consent forms",
+      "parent": "4.1.7",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.1.8",
+      "title": "Operating the personal data management process",
+      "parent": "4.1"
+    },
+    {
+      "identifier": "4.1.8.1",
+      "title": "Managing data subject application rights",
+      "parent": "4.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.8.2",
+      "title": "Retrieving records of operations performed on personal data",
+      "parent": "4.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.8.3",
+      "title": "Executing rectification, anonymisation, erasure and destruction operations",
+      "parent": "4.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.8.4",
+      "title": "Identifying third parties to whom personal data has been transferred",
+      "parent": "4.1.8",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.1.8.5",
+      "title": "Notifying individuals affected or likely affected by personal data incidents",
+      "parent": "4.1.8",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.2",
+      "title": "Instant messaging security",
+      "parent": "4"
+    },
+    {
+      "identifier": "4.2.1",
+      "title": "General security measures",
+      "parent": "4.2"
+    },
+    {
+      "identifier": "4.2.1.1",
+      "title": "Selecting corporate instant messaging applications (in-house or domestic/national)",
+      "parent": "4.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.2.1.2",
+      "title": "Transmission channel security for instant messaging",
+      "parent": "4.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.2.1.3",
+      "title": "Restricting classified data sharing over instant messaging",
+      "parent": "4.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.2.1.4",
+      "title": "Managing multi-device instant messaging usage",
+      "parent": "4.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.2.1.5",
+      "title": "End-to-end encryption in instant messaging",
+      "parent": "4.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.2.1.6",
+      "title": "Secure storage of instant messaging encryption keys",
+      "parent": "4.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.2.1.7",
+      "title": "Securing access to instant messaging management interfaces",
+      "parent": "4.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.2.1.8",
+      "title": "Encrypting instant messaging data stored on devices",
+      "parent": "4.2.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.2.1.9",
+      "title": "Security of critical and classified communications",
+      "parent": "4.2.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.3",
+      "title": "Cloud computing security",
+      "parent": "4"
+    },
+    {
+      "identifier": "4.3.1",
+      "title": "General security measures",
+      "parent": "4.3"
+    },
+    {
+      "identifier": "4.3.1.1",
+      "title": "Cloud service usage restrictions (in-house or organisation-controlled domestic providers)",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.2",
+      "title": "Defining cloud service scope, roles and responsibilities",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.3",
+      "title": "Data transmission security in cloud services",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.4",
+      "title": "Isolation of cloud resources",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.5",
+      "title": "Destruction of retired cloud images",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.6",
+      "title": "Sanitisation/destruction of virtual machine memory in cloud",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.7",
+      "title": "Cloud environment security",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.8",
+      "title": "Sanitisation/destruction of virtual machine disk partitions in cloud",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.9",
+      "title": "Ensuring business continuity in cloud services",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.10",
+      "title": "Managing access permissions in cloud services",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.11",
+      "title": "Cloud service termination and exit controls",
+      "parent": "4.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.3.1.12",
+      "title": "Enforcing a secure cloud data storage policy",
+      "parent": "4.3.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.3.1.13",
+      "title": "Maintaining transaction and audit logs in cloud environments",
+      "parent": "4.3.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.3.1.14",
+      "title": "Physical isolation of dedicated cloud resources",
+      "parent": "4.3.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4",
+      "title": "Cryptographic application security",
+      "parent": "4"
+    },
+    {
+      "identifier": "4.4.1",
+      "title": "Cryptographic algorithms and usage",
+      "parent": "4.4"
+    },
+    {
+      "identifier": "4.4.1.1",
+      "title": "Selecting approved cryptographic algorithm types",
+      "parent": "4.4.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.1.2",
+      "title": "Cryptographic algorithm security of crypto applications, devices and systems",
+      "parent": "4.4.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.1.3",
+      "title": "Security of cryptographic modules implementing standard algorithms",
+      "parent": "4.4.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.1.4",
+      "title": "Procurement of cryptographic devices implementing national cryptographic algorithms",
+      "parent": "4.4.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.2",
+      "title": "Encryption and key management",
+      "parent": "4.4"
+    },
+    {
+      "identifier": "4.4.2.1",
+      "title": "Security requirements analysis for cryptographic keys",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.2",
+      "title": "Generation of cryptographic keys",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.3",
+      "title": "Access control for key generation and distribution devices",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.4",
+      "title": "Secure backup of cryptographic keys",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.5",
+      "title": "Access control for cryptographic keys",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.6",
+      "title": "Key rotation and revision of cryptographic keys",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.7",
+      "title": "Secure key delivery and transmission",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.8",
+      "title": "Safekeeping of and access to key transport devices",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.9",
+      "title": "Secure access to key generation environments",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.10",
+      "title": "Generating trace logs for key management operations",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.11",
+      "title": "Revocation and secure destruction of cryptographic keys",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.12",
+      "title": "Custody handover records for cryptographic key custodians",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.13",
+      "title": "Authorisation for cryptographic key operations",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.14",
+      "title": "Preventing copying or duplication of keys after generation",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.15",
+      "title": "Preventing plaintext access to cryptographic keys",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.16",
+      "title": "Key compromise and breach reporting",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.17",
+      "title": "Backup key management",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.18",
+      "title": "Testing key generation and management systems (baseline)",
+      "parent": "4.4.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.2.19",
+      "title": "Secure key storage (HSM/TRSM)",
+      "parent": "4.4.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.4.2.20",
+      "title": "Logging all key operations on key transport devices",
+      "parent": "4.4.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.2.21",
+      "title": "Storing keys encrypted using approved methods on key transport devices",
+      "parent": "4.4.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.2.22",
+      "title": "Destroying key material upon integrity failure during receipt or storage",
+      "parent": "4.4.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.2.23",
+      "title": "Verification of crypto security clearance certificates",
+      "parent": "4.4.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.2.24",
+      "title": "Unique cryptographic key identification",
+      "parent": "4.4.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.2.25",
+      "title": "Periodic cryptographic key inventory counts",
+      "parent": "4.4.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.2.26",
+      "title": "Advanced testing of key generation and management systems",
+      "parent": "4.4.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.3",
+      "title": "Cryptographic applications",
+      "parent": "4.4"
+    },
+    {
+      "identifier": "4.4.3.1",
+      "title": "Secure communications over untrusted networks",
+      "parent": "4.4.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.3.2",
+      "title": "Inventory management of cryptographic applications and devices",
+      "parent": "4.4.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.3.3",
+      "title": "Security evaluation and approval status management",
+      "parent": "4.4.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.4.3.4",
+      "title": "Use of latest trusted versions of cryptographic protocols",
+      "parent": "4.4.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.4.3.5",
+      "title": "Managing and monitoring cryptographic products with inventory tools",
+      "parent": "4.4.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.4.3.6",
+      "title": "TEMPEST laboratory approval for cryptographic devices",
+      "parent": "4.4.3",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.3.7",
+      "title": "Cryptanalysis laboratory approval for cryptographic devices",
+      "parent": "4.4.3",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.4.3.8",
+      "title": "COMSEC laboratory approval for cryptographic devices",
+      "parent": "4.4.3",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.5",
+      "title": "Critical infrastructure security",
+      "parent": "4"
+    },
+    {
+      "identifier": "4.5.1",
+      "title": "General security measures",
+      "parent": "4.5"
+    },
+    {
+      "identifier": "4.5.1.1",
+      "title": "Applicability of Chapter 3 asset group security measures to critical infrastructures",
+      "parent": "4.5.1",
+      "criticalityLevel": "1,2,3"
+    },
+    {
+      "identifier": "4.5.2",
+      "title": "Energy sector-specific security measures",
+      "parent": "4.5"
+    },
+    {
+      "identifier": "4.5.2.1",
+      "title": "Energy sector OT/ICS device configurations",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.2",
+      "title": "Energy sector network access control",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.3",
+      "title": "Energy sector network segmentation",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.4",
+      "title": "Energy sector authentication controls",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.5",
+      "title": "Energy sector access management",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.6",
+      "title": "Energy sector physical access security",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.7",
+      "title": "Ensuring energy system continuity",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.8",
+      "title": "Preventing data manipulation in energy systems",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.9",
+      "title": "Energy sector user access management",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.10",
+      "title": "SSL/TLS-protected communications in energy systems",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.11",
+      "title": "Security of GPS communications and time synchronisation",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.12",
+      "title": "Ensuring energy equipment security",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.13",
+      "title": "Energy sector threat intelligence management",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.14",
+      "title": "Communication with regulatory authorities (energy sector)",
+      "parent": "4.5.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.2.15",
+      "title": "Secure data transmission in energy systems",
+      "parent": "4.5.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.5.3",
+      "title": "Electronic communications sector-specific security measures",
+      "parent": "4.5"
+    },
+    {
+      "identifier": "4.5.3.1",
+      "title": "Electronic communications service security and continuity",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.2",
+      "title": "Security requirements for third parties (electronic communications)",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.3",
+      "title": "Security of telecom infrastructure services",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.4",
+      "title": "Detecting and preventing telecom fraud",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.5",
+      "title": "Security of signalling traffic",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.6",
+      "title": "Establishing trusted communications",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.7",
+      "title": "Hardening activities for telecom infrastructure",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.8",
+      "title": "Monitoring telecom equipment failures",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.9",
+      "title": "Ensuring telecom equipment security",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.10",
+      "title": "Electronic communications threat intelligence management",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.11",
+      "title": "Communication with regulatory authorities (electronic communications)",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.12",
+      "title": "Secure handling of calling line identification (CLI)",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.13",
+      "title": "Domestic Internet Exchange Point (IXP) and domestic routing",
+      "parent": "4.5.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.5.3.14",
+      "title": "Critical institution fibre-optic and national-crypto communications security",
+      "parent": "4.5.3",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "4.6",
+      "title": "New developments and procurement",
+      "parent": "4"
+    },
+    {
+      "identifier": "4.6.1",
+      "title": "General security measures",
+      "parent": "4.6"
+    },
+    {
+      "identifier": "4.6.1.1",
+      "title": "Defining policies and procedures for new developments and procurement",
+      "parent": "4.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.6.1.2",
+      "title": "Managing procured software not recorded in the software asset inventory",
+      "parent": "4.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.6.1.3",
+      "title": "Managing procured hardware not recorded in the hardware asset inventory",
+      "parent": "4.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.6.1.4",
+      "title": "Turkish language interface requirement for newly developed or procured products",
+      "parent": "4.6.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "4.6.1.5",
+      "title": "Subcontractor management in new developments and procurement",
+      "parent": "4.6.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "4.6.1.6",
+      "title": "Conducting functional and non-functional security testing",
+      "parent": "4.6.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5",
+      "title": "Hardening measures"
+    },
+    {
+      "identifier": "5.1",
+      "title": "Operating system hardening measures",
+      "parent": "5"
+    },
+    {
+      "identifier": "5.1.1",
+      "title": "General hardening measures",
+      "parent": "5.1"
+    },
+    {
+      "identifier": "5.1.1.1",
+      "title": "Operating system installation security",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.2",
+      "title": "Operating system service hardening",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.3",
+      "title": "Using up-to-date operating systems and applications",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.4",
+      "title": "Using encrypted communication services",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.5",
+      "title": "Defining operating system password policies",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.6",
+      "title": "Restricting network access on end-user computers",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.7",
+      "title": "Preventing error and telemetry sharing with vendors",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.8",
+      "title": "Disabling unused wireless network interfaces",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.9",
+      "title": "Regular vulnerability and malware scanning on operating systems",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.10",
+      "title": "Configuring local OS firewalls",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.11",
+      "title": "Ensuring time synchronisation on servers",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.12",
+      "title": "Configuring secure process execution settings (ASLR/DEP)",
+      "parent": "5.1.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.1.13",
+      "title": "Removing unused applications",
+      "parent": "5.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.1.14",
+      "title": "Centralised update server",
+      "parent": "5.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.1.15",
+      "title": "Disabling unused IPv6 interfaces",
+      "parent": "5.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.1.16",
+      "title": "Enabling operating system trace logging",
+      "parent": "5.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.1.17",
+      "title": "Forwarding operating system logs to a central log server",
+      "parent": "5.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.1.18",
+      "title": "Using centralised identity management services",
+      "parent": "5.1.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.1.19",
+      "title": "Monitoring running services on servers",
+      "parent": "5.1.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "5.1.1.20",
+      "title": "Using host-based intrusion detection and prevention systems (HIDS/HIPS)",
+      "parent": "5.1.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "5.1.1.21",
+      "title": "Enforcing disk quotas",
+      "parent": "5.1.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "5.1.1.22",
+      "title": "Enforcing disk-level encryption",
+      "parent": "5.1.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "5.1.2",
+      "title": "Linux operating system hardening measures",
+      "parent": "5.1"
+    },
+    {
+      "identifier": "5.1.2.1",
+      "title": "Disabling unused Linux filesystems",
+      "parent": "5.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.2.2",
+      "title": "Linux privileged user account management",
+      "parent": "5.1.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.2.3",
+      "title": "Secure Linux filesystem access permissions",
+      "parent": "5.1.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.2.4",
+      "title": "Secure Linux disk partitioning",
+      "parent": "5.1.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.2.5",
+      "title": "Disabling automatic mounting (automount)",
+      "parent": "5.1.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.2.6",
+      "title": "Regular Linux filesystem integrity checks",
+      "parent": "5.1.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.2.7",
+      "title": "Secure boot loader configuration on Linux",
+      "parent": "5.1.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.2.8",
+      "title": "Enabling Mandatory Access Control (MAC, e.g. SELinux/AppArmor)",
+      "parent": "5.1.2",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "5.1.3",
+      "title": "Windows operating system hardening measures",
+      "parent": "5.1"
+    },
+    {
+      "identifier": "5.1.3.1",
+      "title": "Restricting Windows user rights assignments",
+      "parent": "5.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.3.2",
+      "title": "Enabling automatic Windows updates",
+      "parent": "5.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.3.3",
+      "title": "Securing SMB protocol configuration",
+      "parent": "5.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.3.4",
+      "title": "Managing Windows local administrator accounts",
+      "parent": "5.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.3.5",
+      "title": "Limiting the number of privileged accounts",
+      "parent": "5.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.3.6",
+      "title": "Preventing theft of privileged account password hashes",
+      "parent": "5.1.3",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.1.3.7",
+      "title": "Disabling unused Windows accounts",
+      "parent": "5.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.3.8",
+      "title": "Hardening default Administrator and Guest accounts",
+      "parent": "5.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.3.9",
+      "title": "Restricting standard user access to Windows scripting engines",
+      "parent": "5.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.3.10",
+      "title": "Securing Active Directory queries",
+      "parent": "5.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.3.11",
+      "title": "Monitoring Windows administrator accounts",
+      "parent": "5.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.3.12",
+      "title": "Use of Privileged Access Workstations (PAW)",
+      "parent": "5.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.1.3.13",
+      "title": "Blocking email access for disabled Windows accounts",
+      "parent": "5.1.3",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.2",
+      "title": "Database hardening measures",
+      "parent": "5"
+    },
+    {
+      "identifier": "5.2.1",
+      "title": "General hardening measures",
+      "parent": "5.2"
+    },
+    {
+      "identifier": "5.2.1.1",
+      "title": "Database update and patch management",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.2",
+      "title": "Secure configuration of database parameters",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.3",
+      "title": "Prohibiting default database accounts and passwords",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.4",
+      "title": "Establishing password policies for database users",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.5",
+      "title": "Securing remote connections to databases",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.6",
+      "title": "Disabling or removing unused database accounts",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.7",
+      "title": "Prohibiting anonymous database accounts",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.8",
+      "title": "Restricting database roles and privileges",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.9",
+      "title": "Restricting OS-level privileges of the database management system",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.10",
+      "title": "Securing database command and query history logs",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.11",
+      "title": "Securing database backups",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.12",
+      "title": "Using dedicated database servers",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.13",
+      "title": "Obtaining database installation files from trusted sources",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.14",
+      "title": "Removing sample databases and default data",
+      "parent": "5.2.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.2.1.15",
+      "title": "Separating database system files and trace logs onto different disk partitions",
+      "parent": "5.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.2.1.16",
+      "title": "Enforcing table- and object-level authorisation in databases",
+      "parent": "5.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.2.1.17",
+      "title": "Running database services under non-administrator OS accounts",
+      "parent": "5.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.2.1.18",
+      "title": "Securing communications between clustered or replicated database servers",
+      "parent": "5.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.2.1.19",
+      "title": "Using centralised authentication for databases",
+      "parent": "5.2.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.2.1.20",
+      "title": "Securing data at rest on database servers storing critical information",
+      "parent": "5.2.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "5.2.1.21",
+      "title": "Encrypting client-to-database server communications",
+      "parent": "5.2.1",
+      "criticalityLevel": "3"
+    },
+    {
+      "identifier": "5.3",
+      "title": "Server hardening measures",
+      "parent": "5"
+    },
+    {
+      "identifier": "5.3.1",
+      "title": "Web server hardening measures",
+      "parent": "5.3"
+    },
+    {
+      "identifier": "5.3.1.1",
+      "title": "Using up-to-date web server software",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.2",
+      "title": "Disabling WebDAV support",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.3",
+      "title": "Web server user account management",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.4",
+      "title": "Configuring web servers to prevent information disclosure",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.5",
+      "title": "Restricting allowed HTTP methods",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.6",
+      "title": "Disabling directory listing",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.7",
+      "title": "Disabling debug mode on web servers",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.8",
+      "title": "Defining web server request limits",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.9",
+      "title": "Enabling web server logging",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.10",
+      "title": "Restricting write-enabled web directories",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.11",
+      "title": "Enforcing SSL/TLS on web servers",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.12",
+      "title": "Redirecting HTTP requests to HTTPS",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.13",
+      "title": "Removing unused web server modules",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.14",
+      "title": "Restricting open ports on web servers",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.15",
+      "title": "Optimising web server resource utilisation",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.16",
+      "title": "Protected and isolated web server deployment",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.17",
+      "title": "Using protective HTTP security headers",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.18",
+      "title": "Protecting web server private keys",
+      "parent": "5.3.1",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.1.19",
+      "title": "Forwarding web server logs to a central log system",
+      "parent": "5.3.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.3.1.20",
+      "title": "Blocking direct IP-address access to web servers",
+      "parent": "5.3.1",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.3.2",
+      "title": "Virtualisation server hardening measures",
+      "parent": "5.3"
+    },
+    {
+      "identifier": "5.3.2.1",
+      "title": "Using up-to-date virtualisation software",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.2",
+      "title": "Hardening host servers running containers and virtual machines",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.3",
+      "title": "Ensuring time synchronisation across virtual machines",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.4",
+      "title": "Enabling virtualisation platform firewalls",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.5",
+      "title": "Implementing Logical Unit Number (LUN) masking",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.6",
+      "title": "Restricting console access through the virtualisation management unit",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.7",
+      "title": "User authorisation on the virtualisation management unit",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.8",
+      "title": "Removing unnecessary services and unused virtual hardware",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.9",
+      "title": "Restricting access to virtual machine disk shrink configuration",
+      "parent": "5.3.2",
+      "criticalityLevel": "1"
+    },
+    {
+      "identifier": "5.3.2.10",
+      "title": "Centralised updating of virtualisation software",
+      "parent": "5.3.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.3.2.11",
+      "title": "Managing trace logs for virtual machines",
+      "parent": "5.3.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.3.2.12",
+      "title": "Secure disposal of virtual machines",
+      "parent": "5.3.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.3.2.13",
+      "title": "Controlling hypervisor memory-sharing features",
+      "parent": "5.3.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.3.2.14",
+      "title": "Taking virtualisation server backups",
+      "parent": "5.3.2",
+      "criticalityLevel": "2"
+    },
+    {
+      "identifier": "5.3.2.15",
+      "title": "Encrypting virtual disks and images at rest",
+      "parent": "5.3.2",
+      "criticalityLevel": "3"
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "access-control-policy",
+      "title": "Access control policy",
+      "need": "required",
+      "requirements": [
+        "3.1.12.1",
+        "4.1.3.4"
+      ],
+      "starterControl": "access-control-rules"
+    },
+    {
+      "policy": "information-classification-and-handling-policy",
+      "title": "Data classification policy",
+      "need": "required",
+      "requirements": [
+        "3.1.7.1"
+      ],
+      "starterControl": "information-classification"
+    },
+    {
+      "policy": "endpoint-and-remote-working-policy",
+      "title": "Remote working policy",
+      "need": "required",
+      "requirements": [
+        "3.1.14.1"
+      ],
+      "starterControl": "remote-working"
+    },
+    {
+      "policy": "backup-policy",
+      "title": "Backup policy",
+      "need": "required",
+      "requirements": [
+        "3.1.13.1",
+        "3.1.13.2"
+      ],
+      "starterControl": "backup-policy"
+    },
+    {
+      "policy": "business-continuity-policy",
+      "title": "Business continuity policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "3.1.13.7",
+        "3.1.13.12"
+      ],
+      "starterControl": "business-continuity-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required",
+      "requirements": [
+        "3.1.10.1"
+      ],
+      "starterControl": "incident-response"
+    },
+    {
+      "policy": "acceptable-use-policy",
+      "title": "Acceptable use policy",
+      "need": "required",
+      "requirements": [
+        "3.3.1.1",
+        "3.3.2.1",
+        "3.3.3.1",
+        "3.5.1.2",
+        "3.5.1.3",
+        "3.5.1.5"
+      ],
+      "starterControl": "acceptable-use"
+    },
+    {
+      "policy": "supplier-security-policy",
+      "title": "Supplier security policy",
+      "need": "required",
+      "requirements": [
+        "3.5.3.1",
+        "4.6.1.1"
+      ],
+      "starterControl": "supplier-security-policy"
+    },
+    {
+      "policy": "physical-security-policy",
+      "title": "Physical and environmental security policy",
+      "need": "required",
+      "requirements": [
+        "3.6.2.1"
+      ],
+      "starterControl": "physical-access"
+    }
+  ]
+}

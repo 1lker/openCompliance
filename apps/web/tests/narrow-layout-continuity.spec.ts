@@ -1,0 +1,525 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Check, WorkspaceAccess } from "../src/api";
+import type { ReviewResponse } from "../src/auditor-review/types";
+import type { components } from "../src/generated/schema";
+import { waitForFiniteAnimations } from "./support/animations";
+import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
+import { memberPage } from "./support/personPicker";
+
+type Control = components["schemas"]["Control"];
+type ControlReviewPage = components["schemas"]["ControlReviewPage"];
+type RecordRetentionStatusResponse = components["schemas"]["RecordRetentionStatusResponse"];
+type CheckRedactionListResponse = components["schemas"]["CheckRedactionListResponse"];
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const priya = person(operator.memberId, "Priya Shah");
+const digest = `sha256:${"a".repeat(64)}`;
+
+const control: Control = {
+  id: "12",
+  title: "Quarterly access review",
+  objective: "Confirm timely access reviews.",
+  scope: "Production",
+  ownerMemberId: operator.memberId,
+  ownerActive: true,
+  owner: priya,
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-01-12",
+  createdByMemberId: operator.memberId,
+  createdAt: "2026-12-01T09:00:00Z",
+  revision: 2,
+  revisedByMemberId: operator.memberId,
+  revisedBy: priya,
+  revisedAt: "2026-12-01T12:00:00Z",
+};
+
+const secondControl: Control = {
+  ...control,
+  id: "13",
+  title: "Backup restore verification",
+  objective: "Verify backups restore cleanly.",
+};
+
+const reviewPage: ControlReviewPage = {
+  access: operator,
+  schedule: {
+    dueOn: "2027-01-12",
+    revision: 2,
+    intervalMonths: 3,
+    intervalMonthsMax: 36,
+    state: null,
+  },
+  reviews: [],
+  nextBefore: null,
+};
+
+const failedCheck: Check = {
+  id: "check-10",
+  title: "Production change approval",
+  repository: "northwind/dispatch",
+  status: "failed",
+  description: "Recorded approval verification for a pull request.",
+  rule: "Independent approval must precede the merge.",
+  checkedAt: "2026-12-03T13:11:12Z",
+  observations: [],
+};
+
+const passedCheck: Check = {
+  id: "check-11",
+  title: "Branch protection check",
+  repository: "northwind/dispatch",
+  status: "passed",
+  description: "Verified required reviews before merge.",
+  rule: "Default branch requires independent approval.",
+  checkedAt: "2026-12-03T12:00:00Z",
+  observations: [],
+};
+
+const evidenceChecks: Check[] = [failedCheck, passedCheck];
+
+test.beforeEach(async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+});
+
+async function setViewportAcross640(page: Page, width: number) {
+  const expectNarrow = width < 640;
+  await page.setViewportSize({ width, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => window.matchMedia("(width < 40rem)").matches))
+    .toBe(expectNarrow);
+  await waitForFiniteAnimations(page);
+}
+
+async function setViewportDesktopSplit(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await expect
+    .poll(() => page.evaluate(() => window.matchMedia("(width < 64rem)").matches))
+    .toBe(false);
+  await waitForFiniteAnimations(page);
+}
+
+async function mockSession(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+const offeredLibraryChange: components["schemas"]["EvidenceItemLibraryChange"] = {
+  libraryItemId: "access-review/review-schedule",
+  change: "added",
+  itemId: null,
+  adopted: null,
+  shipped: {
+    name: "Review schedule naming each in-scope system and its owner",
+    description: "Which systems are reviewed, by whom and how often.",
+    type: "document",
+    cadence: "kept_current",
+    interval: null,
+    providingRole: "IT",
+    need: "suggested",
+    requiredWhen: null,
+    rule: null,
+  },
+};
+
+async function mockControlWorkspace(page: Page, options?: { withLibraryChanges?: boolean }) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await mockSession(page);
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const list = [control, secondControl].filter((item) => !q || item.title.toLowerCase().includes(q));
+    return route.fulfill({ json: { access: operator, controls: list, nextBefore: null } });
+  });
+  await page.route("**/api/controls/12", (route) =>
+    route.fulfill({ json: { access: operator, control } }));
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/reviews*", (route) =>
+    route.fulfill({ json: reviewPage }));
+  await page.route("**/api/controls/12/evidence-items*", (route) =>
+    route.fulfill({ json: { access: operator, items: [], nextAfter: null } }));
+  await page.route("**/api/controls/12/evidence-items/library-changes*", (route) =>
+    route.fulfill({ json: { access: operator, version: 1, changes: options?.withLibraryChanges ? [offeredLibraryChange] : [] } }));
+  await page.route("**/api/controls/12/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: operator, requests: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/manual-evidence*", (route) =>
+    route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/document-pins*", (route) =>
+    route.fulfill({ json: { access: operator, pins: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/policies*", (route) =>
+    route.fulfill({ json: { access: operator, links: [], nextBefore: null } }));
+  await page.route("**/api/controls/12/prowler-evidence*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        evidence: [],
+        configuredAccountId: null,
+        nextBefore: null,
+      },
+    }));
+  await page.route("**/api/controls/12/prowler-findings*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        controlId: control.id,
+        catalogRuleIds: [],
+        summary: {
+          passingCount: 0,
+          failingCount: 0,
+          exceptedCount: 0,
+          insufficientEvidenceCount: 0,
+          notAssessedCount: 0,
+          hasPassingEvidence: false,
+        },
+        scopeAssessments: [],
+        findings: [],
+        nextAfter: null,
+      },
+    }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [], nextBefore: null } }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
+}
+
+async function mockEvidenceWorkspace(page: Page) {
+  const byId = new Map(evidenceChecks.map((check) => [check.id, check]));
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await mockSession(page);
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: evidenceChecks } }));
+  await page.route("**/api/checks/*/review", (route) => {
+    const match = /\/api\/checks\/([^/]+)\/review/.exec(route.request().url());
+    const id = match?.[1] ? decodeURIComponent(match[1]) : failedCheck.id;
+    const check = byId.get(id) ?? failedCheck;
+    const response: ReviewResponse = {
+      ...operator,
+      checkId: check.id,
+      evidenceRevisionDigest: digest,
+      evidence: check,
+      disposition: "pending_review",
+      currentDisposition: null,
+      dispositionHistory: [],
+      followUps: [],
+    };
+    return route.fulfill({ json: response });
+  });
+  await page.route("**/api/checks/*/exceptions*", (route) => {
+    const match = /\/api\/checks\/([^/]+)\/exceptions/.exec(route.request().url());
+    const checkId = match?.[1] ? decodeURIComponent(match[1]) : failedCheck.id;
+    return route.fulfill({
+      json: {
+        access: operator,
+        checkId,
+        evidenceRevisionDigest: digest,
+        eligible: true,
+        exception: null,
+        earlier: [],
+      },
+    });
+  });
+  await page.route("**/api/retention/records/connector_receipts/*/status", (route) => {
+    const match = /\/connector_receipts\/([^/]+)\/status/.exec(route.request().url());
+    const recordId = match?.[1] ? decodeURIComponent(match[1]) : failedCheck.id;
+    const response: RecordRetentionStatusResponse = {
+      access: operator,
+      evidenceClass: "connector_receipts",
+      recordId,
+      retentionDueAt: null,
+      tombstonedAt: null,
+      blockers: [],
+    };
+    return route.fulfill({ json: response });
+  });
+  await page.route("**/api/checks/*/revisions/*/redactions*", (route) => {
+    const response: CheckRedactionListResponse = {
+      access: operator,
+      originalDigest: digest,
+      redactions: [],
+      nextBefore: null,
+    };
+    return route.fulfill({ json: response });
+  });
+  await page.route("**/api/documents*", (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        documents: [],
+        total: 0,
+        nextBefore: null,
+        limits: { maxBytes: 8388608, contentTypes: ["application/pdf"] },
+      },
+    }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, "Priya Shah"]]) }));
+  await page.route(/\/api\/program\/risks(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, risks: [], nextBefore: null } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+}
+
+test("focused Region actions keep focus and DOM identity across 640 px, with and without a description", async ({ page }) => {
+  await mockControlWorkspace(page, { withLibraryChanges: true });
+  await setViewportAcross640(page, 768);
+  await page.goto("/controls/12");
+
+  // 1. Region with actions and no description (Evidence requests).
+  const requestsRegion = page.getByRole("region", { name: "Evidence requests", exact: true });
+  const requestButton = requestsRegion.getByRole("button", { name: "Request evidence", exact: true });
+  await expect(requestButton).toBeVisible();
+  await requestButton.focus();
+  await expect(requestButton).toBeFocused();
+  const requestHandle = await requestButton.elementHandle();
+  expect(requestHandle).not.toBeNull();
+
+  await setViewportAcross640(page, 360);
+  await expect(requestButton, "Request evidence keeps focus when shrinking below 640 px").toBeFocused();
+  expect(await requestButton.evaluate((node, orig) => node === orig, requestHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, requestHandle!)).toBe(true);
+
+  await setViewportAcross640(page, 768);
+  await expect(requestButton, "Request evidence keeps focus when widening past 640 px").toBeFocused();
+  expect(await requestButton.evaluate((node, orig) => node === orig, requestHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, requestHandle!)).toBe(true);
+  await requestHandle!.dispose();
+
+  // 2. Region with actions and a description (Evidence items with starter library updates offered).
+  const itemsRegion = page.getByRole("region", { name: "Evidence items", exact: true });
+  const reviewItemsButton = itemsRegion.getByRole("button", { name: "Review items", exact: true });
+  await expect(reviewItemsButton).toBeVisible();
+  await reviewItemsButton.focus();
+  await expect(reviewItemsButton).toBeFocused();
+  const reviewHandle = await reviewItemsButton.elementHandle();
+  expect(reviewHandle).not.toBeNull();
+
+  await setViewportAcross640(page, 360);
+  await expect(reviewItemsButton, "Review items keeps focus when shrinking below 640 px").toBeFocused();
+  expect(await reviewItemsButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, reviewHandle!)).toBe(true);
+
+  await setViewportAcross640(page, 768);
+  await expect(reviewItemsButton, "Review items keeps focus when widening past 640 px").toBeFocused();
+  expect(await reviewItemsButton.evaluate((node, orig) => node === orig, reviewHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, reviewHandle!)).toBe(true);
+  await reviewHandle!.dispose();
+
+  // 3. Region with multiple actions (Reviews on Details tab).
+  await page.goto("/controls/12?tab=details");
+  const reviewsRegion = page.getByRole("region", { name: "Reviews", exact: true });
+  const recordButton = reviewsRegion.getByRole("button", { name: "Record review", exact: true });
+  await expect(recordButton).toBeVisible();
+  await recordButton.focus();
+  await expect(recordButton).toBeFocused();
+  const recordHandle = await recordButton.elementHandle();
+  expect(recordHandle).not.toBeNull();
+
+  await setViewportAcross640(page, 360);
+  await expect(recordButton, "Record review keeps focus when shrinking below 640 px").toBeFocused();
+  expect(await recordButton.evaluate((node, orig) => node === orig, recordHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, recordHandle!)).toBe(true);
+
+  await setViewportAcross640(page, 768);
+  await expect(recordButton, "Record review keeps focus when widening past 640 px").toBeFocused();
+  expect(await recordButton.evaluate((node, orig) => node === orig, recordHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, recordHandle!)).toBe(true);
+  await recordHandle!.dispose();
+});
+
+test("an open menu in a Region stays open and interactive across 640 px", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await mockSession(page);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        access: operator,
+        documentStorageAvailable: true,
+        settings: {
+          slug: operator.workspaceId,
+          publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
+          title: "Trust Center",
+          summary: null,
+          subprocessorsEnabled: true,
+          updatedAt: null,
+          updatedBy: null,
+        },
+        documents: [],
+        publishedCount: 0,
+        withdrawnCount: 0,
+        subprocessors: [],
+      },
+    }),
+  );
+  await setViewportAcross640(page, 768);
+  await page.goto("/trust-center");
+
+  const subprocessorRegion = page.getByRole("region", { name: "Subprocessor list", exact: true });
+  const menuTrigger = subprocessorRegion.getByRole("button", { name: "Subprocessor list actions", exact: true });
+  await expect(menuTrigger).toBeVisible();
+  const triggerHandle = await menuTrigger.elementHandle();
+  expect(triggerHandle).not.toBeNull();
+
+  await menuTrigger.click();
+  const turnOffItem = page.getByRole("menuitem", { name: "Turn off", exact: true });
+  await expect(turnOffItem).toBeVisible();
+  await expect(menuTrigger).toHaveAttribute("aria-expanded", "true");
+
+  await setViewportAcross640(page, 360);
+  expect(await menuTrigger.evaluate((node, orig) => node === orig, triggerHandle!)).toBe(true);
+  await expect(menuTrigger).toHaveAttribute("aria-expanded", "true");
+  await expect(turnOffItem, "Region menu stays open when shrinking below 640 px").toBeVisible();
+
+  await setViewportAcross640(page, 768);
+  expect(await menuTrigger.evaluate((node, orig) => node === orig, triggerHandle!)).toBe(true);
+  await expect(menuTrigger).toHaveAttribute("aria-expanded", "true");
+  await expect(turnOffItem, "Region menu stays open when widening past 640 px").toBeVisible();
+
+  // Clicking the surviving menu item still opens its confirmation dialog.
+  await turnOffItem.click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await triggerHandle!.dispose();
+});
+
+test("typed FilterBar text, focus, and DOM identity survive crossing 640 px", async ({ page }) => {
+  await mockControlWorkspace(page);
+  await setViewportAcross640(page, 768);
+  await page.goto("/controls");
+
+  const searchInput = page.getByRole("searchbox", { name: "Search controls", exact: true });
+  await expect(searchInput).toBeVisible();
+  await searchInput.focus();
+  await page.keyboard.type("quarterly");
+  await expect(searchInput).toBeFocused();
+  await expect(searchInput).toHaveValue("quarterly");
+  const inputHandle = await searchInput.elementHandle();
+  expect(inputHandle).not.toBeNull();
+
+  await setViewportAcross640(page, 360);
+  await expect(searchInput, "FilterBar search input keeps focus when shrinking below 640 px").toBeFocused();
+  expect(await searchInput.evaluate((node, orig) => node === orig, inputHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, inputHandle!)).toBe(true);
+  await expect(searchInput).toHaveValue("quarterly");
+
+  await page.keyboard.type(" access");
+  await expect(searchInput).toHaveValue("quarterly access");
+
+  await setViewportAcross640(page, 768);
+  await expect(searchInput, "FilterBar search input keeps focus when widening past 640 px").toBeFocused();
+  expect(await searchInput.evaluate((node, orig) => node === orig, inputHandle!)).toBe(true);
+  expect(await page.evaluate((orig) => document.activeElement === orig, inputHandle!)).toBe(true);
+  await expect(searchInput).toHaveValue("quarterly access");
+
+  await page.keyboard.type(" review");
+  await expect(searchInput).toHaveValue("quarterly access review");
+
+  // Clear the search so both controls are visible, check both rows, and verify checked bulk selection
+  // and FilterBar DOM identity survive SelectionToolbarSlot toggling activeSelectionToolbar across 640 px.
+  await searchInput.fill("");
+  const controlsTable = page.getByRole("table", { name: "Control definitions", exact: true });
+  const firstCheckbox = controlsTable.getByRole("checkbox", { name: `Select ${control.title}`, exact: true });
+  const secondCheckbox = controlsTable.getByRole("checkbox", { name: `Select ${secondControl.title}`, exact: true });
+  await expect(firstCheckbox).toBeVisible();
+  await expect(secondCheckbox).toBeVisible();
+  await firstCheckbox.check();
+  await secondCheckbox.check();
+
+  const selectionToolbar = page.getByRole("toolbar", { name: "Selected controls", exact: true });
+  await expect(selectionToolbar).toBeVisible();
+  await expect(firstCheckbox).toBeChecked();
+  await expect(secondCheckbox).toBeChecked();
+
+  // Phones show the register without bulk checkboxes; the selection is kept for when the page widens again.
+  await setViewportAcross640(page, 360);
+  await expect(controlsTable.getByRole("checkbox")).toHaveCount(0);
+  await expect(selectionToolbar, "no bulk bar for rows the phone cannot show as selected").toHaveCount(0);
+  await expect(searchInput).toBeVisible();
+  expect(await searchInput.evaluate((node, orig) => node === orig, inputHandle!)).toBe(true);
+
+  await setViewportAcross640(page, 768);
+  await expect(firstCheckbox, "First control bulk checkbox stays checked after widening past 640 px").toBeChecked();
+  await expect(secondCheckbox, "Second control bulk checkbox stays checked after widening past 640 px").toBeChecked();
+  await expect(selectionToolbar).toBeVisible();
+  expect(await page.evaluate((orig) => orig.isConnected, inputHandle!)).toBe(true);
+  expect(await page.locator('input[type="search"]').evaluate((node, orig) => node === orig, inputHandle!)).toBe(true);
+  await inputHandle!.dispose();
+});
+
+test("a focused check row keeps focus and DOM identity across 640 px", async ({ page }) => {
+  await mockEvidenceWorkspace(page);
+  await setViewportAcross640(page, 768);
+  await page.goto("/evidence");
+
+  const checksRegion = page.getByRole("region", { name: "Checks", exact: true });
+  const rows = checksRegion.getByRole("list", { name: "Checks", exact: true }).getByRole("listitem");
+  await expect(rows.first()).toBeVisible();
+  const rowCount = await rows.count();
+
+  const checkLink = checksRegion.getByRole("link", { name: /Branch protection check/ });
+  await expect(checkLink).toBeVisible();
+  await checkLink.focus();
+  await expect(checkLink).toBeFocused();
+  const linkHandle = await checkLink.elementHandle();
+  expect(linkHandle).not.toBeNull();
+
+  for (const width of [360, 768]) {
+    await setViewportAcross640(page, width);
+    await expect(rows, `The check list keeps its rows at ${width} px`).toHaveCount(rowCount);
+    await expect(checkLink, `The row link keeps focus at ${width} px`).toBeFocused();
+    expect(await checkLink.evaluate((node, orig) => node === orig, linkHandle!)).toBe(true);
+    expect(await page.evaluate((orig) => document.activeElement === orig, linkHandle!)).toBe(true);
+  }
+
+  // The result filter on the tabs row keeps focus and DOM identity across 640 px too.
+  const resultSelector = page.getByRole("combobox", { name: "Result", exact: true });
+  await resultSelector.focus();
+  await expect(resultSelector).toBeFocused();
+  const selectorHandle = await resultSelector.elementHandle();
+  expect(selectorHandle).not.toBeNull();
+  for (const width of [360, 768]) {
+    await setViewportAcross640(page, width);
+    await expect(resultSelector).toBeFocused();
+    expect(await resultSelector.evaluate((node, orig) => node === orig, selectorHandle!)).toBe(true);
+  }
+  await selectorHandle!.dispose();
+
+  // Below the split width the opened check takes the list's place.
+  await checkLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: passedCheck.title })).toBeVisible();
+  await expect(checksRegion.getByRole("list", { name: "Checks", exact: true })).toBeHidden();
+  await linkHandle!.dispose();
+
+  // At desktop split width (>= 1024 px), keyboard resizing the SplitView separator narrows the
+  // reading pane to its 320 px minimum and preserves the user-moved width across desktop resizes.
+  await setViewportDesktopSplit(page, 1440);
+  const splitSurface = page.locator(".oc-split-surface");
+  const detailPane = page.getByRole("complementary", { name: "Selected check", exact: true });
+  const separator = page.getByRole("separator", { name: "Resize selected check", exact: true });
+  await expect(detailPane).toBeVisible();
+  await expect(separator).toBeVisible();
+  await expect
+    .poll(() => detailPane.evaluate((el) => Math.round(el.getBoundingClientRect().width)))
+    .toBeGreaterThan(400);
+  const surfaceWidthAt1440 = await splitSurface.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+
+  await separator.focus();
+  await expect(separator).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect
+    .poll(() => detailPane.evaluate((el) => Math.round(el.getBoundingClientRect().width)), { timeout: 3000 })
+    .toBeLessThanOrEqual(336);
+
+  await setViewportDesktopSplit(page, 1100);
+  await expect
+    .poll(() => splitSurface.evaluate((el) => Math.round(el.getBoundingClientRect().width)))
+    .toBeLessThan(surfaceWidthAt1440);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(
+    await detailPane.evaluate((el) => Math.round(el.getBoundingClientRect().width)),
+    "User-resized SplitView pane stays at its narrowed width across desktop viewport resizes",
+  ).toBeLessThanOrEqual(336);
+});

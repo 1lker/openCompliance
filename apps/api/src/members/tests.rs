@@ -1,0 +1,1817 @@
+use std::path::Path;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::{store, types::NewMember, types::SignInSetup};
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    github_routes::tests::harness::{backend, waiting_for},
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+/// Lock order is decided by scheduling, so each race runs a few times.
+const RACE_ROUNDS: usize = 4;
+
+async fn database() -> PgPool {
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
+}
+
+fn app(pool: &PgPool) -> Router {
+    crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    )
+}
+
+async fn redeem(app: &Router, code: &str) -> String {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    redeem(app, &code).await
+}
+
+async fn call(
+    app: &Router,
+    method: &str,
+    path: &str,
+    cookie: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::COOKIE, cookie)
+        .header(header::ORIGIN, ORIGIN);
+    if body.is_some() {
+        request = request.header(header::CONTENT_TYPE, "application/json");
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            request
+                .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+fn fresh_request_id() -> String {
+    access::random_token().unwrap()
+}
+
+fn binding(workspace: &str, actor: &str) -> Value {
+    binding_as(workspace, actor, &fresh_request_id())
+}
+
+fn binding_as(workspace: &str, actor: &str, request: &str) -> Value {
+    json!({ "workspaceId": workspace, "memberId": actor, "requestId": request })
+}
+
+fn add_body(workspace: &str, actor: &str, member: &str, role: &str) -> Value {
+    add_body_as(workspace, actor, member, role, &fresh_request_id())
+}
+
+fn add_body_as(workspace: &str, actor: &str, member: &str, role: &str, request: &str) -> Value {
+    json!({
+        "workspaceId": workspace, "memberId": actor, "newMemberId": member,
+        "displayName": format!("Person {member}"), "contactEmail": "person@example.test", "role": role,
+        "requestId": request,
+    })
+}
+
+fn role_body(workspace: &str, actor: &str, role: &str) -> Value {
+    role_body_as(workspace, actor, role, &fresh_request_id())
+}
+
+fn role_body_as(workspace: &str, actor: &str, role: &str, request: &str) -> Value {
+    json!({ "workspaceId": workspace, "memberId": actor, "role": role, "requestId": request })
+}
+
+async fn redeem_status(app: &Router, code: &str) -> StatusCode {
+    app.clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+}
+
+async fn event_count(pool: &PgPool, workspace: &str, member: &str, kind: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND member_id = $2 AND kind = $3",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(kind)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn operators_add_change_reissue_and_deactivate_members_from_the_app() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+
+    let (status, added) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "ana", "participant")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    assert_eq!(added["member"]["role"], "participant");
+    assert_eq!(added["member"]["displayName"], "Person ana");
+    let code = added["accessCode"]["code"].as_str().unwrap().to_owned();
+    assert!(added["accessCode"]["expiresAt"].is_string());
+    let participant = redeem(&app, &code).await;
+
+    let (status, reviewer_added) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "rex", "reviewer")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let reviewer = redeem(&app, reviewer_added["accessCode"]["code"].as_str().unwrap()).await;
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "ana", "tester")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    for invalid in [
+        json!({"workspaceId": workspace, "memberId": "owner", "requestId": "invalid-1", "newMemberId": "Bad ID", "displayName": "X", "role": "tester"}),
+        json!({"workspaceId": workspace, "memberId": "owner", "requestId": "invalid-2", "newMemberId": "ok", "displayName": " ", "role": "tester"}),
+        json!({"workspaceId": workspace, "memberId": "owner", "requestId": "invalid-3", "newMemberId": "ok", "displayName": "x".repeat(161), "role": "tester"}),
+        json!({"workspaceId": workspace, "memberId": "owner", "requestId": "invalid-4", "newMemberId": "ok", "displayName": "X", "contactEmail": "no-at-sign", "role": "tester"}),
+        json!({"workspaceId": workspace, "memberId": "owner", "requestId": "invalid-5", "newMemberId": "ok", "displayName": "X", "role": "tester", "oidcSubject": "sub"}),
+        json!({"workspaceId": workspace, "memberId": "owner", "requestId": "Bad Request ID", "newMemberId": "ok", "displayName": "X", "role": "tester"}),
+        json!({"workspaceId": workspace, "memberId": "owner", "newMemberId": "ok", "displayName": "X", "role": "tester"}),
+    ] {
+        assert_eq!(
+            call(&app, "POST", "/api/members", &operator, Some(invalid))
+                .await
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    // Tester becomes operator in place, with no revoke.
+    let tester = sign_in(&pool, &app, &workspace, "tess", Role::Tester).await;
+    let (status, changed) = call(
+        &app,
+        "POST",
+        "/api/members/tess/role",
+        &operator,
+        Some(role_body(&workspace, "owner", "operator")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(changed["member"]["role"], "operator");
+    assert_eq!(
+        call(&app, "GET", "/api/session", &tester, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (actor, previous, role): (Option<String>, Option<Role>, Option<Role>) = sqlx::query_as(
+        "SELECT actor_member_id, previous_role, role FROM access_events
+         WHERE workspace_id = $1 AND member_id = 'tess' AND kind = 'member_role_changed'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(actor.as_deref(), Some("owner"));
+    assert!(previous == Some(Role::Tester) && role == Some(Role::Operator));
+
+    // Reissue replaces the earlier code.
+    let (status, reissued) = call(
+        &app,
+        "POST",
+        "/api/members/rex/access-code",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(
+        reissued["accessCode"]["code"],
+        reviewer_added["accessCode"]["code"]
+    );
+
+    // Deactivation ends the session at once and keeps attribution.
+    let (status, deactivated) = call(
+        &app,
+        "POST",
+        "/api/members/rex/deactivate",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{deactivated}");
+    assert!(deactivated["member"]["role"].is_null());
+    assert!(deactivated["member"]["deactivatedAt"].is_string());
+    assert_eq!(deactivated["member"]["displayName"], "Person rex");
+    assert_eq!(
+        call(&app, "GET", "/api/session", &reviewer, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let attributed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND member_id = 'rex' AND kind = 'signed_in'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(attributed, 1);
+
+    // The directory lists both active and deactivated members; no code is ever listed.
+    let (status, directory) = call(&app, "GET", "/api/members", &operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let ids: Vec<&str> = directory["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["ana", "owner", "rex", "tess"]);
+    assert!(!directory.to_string().contains(&code));
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind IN ('member_added', 'access_issued', 'member_role_changed', 'access_revoked') AND actor_member_id = 'owner'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, 7);
+
+    // The last operator cannot be demoted or removed once tess is gone.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members/tess/deactivate",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    for (path, body) in [
+        (
+            "/api/members/owner/role",
+            role_body(&workspace, "owner", "tester"),
+        ),
+        (
+            "/api/members/owner/deactivate",
+            binding(&workspace, "owner"),
+        ),
+    ] {
+        assert_eq!(
+            call(&app, "POST", path, &operator, Some(body)).await,
+            (StatusCode::CONFLICT, json!({"error": "last_operator"}))
+        );
+    }
+
+    // Other roles get 403 with no member data; other workspaces are unreachable.
+    let other_workspace = access::random_token().unwrap();
+    let foreign = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator).await;
+    let tester = sign_in(&pool, &app, &workspace, "tina", Role::Tester).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "rita", Role::Reviewer).await;
+    for cookie in [&participant, &tester, &reviewer] {
+        for (method, path, body) in [
+            ("GET", "/api/members", None),
+            (
+                "POST",
+                "/api/members",
+                Some(add_body(&workspace, "ana", "eve", "operator")),
+            ),
+            (
+                "POST",
+                "/api/members/ana/role",
+                Some(role_body(&workspace, "ana", "operator")),
+            ),
+            (
+                "POST",
+                "/api/members/ana/access-code",
+                Some(binding(&workspace, "ana")),
+            ),
+            (
+                "POST",
+                "/api/members/owner/deactivate",
+                Some(binding(&workspace, "ana")),
+            ),
+        ] {
+            assert_eq!(
+                call(&app, method, path, cookie, body).await,
+                (StatusCode::FORBIDDEN, json!({"error": "role_not_allowed"})),
+                "{path}"
+            );
+        }
+    }
+    let (_, foreign_directory) = call(&app, "GET", "/api/members", &foreign, None).await;
+    assert_eq!(foreign_directory["members"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/members/ana/deactivate",
+            &foreign,
+            Some(binding(&other_workspace, "owner"))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            "/api/members/ana/deactivate",
+            &foreign,
+            Some(binding(&workspace, "owner"))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "GET", "/api/session", &participant, None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+}
+
+async fn operator_count(pool: &PgPool, workspace: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM workspace_members WHERE workspace_id = $1 AND role = 'operator'",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn assert_one_winner(
+    first: (StatusCode, Value),
+    second: (StatusCode, Value),
+    refusal: (StatusCode, Value),
+) {
+    let outcomes = [first, second];
+    assert!(
+        outcomes.iter().all(|(status, _)| !status.is_server_error()),
+        "{outcomes:?}"
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|(status, _)| *status == StatusCode::OK)
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|outcome| **outcome == refusal)
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+}
+
+/// Each operator removes their own operator access at the same moment. Both sessions stay
+/// valid until the workspace lock is released, so the loser reaches the last-operator check.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn concurrent_self_removals_keep_one_operator() {
+    let pool = database().await;
+    let app = app(&pool);
+    for removal in 0..RACE_ROUNDS {
+        let workspace = access::random_token().unwrap();
+        let first = sign_in(&pool, &app, &workspace, "first", Role::Operator).await;
+        let second = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
+        let demote_first = call(
+            &app,
+            "POST",
+            "/api/members/first/role",
+            &first,
+            Some(role_body(&workspace, "first", "tester")),
+        );
+        let leave_second = call(
+            &app,
+            "POST",
+            "/api/members/second/deactivate",
+            &second,
+            Some(binding(&workspace, "second")),
+        );
+        let (a, b) = tokio::join!(demote_first, leave_second);
+        assert_one_winner(
+            a,
+            b,
+            (StatusCode::CONFLICT, json!({"error": "last_operator"})),
+        );
+        assert_eq!(
+            operator_count(&pool, &workspace).await,
+            1,
+            "round {removal}"
+        );
+    }
+}
+
+/// Each operator removes the other. Whoever takes the workspace lock second has already lost
+/// their session, so the refusal is a sign-in refusal, never a server error or a second win.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn concurrent_removals_of_each_other_keep_one_operator() {
+    let pool = database().await;
+    let app = app(&pool);
+    for removal in 0..RACE_ROUNDS {
+        let workspace = access::random_token().unwrap();
+        let first = sign_in(&pool, &app, &workspace, "first", Role::Operator).await;
+        let second = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
+        let demote_second = call(
+            &app,
+            "POST",
+            "/api/members/second/role",
+            &first,
+            Some(role_body(&workspace, "first", "tester")),
+        );
+        let deactivate_first = call(
+            &app,
+            "POST",
+            "/api/members/first/deactivate",
+            &second,
+            Some(binding(&workspace, "second")),
+        );
+        let (a, b) = tokio::join!(demote_second, deactivate_first);
+        assert_one_winner(
+            a,
+            b,
+            (
+                StatusCode::UNAUTHORIZED,
+                json!({"error": "sign_in_required"}),
+            ),
+        );
+        assert_eq!(
+            operator_count(&pool, &workspace).await,
+            1,
+            "round {removal}"
+        );
+    }
+}
+
+/// A role change commits while the member's own request waits for their membership row. The
+/// change ended the member's sessions in the same commit, so the request is refused for its
+/// session, never admitted or refused under the new role.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_member_whose_role_changes_mid_request_must_sign_in_again() {
+    let pool = database().await;
+    let app = app(&pool);
+    for (method, path, write) in [
+        ("POST", "/api/members/first/deactivate", true),
+        ("GET", "/api/session", false),
+    ] {
+        let workspace = access::random_token().unwrap();
+        sign_in(&pool, &app, &workspace, "first", Role::Operator).await;
+        let second = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
+
+        let mut demotion = pool.begin().await.unwrap();
+        let demotion_pid = backend(&mut demotion).await;
+        store::change_role(
+            &mut demotion,
+            &workspace,
+            "second",
+            Role::Tester,
+            &[],
+            "first",
+        )
+        .await
+        .unwrap();
+        let request = tokio::spawn({
+            let (app, body) = (app.clone(), write.then(|| binding(&workspace, "second")));
+            async move { call(&app, method, path, &second, body).await }
+        });
+        assert!(
+            waiting_for(&pool, demotion_pid, &request).await.is_some(),
+            "{method} {path} did not wait for the role change"
+        );
+        demotion.commit().await.unwrap();
+
+        assert_eq!(
+            request.await.unwrap(),
+            (
+                StatusCode::UNAUTHORIZED,
+                json!({"error": "sign_in_required"})
+            ),
+            "{method} {path}"
+        );
+        assert_eq!(operator_count(&pool, &workspace).await, 1);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_repeated_add_returns_the_member_and_replaces_an_unused_code() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let request = add_body_as(&workspace, "owner", "ana", "participant", "add-ana");
+
+    let (status, added) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(request.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let first_code = added["accessCode"]["code"].as_str().unwrap().to_owned();
+
+    // The response was lost: the same request returns the member with a new code in place
+    // of the unused one.
+    let (status, replay) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(request.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["member"]["memberId"], "ana");
+    assert_eq!(replay["member"]["role"], "participant");
+    let second_code = replay["accessCode"]["code"].as_str().unwrap().to_owned();
+    assert_ne!(second_code, first_code);
+    assert_eq!(
+        redeem_status(&app, &first_code).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "ana", "member_added").await,
+        1
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "ana", "access_issued").await,
+        2
+    );
+
+    // Once the code was used there is nothing left to return.
+    redeem(&app, &second_code).await;
+    let (status, used) = call(&app, "POST", "/api/members", &operator, Some(request)).await;
+    assert_eq!(status, StatusCode::OK, "{used}");
+    assert_eq!(used["member"]["memberId"], "ana");
+    assert!(used["accessCode"].is_null());
+    assert_eq!(
+        event_count(&pool, &workspace, "ana", "access_issued").await,
+        2
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "ana", "member_added").await,
+        1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "ana", Role::Participant).await;
+    sign_in(&pool, &app, &workspace, "rex", Role::Tester).await;
+
+    let reissue = binding_as(&workspace, "owner", "reissue-ana");
+    let path = "/api/members/ana/access-code";
+    let (status, issued) = call(&app, "POST", path, &operator, Some(reissue.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let first_code = issued["accessCode"]["code"].as_str().unwrap().to_owned();
+    let (status, replay) = call(&app, "POST", path, &operator, Some(reissue.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    let second_code = replay["accessCode"]["code"].as_str().unwrap().to_owned();
+    assert_ne!(second_code, first_code);
+    assert_eq!(
+        redeem_status(&app, &first_code).await,
+        StatusCode::UNAUTHORIZED
+    );
+    redeem(&app, &second_code).await;
+    let (status, used) = call(&app, "POST", path, &operator, Some(reissue)).await;
+    assert_eq!(status, StatusCode::OK, "{used}");
+    assert_eq!(used["member"]["memberId"], "ana");
+    assert!(used["accessCode"].is_null());
+
+    let promote = role_body_as(&workspace, "owner", "reviewer", "role-rex");
+    let path = "/api/members/rex/role";
+    for _ in 0..2 {
+        let (status, changed) = call(&app, "POST", path, &operator, Some(promote.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{changed}");
+        assert_eq!(changed["member"]["role"], "reviewer");
+        assert!(changed["accessCode"].is_null());
+    }
+    assert_eq!(
+        event_count(&pool, &workspace, "rex", "member_role_changed").await,
+        1
+    );
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            path,
+            &operator,
+            Some(role_body(&workspace, "owner", "reviewer"))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error": "role_unchanged"}))
+    );
+
+    let removal = binding_as(&workspace, "owner", "deactivate-rex");
+    let path = "/api/members/rex/deactivate";
+    for _ in 0..2 {
+        let (status, removed) = call(&app, "POST", path, &operator, Some(removal.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{removed}");
+        assert_eq!(removed["member"]["memberId"], "rex");
+        assert!(removed["member"]["role"].is_null());
+        assert!(removed["member"]["deactivatedAt"].is_string());
+    }
+    assert_eq!(
+        event_count(&pool, &workspace, "rex", "access_revoked").await,
+        1
+    );
+    assert_eq!(
+        call(
+            &app,
+            "POST",
+            path,
+            &operator,
+            Some(binding(&workspace, "owner"))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_request_id_for_a_different_request_is_refused() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let other = sign_in(&pool, &app, &workspace, "second", Role::Operator).await;
+    let reused = (StatusCode::CONFLICT, json!({"error": "request_id_reused"}));
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body_as(
+            &workspace,
+            "owner",
+            "ana",
+            "participant",
+            "shared",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Another role, another person, another action: none may reuse the saved request ID.
+    for (path, body) in [
+        (
+            "/api/members",
+            add_body_as(&workspace, "owner", "ana", "tester", "shared"),
+        ),
+        (
+            "/api/members",
+            add_body_as(&workspace, "owner", "bob", "participant", "shared"),
+        ),
+        (
+            "/api/members/ana/role",
+            role_body_as(&workspace, "owner", "tester", "shared"),
+        ),
+        (
+            "/api/members/ana/access-code",
+            binding_as(&workspace, "owner", "shared"),
+        ),
+        (
+            "/api/members/ana/deactivate",
+            binding_as(&workspace, "owner", "shared"),
+        ),
+    ] {
+        assert_eq!(
+            call(&app, "POST", path, &operator, Some(body)).await,
+            reused,
+            "{path}"
+        );
+    }
+    let (role, active): (Role, bool) = sqlx::query_as(
+        "SELECT role, true FROM workspace_members WHERE workspace_id = $1 AND member_id = 'ana'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(role == Role::Participant && active);
+    let bob: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM workspace_members WHERE workspace_id = $1 AND member_id = 'bob'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(bob, 0);
+    assert_eq!(
+        event_count(&pool, &workspace, "ana", "member_role_changed").await,
+        0
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "ana", "access_revoked").await,
+        0
+    );
+
+    // Request IDs belong to the operator who sent them.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &other,
+        Some(add_body_as(&workspace, "second", "kim", "tester", "shared")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A request that failed saved nothing, so its ID is free for another request.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body_as(
+            &workspace,
+            "owner",
+            "ana",
+            "participant",
+            "retry",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body_as(
+            &workspace,
+            "owner",
+            "cleo",
+            "participant",
+            "retry",
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn identity_mode_adds_a_member_with_a_linked_identity() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    crate::members::codes::issue_code(&pool, &workspace, "owner", Role::Operator, None)
+        .await
+        .unwrap();
+    let issuer = "https://issuer.example.test";
+    let mut tx = pool.begin().await.unwrap();
+    let input = NewMember {
+        workspace_id: workspace.clone(),
+        member_id: "ida".into(),
+        display_name: "Ida".into(),
+        contact_email: None,
+        role: Role::Reviewer,
+        presets: Vec::new(),
+    };
+    let code = store::add(
+        &mut tx,
+        &input,
+        "owner",
+        SignInSetup::Identity {
+            issuer,
+            subject: "subject-1",
+        },
+    )
+    .await
+    .unwrap();
+    assert!(code.is_none());
+    tx.commit().await.unwrap();
+    let linked: String = sqlx::query_scalar(
+        "SELECT member_id FROM oidc_identities WHERE workspace_id = $1 AND issuer = $2 AND subject = 'subject-1'",
+    )
+    .bind(&workspace)
+    .bind(issuer)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(linked, "ida");
+    let mut tx = pool.begin().await.unwrap();
+    let duplicate = NewMember {
+        member_id: "other".into(),
+        ..input
+    };
+    assert!(
+        store::add(
+            &mut tx,
+            &duplicate,
+            "owner",
+            SignInSetup::Identity {
+                issuer,
+                subject: "subject-1"
+            }
+        )
+        .await
+        .is_err()
+    );
+}
+
+/// A member signs in with a new code while an operator changes their role, and the member
+/// still has an expired session that the sign-in removes. The role change has locked the
+/// membership when the sign-in arrives, so the sign-in must not hold any of the member's
+/// sessions while it waits for that lock.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_sign_in_during_a_role_change_of_the_same_member_completes_after_it() {
+    let pool = database().await;
+    let app = app(&pool);
+    for round in 0..RACE_ROUNDS {
+        let workspace = access::random_token().unwrap();
+        crate::members::codes::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
+        let code =
+            crate::members::codes::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
+                .await
+                .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
+             VALUES ($1, $2, 'diego', statement_timestamp() - interval '1 minute')",
+        )
+        .bind(
+            access::digest_token(&access::random_token().unwrap())
+                .unwrap()
+                .as_slice(),
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let mut role_change = pool.begin().await.unwrap();
+        let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *role_change)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT 1 FROM workspace_members
+             WHERE workspace_id = $1 AND member_id = 'diego' FOR UPDATE",
+        )
+        .bind(&workspace)
+        .execute(&mut *role_change)
+        .await
+        .unwrap();
+        let signing_in = tokio::spawn({
+            let app = app.clone();
+            async move { redeem(&app, &code).await }
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let blocked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                     WHERE wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid)))",
+                )
+                .bind(holder)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if blocked {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the sign-in should wait for the role change");
+        store::change_role(
+            &mut role_change,
+            &workspace,
+            "diego",
+            Role::Tester,
+            &[],
+            "operator",
+        )
+        .await
+        .unwrap();
+        role_change.commit().await.unwrap();
+
+        let session = signing_in.await.unwrap();
+        let (status, member) = call(&app, "GET", "/api/session", &session, None).await;
+        assert_eq!(status, StatusCode::OK, "round {round}");
+        assert_eq!(member["role"], "tester", "round {round}");
+    }
+}
+
+/// Signing in again from a browser whose session has expired ends that session with its own
+/// record, as it does for a session that is still valid.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn signing_in_over_an_expired_session_records_that_it_ended() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let expired = sign_in(&pool, &app, &workspace, "diego", Role::Reviewer).await;
+    sqlx::query(
+        "UPDATE sessions SET expires_at = statement_timestamp() - interval '1 minute'
+         WHERE workspace_id = $1 AND member_id = 'diego'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let code = crate::members::codes::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
+        .await
+        .unwrap();
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &expired)
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        event_count(&pool, &workspace, "diego", "signed_out").await,
+        1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn adding_a_member_without_an_id_derives_valid_ids_resolves_clashes_and_replays() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+
+    // 1. Omitting newMemberId derives the ID from the contact email's local part.
+    let (status, first_ada) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Ada Lovelace",
+            "contactEmail": "Ada.Lovelace+ops@example.test",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first_ada}");
+    assert_eq!(first_ada["member"]["memberId"], "ada-lovelace-ops");
+
+    // 2. A second add with the same email local part gets the next free numeric suffix.
+    let (status, second_ada) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Ada Two",
+            "contactEmail": "Ada.Lovelace+ops@example.test",
+            "role": "tester",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second_ada}");
+    assert_eq!(second_ada["member"]["memberId"], "ada-lovelace-ops-2");
+
+    // 3. Without a contact email, the ID derives from the display name, and concurrent adds
+    //    with the same display name never collide.
+    let (status, first_maya) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Maya Patel",
+            "role": "operator",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first_maya}");
+    assert_eq!(first_maya["member"]["memberId"], "maya-patel");
+
+    let (r1, r2) = tokio::join!(
+        call(
+            &app,
+            "POST",
+            "/api/members",
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "owner",
+                "displayName": "Maya Patel",
+                "role": "tester",
+                "requestId": fresh_request_id(),
+            })),
+        ),
+        call(
+            &app,
+            "POST",
+            "/api/members",
+            &operator,
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "owner",
+                "displayName": "Maya Patel",
+                "role": "tester",
+                "requestId": fresh_request_id(),
+            })),
+        ),
+    );
+    assert_eq!(r1.0, StatusCode::OK, "{}", r1.1);
+    assert_eq!(r2.0, StatusCode::OK, "{}", r2.1);
+    let mut concurrent_ids = vec![
+        r1.1["member"]["memberId"].as_str().unwrap().to_owned(),
+        r2.1["member"]["memberId"].as_str().unwrap().to_owned(),
+    ];
+    concurrent_ids.sort();
+    assert_eq!(concurrent_ids, vec!["maya-patel-2", "maya-patel-3"]);
+
+    // 4. Deactivating maya-patel keeps its historical profile ID reserved against generated IDs.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members/maya-patel/deactivate",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, fourth_maya) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "Maya Patel",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fourth_maya}");
+    assert_eq!(fourth_maya["member"]["memberId"], "maya-patel-4");
+
+    // 5. Emoji-only display names still get deterministic valid IDs, and over-long names stay
+    //    within the 64-byte identifier limit including suffixes.
+    let (status, emoji_one) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "🚀🎉",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{emoji_one}");
+    let emoji_id_one = emoji_one["member"]["memberId"].as_str().unwrap();
+    assert!(crate::valid_id(emoji_id_one), "{emoji_id_one}");
+    assert_eq!(emoji_id_one, "member");
+
+    let (status, emoji_two) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": "✨",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{emoji_two}");
+    assert_eq!(emoji_two["member"]["memberId"], "member-2");
+
+    let long_name = "a".repeat(80);
+    let (status, long_one) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": long_name,
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{long_one}");
+    let long_id_one = long_one["member"]["memberId"].as_str().unwrap();
+    assert!(crate::valid_id(long_id_one), "{long_id_one}");
+    assert_eq!(long_id_one.len(), crate::limits::ID_MAX);
+
+    let (status, long_two) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "displayName": long_name,
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{long_two}");
+    let long_id_two = long_two["member"]["memberId"].as_str().unwrap();
+    assert!(crate::valid_id(long_id_two), "{long_id_two}");
+    assert!(long_id_two.ends_with("-2"), "{long_id_two}");
+
+    // 6. Explicit newMemberId is still honoured, invalid empty strings are refused, and clashes
+    //    on explicit IDs still return 409 member_exists.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "newMemberId": "",
+            "displayName": "Empty ID",
+            "role": "participant",
+            "requestId": fresh_request_id(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, explicit) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "custom_id-1", "reviewer")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{explicit}");
+    assert_eq!(explicit["member"]["memberId"], "custom_id-1");
+
+    let clash = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "custom_id-1", "tester")),
+    )
+    .await;
+    assert_eq!(
+        clash,
+        (StatusCode::CONFLICT, json!({ "error": "member_exists" }))
+    );
+
+    // 7. Replaying a generated-ID add with the same requestId returns the same member ID;
+    //    changing the payload or supplying an explicit ID with that requestId returns 409.
+    let replay_req_id = fresh_request_id();
+    let replay_body = json!({
+        "workspaceId": workspace,
+        "memberId": "owner",
+        "displayName": "Replay Person",
+        "contactEmail": "replay@example.test",
+        "role": "participant",
+        "requestId": replay_req_id,
+    });
+    let (status, initial) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(replay_body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{initial}");
+    assert_eq!(initial["member"]["memberId"], "replay");
+
+    let (status, replayed) = call(&app, "POST", "/api/members", &operator, Some(replay_body)).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["member"]["memberId"], "replay");
+    assert_ne!(
+        replayed["accessCode"]["code"],
+        initial["accessCode"]["code"]
+    );
+    assert_eq!(
+        event_count(&pool, &workspace, "replay", "member_added").await,
+        1
+    );
+
+    let mismatched = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "owner",
+            "newMemberId": "replay",
+            "displayName": "Replay Person",
+            "contactEmail": "replay@example.test",
+            "role": "participant",
+            "requestId": replay_req_id,
+        })),
+    )
+    .await;
+    assert_eq!(
+        mismatched,
+        (
+            StatusCode::CONFLICT,
+            json!({ "error": "request_id_reused" })
+        )
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn listing_members_searches_display_name_and_email_across_pages_ignoring_case() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    store::lock_workspace(&mut tx, &workspace).await.unwrap();
+    for index in 1..=30 {
+        store::add(
+            &mut tx,
+            &NewMember {
+                workspace_id: workspace.clone(),
+                member_id: format!("a-{index:02}"),
+                display_name: format!("Alpha Member {index:02}"),
+                contact_email: Some(format!("alpha{index:02}@example.test")),
+                role: Role::Participant,
+                presets: vec![],
+            },
+            "owner",
+            SignInSetup::AccessCode,
+        )
+        .await
+        .unwrap();
+    }
+    for (member_id, display_name, contact_email) in [
+        ("z-alpha-extra", "Alpha Extra", Some("extra@example.test")),
+        ("z-literal", "100% Ready", Some("literal_user@example.test")),
+        ("z-mail", "Other Person", Some("Target-Mail@Example.Test")),
+        ("z-zoe", "Zoe Zimmerman", Some("zoe@example.test")),
+    ] {
+        store::add(
+            &mut tx,
+            &NewMember {
+                workspace_id: workspace.clone(),
+                member_id: member_id.to_owned(),
+                display_name: display_name.to_owned(),
+                contact_email: contact_email.map(str::to_owned),
+                role: Role::Participant,
+                presets: vec![],
+            },
+            "owner",
+            SignInSetup::AccessCode,
+        )
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    // Unfiltered page 1 returns the first 30 IDs; z-zoe and z-mail sit beyond page 1.
+    let (status, first_page) = call(&app, "GET", "/api/members", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{first_page}");
+    let first_ids: Vec<&str> = first_page["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(first_ids.len(), 30);
+    assert_eq!(first_page["nextAfter"], "a-30");
+    assert!(!first_ids.contains(&"z-zoe"));
+    assert!(!first_ids.contains(&"z-mail"));
+
+    // Whitespace-only search behaves like no filter.
+    let (status, blank_search) =
+        call(&app, "GET", "/api/members?search=%20%20", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{blank_search}");
+    assert_eq!(blank_search["members"].as_array().unwrap().len(), 30);
+    assert_eq!(blank_search["nextAfter"], "a-30");
+
+    // Trimmed, case-insensitive display-name search finds a member past page 1.
+    let (status, by_name) = call(
+        &app,
+        "GET",
+        "/api/members?search=%20ZIMMERMAN%20",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_name}");
+    let name_ids: Vec<&str> = by_name["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(name_ids, ["z-zoe"]);
+    assert!(by_name["nextAfter"].is_null());
+
+    // Case-insensitive contact-email search finds a member past page 1.
+    let (status, by_email) = call(
+        &app,
+        "GET",
+        "/api/members?search=target-mail%40example",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{by_email}");
+    let email_ids: Vec<&str> = by_email["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(email_ids, ["z-mail"]);
+    assert!(by_email["nextAfter"].is_null());
+
+    // Paging with `after` works inside search results.
+    let (status, alpha_page_1) =
+        call(&app, "GET", "/api/members?search=ALPHA", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{alpha_page_1}");
+    assert_eq!(alpha_page_1["members"].as_array().unwrap().len(), 30);
+    assert_eq!(alpha_page_1["nextAfter"], "a-30");
+
+    let (status, alpha_page_2) = call(
+        &app,
+        "GET",
+        "/api/members?search=ALPHA&after=a-30",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{alpha_page_2}");
+    let alpha_page_2_ids: Vec<&str> = alpha_page_2["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["memberId"].as_str().unwrap())
+        .collect();
+    assert_eq!(alpha_page_2_ids, ["z-alpha-extra"]);
+    assert!(alpha_page_2["nextAfter"].is_null());
+
+    // Cross-workspace isolation holds under `?search=`.
+    let other_workspace = access::random_token().unwrap();
+    let foreign = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator).await;
+    for term in ["ZIMMERMAN", "ALPHA"] {
+        let path = format!("/api/members?search={term}");
+        let (status, foreign_search) = call(&app, "GET", &path, &foreign, None).await;
+        assert_eq!(status, StatusCode::OK, "{term}: {foreign_search}");
+        assert_eq!(
+            foreign_search["members"].as_array().unwrap().len(),
+            0,
+            "{term}"
+        );
+        assert!(foreign_search["nextAfter"].is_null(), "{term}");
+    }
+
+    // Raw member IDs never match when absent from display name and contact email.
+    for raw_id in ["z-mail", "a-01"] {
+        let path = format!("/api/members?search={raw_id}");
+        let (status, by_id) = call(&app, "GET", &path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{raw_id}: {by_id}");
+        assert_eq!(by_id["members"].as_array().unwrap().len(), 0, "{raw_id}");
+        assert!(by_id["nextAfter"].is_null(), "{raw_id}");
+    }
+
+    // `%` and `_` are matched literally, never as SQL LIKE wildcards.
+    for (encoded, expected) in [
+        ("%25", vec!["z-literal"]),
+        ("_", vec!["z-literal"]),
+        ("%25_", vec![]),
+    ] {
+        let path = format!("/api/members?search={encoded}");
+        let (status, literal) = call(&app, "GET", &path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{encoded}: {literal}");
+        let ids: Vec<&str> = literal["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["memberId"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, expected, "{encoded}");
+        assert!(literal["nextAfter"].is_null(), "{encoded}");
+    }
+
+    // NUL bytes and trimmed searches longer than EMAIL_MAX are rejected with 400 invalid_request;
+    // a trimmed search right at EMAIL_MAX is accepted.
+    for invalid_path in [
+        "/api/members?search=a%00b".to_owned(),
+        "/api/members?search=%00".to_owned(),
+        format!(
+            "/api/members?search={}",
+            "a".repeat(crate::limits::EMAIL_MAX + 1)
+        ),
+    ] {
+        assert_eq!(
+            call(&app, "GET", &invalid_path, &operator, None).await,
+            (
+                StatusCode::BAD_REQUEST,
+                json!({ "error": "invalid_request" })
+            ),
+            "{invalid_path}"
+        );
+    }
+    let at_limit_path = format!(
+        "/api/members?search=%20{}%20",
+        "a".repeat(crate::limits::EMAIL_MAX)
+    );
+    let (status, at_limit) = call(&app, "GET", &at_limit_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{at_limit}");
+    assert_eq!(at_limit["members"].as_array().unwrap().len(), 0);
+    assert!(at_limit["nextAfter"].is_null());
+}
+
+/// Seconds from now until a code's `expiresAt`.
+fn seconds_left(code: &Value) -> i64 {
+    let expires_at =
+        chrono::DateTime::parse_from_rfc3339(code["expiresAt"].as_str().unwrap()).unwrap();
+    (expires_at.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_seconds()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_invitation_lasts_a_week_until_the_member_first_signs_in() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let week = i64::from(store::INVITATION_CODE_MINUTES) * 60;
+    let quarter_hour = i64::from(store::SIGN_IN_CODE_MINUTES) * 60;
+
+    let (status, added) = call(
+        &app,
+        "POST",
+        "/api/members",
+        &operator,
+        Some(add_body(&workspace, "owner", "ines", "participant")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let left = seconds_left(&added["accessCode"]);
+    assert!(left > week - 120 && left <= week, "{left}");
+
+    // A new code before the first sign-in is still an invitation.
+    let (status, reissued) = call(
+        &app,
+        "POST",
+        "/api/members/ines/access-code",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reissued}");
+    let left = seconds_left(&reissued["accessCode"]);
+    assert!(left > week - 120 && left <= week, "{left}");
+    assert_eq!(
+        redeem_status(&app, added["accessCode"]["code"].as_str().unwrap()).await,
+        StatusCode::UNAUTHORIZED,
+        "the reissued invitation replaces the first"
+    );
+    redeem(&app, reissued["accessCode"]["code"].as_str().unwrap()).await;
+
+    // Once the member has signed in, a new code is a short sign-in code.
+    let (status, sign_in_code) = call(
+        &app,
+        "POST",
+        "/api/members/ines/access-code",
+        &operator,
+        Some(binding(&workspace, "owner")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sign_in_code}");
+    let left = seconds_left(&sign_in_code["accessCode"]);
+    assert!(left > quarter_hour - 120 && left <= quarter_hour, "{left}");
+
+    // The command on the deployment host always prints a short code.
+    let mut tx = pool.begin().await.unwrap();
+    let command_code = store::issue_code(
+        &mut tx,
+        &workspace,
+        "owner",
+        None,
+        None,
+        store::CodeLifetime::SignIn,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let left = (command_code.expires_at - chrono::Utc::now()).num_seconds();
+    assert!(left > quarter_hour - 120 && left <= quarter_hour, "{left}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn identity_mode_invites_a_member_without_a_subject_and_never_one_already_linked() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    crate::members::codes::issue_code(&pool, &workspace, "owner", Role::Operator, None)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let input = NewMember {
+        workspace_id: workspace.clone(),
+        member_id: "noor".into(),
+        display_name: "Noor".into(),
+        contact_email: Some("noor@example.test".into()),
+        role: Role::Reviewer,
+        presets: Vec::new(),
+    };
+    let invitation = store::add(&mut tx, &input, "owner", SignInSetup::IdentityInvitation)
+        .await
+        .unwrap()
+        .expect("an invitation code");
+    tx.commit().await.unwrap();
+    let left = (invitation.expires_at - chrono::Utc::now()).num_seconds();
+    let week = i64::from(store::INVITATION_CODE_MINUTES) * 60;
+    assert!(left > week - 120 && left <= week, "{left}");
+
+    let mut tx = pool.begin().await.unwrap();
+    let row = store::row(&mut tx, &workspace, "noor").await.unwrap();
+    let row = serde_json::to_value(&row).unwrap();
+    assert!(
+        row["codeExpiresAt"].is_string(),
+        "the directory shows the pending invitation: {row}"
+    );
+    // A new invitation replaces the first.
+    let second = store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner")
+        .await
+        .unwrap();
+    assert_ne!(second.code, invitation.code);
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM identity_invitations WHERE workspace_id = $1 AND member_id = 'noor'",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(stored, 1);
+    store::link_identity(
+        &mut tx,
+        &workspace,
+        "noor",
+        "https://issuer.example.test",
+        "s-noor",
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM identity_invitations WHERE workspace_id = $1 AND member_id = 'noor'",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(pending, 0, "a linked member keeps no invitation");
+    assert!(matches!(
+        store::issue_identity_invitation(&mut tx, &workspace, "noor", "owner").await,
+        Err(super::types::MemberError::IdentityTaken)
+    ));
+
+    // The first sign-in is kept on the membership, so a later code is a short sign-in code
+    // even after evidence retention removes the access events.
+    assert!(matches!(
+        store::CodeLifetime::for_member(&mut tx, &workspace, "noor")
+            .await
+            .unwrap(),
+        store::CodeLifetime::Invitation
+    ));
+    crate::access::event(&mut tx, &workspace, "noor", "signed_in", None)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1 AND member_id = 'noor'")
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(matches!(
+        store::CodeLifetime::for_member(&mut tx, &workspace, "noor")
+            .await
+            .unwrap(),
+        store::CodeLifetime::SignIn
+    ));
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_setup_link_creates_the_first_administrator_once() {
+    let base_url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &base_url,
+        "oc_setup",
+        |pool| async move {
+            open_compliance_migrations::MIGRATOR
+                .run(&pool)
+                .await
+                .unwrap();
+            let app = app(&pool);
+            let needed =
+                |app: Router| async move { call(&app, "GET", "/api/setup", "", None).await };
+            let (status, state) = needed(app.clone()).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(state["needed"], true);
+
+            let link = crate::first_setup::new_link(&pool, ORIGIN)
+                .await
+                .unwrap()
+                .unwrap();
+            let (prefix, code) = link.split_once("#setup=").unwrap();
+            assert_eq!(prefix, format!("{ORIGIN}/"));
+            let body = |code: &str| {
+                json!({
+                    "setupCode": code,
+                    "workspaceName": "Acme",
+                    "displayName": "Ada Admin",
+                    "contactEmail": "ada@example.com",
+                })
+            };
+
+            let wrong = access::random_token().unwrap();
+            let (status, _) = call(&app, "POST", "/api/setup", "", Some(body(&wrong))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+
+            let (status, created) = call(&app, "POST", "/api/setup", "", Some(body(code))).await;
+            assert_eq!(status, StatusCode::OK, "{created}");
+            assert_eq!(created["signInMethod"], "accessCode");
+            let cookie = redeem(&app, created["invitationCode"].as_str().unwrap()).await;
+            assert_eq!(
+                call(&app, "GET", "/api/session", &cookie, None).await.0,
+                StatusCode::OK
+            );
+            let (role, presets, name): (String, Vec<String>, Option<String>) = sqlx::query_as(
+                "SELECT m.role::text, m.presets::text[], w.display_name
+                   FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+                  WHERE m.workspace_id = 'default'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(role, "operator");
+            assert_eq!(presets, ["administrator", "compliance_manager"]);
+            assert_eq!(name.as_deref(), Some("Acme"));
+
+            // The link worked once, and no new one is issued while an administrator exists.
+            let (status, _) = call(&app, "POST", "/api/setup", "", Some(body(code))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            assert_eq!(needed(app.clone()).await.1["needed"], false);
+            assert!(
+                crate::first_setup::new_link(&pool, ORIGIN)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            let tokens = || async {
+                sqlx::query_scalar::<_, i64>("SELECT count(*) FROM first_setup_token")
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+            };
+            let stale = || async {
+                sqlx::query("INSERT INTO first_setup_token (digest) VALUES ($1)")
+                    .bind(
+                        access::digest_token(&access::random_token().unwrap())
+                            .unwrap()
+                            .as_slice(),
+                    )
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            };
+            // A link left from before an administrator existed ends at the next start, and when
+            // an administrator is made any other way.
+            stale().await;
+            crate::first_setup::new_link(&pool, ORIGIN).await.unwrap();
+            assert_eq!(tokens().await, 0);
+            stale().await;
+            sqlx::query(
+                "UPDATE workspace_members SET role = 'operator' WHERE workspace_id = 'default'",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+            assert_eq!(tokens().await, 0);
+        },
+    )
+    .await;
+}

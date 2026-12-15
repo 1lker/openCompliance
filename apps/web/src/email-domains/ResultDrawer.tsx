@@ -1,0 +1,66 @@
+import { Text } from "@astryxdesign/core/Text";
+import { DateText } from "../ui/DateText";
+import { ContentStack, MachineText, TightStack } from "../ui/layout";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import type { EmailDomainResult } from "./transport";
+
+/** True when an observation detail is a raw DNS record value rather than plain-English prose. */
+function isDnsRecordValue(detail: string): boolean {
+  const trimmed = detail.trim();
+  return /^(?:v=(?:spf1|DMARC1|DKIM1|STSv1|TLSRPTv1)\b|k=rsa\b|p=[A-Za-z0-9+/=]|[\w-]+=[A-Za-z0-9+/=.-]+;)/i.test(trimmed);
+}
+
+/** One result with the records it was decided from, as read, and how to fix it when failing. */
+export default function ResultDrawer({ domain, result, onClose }: {
+  domain: string | undefined;
+  result: EmailDomainResult | undefined;
+  onClose: () => void;
+}) {
+  const needsFix = result?.outcome === "failed" || result?.outcome === "insufficient_evidence";
+  return (
+    <InfoDrawer isOpen={result !== undefined} title={result?.title ?? ""} subtitle={domain} onClose={onClose}>
+      {result && (
+        <>
+          <ContentStack>
+            <Text color="secondary">{result.statement}</Text>
+            <TightStack>
+              <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />
+              <Text>{result.description}</Text>
+              <Text type="supporting" color="secondary">Checked <DateText value={result.checkedAt} withTime /></Text>
+            </TightStack>
+            {result.outcome === "insufficient_evidence" && (
+              <Text as="p" color="secondary">
+                This is not a pass. A lookup failed or timed out, or the records could not be decided until a later run reads every record.
+              </Text>
+            )}
+          </ContentStack>
+          <PeekBlock title="Records as read">
+            <ContentStack>
+              {result.observations.map((observation, index) => (
+                <TightStack key={`${index}:${observation.source}`}>
+                  <Text weight="semibold">{observation.label}</Text>
+                  {isDnsRecordValue(observation.detail) ? (
+                    <MachineText as="p">{observation.detail}</MachineText>
+                  ) : (
+                    <Text as="p">{observation.detail}</Text>
+                  )}
+                  <Text type="supporting" color="secondary">{observation.source}</Text>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    <DateText value={observation.observedAt} withTime />
+                  </Text>
+                </TightStack>
+              ))}
+            </ContentStack>
+          </PeekBlock>
+          {needsFix && (
+            <PeekBlock title="How to fix">
+              <Text>{result.howToFix}</Text>
+            </PeekBlock>
+          )}
+        </>
+      )}
+    </InfoDrawer>
+  );
+}

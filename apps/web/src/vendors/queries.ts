@@ -1,0 +1,77 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { WorkspaceAccess } from "../api";
+import { sessionScopeKey } from "../shared/access";
+import {
+  encodeReviewQuestionAnswers,
+  loadVendorQuestionnaireDraft,
+  loadVendorReviewQuestions,
+  readVendorCatalog,
+  type VendorQuestionnaireDraftResponse,
+  type VendorReviewQuestionsResponse,
+} from "./transport";
+
+/** Query keys of the vendor register, all scoped to the signed-in session. */
+export const vendorKeys = {
+  all: (access: WorkspaceAccess) => ["vendors", ...sessionScopeKey(access)] as const,
+  catalog: (access: WorkspaceAccess) => [...vendorKeys.all(access), "catalog"] as const,
+  /** Every conditional-answer reading of one vendor's review questions at a specific vendor revision. */
+  reviewQuestionsForRevision: (access: WorkspaceAccess, vendorId: string, vendorRevision: number) =>
+    [...vendorKeys.all(access), "review-questions", vendorId, vendorRevision] as const,
+  reviewQuestions: (access: WorkspaceAccess, vendorId: string, vendorRevision: number, answersQuery: string) =>
+    [...vendorKeys.reviewQuestionsForRevision(access, vendorId, vendorRevision), answersQuery] as const,
+  /** Server-saved in-progress review questionnaire draft for one vendor. */
+  reviewQuestionnaireDraft: (access: WorkspaceAccess, vendorId: string) =>
+    [...vendorKeys.all(access), "review-questionnaire-draft", vendorId] as const,
+};
+
+/**
+ * The starter vendor catalog. The server bundles it as a file, so it cannot change while the server runs
+ * and one read serves every open of the form.
+ */
+export function catalogQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: vendorKeys.catalog(access),
+    queryFn: ({ signal }) => readVendorCatalog(signal),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+type ReviewQuestionsKey = ReturnType<typeof vendorKeys.reviewQuestions>;
+
+/**
+ * Review questions for one vendor revision's stored tier, data shared, and any answered conditional
+ * gate questions. While another conditional-answer set is read for the same vendor revision and
+ * session, the last loaded set stays as placeholder data; a new vendor revision never reuses an
+ * earlier revision's cached questions.
+ */
+export function vendorReviewQuestionsQuery(
+  access: WorkspaceAccess,
+  vendorId: string,
+  vendorRevision: number,
+  gateAnswers: Readonly<Record<string, string>>,
+) {
+  const answersQuery = encodeReviewQuestionAnswers(gateAnswers);
+  const revisionScope = JSON.stringify(vendorKeys.reviewQuestionsForRevision(access, vendorId, vendorRevision));
+  return queryOptions<VendorReviewQuestionsResponse, Error, VendorReviewQuestionsResponse, ReviewQuestionsKey>({
+    queryKey: vendorKeys.reviewQuestions(access, vendorId, vendorRevision, answersQuery),
+    queryFn: ({ signal }) => loadVendorReviewQuestions(vendorId, gateAnswers, signal),
+    refetchOnWindowFocus: false,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery && JSON.stringify(previousQuery.queryKey.slice(0, -1)) === revisionScope
+        ? previous
+        : undefined,
+  });
+}
+
+type QuestionnaireDraftKey = ReturnType<typeof vendorKeys.reviewQuestionnaireDraft>;
+
+/** Reads the server-saved in-progress review questionnaire draft for one vendor. */
+export function vendorQuestionnaireDraftQuery(access: WorkspaceAccess, vendorId: string) {
+  return queryOptions<VendorQuestionnaireDraftResponse, Error, VendorQuestionnaireDraftResponse, QuestionnaireDraftKey>({
+    queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendorId),
+    queryFn: ({ signal }) => loadVendorQuestionnaireDraft(vendorId, signal),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+  });
+}

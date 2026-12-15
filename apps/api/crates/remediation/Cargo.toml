@@ -1,0 +1,17 @@
+[package]
+name = "open-compliance-remediation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+utoipa.workspace = true
+open-compliance-core.workspace = true
+open-compliance-connectors.workspace = true
+open-compliance-controls.workspace = true
+open-compliance-github.workspace = true

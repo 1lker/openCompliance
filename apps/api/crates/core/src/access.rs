@@ -1,0 +1,458 @@
+use axum::{Json, extract::State, http::HeaderMap};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    capabilities::{self, Capability, Grant, Preset, Reach},
+    errors,
+    route_guard::{self, Admission},
+};
+use ended::AccessEndedRefusal;
+
+pub mod ended;
+mod guard;
+mod policy;
+mod sessions;
+#[cfg(test)]
+mod tests;
+
+pub use guard::*;
+pub use policy::*;
+pub use sessions::*;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "workspace_role", rename_all = "lowercase")]
+pub enum Role {
+    Operator,
+    Reviewer,
+    Tester,
+    Participant,
+}
+
+/// Which risks an internal member may read from the risk register.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RiskReadScope<'a> {
+    /// Program management reaches every risk in the workspace.
+    Workspace,
+    /// Approval without program management reads risks they own or that have an acceptance
+    /// proposal (pending or decided).
+    OwnedOrAcceptance(&'a str),
+    /// Any other internal member reads only risks whose latest revision names them as owner.
+    Owned(&'a str),
+}
+
+/// A member of a workspace. An internal member (role `operator`) holds one or more presets of the
+/// permission matrix; an external member holds none.
+#[derive(Clone, Debug, sqlx::FromRow)]
+pub struct Member {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub role: Role,
+    pub presets: Vec<Preset>,
+    /// What the member is called: their display name, else their contact email. `None` when the
+    /// member has neither, and for a member read without a session.
+    #[sqlx(default)]
+    pub display_name: Option<String>,
+    /// What the workspace is called. `None` until an administrator sets it.
+    #[sqlx(default)]
+    pub workspace_name: Option<String>,
+}
+
+/// The member as the API answers with it: the presets with the capabilities they grant, read
+/// from the matrix, so the web app hides what the member may not do without a list of its own.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = Member)]
+struct MemberView<'a> {
+    workspace_id: &'a str,
+    member_id: &'a str,
+    role: Role,
+    /// Left out for an external member, who holds none.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    presets: &'a [Preset],
+    /// What the presets grant, each capability at its widest reach. Left out for an external
+    /// member.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    capabilities: Vec<Grant>,
+    /// The member's display name, else their contact email; left out when they have neither.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    display_name: Option<&'a str>,
+    /// The workspace's display name; left out until an administrator sets it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    workspace_name: Option<&'a str>,
+}
+
+impl Member {
+    pub fn new(workspace_id: &str, member_id: &str, role: Role, presets: &[Preset]) -> Self {
+        Self {
+            workspace_id: workspace_id.to_owned(),
+            member_id: member_id.to_owned(),
+            role,
+            presets: if role == Role::Operator {
+                presets.to_vec()
+            } else {
+                Vec::new()
+            },
+            display_name: None,
+            workspace_name: None,
+        }
+    }
+
+    fn view(&self) -> MemberView<'_> {
+        MemberView {
+            workspace_id: &self.workspace_id,
+            member_id: &self.member_id,
+            role: self.role,
+            presets: &self.presets,
+            capabilities: self.capabilities(),
+            display_name: self.display_name.as_deref(),
+            workspace_name: self.workspace_name.as_deref(),
+        }
+    }
+}
+
+impl Serialize for Member {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.view().serialize(serializer)
+    }
+}
+
+impl utoipa::PartialSchema for Member {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        <MemberView<'static> as utoipa::PartialSchema>::schema()
+    }
+}
+
+impl ToSchema for Member {
+    fn name() -> std::borrow::Cow<'static, str> {
+        <MemberView<'static> as ToSchema>::name()
+    }
+
+    fn schemas(
+        schemas: &mut Vec<(
+            String,
+            utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>,
+        )>,
+    ) {
+        <MemberView<'static> as ToSchema>::schemas(schemas);
+    }
+}
+
+/// What a member may do once a route has admitted them, read from the permission matrix.
+/// Handlers ask these instead of comparing roles or presets.
+impl Member {
+    /// An internal member who reads every record of the workspace, not only those shared with
+    /// or assigned to them: one whose contribution reaches past their assigned work, or who
+    /// manages the program.
+    pub fn is_operator(&self) -> bool {
+        self.role == Role::Operator
+            && (self.reach(Capability::ProgramManagement).is_some()
+                || self
+                    .reach(Capability::Contribution)
+                    .is_some_and(|reach| reach >= Reach::OwnControls))
+    }
+
+    /// How far the member's presets reach with `capability`; `None` for an external member.
+    pub fn reach(&self, capability: Capability) -> Option<Reach> {
+        if self.role == Role::Operator {
+            capabilities::reach(&self.presets, capability)
+        } else {
+            None
+        }
+    }
+
+    /// Every capability the member holds, at its widest reach.
+    pub fn capabilities(&self) -> Vec<Grant> {
+        if self.role == Role::Operator {
+            capabilities::held(&self.presets)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The member's own ID when their contribution reaches only their assigned work, or only
+    /// the controls they own: the narrow scope of a contribution route. `None` when it reaches
+    /// the whole workspace.
+    pub fn contribution_scope(&self) -> Option<&str> {
+        (self.reach(Capability::Contribution) != Some(Reach::Workspace))
+            .then_some(self.member_id.as_str())
+    }
+
+    /// Reads only what an audit engagement or a grant shares with them.
+    pub fn is_reviewer(&self) -> bool {
+        self.role == Role::Reviewer
+    }
+
+    /// Refuses with `route_guard::WRONG_ROLE` unless the member holds `role`, for a route whose
+    /// action, named in the request body, decides the role it needs.
+    pub fn require_role(&self, role: Role) -> Result<(), AppError> {
+        if self.role == role {
+            Ok(())
+        } else {
+            Err(route_guard::wrong_role_error())
+        }
+    }
+
+    /// The member's own ID when they read only what is shared with them as a reviewer.
+    pub fn reviewer_scope(&self) -> Option<&str> {
+        self.is_reviewer().then_some(self.member_id.as_str())
+    }
+
+    /// The member's own ID when the only checks they read are those their open remediation tasks
+    /// name: an internal member whose contribution reaches only the work assigned to them.
+    pub fn task_scope(&self) -> Option<&str> {
+        (!self.is_operator() && self.reach(Capability::Contribution) == Some(Reach::AssignedWork))
+            .then_some(self.member_id.as_str())
+    }
+
+    /// Approves policies, vendors, check exceptions and risk acceptances.
+    pub fn has_approval(&self) -> bool {
+        self.reach(Capability::Approval) == Some(Reach::Workspace)
+    }
+
+    /// Reads the workspace's vendor register and every examined document of a vendor review:
+    /// program management, contribution past assigned work, or approval.
+    pub fn reads_workspace_vendors(&self) -> bool {
+        self.is_operator() || self.has_approval()
+    }
+
+    /// Reads checks that carry an exception proposal without reading every workspace check:
+    /// an approval-only internal member.
+    pub fn exception_approval_scope(&self) -> bool {
+        !self.is_operator() && self.has_approval()
+    }
+
+    /// Which risks this member may read from the risk register. Refuses external roles with
+    /// `route_guard::WRONG_ROLE`.
+    pub fn risk_read_scope(&self) -> Result<RiskReadScope<'_>, AppError> {
+        if self.role != Role::Operator {
+            return Err(route_guard::wrong_role_error());
+        }
+        if self.reach(Capability::ProgramManagement) == Some(Reach::Workspace) {
+            Ok(RiskReadScope::Workspace)
+        } else if self.has_approval() {
+            Ok(RiskReadScope::OwnedOrAcceptance(self.member_id.as_str()))
+        } else {
+            Ok(RiskReadScope::Owned(self.member_id.as_str()))
+        }
+    }
+
+    /// Reads restricted identifying requester details and manages data subject requests.
+    pub fn has_privacy(&self) -> bool {
+        self.reach(Capability::Privacy) == Some(Reach::Workspace)
+    }
+
+    /// Places and releases legal holds overriding evidence retention rules.
+    pub fn has_legal_hold(&self) -> bool {
+        self.reach(Capability::LegalHold) == Some(Reach::Workspace)
+    }
+
+    /// Manages workspace members, connectors, and the workspace activity log.
+    pub fn has_workspace_administration(&self) -> bool {
+        self.reach(Capability::WorkspaceAdministration) == Some(Reach::Workspace)
+    }
+
+    /// Reads uploaded evidence documents and versions across the workspace.
+    pub fn reads_uploaded_documents(&self) -> bool {
+        self.reach(Capability::Contribution)
+            .is_some_and(|reach| reach >= Reach::OwnControls)
+    }
+
+    /// Reads all connector check receipts across the workspace.
+    pub fn reads_workspace_checks(&self) -> bool {
+        self.is_operator()
+    }
+
+    /// Reads workspace member records, directory accounts, HR rosters, and people imports.
+    pub fn reads_people_records(&self) -> bool {
+        self.has_workspace_administration()
+    }
+
+    /// Reads the workspace activity log.
+    pub fn reads_activity_log(&self) -> bool {
+        self.has_workspace_administration()
+    }
+
+    /// Reads workspace-wide data subject request counts and pseudonymised status records.
+    pub fn is_dsr_operator(&self) -> bool {
+        self.role == Role::Operator
+            && (self.reach(Capability::Privacy).is_some()
+                || self.reach(Capability::ProgramManagement).is_some()
+                || self.reach(Capability::WorkspaceAdministration).is_some()
+                || self
+                    .reach(Capability::Contribution)
+                    .is_some_and(|reach| reach >= Reach::OwnControls))
+    }
+}
+
+fn unauthorized() -> AppError {
+    errors::unauthorized(ErrorCode::SignInRequired)
+}
+
+/// The member of a current session. A reviewer whose audit access has ended is refused with
+/// `access_ended`; `GET /api/session` explains why and ends their sessions.
+async fn session_member(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+    headers: &HeaderMap,
+) -> Result<Option<Member>, AppError> {
+    let member = session_holder(connection, policy, headers).await?;
+    if let Some(member) = &member
+        && member.role == Role::Reviewer
+        && ended::has_ended(connection, &member.workspace_id, &member.member_id)
+            .await
+            .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::unauthorized(ErrorCode::AccessEnded));
+    }
+    Ok(member)
+}
+
+/// The member of a current session, read with the session in one snapshot, holding the
+/// membership row until the transaction ends.
+///
+/// The row is locked first, by its own statement. A statement that locks the membership row
+/// while it reads the session waits for a role change in progress and then returns the new role
+/// with the session row as it was before that change, although the change deleted the session
+/// in the same commit. The read that follows the lock starts after whatever the lock waited for.
+async fn session_holder(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+    headers: &HeaderMap,
+) -> Result<Option<Member>, AppError> {
+    let Some(digest) = policy.session_digest(headers) else {
+        return Ok(None);
+    };
+    let locked = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM sessions s
+         JOIN workspace_members m USING (workspace_id, member_id)
+         WHERE s.digest = $1
+         FOR SHARE OF m",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if locked.is_none() {
+        return Ok(None);
+    }
+    sqlx::query_as(
+        concat!(
+            "SELECT m.workspace_id, m.member_id, m.role, m.presets, ",
+            crate::profile_display_name_sql!("p"),
+            " AS display_name, w.display_name AS workspace_name
+         FROM sessions s
+         JOIN workspace_members m USING (workspace_id, member_id)
+         LEFT JOIN workspace_member_profiles p
+           ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
+         JOIN workspaces w ON w.id = m.workspace_id
+         WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
+           AND (
+               ($2::text IS NULL AND s.authentication_method = 'preview'
+                AND NOT EXISTS (SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL))
+               OR (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3
+                   AND s.oidc_generation = $4 AND EXISTS (
+                       SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL AND generation = $4
+                   ))
+           )"
+        ),
+    )
+    .bind(digest.as_slice())
+    .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
+    .bind(policy.oidc.as_ref().map(|config| config.acr.as_str()))
+    .bind(policy.oidc.as_ref().map(|config| config.generation))
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// The member's role is admitted by the route being served, and the member belongs to a private
+/// workspace. A role the route does not admit is refused with `route_guard::WRONG_ROLE`.
+fn admitted(member: &Member, admission: Admission) -> Result<(), AppError> {
+    if member.workspace_id == DEMO_WORKSPACE {
+        return Err(errors::not_found());
+    }
+    if !admission.admits.admits(member) {
+        return Err(route_guard::wrong_role_error());
+    }
+    Ok(())
+}
+
+fn undeclared() -> AppError {
+    tracing::error!("A handler asked for access outside a declared route");
+    AppError::internal(ErrorCode::AccessUnavailable)
+}
+
+/// The check `route_guard` applies before a handler runs: private mode, the request origin of a
+/// write, a current session under the sign-in policy, and the route's roles.
+pub(crate) async fn admit(
+    state: &AppState,
+    headers: &HeaderMap,
+    admission: Admission,
+) -> Result<(), AppError> {
+    state.access.require_private_mode()?;
+    if admission.write {
+        state.access.require_origin(headers)?;
+    }
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let member = session_member(&mut connection, &state.access, headers)
+        .await?
+        .ok_or_else(unauthorized)?;
+    if admission.record_refusal && member.workspace_id != DEMO_WORKSPACE {
+        return Ok(());
+    }
+    admitted(&member, admission)
+}
+
+async fn transaction_member(
+    tx: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    admission: Admission,
+) -> Result<Member, AppError> {
+    let member = session_member(tx, &state.access, headers)
+        .await?
+        .ok_or_else(unauthorized)?;
+    if admission.write {
+        require_current_sign_in(tx, &state.access).await?;
+    }
+    Ok(member)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/session",
+    responses(
+        (status = 200, description = "Current workspace membership", body = Member),
+        (status = 401, description = "A session is required, or the reviewer's audit access has ended: then the explanation is included and every session of the reviewer has ended", body = AccessEndedRefusal),
+        (status = 404, description = "Sessions are unavailable in demo mode", body = ApiError),
+        (status = 500, description = "Session could not be checked", body = ApiError)
+    )
+)]
+pub async fn current_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Member>, AppError> {
+    state.access.require_private_mode()?;
+    let mut connection = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let member = session_holder(&mut connection, &state.access, &headers)
+        .await?
+        .ok_or_else(unauthorized)?;
+    sessions::refuse_ended_access(&mut connection, &member.workspace_id, &member.member_id).await?;
+    Ok(Json(member))
+}

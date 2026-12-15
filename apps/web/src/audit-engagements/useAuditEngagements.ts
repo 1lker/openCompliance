@@ -1,0 +1,287 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { sameMemberScope } from "../shared/access";
+import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import { listAuditEngagements } from "./transport";
+import type { AuditEngagement, AuditEngagementListFilters } from "./types";
+
+/** Owns the engagements list lifecycle, URL-backed cursor pagination, filters, and access-scope clearing. */
+export function useAuditEngagements({
+  access,
+  verifyingNavigation,
+  enabled = true,
+  urlAfter,
+  filters,
+  onAfterChange,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  verifyingNavigation: boolean;
+  enabled?: boolean;
+  urlAfter?: string;
+  filters?: AuditEngagementListFilters;
+  onAfterChange: (after?: string) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const [engagements, setEngagements] = useState<AuditEngagement[]>([]);
+  const [cursors, setCursors] = useState<string[]>(() => (urlAfter ? [urlAfter] : []));
+  const [nextAfter, setNextAfter] = useState<string | null>(null);
+  const [loadedAt, setLoadedAt] = useState<string>();
+  const [loading, setLoading] = useState(true);
+  const [loadingPage, setLoadingPage] = useState(false);
+  const [fetchedFiltersKey, setFetchedFiltersKey] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [unavailableForRole, setUnavailableForRole] = useState(access.role === "tester");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  const controllerRef = useRef<AbortController | null>(null);
+  const fetchIdRef = useRef(0);
+  const hasLoadedRef = useRef(false);
+  const cursorsRef = useRef(cursors);
+  cursorsRef.current = cursors;
+  const committedAfterRef = useRef<string | undefined>(urlAfter);
+  const failedTurnRef = useRef<string[] | null>(null);
+  const urlAfterRef = useRef(urlAfter);
+  urlAfterRef.current = urlAfter;
+  const onAfterChangeRef = useRef(onAfterChange);
+  onAfterChangeRef.current = onAfterChange;
+  const filterQ = filters?.q?.trim() || undefined;
+  const filterState = filters?.state || undefined;
+  const currentFiltersKey = JSON.stringify({ q: filterQ ?? "", state: filterState ?? "" });
+  const prevEffectDepsRef = useRef<{
+    access: WorkspaceAccess;
+    attempt: number;
+    enabled: boolean;
+    verifyingNavigation: boolean;
+    filterQ?: string;
+    filterState?: AuditEngagementListFilters["state"];
+  } | null>(null);
+
+  const clearListState = useCallback(() => {
+    hasLoadedRef.current = false;
+    cursorsRef.current = [];
+    committedAfterRef.current = undefined;
+    failedTurnRef.current = null;
+    setEngagements([]);
+    setCursors([]);
+    setNextAfter(null);
+    setLoadedAt(undefined);
+    setFetchedFiltersKey(null);
+    setLoadingPage(false);
+    setStale(false);
+    setErrorMessage("");
+  }, []);
+
+  const handleAuthFailure = useCallback(
+    (error?: ApiError) => {
+      clearListState();
+      onAccessChange(error);
+    },
+    [clearListState, onAccessChange],
+  );
+
+  useEffect(() => {
+    clearListState();
+    setLoading(true);
+    setUnavailableForRole(access.role === "tester");
+  }, [access.memberId, access.role, access.workspaceId, clearListState]);
+
+  useLayoutEffect(() => {
+    if (!verifyingNavigation) return;
+    controllerRef.current?.abort();
+    // Operators can read every engagement in their workspace, including revoked ones.
+    if (access.role === "operator") {
+      setLoadingPage(false);
+      return;
+    }
+    clearListState();
+    setLoading(true);
+  }, [access.role, clearListState, verifyingNavigation]);
+
+  const runFetch = useCallback((targetCursors: string[], isTurn: boolean) => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const fetchId = ++fetchIdRef.current;
+
+    const targetAfter = targetCursors.at(-1);
+    setLoading(!hasLoadedRef.current);
+    setLoadingPage(hasLoadedRef.current);
+    setErrorMessage("");
+    setStale(false);
+    setUnavailableForRole(false);
+    if (!isTurn) failedTurnRef.current = null;
+
+    void listAuditEngagements(
+      targetAfter,
+      withRequestTimeout(controller.signal),
+      filterQ || filterState ? { q: filterQ, state: filterState } : undefined,
+    ).then(
+      (pageData) => {
+        if (controller.signal.aborted || fetchIdRef.current !== fetchId) return;
+        if (!sameMemberScope(pageData.access, access)) {
+          handleAuthFailure();
+          return;
+        }
+        hasLoadedRef.current = true;
+        cursorsRef.current = targetCursors;
+        committedAfterRef.current = targetAfter;
+        failedTurnRef.current = null;
+        setCursors(targetCursors);
+        setEngagements(pageData.engagements);
+        setNextAfter(pageData.nextAfter ?? null);
+        setLoadedAt(new Date().toISOString());
+        setFetchedFiltersKey(currentFiltersKey);
+        setLoading(false);
+        setLoadingPage(false);
+        setErrorMessage("");
+        setStale(false);
+        if (isTurn && targetAfter !== urlAfterRef.current) {
+          onAfterChangeRef.current(targetAfter);
+        }
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted || fetchIdRef.current !== fetchId) return;
+        if (isAuthError(failure)) {
+          handleAuthFailure(failure);
+          return;
+        }
+        if (isNotFoundError(failure)) {
+          clearListState();
+          setLoading(false);
+          setUnavailableForRole(true);
+          return;
+        }
+        setLoading(false);
+        setLoadingPage(false);
+        if (isTurn) {
+          failedTurnRef.current = targetCursors;
+          setErrorMessage("Could not load that page of audit engagements.");
+        } else if (hasLoadedRef.current) {
+          setStale(true);
+        } else {
+          setErrorMessage("Could not load audit engagements.");
+        }
+      },
+    );
+  }, [access, clearListState, currentFiltersKey, filterQ, filterState, handleAuthFailure]);
+
+  useEffect(() => {
+    const prev = prevEffectDepsRef.current;
+    const filtersChanged = prev !== null
+      && (prev.filterQ !== filterQ || prev.filterState !== filterState);
+    const onlyUrlAfterChanged = prev !== null
+      && prev.access === access
+      && prev.attempt === attempt
+      && prev.enabled === enabled
+      && prev.verifyingNavigation === verifyingNavigation
+      && !filtersChanged;
+    prevEffectDepsRef.current = { access, attempt, enabled, verifyingNavigation, filterQ, filterState };
+
+    if (!enabled || verifyingNavigation) {
+      controllerRef.current?.abort();
+      setLoadingPage(false);
+      failedTurnRef.current = null;
+      return;
+    }
+    if (access.role === "tester") {
+      controllerRef.current?.abort();
+      setLoading(false);
+      setLoadingPage(false);
+      setUnavailableForRole(true);
+      return;
+    }
+    if (onlyUrlAfterChanged && hasLoadedRef.current && urlAfter === committedAfterRef.current) {
+      return;
+    }
+
+    const nextCursors = filtersChanged || !urlAfter
+      ? []
+      : cursorsRef.current.at(-1) === urlAfter
+        ? cursorsRef.current
+        : cursorsRef.current.includes(urlAfter)
+          ? cursorsRef.current.slice(0, cursorsRef.current.indexOf(urlAfter) + 1)
+          : [urlAfter];
+    if (filtersChanged && urlAfter) {
+      onAfterChangeRef.current(undefined);
+    }
+    if (nextCursors !== cursorsRef.current) {
+      cursorsRef.current = nextCursors;
+      committedAfterRef.current = nextCursors.at(-1);
+      setCursors(nextCursors);
+    }
+
+    runFetch(nextCursors, false);
+  }, [access, attempt, enabled, filterQ, filterState, runFetch, urlAfter, verifyingNavigation]);
+
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+  }, []);
+
+  const reloadEngagements = useCallback(() => {
+    failedTurnRef.current = null;
+    setAttempt((value) => value + 1);
+  }, []);
+
+  const retryEngagements = useCallback(() => {
+    if (failedTurnRef.current) {
+      runFetch(failedTurnRef.current, true);
+      return;
+    }
+    setAttempt((value) => value + 1);
+  }, [runFetch]);
+
+  const prependEngagement = useCallback((created: AuditEngagement) => {
+    hasLoadedRef.current = true;
+    cursorsRef.current = [];
+    committedAfterRef.current = undefined;
+    failedTurnRef.current = null;
+    setCursors([]);
+    setEngagements((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+  }, []);
+
+  const removeStaleEngagement = useCallback((missingId: string) => {
+    setEngagements((prev) => {
+      if (!prev.some((item) => item.id === missingId)) return prev;
+      failedTurnRef.current = null;
+      setAttempt((value) => value + 1);
+      return prev.filter((item) => item.id !== missingId);
+    });
+  }, []);
+
+  const page = cursors.length + 1;
+  const hasMore = nextAfter !== null;
+  const filtersPending = Boolean(loadedAt && (loadingPage || fetchedFiltersKey !== currentFiltersKey));
+
+  const goToPage = useCallback((target: number) => {
+    if (loadingPage) return;
+    const currentCursors = cursorsRef.current;
+    const currentPage = currentCursors.length + 1;
+    if (target > currentPage && nextAfter) {
+      runFetch([...currentCursors, nextAfter], true);
+    } else if (target < currentPage) {
+      runFetch(currentCursors.slice(0, Math.max(0, target - 1)), true);
+    }
+  }, [loadingPage, nextAfter, runFetch]);
+
+  return {
+    engagements,
+    page,
+    hasMore,
+    loadedAt,
+    loading,
+    loadingPage,
+    filtersPending,
+    stale,
+    unavailableForRole,
+    errorMessage,
+    reloadEngagements,
+    retryEngagements,
+    prependEngagement,
+    removeStaleEngagement,
+    goToPage,
+    handleAuthFailure,
+  };
+}

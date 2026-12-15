@@ -1,0 +1,110 @@
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web
+WORKDIR /workspace/apps/web
+COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
+RUN corepack enable \
+    && corepack prepare --activate \
+    && pnpm install --frozen-lockfile --ignore-scripts
+COPY apps/web/ ./
+RUN pnpm build
+
+FROM rust:1.95.0-slim-bookworm@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082 AS api
+WORKDIR /workspace
+COPY Cargo.toml Cargo.lock ./
+COPY apps/api/Cargo.toml apps/api/
+COPY apps/api/crates/core/Cargo.toml apps/api/crates/core/
+COPY apps/api/crates/github-client/Cargo.toml apps/api/crates/github-client/
+COPY apps/api/crates/google-workspace/Cargo.toml apps/api/crates/google-workspace/
+COPY apps/api/crates/migrations/Cargo.toml apps/api/crates/migrations/
+COPY apps/api/crates/connectors/Cargo.toml apps/api/crates/connectors/
+COPY apps/api/crates/github/Cargo.toml apps/api/crates/github/
+COPY apps/api/crates/google/Cargo.toml apps/api/crates/google/
+COPY apps/api/crates/azure/Cargo.toml apps/api/crates/azure/
+COPY apps/api/crates/google-cloud/Cargo.toml apps/api/crates/google-cloud/
+COPY apps/api/crates/email-domain/Cargo.toml apps/api/crates/email-domain/
+COPY apps/api/crates/slack/Cargo.toml apps/api/crates/slack/
+COPY apps/api/crates/identity/Cargo.toml apps/api/crates/identity/
+COPY apps/api/crates/controls/Cargo.toml apps/api/crates/controls/
+COPY apps/api/crates/remediation/Cargo.toml apps/api/crates/remediation/
+COPY apps/api/crates/audit/Cargo.toml apps/api/crates/audit/
+COPY apps/api/crates/views/Cargo.toml apps/api/crates/views/
+COPY apps/api/crates/aws/Cargo.toml apps/api/crates/aws/
+COPY apps/api/crates/entra/Cargo.toml apps/api/crates/entra/
+COPY apps/api/crates/okta/Cargo.toml apps/api/crates/okta/
+COPY apps/api/crates/hr/Cargo.toml apps/api/crates/hr/
+COPY apps/api/crates/jumpcloud/Cargo.toml apps/api/crates/jumpcloud/
+COPY apps/api/crates/supabase/Cargo.toml apps/api/crates/supabase/
+COPY apps/api/crates/vercel/Cargo.toml apps/api/crates/vercel/
+COPY apps/api/crates/cloudflare/Cargo.toml apps/api/crates/cloudflare/
+COPY apps/api/crates/netlify/Cargo.toml apps/api/crates/netlify/
+COPY apps/api/crates/heroku/Cargo.toml apps/api/crates/heroku/
+COPY apps/api/crates/render/Cargo.toml apps/api/crates/render/
+COPY apps/api/crates/digitalocean/Cargo.toml apps/api/crates/digitalocean/
+COPY apps/api/crates/mongodb-atlas/Cargo.toml apps/api/crates/mongodb-atlas/
+COPY apps/api/crates/intune/Cargo.toml apps/api/crates/intune/
+COPY apps/api/crates/jamf-pro/Cargo.toml apps/api/crates/jamf-pro/
+COPY apps/api/crates/kandji/Cargo.toml apps/api/crates/kandji/
+COPY apps/api/crates/azure-devops/Cargo.toml apps/api/crates/azure-devops/
+COPY apps/api/crates/bitbucket/Cargo.toml apps/api/crates/bitbucket/
+COPY apps/api/crates/gitlab/Cargo.toml apps/api/crates/gitlab/
+COPY apps/api/crates/crowdstrike-falcon/Cargo.toml apps/api/crates/crowdstrike-falcon/
+COPY apps/api/crates/microsoft-defender-endpoint/Cargo.toml apps/api/crates/microsoft-defender-endpoint/
+COPY apps/api/crates/datadog/Cargo.toml apps/api/crates/datadog/
+COPY apps/api/crates/knowbe4/Cargo.toml apps/api/crates/knowbe4/
+COPY apps/api/crates/onepassword/Cargo.toml apps/api/crates/onepassword/
+COPY apps/api/crates/pagerduty/Cargo.toml apps/api/crates/pagerduty/
+COPY apps/api/crates/jira/Cargo.toml apps/api/crates/jira/
+COPY apps/api/crates/linear/Cargo.toml apps/api/crates/linear/
+COPY apps/api/crates/snyk/Cargo.toml apps/api/crates/snyk/
+COPY apps/api/crates/sophos-central/Cargo.toml apps/api/crates/sophos-central/
+COPY apps/api/crates/snowflake/Cargo.toml apps/api/crates/snowflake/
+COPY apps/api/crates/tenable-vm/Cargo.toml apps/api/crates/tenable-vm/
+COPY apps/api/crates/qualys-vmdr/Cargo.toml apps/api/crates/qualys-vmdr/
+# Cache dependencies independently of application sources and SQL migrations. Every workspace
+# member gets a stub source so cargo can load the workspace.
+RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
+    && touch apps/api/src/lib.rs \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk sophos-central snowflake tenable-vm qualys-vmdr; do \
+        mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
+    done \
+    && cargo build --locked --release -p open-compliance-api \
+    && cargo clean --release -p open-compliance-api -p open-compliance-core \
+        -p open-compliance-github-client -p open-compliance-google-workspace \
+        -p open-compliance-migrations -p open-compliance-connectors -p open-compliance-github \
+        -p open-compliance-google -p open-compliance-azure -p open-compliance-google-cloud \
+        -p open-compliance-email-domain -p open-compliance-slack -p open-compliance-identity \
+        -p open-compliance-controls -p open-compliance-remediation -p open-compliance-audit \
+        -p open-compliance-views -p open-compliance-aws -p open-compliance-entra \
+        -p open-compliance-okta -p open-compliance-hr -p open-compliance-jumpcloud \
+        -p open-compliance-supabase -p open-compliance-vercel \
+        -p open-compliance-cloudflare -p open-compliance-netlify \
+        -p open-compliance-heroku -p open-compliance-render \
+        -p open-compliance-digitalocean -p open-compliance-mongodb-atlas \
+        -p open-compliance-intune -p open-compliance-jamf-pro -p open-compliance-kandji \
+        -p open-compliance-azure-devops -p open-compliance-bitbucket -p open-compliance-gitlab \
+        -p open-compliance-crowdstrike-falcon -p open-compliance-microsoft-defender-endpoint \
+        -p open-compliance-datadog -p open-compliance-knowbe4 \
+        -p open-compliance-onepassword -p open-compliance-pagerduty \
+        -p open-compliance-jira -p open-compliance-linear -p open-compliance-snyk \
+        -p open-compliance-sophos-central -p open-compliance-snowflake \
+        -p open-compliance-tenable-vm -p open-compliance-qualys-vmdr \
+    && rm -r apps/api/src apps/api/crates/*/src
+COPY apps/api/ apps/api/
+COPY deploy/github/app-manifest.json deploy/github/
+RUN cargo build --locked --release -p open-compliance-api
+
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+# Apply Debian security updates published after the base digest and install CA roots
+# so the AWS SDK verifies AWS TLS certificates against the system trust store.
+RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
+    && apt-get install --yes --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/open-compliance
+COPY --from=api /workspace/target/release/open-compliance-api /usr/local/bin/
+COPY --from=web /workspace/apps/web/dist ./web
+ENV APP_BIND=0.0.0.0:3000 WEB_DIST=/opt/open-compliance/web
+RUN install -d -m 0700 -o 10001 -g 10001 /var/lib/open-compliance/evidence
+USER 10001:10001
+EXPOSE 3000
+HEALTHCHECK CMD ["open-compliance-api", "healthcheck"]
+ENTRYPOINT ["open-compliance-api"]

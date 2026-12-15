@@ -1,0 +1,37 @@
+//! The shared base of the API: state and errors, validation, access and the route guard mechanism,
+//! API tokens, people, paging, sign-in, the evidence store, settings and limits. It uses no
+//! feature crate.
+
+pub mod access;
+pub mod api_core;
+pub mod api_tokens;
+pub mod attachment;
+pub mod canonical_json;
+pub mod capabilities;
+pub mod config;
+pub mod connector_response_limit;
+pub mod error_codes;
+pub mod errors;
+pub mod evidence_store;
+pub mod installation_identity;
+pub mod limits;
+pub mod net_guard;
+pub mod notification_events;
+pub mod oidc_provider;
+pub mod oidc_store;
+pub mod page_cursor;
+pub mod people;
+pub mod request_id;
+pub mod route_guard;
+#[cfg(any(test, feature = "test-support"))]
+pub mod scratch_database;
+pub mod secret_wipe;
+mod security_headers;
+pub mod server_secret;
+pub mod signin_throttle;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+pub mod trust_center_site;
+pub mod validation;
+
+pub use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};

@@ -1,0 +1,457 @@
+import type { IconName } from "@astryxdesign/core/Icon";
+import type { ReactNode } from "react";
+import { DateText } from "../DateText";
+import type { OcIconName } from "../icons";
+import { formOf, StatusMark, UNKNOWN_STATUS, type StatusForm, type StatusTextSize } from "./StatusMark";
+
+type LifecycleEntry = {
+  label: string;
+  form: Exclude<StatusForm, "badge">;
+  /** Only a plain state that waits for a date keeps a clock. */
+  icon?: IconName | OcIconName;
+};
+
+const on = (label: string): LifecycleEntry => ({ label, form: "on" });
+const plain = (label: string, icon?: IconName | OcIconName): LifecycleEntry => ({ label, form: "plain", icon });
+const done = (label: string): LifecycleEntry => ({ label, form: "done" });
+const progress = (label: string): LifecycleEntry => ({ label, form: "progress" });
+const attention = (label: string): LifecycleEntry => ({ label, form: "attention" });
+const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
+
+/**
+ * The state of a record or a piece of work, per record kind. A state that is only in effect (active,
+ * enabled, published) is on; ended, revoked and retired are plain words; work
+ * that waits on someone is in progress; a step that finished well is done, while a conclusion the
+ * product does not judge (rejected, changed, a risk accepted instead of fixed) is a plain word;
+ * only a state where someone must act asks for attention.
+ *
+ * One rule picks between on and done: when an attention or failure state of the kind is the bad answer to the
+ * same question, the state is the good answer (in force next to missing, encrypted next to not encrypted), so it
+ * is done; a state that only says something is in effect is on, even when an unrelated state of its kind asks
+ * for attention (a redacted copy beside an active hold, a person still within onboarding grace).
+ */
+export const LIFECYCLES = {
+  record: {
+    draft: plain("Draft"),
+    in_review: progress("In review"),
+    approved: done("Approved"),
+    in_force: on("In force"),
+    superseded: plain("Superseded"),
+    active: on("Active"),
+    ended: plain("Ended"),
+    revoked: plain("Revoked"),
+    retired: plain("Retired"),
+    withdrawn: plain("Withdrawn"),
+    dismissed: plain("Dismissed"),
+  },
+  policy: {
+    draft: plain("Draft"),
+    in_review: progress("In review"),
+    changes_requested: attention("Changes requested"),
+    approved: done("Approved"),
+    in_force: done("In force"),
+    superseded: plain("Superseded"),
+    retired: plain("Retired"),
+  },
+  policy_acknowledgement: {
+    pending: progress("Pending"),
+    acknowledged: done("Acknowledged"),
+    excluded: plain("Excluded"),
+    not_required: plain("Not required"),
+  },
+  required_policy: {
+    missing: attention("Missing"),
+    in_force: done("In force"),
+    due_for_review: attention("Due for review"),
+  },
+  scope: {
+    pending: plain("Enters scope", "clock"),
+    active: on("Active"),
+    retiring: plain("Retires on", "clock"),
+    retired: plain("Retired"),
+  },
+  engagement: {
+    draft: plain("Draft"),
+    access_scheduled: plain("Released", "clock"),
+    released: on("Released"),
+    in_review: progress("In review"),
+    completed: done("Completed"),
+    access_ended: plain("Access ended"),
+    reviewer_removed: plain("Reviewer removed"),
+  },
+  framework: { active: on("Active"), not_active: plain("Not active") },
+  vendor: { proposed: progress("Proposed"), approved: done("Approved"), in_use: on("In use"), ended: plain("Ended") },
+  member: { active: on("Active"), ended: plain("Ended") },
+  api_token: { active: on("Active"), expired: plain("Expired"), revoked: plain("Revoked") },
+  test: { enabled: on("Enabled"), disabled: plain("Disabled") },
+  test_rule: { unknown_version: attention("Unknown rule version") },
+  custom_rule: { reported: done("Reported"), not_reported: attention("Not reported") },
+  finding: {
+    awaiting_report: progress("Awaiting original report"),
+    finding_confirmed: attention("Finding confirmed"),
+    still_open: attention("Still open"),
+    inconclusive: attention("Inconclusive"),
+    resolved: done("Resolved"),
+  },
+  control_review: {
+    confirmed_unchanged: done("Confirmed unchanged"),
+    changed: plain("Changed"),
+    not_applicable: plain("Not applicable any more"),
+    needs_work: attention("Needs work"),
+  },
+  remediation: {
+    unassigned: attention("Unassigned"),
+    needs_owner: attention("Needs a new owner"),
+    open: progress("Open"),
+    fixed: progress("Awaiting verification"),
+    verified: done("Verified"),
+    closed: done("Closed"),
+  },
+  treatment_item: {
+    open: progress("Open"),
+    in_progress: progress("In progress"),
+    completed: done("Completed"),
+  },
+  exception: {
+    pending: progress("Pending decision"),
+    approved: done("Approved"),
+    rejected: plain("Rejected"),
+    withdrawn: plain("Withdrawn"),
+    expired: attention("Expired"),
+    lapsed: plain("Not decided in time"),
+    undecidable: plain("Can no longer be decided"),
+  },
+  risk_acceptance: {
+    pending: progress("Awaiting approval"),
+    approved: done("Accepted"),
+    review_due: attention("Review due"),
+    rejected: plain("Not accepted"),
+    withdrawn: plain("Withdrawn"),
+    lapsed: plain("Not decided in time"),
+    superseded: plain("Earlier revision"),
+  },
+  follow_up: {
+    open: progress("Open"),
+    responded: progress("Responded"),
+    resolved: done("Resolved"),
+    superseded: plain("Superseded"),
+  },
+  evidence_request: {
+    submitted: done("Submitted"),
+    covered: done("Covered by other evidence"),
+    returned: progress("Returned for changes"),
+    rejected: plain("Rejected"),
+    assignee_inactive: attention("Assignee no longer active"),
+  },
+  evidence_review: { not_independent: attention("No independent reviewer") },
+  stored_file: { reference_only: plain("Reference only, no stored file") },
+  trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
+  access_review: { in_review: progress("In review"), overdue: attention("Overdue"), completed: done("Signed off") },
+  access_review_account: {
+    to_decide: attention("To decide"),
+    kept: plain("Kept"),
+    removal_open: attention("Removal open"),
+    removed: done("Removed"),
+  },
+  repository: {
+    selected: done("Selected"),
+    out_of_scope: plain("Out of scope"),
+    undecided: attention("Not decided"),
+  },
+  repository_change: {
+    undecided: attention("Not decided"),
+    no_scope_entry: attention("Needs a scope entry"),
+    scope_entry_retired: attention("Scope entry retired"),
+    no_longer_accessible: attention("No longer accessible"),
+    renamed: attention("Renamed"),
+    transferred: attention("Transferred"),
+    archived: attention("Archived"),
+  },
+  pin: { pinned: on("Pinned") },
+  engagement_at_export: { open: on("Open at export"), completed: done("Completed at export"), revoked: plain("Revoked at export") },
+  download: { matched: done("Matched") },
+  two_step_enrollment: { enrolled: done("Enrolled"), not_enrolled: attention("Not enrolled") },
+  two_step_enforcement: { enforced: done("Enforced"), not_enforced: attention("Not enforced") },
+  connector_run: { running: progress("Run in progress") },
+  okta_enrollment: { enrolled: done("Enrolled"), not_enrolled: attention("Not enrolled"), undetermined: attention("Not decided") },
+  okta_enforcement: {
+    enforced: done("Two factors required"),
+    not_enforced: attention("One factor allowed"),
+    undetermined: attention("Not decided"),
+  },
+  okta_standing: {
+    deactivated: plain("Deactivated"),
+    suspended: plain("Suspended"),
+    excluded: plain("Excluded"),
+    outside_roster: attention("Not in the roster"),
+    unread: attention("Not read"),
+  },
+  connector_scope: { granted: done("Granted"), missing: attention("Missing"), unchecked: plain("Not checked yet") },
+  rippling_device: {
+    encrypted: done("Encrypted"),
+    not_encrypted: attention("Not encrypted"),
+    encryption_unknown: attention("No encryption state"),
+    sync_stale: attention("Sync too old"),
+    management_unknown: attention("Management not reported"),
+    lifecycle_unknown: attention("Lifecycle not reported"),
+    platform_unknown: attention("Unknown platform"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  intune_disk_encryption: {
+    encrypted: done("Encrypted"),
+    not_encrypted: attention("Not encrypted"),
+    encryption_unknown: attention("No encryption state"),
+    sync_stale: attention("Sync too old"),
+    owner_type_unknown: attention("Ownership not reported"),
+    platform_unknown: attention("Unknown platform"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  intune_antimalware: {
+    compliant: done("Compliant"),
+    non_compliant: attention("Non-compliant"),
+    not_assigned: attention("Policy not assigned"),
+    status_stale: attention("Status too old"),
+    status_undecided: attention("Status undecided"),
+    owner_type_unknown: attention("Ownership not reported"),
+    platform_unknown: attention("Unknown platform"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  intune_defender: {
+    protected: done("Protected"),
+    protection_off: attention("Protection off"),
+    protection_state_missing: attention("No Defender state"),
+    protection_fields_unknown: attention("Protection fields unknown"),
+    report_stale: attention("Report too old"),
+    owner_type_unknown: attention("Ownership not reported"),
+    platform_unknown: attention("Unknown platform"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  jamf_pro_filevault: {
+    encrypted: done("Encrypted"),
+    not_encrypted: attention("Not encrypted"),
+    undecided_state: attention("FileVault undecided"),
+    state_unknown: attention("No FileVault state"),
+    inventory_stale: attention("Inventory too old"),
+    management_unknown: attention("Management not reported"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  jamf_pro_antimalware: {
+    installed: done("Installed"),
+    missing: attention("Missing"),
+    applications_unknown: attention("Applications not reported"),
+    inventory_stale: attention("Inventory too old"),
+    management_unknown: attention("Management not reported"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  kandji_filevault: {
+    encrypted: done("Encrypted"),
+    not_encrypted: attention("Not encrypted"),
+    key_not_escrowed: attention("Key not escrowed"),
+    missing_encryption_report: attention("No FileVault report"),
+    missing_from_roster: attention("Missing from roster"),
+    missing_serial: attention("Missing serial"),
+    checkin_stale: attention("Check-in too old"),
+    state_unknown: attention("FileVault state unknown"),
+    platform_unknown: attention("Unknown platform"),
+    management_unknown: attention("Management not reported"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  jumpcloud_disk_encryption: {
+    encrypted: done("Encrypted"),
+    not_encrypted: attention("Not encrypted"),
+    key_not_escrowed: attention("Key not escrowed"),
+    missing_encryption_report: attention("No encryption report"),
+    missing_from_roster: attention("Missing from roster"),
+    missing_serial: attention("Missing serial"),
+    checkin_stale: attention("Check-in too old"),
+    undecided_state: attention("Encryption undecided"),
+    platform_unknown: attention("Unknown platform"),
+    not_decided: attention("Not decided"),
+    out_of_scope: plain("Out of scope"),
+  },
+  crowdstrike_falcon_computer: {
+    covered: done("Covered"),
+    stale: attention("Sensor stale"),
+    unmatched: attention("No Falcon host"),
+    ambiguous: attention("Ambiguous match"),
+    last_seen_unknown: attention("Last seen unknown"),
+    no_match_key: attention("No match key"),
+    platform_unknown: attention("Unknown platform"),
+    excluded: plain("Excluded"),
+    out_of_scope: plain("Out of scope"),
+    not_decided: attention("Not decided"),
+  },
+  microsoft_defender_endpoint_computer: {
+    onboarded: done("Onboarded"),
+    not_onboarded: attention("Not onboarded"),
+    stale: attention("Report too old"),
+    unmatched: attention("Not in Defender"),
+    onboarding_unknown: attention("Onboarding undecided"),
+    last_seen_unknown: attention("Last seen unknown"),
+    ambiguous: attention("Ambiguous match"),
+    no_match_key: attention("No match key"),
+    platform_unknown: attention("Unknown platform"),
+    excluded: plain("Excluded"),
+    out_of_scope: plain("Out of scope"),
+  },
+  datadog_index: {
+    meets_retention: done("Meets retention"),
+    short_retention: attention("Short retention"),
+    no_retention: attention("No retention"),
+    unset_threshold: plain("Threshold not set"),
+  },
+  datadog_archive: {
+    working: done("Working"),
+    working_auth_legacy: done("Working (legacy auth)"),
+    failing: failure("Failing"),
+    unknown: attention("Unknown"),
+  },
+  knowbe4_person: {
+    completed: done("Completed"),
+    within_onboarding_grace: on("Within onboarding grace"),
+    overdue: attention("Overdue"),
+    not_enrolled: attention("Not enrolled"),
+    incomplete: attention("Incomplete"),
+    no_work_email: attention("No work email"),
+    ambiguous: attention("Ambiguous match"),
+    completion_date_unknown: attention("Completion date unknown"),
+    unknown_status: attention("Status unknown"),
+    not_decided: attention("Not decided"),
+    excluded: plain("Excluded"),
+  },
+  onepassword_person: {
+    active_enrolled: done("Enrolled"),
+    leaver_suspended: done("Suspended"),
+    leaver_no_account: done("No account"),
+    leaver_within_grace: plain("Within grace", "clock"),
+    not_started: plain("Not started"),
+    active_no_vault_account: attention("No vault account"),
+    active_vault_suspended: attention("Vault suspended"),
+    leaver_active_after_grace: attention("Active past grace"),
+    leaver_grace_not_set: attention("Grace period unset"),
+    leaver_no_end_date: attention("No end date"),
+    no_work_email: attention("No work email"),
+    ambiguous: attention("Ambiguous match"),
+    vault_state_unknown: attention("Vault state unknown"),
+    roster_status_unknown: attention("Roster status unknown"),
+  },
+  pagerduty_service: {
+    covered: done("Covered"),
+    missing_escalation_policy: attention("No escalation policy"),
+    no_schedule: attention("No on-call schedule"),
+    no_active_oncall: attention("No active responder"),
+  },
+  pagerduty_timing: {
+    recorded: done("Times recorded"),
+    open_acknowledged: progress("Acknowledged"),
+    open_unacknowledged: progress("Triggered"),
+    missing_lifecycle_timestamps: attention("Missing timestamps"),
+    not_evaluated: plain("Not evaluated"),
+  },
+  pagerduty_review: {
+    completed: done("Review completed"),
+    missing_review: attention("Missing review"),
+    review_incomplete: attention("Review incomplete"),
+    follow_ups_incomplete: attention("Follow-ups incomplete"),
+    not_major: plain("No review required"),
+    not_resolved: plain("Open incident"),
+    plan_gated: attention("Reviews not on this plan"),
+    not_evaluated: plain("Review not evaluated"),
+  },
+  pagerduty_scope: {
+    granted: done("Granted"),
+    missing: attention("Missing"),
+    plan_gated: attention("Not on this plan"),
+    unchecked: plain("Not checked yet"),
+  },
+  ticketing_approval: {
+    approved: done("Approved"),
+    retrospectively_approved: done("Retrospectively approved"),
+    self_approved: failure("Self-approved"),
+    unapproved: failure("Unapproved"),
+    approved_after_implementation: failure("Approved after implementation"),
+    approved_after_grant: failure("Approved after grant"),
+    emergency_approval_pending: progress("Awaiting retrospective approval"),
+    approval_record_unavailable: attention("Approval record unavailable"),
+    unreadable_history: attention("History unreadable"),
+    unreadable_approval: attention("Approval unreadable"),
+    missing_requester: attention("Requester missing"),
+    approver_identity_missing: attention("Approver identity missing"),
+    setting_not_set: attention("Setting not set"),
+  },
+  snyk_repository: {
+    monitored_recent: done("Monitored"),
+    never_scanned: attention("Never scanned"),
+    stale_scan: attention("Scan stale"),
+    not_decided: attention("Not decided"),
+  },
+  snyk_finding: {
+    overdue: attention("Past deadline"),
+    within_deadline: progress("Within deadline"),
+    deadline_unset: attention("Deadline not set"),
+    accepted: plain("Accepted"),
+    false_positive: plain("False positive"),
+    ignored: plain("Ignored in Snyk"),
+  },
+  hr_person: { active: on("Active"), not_started: plain("Not started"), leaver: plain("Left"), other: plain("Other status") },
+  migration: { completed: done("Completed") },
+  migration_action: { create: on("Will create"), reuse: plain("Will reuse") },
+  migration_disposition: { created: on("Created"), reused: plain("Reused") },
+  migration_finding: {
+    missing_link: attention("Missing link"),
+    unsupported_field: attention("Unsupported"),
+    unsupported_entity: attention("Unsupported item"),
+    outside_period: attention("Outside period"),
+    validation_rejected: attention("Validation rejected"),
+    no_inferred_pass: plain("Provenance only"),
+  },
+  retention: {
+    active_hold: attention("Active hold"),
+    released: plain("Released"),
+    redacted: on("Redacted copy"),
+    withdrawn: plain("Withdrawn"),
+    tombstoned: plain("Tombstoned"),
+    not_set: plain("Not set"),
+    restricted_export: on("Restricted export"),
+  },
+  trust_center_subprocessors: { shown: on("Shown"), hidden: plain("Hidden") },
+  restore_drill: {
+    passed: done("Passed"),
+    failed: failure("Failed"),
+  },
+} as const satisfies Record<string, Record<string, LifecycleEntry>>;
+
+export type LifecycleKind = keyof typeof LIFECYCLES;
+export type LifecycleState<K extends LifecycleKind> = keyof (typeof LIFECYCLES)[K] & string;
+/** The generic record lifecycle, for records that have no kind of their own. */
+export type Lifecycle = LifecycleState<"record">;
+
+export function lifecycleEntry<K extends LifecycleKind>(kind: K, state: LifecycleState<K>): LifecycleEntry {
+  const states = formOf<Record<string, LifecycleEntry>, Record<string, LifecycleEntry>>(LIFECYCLES, kind, {});
+  return formOf<LifecycleEntry, LifecycleEntry>(states, state, UNKNOWN_STATUS);
+}
+
+/**
+ * A record's state as its form and word. `date` belongs to the state (`Retires on 3 Dec 2026`);
+ * `detail` is supporting text beside it (`Active · since 3 Dec 2026`).
+ */
+export function LifecycleText<K extends LifecycleKind>({ kind, state, date, detail, size }: {
+  kind: K;
+  state: LifecycleState<K>;
+  date?: string;
+  detail?: ReactNode;
+  size?: StatusTextSize;
+}) {
+  const entry = lifecycleEntry(kind, state);
+  const label = date ? <>{entry.label} <DateText value={date} /></> : entry.label;
+  return entry.form === "plain"
+    ? <StatusMark form="plain" label={label} icon={entry.icon} detail={detail} size={size} />
+    : <StatusMark form={entry.form} label={label} detail={detail} size={size} />;
+}

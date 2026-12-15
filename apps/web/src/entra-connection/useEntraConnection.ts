@@ -1,0 +1,269 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { setConnected } from "../connectors/transport";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { sessionScopeKey } from "../shared/access";
+import { ApiError } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import type { TestCatalogEntry } from "../test-catalog/transport";
+import { useActionToast } from "../ui/feedback";
+import { entraConnectionKeys, entraRunRefetchInterval, entraTestsQuery } from "./queries";
+import {
+  loadEntraConnection,
+  runEntraTest,
+  saveEntraSchedule,
+  type EntraConnection,
+  type EntraScheduleRequest,
+} from "./transport";
+
+export type EntraViewState =
+  | { kind: "loading" }
+  | { kind: "unavailable" }
+  | { kind: "error" }
+  | { kind: "ready"; connection: EntraConnection };
+
+export type EntraCatalogState = "loading" | "error" | "ready";
+
+export type EntraDataFailure = {
+  connectionRefetchFailed: boolean;
+  connectionLoadedAt: string | null;
+  testsLoadFailed: boolean;
+  testsRefetchFailed: boolean;
+  testsLoadedAt: string | null;
+  retrying: boolean;
+  retry: () => void;
+};
+
+export function useEntraConnection(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
+  const queryKey = entraConnectionKeys.connection(access);
+  const keyRef = useRef(queryKey);
+  keyRef.current = queryKey;
+  const testsKey = entraConnectionKeys.tests(access);
+  const testsKeyRef = useRef(testsKey);
+  testsKeyRef.current = testsKey;
+  const scopeId = sessionScopeKey(access).join("\0");
+  const activeScopeRef = useRef({ scopeId, connectionKey: queryKey, testsKey });
+  const [unavailable, setUnavailable] = useState(false);
+  const lifetime = useRef<AbortController | null>(null);
+  const busy = useRef(false);
+  const toast = useActionToast();
+
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => loadEntraConnection(access, withRequestTimeout(signal)),
+    enabled: !unavailable,
+    refetchInterval: (current) => entraRunRefetchInterval(current.state.data),
+  });
+  const data = unavailable ? undefined : query.data;
+  const configured = !unavailable && Boolean(data?.configured);
+  const testsQuery = useQuery(entraTestsQuery(access, configured));
+
+  const runMutation = useMutation({ mutationFn: () => runEntraTest(access) });
+  const scheduleMutation = useMutation({
+    mutationFn: ({ schedule, signal }: { schedule: EntraScheduleRequest; signal: AbortSignal }) =>
+      saveEntraSchedule(access, schedule, withRequestTimeout(signal)),
+    onSuccess: (connection) => queryClient.setQueryData(keyRef.current, connection),
+  });
+  const connectionMutation = useMutation({
+    mutationFn: (connected: boolean) => setConnected(access, "entra", connected),
+  });
+
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, [access]);
+
+  useLayoutEffect(() => {
+    const previous = activeScopeRef.current;
+    if (previous.scopeId !== scopeId) {
+      void queryClient.cancelQueries({ queryKey: previous.connectionKey, exact: true });
+      queryClient.removeQueries({ queryKey: previous.connectionKey, exact: true });
+      void queryClient.cancelQueries({ queryKey: previous.testsKey, exact: true });
+      queryClient.removeQueries({ queryKey: previous.testsKey, exact: true });
+      setUnavailable(false);
+      activeScopeRef.current = { scopeId, connectionKey: keyRef.current, testsKey: testsKeyRef.current };
+    }
+  }, [queryClient, scopeId]);
+
+  /** A refused scope ends the screen; 401 and 403 go through the shared query scope handler. */
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!isScopeFailure(failure)) return false;
+    lifetime.current?.abort();
+    setUnavailable(true);
+    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    void queryClient.cancelQueries({ queryKey: testsKeyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: testsKeyRef.current, exact: true });
+    return true;
+  }, [queryClient]);
+
+  const failure = query.error;
+  const testsFailure = testsQuery.error;
+  useLayoutEffect(() => {
+    if (failure && rejectScope(failure)) return;
+    if (testsFailure) rejectScope(testsFailure);
+  }, [failure, testsFailure, rejectScope]);
+
+  // Refresh the catalog when a polled run finishes so additional Entra ID and Microsoft 365 checks pick up fresh results.
+  const isRunning = data?.lastRun?.running ?? false;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !isRunning && configured) {
+      void queryClient.invalidateQueries({ queryKey: testsKeyRef.current, exact: true });
+    }
+    wasRunning.current = isRunning;
+  }, [configured, isRunning, queryClient]);
+
+  /** The server derives health, runs and the next run from every action; read the connection and tests again. */
+  const refresh = useCallback(
+    async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keyRef.current, exact: true }),
+        queryClient.invalidateQueries({ queryKey: testsKeyRef.current, exact: true }),
+      ]);
+    },
+    [queryClient],
+  );
+
+  const viewState: EntraViewState = unavailable
+    ? { kind: "unavailable" }
+    : data
+      ? { kind: "ready", connection: data }
+      : query.isError && !query.isFetching ? { kind: "error" } : { kind: "loading" };
+
+  // TanStack Query resets status to "pending" (isError=false) while refetching an initial error with no data.
+  // Keep testsLoadFailed active during that retry so the page Banner and Retry stay mounted and retain focus.
+  const testsLoadRetrying =
+    configured && !testsQuery.data && testsQuery.isFetching && testsQuery.errorUpdateCount > 0;
+  const testsLoadFailed = configured && !testsQuery.data && (testsQuery.isError || testsLoadRetrying);
+
+  const catalogEntries: TestCatalogEntry[] | undefined =
+    unavailable || !configured ? undefined : testsQuery.data?.entries;
+  const catalogState: EntraCatalogState = !configured
+    ? "ready"
+    : testsQuery.data
+      ? "ready"
+      : testsLoadFailed
+        ? "error"
+        : "loading";
+
+  const { refetch: refetchConnection } = query;
+  const { refetch: refetchTests } = testsQuery;
+  const retry = useCallback(() => {
+    void refetchConnection();
+  }, [refetchConnection]);
+
+  const connectionRefetchFailed = Boolean(data) && query.isRefetchError;
+  const testsRefetchFailed = configured && Boolean(testsQuery.data) && testsQuery.isRefetchError;
+  const retrying =
+    (connectionRefetchFailed && query.isFetching)
+    || ((testsLoadFailed || testsRefetchFailed) && testsQuery.isFetching);
+  const retryFailed = useCallback(() => {
+    if (connectionRefetchFailed && !query.isFetching) void refetchConnection();
+    if ((testsLoadFailed || testsRefetchFailed) && !testsQuery.isFetching) void refetchTests();
+  }, [
+    connectionRefetchFailed,
+    query.isFetching,
+    refetchConnection,
+    refetchTests,
+    testsLoadFailed,
+    testsQuery.isFetching,
+    testsRefetchFailed,
+  ]);
+  const dataFailure: EntraDataFailure | null =
+    !unavailable && (connectionRefetchFailed || testsLoadFailed || testsRefetchFailed)
+      ? {
+        connectionRefetchFailed,
+        connectionLoadedAt: query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : null,
+        testsLoadFailed,
+        testsRefetchFailed,
+        testsLoadedAt: testsQuery.dataUpdatedAt > 0 ? new Date(testsQuery.dataUpdatedAt).toISOString() : null,
+        retrying,
+        retry: retryFailed,
+      }
+      : null;
+
+  const runNow = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busy.current) return;
+    busy.current = true;
+    try {
+      await runMutation.mutateAsync();
+      if (signal.aborted) return;
+      toast.done("Run started. The result appears here when it finishes.");
+      await refresh();
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return;
+      if (failure instanceof ApiError && failure.status === 409) {
+        toast.failed(failure.code === "entra_run_in_progress"
+          ? "A run is already in progress."
+          : "Microsoft Entra ID is disconnected. Reconnect it on Connectors to run the tests.");
+        await refresh();
+      } else {
+        toast.failed("The run could not start. Try again.", { retry: () => void runNow() });
+      }
+    } finally {
+      busy.current = false;
+    }
+  }, [refresh, rejectScope, runMutation, toast]);
+
+  /** Saves the schedule. Resolves to an error message for the form, or undefined once saved. */
+  const saveSchedule = useCallback(async (schedule: EntraScheduleRequest): Promise<string | undefined> => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busy.current) return undefined;
+    busy.current = true;
+    try {
+      await scheduleMutation.mutateAsync({ schedule, signal });
+      if (!signal.aborted) toast.done(schedule.enabled ? "Schedule saved" : "Schedule turned off");
+      return undefined;
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return undefined;
+      if (failure instanceof ApiError && failure.status === 409) {
+        await refresh();
+        return "Microsoft Entra ID is disconnected. Reconnect it on Connectors to schedule runs.";
+      }
+      return schedule.enabled ? "The schedule could not be saved. Try again." : "The schedule could not be disabled. Try again.";
+    } finally {
+      busy.current = false;
+    }
+  }, [refresh, rejectScope, scheduleMutation, toast]);
+
+  /** Disconnects or reconnects the connector through the shared connector inventory. */
+  const setConnectionState = useCallback(async (connected: boolean): Promise<string | undefined> => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || busy.current) return undefined;
+    busy.current = true;
+    try {
+      await connectionMutation.mutateAsync(connected);
+      if (signal.aborted) return undefined;
+      toast.done(connected ? "Microsoft Entra ID is connected again." : "Microsoft Entra ID is disconnected.");
+      await refresh();
+      return undefined;
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return undefined;
+      return connected
+        ? "Microsoft Entra ID could not be reconnected. Try again."
+        : "Microsoft Entra ID could not be disconnected. Try again.";
+    } finally {
+      busy.current = false;
+    }
+  }, [connectionMutation, refresh, rejectScope, toast]);
+
+  return {
+    viewState,
+    catalogEntries,
+    catalogState,
+    dataFailure,
+    starting: runMutation.isPending,
+    savingSchedule: scheduleMutation.isPending,
+    togglingConnection: connectionMutation.isPending,
+    retry,
+    runNow,
+    saveSchedule,
+    setConnectionState,
+    rejectScope,
+  };
+}

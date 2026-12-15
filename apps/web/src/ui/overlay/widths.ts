@@ -1,0 +1,14 @@
+/**
+ * The narrowest a `wide` form drawer gets where the screen is wider than the drawer's mobile breakpoint, in rem.
+ * It is the width the stepped "Add starter controls" drawer had before the drawers were unified: half of a 768 px
+ * screen (384 px) cuts the record picker's tabs short ("Che…"), and 40rem holds them. tests/form-drawer.spec.ts
+ * measures it.
+ */
+export const WIDE_DRAWER_MIN_WIDTH_REM = 40;
+
+/**
+ * The width of a `wide` peek, info drawer or form drawer: half the window, never narrower than
+ * `WIDE_DRAWER_MIN_WIDTH_REM` and never wider than the theme's `--oc-panel-wide-max` cap (product owner decision D8,
+ * `appearance.tsx`). The cap keeps the titles of the list a peek opened from visible beside it on a large screen.
+ */
+export const WIDE_DRAWER_WIDTH = `clamp(${WIDE_DRAWER_MIN_WIDTH_REM}rem, 50%, var(--oc-panel-wide-max))`;

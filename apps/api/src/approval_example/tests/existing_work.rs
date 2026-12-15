@@ -1,0 +1,440 @@
+//! An example database that people already used must start with the program: the work they did
+//! stays as it is and the rest of the program is added around it, on the first start and on
+//! every later one. Each test starts from the example as it was before the program existed (the
+//! role content only), does one thing a person does in the example, and starts the app twice.
+
+use std::{future::Future, path::Path};
+
+use axum::{Router, http::StatusCode};
+use chrono::{Days, Utc};
+use open_compliance_core::scratch_database::ScratchDatabase;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use super::{
+    super::{
+        WORKSPACE,
+        content::{self, Pending},
+        program, program_content as text, roster,
+    },
+    get, items, member_call, seeded_counts, state, switch_to,
+};
+use crate::{AppState, control_register::starter_controls::library, evidence_store::EvidenceStore};
+
+struct Example {
+    _documents: tempfile::TempDir,
+    pool: PgPool,
+    state: AppState,
+    app: Router,
+}
+
+/// The example as an earlier version left it: migrated, with its roster and role content and
+/// without the program, and private document storage ready for the document.
+async fn with_example_before_the_program<F, Fut>(body: F)
+where
+    F: FnOnce(Example) -> Fut,
+    Fut: Future<Output = ()>,
+{
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    ScratchDatabase::run(
+        ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+        "oc_example",
+        |pool| async move {
+            super::super::seed(&pool, None).await.unwrap();
+
+            let documents = tempfile::tempdir().unwrap();
+            let mut state = state(&pool, true);
+            state.evidence_store =
+                Some(EvidenceStore::create(documents.path().join("evidence")).unwrap());
+            content::run(
+                &state,
+                Pending {
+                    roles: true,
+                    program: false,
+                    document: false,
+                },
+            )
+            .await
+            .unwrap();
+            let app = crate::app(state.clone(), Path::new("unused"));
+            body(Example {
+                _documents: documents,
+                pool,
+                state,
+                app,
+            })
+            .await;
+        },
+    )
+    .await;
+}
+
+impl Example {
+    async fn cookie(&self, member: &'static str) -> String {
+        super::session_cookie(&switch_to(&self.app, None, member).await)
+    }
+
+    async fn post(&self, member: &'static str, path: &str, extra: Value) -> Value {
+        let cookie = self.cookie(member).await;
+        let mut body = json!({
+            "workspaceId": WORKSPACE, "memberId": member, "requestId": "person-did-this",
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let (status, response) = member_call(&self.app, &cookie, path, body).await;
+        assert!(status.is_success(), "{path}: {status} {response}");
+        response
+    }
+
+    async fn activate_soc_2(&self) {
+        self.post(
+            roster::OPERATOR,
+            &format!(
+                "/api/framework-packs/shipped/{}/{}/activation",
+                text::FRAMEWORK,
+                text::EDITION
+            ),
+            json!({ "active": true }),
+        )
+        .await;
+    }
+
+    /// The control an entry of the starter library was adopted as.
+    async fn control_of(&self, entry: &str) -> String {
+        let operator = self.cookie(roster::OPERATOR).await;
+        let library = get(&self.app, &operator, "/api/starter-controls").await;
+        items(&library, "entries")
+            .iter()
+            .find(|candidate| candidate["id"] == entry)
+            .and_then(|candidate| candidate["controlId"].as_str())
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn adopt(&self, entries: &[&str]) {
+        let operator = self.cookie(roster::OPERATOR).await;
+        let library = get(&self.app, &operator, "/api/starter-controls").await;
+        self.post(
+            roster::OPERATOR,
+            "/api/starter-controls/adoptions",
+            json!({
+                "libraryVersion": library["version"],
+                "packs": [{ "framework": text::FRAMEWORK, "edition": text::EDITION }],
+                "entryIds": entries,
+                "ownerMemberId": roster::OPERATOR,
+            }),
+        )
+        .await;
+    }
+
+    /// Revises a control without changing what it says, with its next review a month out.
+    async fn revise(&self, control: &str) {
+        let operator = self.cookie(roster::OPERATOR).await;
+        let history = get(
+            &self.app,
+            &operator,
+            &format!("/api/controls/{control}/revisions"),
+        )
+        .await;
+        let original = items(&history, "revisions")
+            .iter()
+            .find(|revision| revision["revision"] == 1)
+            .unwrap();
+        let mut body = json!({
+            "nextReviewOn": Utc::now().date_naive() + Days::new(30),
+            "expectedRevision": 1,
+        });
+        for field in text::DEFINITION_FIELDS {
+            body[field] = original[field].clone();
+        }
+        self.post(
+            roster::OPERATOR,
+            &format!("/api/controls/{control}/revisions"),
+            body,
+        )
+        .await;
+    }
+
+    async fn count(&self, sql: &str) -> i64 {
+        sqlx::query_scalar(sql)
+            .bind(WORKSPACE)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    /// Starts the app on the database and starts it again: both starts succeed, and the second
+    /// one writes nothing.
+    async fn start_twice(&self) {
+        content::seed(&self.state).await.unwrap();
+        let first = seeded_counts(&self.pool).await;
+        content::seed(&self.state).await.unwrap();
+        assert_eq!(seeded_counts(&self.pool).await, first);
+    }
+
+    /// Everything the program adds is there, whatever the person did before.
+    async fn assert_program_complete(&self) {
+        assert!(program::seeded(&self.pool).await.unwrap());
+        assert!(program::document_seeded(&self.pool).await.unwrap());
+        for (table, expected) in [
+            ("program_risks", 2),
+            ("program_scope_entries", 3),
+            ("program_applicability_statements", 1),
+            ("evidence_documents", 1),
+        ] {
+            assert_eq!(
+                self.count(&format!(
+                    "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+                ))
+                .await,
+                expected,
+                "{table}"
+            );
+        }
+        let soc_2 = library::require_valid()
+            .unwrap()
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry.mappings.iter().any(|mapping| {
+                    mapping.framework == text::FRAMEWORK && mapping.edition == text::EDITION
+                })
+            })
+            .count();
+        assert_eq!(
+            self.count(
+                "SELECT count(*) FROM control_adoption_entries
+                 WHERE workspace_id = $1 AND control_id IS NOT NULL"
+            )
+            .await,
+            i64::try_from(soc_2).unwrap(),
+            "every SOC 2 starter control is adopted exactly once"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_example_whose_operator_already_activated_soc_2_starts_with_the_program() {
+    with_example_before_the_program(|example| async move {
+        example.activate_soc_2().await;
+
+        example.start_twice().await;
+
+        example.assert_program_complete().await;
+        assert_eq!(
+            example
+                .count("SELECT count(*) FROM framework_pack_activations WHERE workspace_id = $1")
+                .await,
+            1,
+            "the activation stays the operator's own"
+        );
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM framework_pack_activations
+                 WHERE workspace_id = $1 AND request_id = $2"
+            )
+            .bind(WORKSPACE)
+            .bind(text::ACTIVATION_REQUEST)
+            .fetch_one(&example.pool)
+            .await
+            .unwrap(),
+            0
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_example_whose_operator_already_adopted_and_revised_starter_controls_starts_with_the_program()
+ {
+    with_example_before_the_program(|example| async move {
+        example.activate_soc_2().await;
+        example
+            .adopt(&[text::CHANGE_APPROVAL_ENTRY, text::ACCESS_REVIEW_ENTRY])
+            .await;
+        let change_control = example.control_of(text::CHANGE_APPROVAL_ENTRY).await;
+        example.revise(&change_control).await;
+
+        example.start_twice().await;
+
+        example.assert_program_complete().await;
+        let revisions: Vec<i32> = sqlx::query_scalar(
+            "SELECT DISTINCT control_revision FROM control_scope_links
+             WHERE workspace_id = $1 AND control_id = $2::bigint",
+        )
+        .bind(WORKSPACE)
+        .bind(&change_control)
+        .fetch_all(&example.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            revisions,
+            [2],
+            "the program builds on the operator's revision of the control"
+        );
+        let access_control = example.control_of(text::ACCESS_REVIEW_ENTRY).await;
+        let operator = example.cookie(roster::OPERATOR).await;
+        let history = get(
+            &example.app,
+            &operator,
+            &format!("/api/controls/{access_control}/revisions"),
+        )
+        .await;
+        assert_eq!(items(&history, "revisions").len(), 2);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_example_whose_tester_already_recorded_the_report_starts_with_the_program() {
+    with_example_before_the_program(|example| async move {
+        let finding: String = sqlx::query_scalar(
+            "SELECT id FROM external_findings WHERE workspace_id = $1 AND request_id = $2",
+        )
+        .bind(WORKSPACE)
+        .bind(text::FINDING_REQUEST)
+        .fetch_one(&example.pool)
+        .await
+        .unwrap();
+        example
+            .post(
+                roster::TESTER,
+                &format!("/api/external-findings/{finding}/reports"),
+                json!({
+                    "assessedOn": Utc::now().date_naive() - Days::new(3),
+                    "documentReference": "tester-own-report.pdf",
+                    "documentDigest": format!("sha256:{}", "ab".repeat(32)),
+                    "outcome": "finding_confirmed",
+                    "summary": "Synthetic report the tester recorded before the program existed.",
+                }),
+            )
+            .await;
+
+        example.start_twice().await;
+
+        example.assert_program_complete().await;
+        let reports: Vec<String> = sqlx::query_scalar(
+            "SELECT request_id FROM external_finding_reports WHERE workspace_id = $1",
+        )
+        .bind(WORKSPACE)
+        .fetch_all(&example.pool)
+        .await
+        .unwrap();
+        assert_eq!(reports, ["person-did-this"]);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_example_whose_reviewer_already_resolved_the_follow_up_starts_with_the_program() {
+    with_example_before_the_program(|example| async move {
+        let (engagement, follow_up, follow_up_check): (String, String, String) = sqlx::query_as(
+            "SELECT engagement_id, id::text, check_id FROM audit_engagement_feedback
+             WHERE workspace_id = $1 AND kind = 'follow_up'",
+        )
+        .bind(WORKSPACE)
+        .fetch_one(&example.pool)
+        .await
+        .unwrap();
+        let reviewer = example.cookie(roster::REVIEWER).await;
+        let detail = get(
+            &example.app,
+            &reviewer,
+            &format!("/api/audit-engagements/{engagement}"),
+        )
+        .await;
+        let decided = items(&detail, "selections")
+            .iter()
+            .find(|selection| selection["checkId"] != follow_up_check.as_str())
+            .unwrap();
+        let feedback = format!("/api/audit-engagements/{engagement}/feedback");
+        example
+            .post(
+                roster::REVIEWER,
+                &feedback,
+                json!({
+                    "action": "disposition", "selection": decided,
+                    "disposition": "accepted", "rationale": "Synthetic decision made before the program.",
+                }),
+            )
+            .await;
+        let (status, resolved) = member_call(
+            &example.app,
+            &reviewer,
+            &feedback,
+            json!({
+                "workspaceId": WORKSPACE, "memberId": roster::REVIEWER,
+                "requestId": "person-resolved-it", "action": "resolution",
+                "followUpId": follow_up, "note": "Synthetic resolution before the program.",
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{resolved}");
+
+        example.start_twice().await;
+
+        example.assert_program_complete().await;
+        let kinds: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT kind::text, count(*) FROM audit_engagement_feedback
+             WHERE workspace_id = $1 AND kind <> 'follow_up' GROUP BY kind ORDER BY kind",
+        )
+        .bind(WORKSPACE)
+        .fetch_all(&example.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            kinds,
+            [("disposition".to_owned(), 2), ("resolution".to_owned(), 1)],
+            "the reviewer's decision on one check and the resolution stay; the program decides the other check and does not answer a resolved follow-up"
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_program_resumes_when_its_document_storage_appears_later() {
+    with_example_before_the_program(|example| async move {
+        let mut without_storage = example.state.clone();
+        without_storage.evidence_store = None;
+
+        content::seed(&without_storage).await.unwrap();
+        assert!(program::seeded(&example.pool).await.unwrap());
+        assert!(!program::document_seeded(&example.pool).await.unwrap());
+        let without_document = seeded_counts(&example.pool).await;
+        content::seed(&without_storage).await.unwrap();
+        assert_eq!(seeded_counts(&example.pool).await, without_document);
+
+        example.start_twice().await;
+        example.assert_program_complete().await;
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
+    with_example_before_the_program(|example| async move {
+        let program_only = Pending {
+            roles: false,
+            program: true,
+            document: false,
+        };
+
+        content::run(&example.state, program_only).await.unwrap();
+        let first = seeded_counts(&example.pool).await;
+        // A start that stopped before the last write finds every other write in place and runs
+        // the whole program again.
+        content::run(&example.state, program_only).await.unwrap();
+        assert_eq!(seeded_counts(&example.pool).await, first);
+
+        example.start_twice().await;
+        example.assert_program_complete().await;
+    })
+    .await;
+}

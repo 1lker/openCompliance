@@ -1,0 +1,72 @@
+import type { SearchableItem, TypeaheadStatus } from "@astryxdesign/core/Typeahead";
+import type { WorkspaceAccess } from "../../api";
+import { searchControls } from "../../controls/controlSearch";
+import type { Control } from "../../controls/transport";
+import { SearchPicker, type SearchAnswer, type SearchPickerWords } from "./SearchPicker";
+
+/** A control the field names: its ID and its title. */
+export type NamedControl = Pick<Control, "id" | "title">;
+
+type SharedProps = {
+  access: WorkspaceAccess;
+  label: string;
+  isDisabled?: boolean;
+  isRequired?: boolean;
+  isOptional?: boolean;
+  status?: TypeaheadStatus;
+  /** Why a control cannot be chosen, such as one already linked; the option shows the reason and stays unchosen. */
+  unavailableReason?: (controlId: string) => string | undefined;
+  /** A 401, 403, 404 or a reply from another scope: the caller hands the view to its own refusal. */
+  onAccessError: (failure: unknown) => void;
+};
+
+export type ControlPickerProps = SharedProps & (
+  | { isMultiple?: false; value: NamedControl | null; onChange: (control: Control | null) => void }
+  | { isMultiple: true; value: readonly NamedControl[]; onChange: (controls: NamedControl[]) => void }
+);
+
+const toItem = ({ id, title }: NamedControl): SearchableItem => ({ id, label: title });
+
+const words: SearchPickerWords = {
+  placeholder: "Search controls",
+  emptyList: "No controls yet. Create a control in Controls first.",
+  noMatch: "No controls match this search.",
+  moreMatch: "More controls match. Type more of the title to narrow the list.",
+  loadFailed: "Could not load controls.",
+};
+
+async function search(access: WorkspaceAccess, text: string, signal: AbortSignal): Promise<SearchAnswer<Control>> {
+  const { controls, hasMore } = await searchControls(access, text, signal);
+  return { items: controls, hasMore };
+}
+
+/**
+ * The one control picker (DESIGN.md pattern 9), the shared search picker over the register: it opens on the newest
+ * controls and asks the server again as the person types, so every control in the register can be found by its title,
+ * objective or scope.
+ */
+export function ControlPicker(props: ControlPickerProps) {
+  const shared = {
+    access: props.access,
+    label: props.label,
+    isDisabled: props.isDisabled,
+    isRequired: props.isRequired,
+    isOptional: props.isOptional,
+    status: props.status,
+    unavailableReason: props.unavailableReason,
+    onAccessError: props.onAccessError,
+    search,
+    toItem,
+    words,
+  };
+  if (props.isMultiple) {
+    const onChange = props.onChange;
+    return (
+      <SearchPicker<Control> {...shared} isMultiple value={props.value.map(toItem)}
+        onChange={(items) => onChange(items.map(({ id, label }) => ({ id, title: label })))} />
+    );
+  }
+  return (
+    <SearchPicker<Control> {...shared} value={props.value ? toItem(props.value) : null} onChange={props.onChange} />
+  );
+}

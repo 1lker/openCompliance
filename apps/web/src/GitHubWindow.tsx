@@ -1,0 +1,317 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { DateInput } from "@astryxdesign/core/DateInput";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { collectionRefusals } from "./connectors/CollectionNotice";
+import { ApiError, apiErrorCode, errorCodeFromPayload } from "./shared/apiError";
+import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
+import { DateText } from "./ui/DateText";
+import { Actions, ContentStack, TightStack } from "./ui/layout";
+import type { components } from "./generated/schema";
+import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./github-connection/RepositorySelect";
+
+type WindowRequest = components["schemas"]["WindowRequest"];
+type WindowResult = components["schemas"]["WindowResult"];
+const sourceMessages = new Map([
+  ["source_rate_limited", "GitHub rate limited collection. Try again later."],
+  ["source_window_limit", "This window exceeded the pull request limit. Choose a shorter period."],
+  ["source_page_limit", "GitHub comparison pagination reached its limit."],
+  ["source_scope_unavailable", "GitHub denied a permission needed for collection."],
+  ["source_authentication_failed", "GitHub App authentication failed."],
+  ["source_coverage_incomplete", "GitHub returned incomplete source data."],
+]);
+
+class BackfillScopeChangedError extends Error {
+  constructor() {
+    super("Backfill scope changed");
+    this.name = "BackfillScopeChangedError";
+  }
+}
+
+async function collectWindow(
+  workspaceId: string,
+  memberId: string,
+  from: string,
+  until: string,
+  signal: AbortSignal,
+  backfillRunId?: string,
+  repositoryId?: string,
+): Promise<WindowResult> {
+  const request: WindowRequest = {
+    workspaceId,
+    memberId,
+    from,
+    until,
+    ...(backfillRunId !== undefined ? { backfillRunId } : {}),
+    ...(repositoryId !== undefined ? { repositoryId } : {}),
+  };
+  const response = await fetch("/api/connectors/github/window", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!response.ok && response.status !== 409) {
+    const body: unknown = await response.json().catch(() => undefined);
+    throw new ApiError(response.status, errorCodeFromPayload(body));
+  }
+
+  const payload: unknown = await response.json();
+  if (!isRecord(payload)) {
+    throw new Error("Invalid collection result");
+  }
+  if (response.status === 409 && typeof payload.error === "string"
+    && collectionRefusals.has(payload.error)) {
+    throw new ApiError(response.status, payload.error);
+  }
+  if (response.status === 409 && backfillRunId !== undefined
+    && payload.error === "backfill_scope_changed") {
+    throw new BackfillScopeChangedError();
+  }
+  if ((payload.status !== "complete" && payload.status !== "incomplete")
+    || (payload.checkpoint !== null && !isTimestamp(payload.checkpoint))
+    || !isNonNegativeSafeInteger(payload.captured)) {
+    throw new Error("Invalid collection result");
+  }
+
+  const reason = typeof payload.reason === "string" ? payload.reason : undefined;
+  if (response.status === 409
+    && (payload.status !== "incomplete" || reason !== "non_contiguous_window" || !payload.checkpoint)) {
+    throw new Error("Invalid checkpoint conflict");
+  }
+  return { status: payload.status, checkpoint: payload.checkpoint, captured: payload.captured, reason };
+}
+
+function collectionError(failure: unknown) {
+  const code = apiErrorCode(failure);
+  const refusal = code && collectionRefusals.get(code);
+  if (refusal) return refusal;
+  if (failure instanceof BackfillScopeChangedError) {
+    return "The GitHub connection changed since this run. This run cannot be backfilled with the current connection.";
+  }
+  if (failure instanceof ApiError && failure.status === 429) {
+    return "GitHub rate limited collection. Try again later.";
+  }
+  if (failure instanceof ApiError && failure.status === 502) {
+    return "GitHub is unavailable. Try again later.";
+  }
+  return "Could not collect this window. Try again.";
+}
+
+function exactInstant(timestamp: string): bigint | undefined {
+  const milliseconds = Date.parse(timestamp);
+  if (!Number.isFinite(milliseconds)) return undefined;
+  const fraction = /\.(\d{1,9})(?:Z|[+-]\d{2}:\d{2})$/.exec(timestamp)?.[1] ?? "";
+  return BigInt(milliseconds) * 1_000_000n + BigInt(fraction.padEnd(9, "0").slice(3));
+}
+
+function utcCutoff(value: string) {
+  const cutoff = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(cutoff)) return undefined;
+  const date = new Date(cutoff);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 19) !== cutoff.slice(0, 19)) return undefined;
+  return cutoff;
+}
+
+export default function GitHubWindow({
+  workspaceId,
+  memberId,
+  signal,
+  blocked = false,
+  repositories = [],
+  onAccessFailure,
+  onHealthChanged,
+  backfill,
+}: {
+  workspaceId: string;
+  memberId: string;
+  signal: AbortSignal;
+  blocked?: boolean;
+  /** The selected repositories a date window can be collected from. A backfill belongs to one run's repository. */
+  repositories?: SelectedRepository[];
+  onAccessFailure: (error: unknown) => boolean | Promise<boolean>;
+  onHealthChanged?: () => void;
+  backfill?: { runId: string; from: string; until: string; repositoryId?: string };
+}) {
+  const [chosen, setChosen] = useState("");
+  const [from, setFrom] = useState<ISODateString>();
+  const [until, setUntil] = useState<ISODateString>();
+  const [cutoff, setCutoff] = useState("");
+  const [startCheckpoint, setStartCheckpoint] = useState<string>();
+  const [result, setResult] = useState<WindowResult>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const untilField = useRef<HTMLInputElement>(null);
+  const restoreFocus = useRef<HTMLElement | null>(null);
+  const lifetime = useRef<AbortController | null>(null);
+  const headingId = useId();
+  const focusCutoff = backfill !== undefined;
+  const start = startCheckpoint ?? (backfill ? backfill.from : from ? `${from}T00:00:00Z` : undefined);
+  const end = backfill ? utcCutoff(cutoff) : until ? `${until}T00:00:00Z` : undefined;
+  const startInstant = start && exactInstant(start);
+  const endInstant = end && exactInstant(end);
+  const originalEnd = backfill && exactInstant(backfill.until);
+  const valid = typeof startInstant === "bigint" && typeof endInstant === "bigint"
+    && startInstant < endInstant && endInstant <= BigInt(Date.now()) * 1_000_000n
+    && (!backfill || (typeof originalEnd === "bigint" && endInstant < originalEnd));
+  const repositoryId = backfill ? backfill.repositoryId : repositoryTarget(repositories, chosen);
+  const choosing = !backfill && repositories.length > 1;
+  const today = new Date().toISOString().slice(0, 10) as ISODateString;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    if (focusCutoff) untilField.current?.focus();
+    return () => controller.abort();
+  }, [focusCutoff]);
+
+  useEffect(() => {
+    if (busy || !restoreFocus.current) return;
+    const target = restoreFocus.current;
+    restoreFocus.current = null;
+    if (target.isConnected && (document.activeElement === null || document.activeElement === document.body)) {
+      target.focus();
+    }
+  }, [busy]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const localSignal = lifetime.current?.signal;
+    if (!localSignal || signal.aborted || localSignal.aborted || submitting.current || !start || !end || !valid || blocked
+      || (choosing && repositoryId === undefined)) return;
+    const requestSignal = AbortSignal.any([signal, localSignal]);
+    restoreFocus.current = document.activeElement instanceof HTMLElement
+      && event.currentTarget.contains(document.activeElement)
+      ? document.activeElement
+      : null;
+    submitting.current = true;
+    setBusy(true);
+    setError("");
+    setResult(undefined);
+    try {
+      const result = await collectWindow(workspaceId, memberId, start, end, requestSignal, backfill?.runId, repositoryId);
+      if (!requestSignal.aborted) {
+        setResult(result);
+        if (result.reason !== "non_contiguous_window") onHealthChanged?.();
+      }
+    } catch (failure) {
+      if (!requestSignal.aborted && !(await onAccessFailure(failure)) && !requestSignal.aborted) {
+        setError(collectionError(failure));
+        if (!(failure instanceof BackfillScopeChangedError) && !(failure instanceof ApiError && failure.status === 409)) {
+          onHealthChanged?.();
+        }
+      }
+    } finally {
+      submitting.current = false;
+      if (!requestSignal.aborted) setBusy(false);
+    }
+  }
+
+  const incomplete = result?.status === "incomplete";
+  const conflict = result?.reason === "non_contiguous_window";
+  const explanation = result?.reason ? sourceMessages.get(result.reason) : undefined;
+  return (
+    <form onSubmit={(event) => void submit(event)} aria-labelledby={headingId}>
+      <ContentStack>
+        <Heading level={backfill ? 3 : 2} id={headingId}>
+          {backfill ? "Backfill a shorter window" : "Date-window collection"}
+        </Heading>
+        {backfill ? (
+          <>
+            <Text as="p" color="secondary">This backfill uses the current GitHub connection.</Text>
+            <Text as="p" color="secondary">Choose a cutoff before <DateText value={backfill.until} withTime />.</Text>
+          </>
+        ) : <Text as="p" color="secondary">Calendar dates use midnight UTC.</Text>}
+        {!backfill && <RepositorySelect selected={repositories} value={chosen} onChange={setChosen} isDisabled={busy} />}
+        {startCheckpoint || backfill ? (
+          <TightStack>
+            <Text type="label">
+              {startCheckpoint ? "From checkpoint (UTC, inclusive)" : "From run (UTC, inclusive)"}
+            </Text>
+            {start && <DateText value={start} withTime />}
+            {startCheckpoint && (
+              <Actions>
+                <Button label={backfill ? "Use run start" : "Choose a start date"}
+                  variant="ghost" isDisabled={busy} onClick={() => setStartCheckpoint(undefined)} />
+              </Actions>
+            )}
+          </TightStack>
+        ) : (
+          <DateInput label="From date (UTC, inclusive)" presentation="native" value={from}
+            max={today} onChange={setFrom} isRequired isDisabled={busy} />
+        )}
+        {backfill ? (
+          <TextInput label="Cutoff (UTC, exclusive)" type="text" ref={untilField}
+            description="Use an RFC 3339 timestamp ending in Z."
+            value={cutoff} onChange={setCutoff} isDisabled={busy} isRequired />
+        ) : (
+          <DateInput label="Until date (UTC, exclusive)" presentation="native" value={until}
+            ref={untilField} max={today} onChange={setUntil} isRequired isDisabled={busy} />
+        )}
+        {start && (backfill ? cutoff.trim() : end) && !valid && (
+          <Text as="p" color="secondary">
+            {backfill ? "Choose a UTC cutoff after the start and before the original window ended."
+              : "Choose a later end date through today in UTC."}
+          </Text>
+        )}
+        {error && <Banner status="error" role="alert" title={error} />}
+        {backfill ? (
+          <Button
+            type="submit"
+            label="Collect backfill window"
+            isLoading={busy}
+            isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
+          />
+        ) : (
+          <Actions stretchBelow="narrow">
+            <Button
+              type="submit"
+              label="Collect date window"
+              variant="secondary"
+              isLoading={busy}
+              isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
+            />
+          </Actions>
+        )}
+        {result && (
+          <ContentStack role="status">
+            <TightStack>
+              <Text type="label">
+                {conflict ? "Start the next window at the checkpoint."
+                  : incomplete ? "Collection incomplete" : "Collection complete"}
+              </Text>
+              <Text as="p">{result.captured} {result.captured === 1 ? "pull request" : "pull requests"} captured.</Text>
+              {result.checkpoint ? (
+                <Text as="p">
+                  {incomplete ? "Checkpoint stays at " : "Checkpoint is at "}
+                  <DateText value={result.checkpoint} withTime />.
+                </Text>
+              ) : (
+                <Text as="p">Checkpoint remains unset.</Text>
+              )}
+              {incomplete && !conflict && (
+                <Text as="p" color="secondary">Collection status describes source coverage. Check outcomes are evaluated separately.</Text>
+              )}
+              {explanation && <Text as="p" color="secondary">{explanation}</Text>}
+              {result.checkpoint && (
+                <Actions>
+                  <Button label="Use checkpoint as start" variant="secondary"
+                    onClick={() => {
+                      setStartCheckpoint(result.checkpoint ?? undefined);
+                      untilField.current?.focus();
+                    }} />
+                </Actions>
+              )}
+            </TightStack>
+          </ContentStack>
+        )}
+      </ContentStack>
+    </form>
+  );
+}

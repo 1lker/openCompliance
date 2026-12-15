@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE: /run/secrets/entra_client_secret
+    secrets:
+      - entra_client_secret
+
+secrets:
+  entra_client_secret:
+    file: "${OPEN_COMPLIANCE_ENTRA_CLIENT_SECRET_FILE:?Set the host path to the Microsoft Entra ID client secret}"

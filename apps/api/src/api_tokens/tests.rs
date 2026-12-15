@@ -1,0 +1,1125 @@
+use std::{
+    io,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+use axum::{
+    Extension, Router,
+    body::{Body, to_bytes},
+    http::{HeaderMap, HeaderValue, Method, Request, StatusCode, header},
+    response::IntoResponse,
+};
+use serde_json::{Value, json};
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use tower::ServiceExt;
+use tracing::instrument::WithSubscriber;
+use tracing_subscriber::fmt::MakeWriter;
+
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    capabilities::Preset,
+    route_guard::{Requirement, with_parameters},
+};
+use open_compliance_core::api_tokens::{
+    ADMISSION, Admission, LAST_EXPIRY, Scope, Settings, guard, mint,
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const TOKENS: &str = "/api/api-tokens";
+const STATUS: &str = "/api/v1/status";
+const ACTIVITY: &str = "/api/workspace/activity";
+
+pub(crate) async fn database() -> PgPool {
+    crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")
+        .await
+}
+
+pub(crate) fn state(pool: &PgPool, public_demo: bool) -> AppState {
+    AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, public_demo, public_demo).unwrap(),
+        oidc: None,
+        github: None,
+    }
+}
+
+pub(crate) fn app(pool: &PgPool, settings: Option<Settings>) -> Router {
+    let app = crate::app(state(pool, false), Path::new("unused"));
+    match settings {
+        Some(settings) => app.layer(Extension(settings)),
+        None => app,
+    }
+}
+
+async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str) -> String {
+    let code = crate::members::codes::issue_code(pool, workspace, member, Role::Operator, None)
+        .await
+        .unwrap();
+    let presets = [Preset::Administrator];
+    sqlx::query(
+        "UPDATE workspace_members SET presets = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(&presets[..])
+    .execute(pool)
+    .await
+    .unwrap();
+    let answer = send(
+        app,
+        Method::POST,
+        "/api/session",
+        Credentials::None,
+        Some(json!({ "code": code })),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::NO_CONTENT);
+    answer.headers[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+/// What a request carries to prove who sent it.
+#[derive(Clone, Copy)]
+pub(crate) enum Credentials<'a> {
+    None,
+    /// A browser session's cookie, sent from the application's own pages.
+    Session(&'a str),
+    /// An API token's value, sent by a script.
+    Token(&'a str),
+}
+
+pub(crate) struct Answer {
+    pub(crate) status: StatusCode,
+    pub(crate) headers: HeaderMap,
+    pub(crate) body: Value,
+    pub(crate) text: String,
+}
+
+impl Answer {
+    pub(crate) fn error(&self) -> &str {
+        self.body["error"].as_str().unwrap_or_default()
+    }
+}
+
+pub(crate) async fn send(
+    app: &Router,
+    method: Method,
+    path: &str,
+    credentials: Credentials<'_>,
+    body: Option<Value>,
+) -> Answer {
+    let mut request = Request::builder().method(method).uri(path);
+    match credentials {
+        Credentials::None => request = request.header(header::ORIGIN, ORIGIN),
+        Credentials::Session(cookie) => {
+            request = request
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, cookie);
+        }
+        Credentials::Token(value) => {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {value}"));
+        }
+    }
+    let body = match body {
+        Some(body) => {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+            Body::from(body.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    Answer {
+        status,
+        headers,
+        body: serde_json::from_str(&text).unwrap_or(Value::Null),
+        text,
+    }
+}
+
+async fn register(app: &Router, cookie: &str) -> Answer {
+    let answer = send(app, Method::GET, TOKENS, Credentials::Session(cookie), None).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    answer
+}
+
+async fn create_named(
+    app: &Router,
+    cookie: &str,
+    request_id: &str,
+    name: &str,
+    expires_on: &Value,
+) -> Answer {
+    send(
+        app,
+        Method::POST,
+        TOKENS,
+        Credentials::Session(cookie),
+        Some(json!({
+            "requestId": request_id,
+            "name": name,
+            "scopes": ["read_status"],
+            "expiresOn": expires_on,
+        })),
+    )
+    .await
+}
+
+/// Creates a read-status token with the form's default expiry; its ID and value.
+async fn create(app: &Router, cookie: &str, name: &str) -> (String, String) {
+    let expires_on = register(app, cookie).await.body["expiry"]["defaultExpiresOn"].clone();
+    let request_id = format!("create-{}", name.to_lowercase().replace(' ', "-"));
+    let answer = create_named(app, cookie, &request_id, name, &expires_on).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let value = answer.body["value"].as_str().unwrap().to_owned();
+    assert!(value.starts_with("oct_"));
+    (
+        answer.body["token"]["id"].as_str().unwrap().to_owned(),
+        value,
+    )
+}
+
+pub(crate) fn secret(value: &str) -> &str {
+    value.rsplit_once('_').unwrap().1
+}
+
+pub(crate) async fn revoke(app: &Router, cookie: &str, id: &str) -> Answer {
+    send(
+        app,
+        Method::POST,
+        &format!("{TOKENS}/{id}/revoke"),
+        Credentials::Session(cookie),
+        Some(json!({})),
+    )
+    .await
+}
+
+/// The workspace's token events in Activity, newest first.
+async fn token_events(app: &Router, cookie: &str) -> (Vec<Value>, String) {
+    let answer = send(
+        app,
+        Method::GET,
+        &format!("{ACTIVITY}?reads=include"),
+        Credentials::Session(cookie),
+        None,
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let events = answer.body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| {
+            event["kind"]
+                .as_str()
+                .is_some_and(|kind| kind.starts_with("api_token_"))
+        })
+        .cloned()
+        .collect();
+    (events, answer.text)
+}
+
+fn kinds(events: &[Value]) -> Vec<&str> {
+    events
+        .iter()
+        .map(|event| event["kind"].as_str().unwrap())
+        .collect()
+}
+
+/// Whether the workspace's stored tokens or Activity rows hold `text` anywhere.
+pub(crate) async fn stored(pool: &PgPool, workspace: &str, text: &str) -> bool {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM api_tokens t
+                        WHERE t.workspace_id = $1 AND strpos(to_jsonb(t)::text, $2) > 0)
+             OR EXISTS (SELECT 1 FROM access_events e
+                        WHERE e.workspace_id = $1 AND strpos(to_jsonb(e)::text, $2) > 0)",
+    )
+    .bind(workspace)
+    .bind(text)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn add_check(pool: &PgPool, workspace: &str, id: &str, status: &str) {
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,'Fixture','Fixture evidence','fixture/evidence','2026-01-01',
+                 $3::check_status,'Fixture')",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(status)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Log lines written while a future runs.
+#[derive(Clone, Default)]
+struct Sink(Arc<Mutex<Vec<u8>>>);
+
+struct SinkWriter(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for SinkWriter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> MakeWriter<'a> for Sink {
+    type Writer = SinkWriter;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        SinkWriter(self.0.clone())
+    }
+}
+
+impl Sink {
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_administrator_creates_a_token_that_reads_status_until_it_is_revoked() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    add_check(&pool, &workspace, "check-passed", "passed").await;
+    add_check(&pool, &workspace, "check-failed", "failed").await;
+    let logs = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let (id, value, register_text, status_text) = async {
+        let (id, value) = create(&app, &admin, "Dashboard").await;
+
+        let status = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
+        assert_eq!(status.status, StatusCode::OK, "{}", status.text);
+        let checks = &status.body["checks"];
+        assert_eq!(
+            [&checks["total"], &checks["passed"], &checks["failed"]],
+            [&json!(2), &json!(1), &json!(1)]
+        );
+        assert_eq!(checks["insufficientEvidence"], 0);
+        assert!(checks["latestCheckedAt"].is_string());
+
+        // The register shows the token's public start and when it was used, never its value.
+        let listed = register(&app, &admin).await;
+        let token = &listed.body["tokens"][0];
+        assert_eq!(token["id"], id.as_str());
+        assert_eq!(token["state"], "active");
+        assert_eq!(token["scopes"], json!(["read_status"]));
+        assert!(token["lastUsedAt"].is_string());
+        let hint = token["hint"].as_str().unwrap();
+        assert!(value.starts_with(hint) && !hint.contains(secret(&value)));
+
+        // A session cannot read status, and the token opens no session route.
+        let with_session = send(
+            &app,
+            Method::GET,
+            STATUS,
+            Credentials::Session(&admin),
+            None,
+        )
+        .await;
+        assert_eq!(with_session.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(with_session.error(), "api_token_required");
+        let on_session_route =
+            send(&app, Method::GET, TOKENS, Credentials::Token(&value), None).await;
+        assert_eq!(on_session_route.status, StatusCode::UNAUTHORIZED);
+
+        let revoked = revoke(&app, &admin, &id).await;
+        assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
+        assert_eq!(revoked.body["token"]["state"], "revoked");
+        let refused = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
+        assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(refused.error(), "api_token_revoked");
+        assert!(
+            refused.headers[header::WWW_AUTHENTICATE]
+                .to_str()
+                .unwrap()
+                .starts_with("Bearer")
+        );
+        // Revoking it again changes nothing and records nothing.
+        assert_eq!(revoke(&app, &admin, &id).await.status, StatusCode::OK);
+        (id, value, listed.text, status.text)
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    let (events, activity_text) = token_events(&app, &admin).await;
+    assert_eq!(
+        kinds(&events),
+        [
+            "api_token_refused",
+            "api_token_revoked",
+            "api_token_status_read",
+            "api_token_created"
+        ]
+    );
+    for event in &events {
+        assert_eq!(event["apiTokenName"], "Dashboard");
+        assert_eq!(event["memberId"], "admin");
+    }
+    assert_eq!(events[0]["apiTokenRefusal"], "revoked");
+    // The value is in the response that created the token and nowhere else.
+    let secret = secret(&value);
+    for (place, text) in [
+        ("the register", register_text.as_str()),
+        ("the status", status_text.as_str()),
+        ("Activity", activity_text.as_str()),
+        ("the logs", logs.text().as_str()),
+    ] {
+        assert!(!text.contains(secret), "{place} shows the token's secret");
+    }
+    assert!(
+        logs.text().contains("An API token was refused"),
+        "the refusal was not logged"
+    );
+    assert!(!stored(&pool, &workspace, secret).await);
+    assert!(stored(&pool, &workspace, &id).await);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_expired_or_unknown_token_is_refused_with_401_and_its_value_is_never_recorded() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let (id, value) = create(&app, &admin, "Expiring").await;
+    sqlx::query(
+        "UPDATE api_tokens SET created_at = statement_timestamp() - interval '2 days',
+                               expires_at = statement_timestamp() - interval '1 day'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let logs = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    let public_part = value
+        .strip_prefix("oct_")
+        .unwrap()
+        .split('_')
+        .next()
+        .unwrap();
+    let wrong_secret = format!("oct_{public_part}_{}", "0".repeat(64));
+    let unknown = format!("oct_{}_{}", "0".repeat(16), "0".repeat(64));
+    async {
+        let expired = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
+        assert_eq!(expired.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(expired.error(), "api_token_expired");
+        assert!(expired.headers.contains_key(header::WWW_AUTHENTICATE));
+        for (presented, error) in [
+            (wrong_secret.as_str(), "api_token_invalid"),
+            (unknown.as_str(), "api_token_invalid"),
+            ("not-a-token", "api_token_invalid"),
+        ] {
+            let answer = send(
+                &app,
+                Method::GET,
+                STATUS,
+                Credentials::Token(presented),
+                None,
+            )
+            .await;
+            assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+            assert_eq!(answer.error(), error);
+        }
+        let without = send(&app, Method::GET, STATUS, Credentials::None, None).await;
+        assert_eq!(without.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(without.error(), "api_token_required");
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    assert_eq!(
+        register(&app, &admin).await.body["tokens"][0]["state"],
+        "expired"
+    );
+    // The expired token's attempt is recorded under its name; a value no token holds is not
+    // anyone's to record.
+    let (events, activity_text) = token_events(&app, &admin).await;
+    assert_eq!(kinds(&events), ["api_token_refused", "api_token_created"]);
+    assert_eq!(events[0]["apiTokenRefusal"], "expired");
+    assert_eq!(events[0]["apiTokenName"], "Expiring");
+    let logs = logs.text();
+    assert!(logs.contains("the secret part does not match"), "{logs}");
+    for text in [activity_text.as_str(), logs.as_str()] {
+        assert!(!text.contains(secret(&value)));
+        assert!(!text.contains(&"0".repeat(64)));
+    }
+    assert!(!stored(&pool, &workspace, secret(&value)).await);
+    assert!(stored(&pool, &workspace, &id).await);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_token_is_refused_with_403_outside_its_scopes_and_with_401_on_every_session_route() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    // A token holding only a scope a later release grants: this release grants it nothing.
+    let Ok(minted) = mint() else {
+        panic!("no token value was drawn")
+    };
+    sqlx::query(
+        "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+                                 created_by_member_id, expires_at, request_id)
+         VALUES ($1, $2, $3, 'Results only', ARRAY['push_check_results'], 'admin',
+                 statement_timestamp() + interval '1 day', 'results-only')",
+    )
+    .bind(&workspace)
+    .bind(&minted.public_id)
+    .bind(&minted.secret_digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let out_of_scope = send(
+        &app,
+        Method::GET,
+        STATUS,
+        Credentials::Token(&minted.value),
+        None,
+    )
+    .await;
+    assert_eq!(out_of_scope.status, StatusCode::FORBIDDEN);
+    assert_eq!(out_of_scope.error(), "scope_not_granted");
+    let (events, _) = token_events(&app, &admin).await;
+    assert_eq!(kinds(&events), ["api_token_refused"]);
+    assert_eq!(events[0]["apiTokenRefusal"], "out_of_scope");
+    assert_eq!(events[0]["apiTokenName"], "Results only");
+
+    // A current read-status token reads no evidence and changes nothing: every route that takes
+    // a session answers it as a request without one.
+    let (_, value) = create(&app, &admin, "Dashboard").await;
+    let access = state(&pool, false).access;
+    let mut failures = Vec::new();
+    for route in crate::api_routes(&access).declared() {
+        if matches!(
+            route.requirement,
+            Requirement::Public(_) | Requirement::Token(_)
+        ) {
+            continue;
+        }
+        let mut request = Request::builder()
+            .method(route.method.clone())
+            .uri(format!("/api{}", with_parameters(&route.path, "1")))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::AUTHORIZATION, format!("Bearer {value}"));
+        let body = if route.method == Method::GET {
+            Body::empty()
+        } else {
+            request = request.header(header::CONTENT_TYPE, "application/json");
+            Body::from("{}")
+        };
+        let response = app
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        if status != StatusCode::UNAUTHORIZED && status != StatusCode::SEE_OTHER {
+            failures.push(format!("{} {}: {status}", route.method, route.path));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_token_over_its_rate_limit_is_refused_with_429_until_its_minute_ends() {
+    let pool = database().await;
+    let app = app(
+        &pool,
+        Some(Settings {
+            default_days: 30,
+            max_days: 366,
+            requests_per_minute: 2,
+        }),
+    );
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let (_, value) = create(&app, &admin, "Busy").await;
+    let (_, other) = create(&app, &admin, "Quiet").await;
+    assert_eq!(register(&app, &admin).await.body["requestsPerMinute"], 2);
+    for _ in 0..2 {
+        let answer = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
+        assert_eq!(answer.status, StatusCode::OK);
+    }
+    let limited = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    // Each token has its own limit: another token of the workspace still reads.
+    let unaffected = send(&app, Method::GET, STATUS, Credentials::Token(&other), None).await;
+    assert_eq!(unaffected.status, StatusCode::OK, "{}", unaffected.text);
+    assert_eq!(limited.error(), "rate_limited");
+    let retry_after: i64 = limited.headers[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=60).contains(&retry_after), "{retry_after}");
+    sqlx::query(
+        "UPDATE api_tokens SET window_started_at = window_started_at - interval '1 minute'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let next_minute = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
+    assert_eq!(next_minute.status, StatusCode::OK);
+    let (events, _) = token_events(&app, &admin).await;
+    assert_eq!(
+        kinds(&events),
+        [
+            "api_token_status_read",
+            "api_token_status_read",
+            "api_token_status_read",
+            "api_token_status_read",
+            "api_token_created",
+            "api_token_created"
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_token_revoked_or_expired_after_it_reached_its_limit_has_its_first_refusal_recorded() {
+    let pool = database().await;
+    let app = app(
+        &pool,
+        Some(Settings {
+            default_days: 30,
+            max_days: 366,
+            requests_per_minute: 1,
+        }),
+    );
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let (revoked_id, revoked) = create(&app, &admin, "Revoked").await;
+    let (expired_id, expired) = create(&app, &admin, "Expired").await;
+    // Each token makes the one request its minute allows; then one is revoked and the other
+    // expires within that minute.
+    for value in [&revoked, &expired] {
+        let answer = send(&app, Method::GET, STATUS, Credentials::Token(value), None).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    }
+    assert_eq!(
+        revoke(&app, &admin, &revoked_id).await.status,
+        StatusCode::OK
+    );
+    sqlx::query(
+        "UPDATE api_tokens SET created_at = statement_timestamp() - interval '2 days',
+                               window_started_at = statement_timestamp() - interval '10 seconds',
+                               expires_at = statement_timestamp() - interval '5 seconds'
+         WHERE workspace_id = $1 AND id = $2::bigint",
+    )
+    .bind(&workspace)
+    .bind(&expired_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let logs = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(logs.clone())
+        .with_max_level(tracing::Level::TRACE)
+        .finish();
+    async {
+        for (value, error) in [
+            (&revoked, "api_token_revoked"),
+            (&expired, "api_token_expired"),
+        ] {
+            for _ in 0..3 {
+                let answer = send(&app, Method::GET, STATUS, Credentials::Token(value), None).await;
+                assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+                assert_eq!(answer.error(), error);
+            }
+        }
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    // The first refusal of each is in Activity and the log; the ones after it, past the limit
+    // in the same minute, are not.
+    let (events, _) = token_events(&app, &admin).await;
+    let refusals: Vec<(&str, &str)> = events
+        .iter()
+        .filter(|event| event["kind"] == "api_token_refused")
+        .map(|event| {
+            (
+                event["apiTokenName"].as_str().unwrap(),
+                event["apiTokenRefusal"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(refusals, [("Expired", "expired"), ("Revoked", "revoked")]);
+    assert_eq!(
+        logs.text().matches("An API token was refused").count(),
+        2,
+        "{}",
+        logs.text()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_token_revoked_after_admission_is_refused_by_its_route_with_bearer_and_recorded() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let (id, value) = create(&app, &admin, "Raced").await;
+    assert_eq!(revoke(&app, &admin, &id).await.status, StatusCode::OK);
+
+    // The route's own guard runs after admission; here the revocation committed in between.
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::AUTHORIZATION,
+        HeaderValue::from_str(&format!("Bearer {value}")).unwrap(),
+    );
+    let admission = Admission {
+        scope: Scope::ReadStatus,
+        write: false,
+    };
+    let Err(refusal) = ADMISSION
+        .scope(admission, guard(&state(&pool, false), &headers))
+        .await
+    else {
+        panic!("the revoked token was let through");
+    };
+    let response = refusal.into_response();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        response
+            .headers()
+            .get(header::WWW_AUTHENTICATE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("Bearer")),
+        "{:?}",
+        response.headers()
+    );
+    let body = to_bytes(response.into_body(), 1024).await.unwrap();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["error"], "api_token_revoked");
+    let (events, _) = token_events(&app, &admin).await;
+    assert_eq!(
+        kinds(&events),
+        [
+            "api_token_refused",
+            "api_token_revoked",
+            "api_token_created"
+        ]
+    );
+    assert_eq!(events[0]["apiTokenRefusal"], "revoked");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_register_pages_newest_first_by_next_after_and_refuses_a_malformed_cursor() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let created: Vec<i64> = sqlx::query_scalar(
+        "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+                                 created_by_member_id, expires_at, request_id)
+         SELECT $1, substr(md5(random()::text || n::text), 1, 16), decode(repeat('00', 32), 'hex'),
+                'Token ' || n, ARRAY['read_status'], 'admin',
+                statement_timestamp() + interval '1 day', 'page-' || n
+         FROM generate_series(1, 65) AS n
+         RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    let mut pages: Vec<Vec<i64>> = Vec::new();
+    let mut path = TOKENS.to_owned();
+    loop {
+        let answer = send(&app, Method::GET, &path, Credentials::Session(&admin), None).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+        pages.push(
+            answer.body["tokens"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|token| token["id"].as_str().unwrap().parse().unwrap())
+                .collect(),
+        );
+        match answer.body["nextAfter"].as_str() {
+            Some(after) => {
+                assert_eq!(after, pages.last().unwrap().last().unwrap().to_string());
+                path = format!("{TOKENS}?after={after}");
+            }
+            None => break,
+        }
+        assert!(pages.len() < 65, "the register never ends");
+    }
+    // Every token once, newest first, across more than one page of the same size.
+    assert!(pages.len() > 1, "{pages:?}");
+    let size = pages[0].len();
+    assert!(
+        pages[..pages.len() - 1]
+            .iter()
+            .all(|page| page.len() == size)
+    );
+    let mut expected = created;
+    expected.sort_unstable_by(|left, right| right.cmp(left));
+    assert_eq!(pages.concat(), expected);
+
+    for cursor in ["abc", "0", "-1", "01", "1.5", "", "9223372036854775808"] {
+        let answer = send(
+            &app,
+            Method::GET,
+            &format!("{TOKENS}?after={cursor}"),
+            Credentials::Session(&admin),
+            None,
+        )
+        .await;
+        assert_eq!(
+            (answer.status, answer.error()),
+            (StatusCode::BAD_REQUEST, "invalid_request"),
+            "after={cursor}: {}",
+            answer.text
+        );
+    }
+    let unknown = send(
+        &app,
+        Method::GET,
+        &format!("{TOKENS}?before=1"),
+        Credentials::Session(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_token_event_names_a_token_of_its_own_workspace_and_only_a_refusal_has_a_reason() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let first = access::random_token().unwrap();
+    let second = access::random_token().unwrap();
+    let first_admin = sign_in(&pool, &app, &first, "admin").await;
+    sign_in(&pool, &app, &second, "admin").await;
+    let (id, _) = create(&app, &first_admin, "Own").await;
+    let insert = |workspace: &str, kind: &str, token: Option<&str>, reason: Option<&str>| {
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, api_token_refusal)
+             VALUES ($1, 'admin', $2, $3::bigint, $4)",
+        )
+        .bind(workspace.to_owned())
+        .bind(kind.to_owned())
+        .bind(token.map(str::to_owned))
+        .bind(reason.map(str::to_owned))
+        .execute(&pool)
+    };
+    let id = id.as_str();
+    insert(
+        first.as_str(),
+        "api_token_refused",
+        Some(id),
+        Some("revoked"),
+    )
+    .await
+    .unwrap();
+    for (workspace, kind, token, reason) in [
+        (&second, "api_token_status_read", Some(id), None),
+        (&first, "api_token_status_read", None, None),
+        (&first, "api_token_refused", Some(id), None),
+        (&first, "api_token_status_read", Some(id), Some("expired")),
+        (&first, "signed_in", Some(id), None),
+        (
+            &first,
+            "api_token_status_read",
+            Some("9223372036854775807"),
+            None,
+        ),
+    ] {
+        assert!(
+            insert(workspace.as_str(), kind, token, reason)
+                .await
+                .is_err(),
+            "{kind} with {token:?} and {reason:?} in {workspace} was stored"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn another_workspace_neither_sees_nor_revokes_a_token_and_each_token_reads_its_own_workspace()
+{
+    let pool = database().await;
+    let app = app(&pool, None);
+    let first = access::random_token().unwrap();
+    let second = access::random_token().unwrap();
+    let first_admin = sign_in(&pool, &app, &first, "admin").await;
+    let second_admin = sign_in(&pool, &app, &second, "admin").await;
+    add_check(&pool, &first, "check-passed", "passed").await;
+    let (first_id, first_value) = create(&app, &first_admin, "First").await;
+    let (_, second_value) = create(&app, &second_admin, "Second").await;
+
+    let listed = register(&app, &second_admin).await;
+    assert_eq!(listed.body["tokens"].as_array().unwrap().len(), 1);
+    assert!(!listed.text.contains(&format!("\"id\":\"{first_id}\"")));
+    let elsewhere = revoke(&app, &second_admin, &first_id).await;
+    let missing = revoke(&app, &second_admin, "9007199254740991").await;
+    assert_eq!(elsewhere.status, StatusCode::NOT_FOUND);
+    assert_eq!(elsewhere.text, missing.text);
+
+    let first_status = send(
+        &app,
+        Method::GET,
+        STATUS,
+        Credentials::Token(&first_value),
+        None,
+    )
+    .await;
+    assert_eq!(first_status.status, StatusCode::OK);
+    assert_eq!(first_status.body["checks"]["total"], 1);
+    let second_status = send(
+        &app,
+        Method::GET,
+        STATUS,
+        Credentials::Token(&second_value),
+        None,
+    )
+    .await;
+    assert_eq!(second_status.body["checks"]["total"], 0);
+    let (events, _) = token_events(&app, &second_admin).await;
+    assert_eq!(
+        kinds(&events),
+        ["api_token_status_read", "api_token_created"]
+    );
+    assert!(events.iter().all(|event| event["apiTokenName"] == "Second"));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_new_token_needs_a_name_a_scope_and_an_allowed_expiry_and_a_repeated_request_creates_one()
+{
+    let pool = database().await;
+    let app = app(
+        &pool,
+        Some(Settings {
+            default_days: 7,
+            max_days: 10,
+            requests_per_minute: 60,
+        }),
+    );
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let expiry = register(&app, &admin).await.body["expiry"].clone();
+    let date = |key: &str| {
+        chrono::NaiveDate::parse_from_str(expiry[key].as_str().unwrap(), "%Y-%m-%d").unwrap()
+    };
+    let earliest = date("earliestExpiresOn");
+    assert_eq!(
+        date("defaultExpiresOn") - earliest,
+        chrono::Duration::days(6)
+    );
+    assert_eq!(
+        date("latestExpiresOn") - earliest,
+        chrono::Duration::days(9)
+    );
+    let day = |date: chrono::NaiveDate| json!(date.to_string());
+
+    for (body, status, error) in [
+        (
+            json!({"requestId": "r-today", "name": "N", "scopes": ["read_status"],
+                   "expiresOn": day(earliest - chrono::Duration::days(1))}),
+            StatusCode::BAD_REQUEST,
+            "invalid_expiry",
+        ),
+        (
+            json!({"requestId": "r-late", "name": "N", "scopes": ["read_status"],
+                   "expiresOn": day(date("latestExpiresOn") + chrono::Duration::days(1))}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "expiry_too_late",
+        ),
+        (
+            json!({"requestId": "r-name", "name": " ", "scopes": ["read_status"],
+                   "expiresOn": expiry["defaultExpiresOn"]}),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            json!({"requestId": "r-none", "name": "N", "scopes": [],
+                   "expiresOn": expiry["defaultExpiresOn"]}),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            json!({"requestId": "r-admin", "name": "N", "scopes": ["manage_members"],
+                   "expiresOn": expiry["defaultExpiresOn"]}),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            json!({"requestId": "r-missing", "name": "N", "scopes": ["read_status"]}),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+    ] {
+        let answer = send(
+            &app,
+            Method::POST,
+            TOKENS,
+            Credentials::Session(&admin),
+            Some(body),
+        )
+        .await;
+        assert_eq!(
+            (answer.status, answer.error()),
+            (status, error),
+            "{}",
+            answer.text
+        );
+    }
+    assert_eq!(register(&app, &admin).await.body["tokens"], json!([]));
+
+    // A repeat of an unused token's request replaces its value; once used, it shows none.
+    let default = expiry["defaultExpiresOn"].clone();
+    let first = create_named(&app, &admin, "r-once", "Nightly", &default).await;
+    let again = create_named(&app, &admin, "r-once", "Nightly", &default).await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(again.body["token"]["id"], first.body["token"]["id"]);
+    let (first_value, value) = (
+        first.body["value"].as_str().unwrap(),
+        again.body["value"].as_str().unwrap(),
+    );
+    assert_ne!(first_value, value);
+    let replaced = send(
+        &app,
+        Method::GET,
+        STATUS,
+        Credentials::Token(first_value),
+        None,
+    )
+    .await;
+    assert_eq!(replaced.status, StatusCode::UNAUTHORIZED);
+    let used = send(&app, Method::GET, STATUS, Credentials::Token(value), None).await;
+    assert_eq!(used.status, StatusCode::OK);
+    let after_use = create_named(&app, &admin, "r-once", "Nightly", &default).await;
+    assert_eq!(after_use.status, StatusCode::OK);
+    assert_eq!(after_use.body["value"], Value::Null);
+    let changed = create_named(&app, &admin, "r-once", "Weekly", &default).await;
+    assert_eq!(changed.status, StatusCode::CONFLICT);
+    assert_eq!(changed.error(), "request_id_reused");
+    let (events, _) = token_events(&app, &admin).await;
+    assert_eq!(
+        kinds(&events),
+        ["api_token_status_read", "api_token_created"]
+    );
+}
+
+/// The startup check keeps today plus the maximum on or before the last date the API can write, by
+/// the server's clock then. A server that keeps running, or a database clock a day ahead, reaches
+/// that date plus one: the register and a new token must still stay on the last date.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn no_expiry_is_offered_or_stored_past_the_last_date_the_api_can_write() {
+    let pool = database().await;
+    let tomorrow: chrono::NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date + 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let days_past_the_end = i32::try_from((LAST_EXPIRY - tomorrow).num_days() + 2).unwrap();
+    let app = app(
+        &pool,
+        Some(Settings {
+            default_days: days_past_the_end,
+            max_days: days_past_the_end,
+            requests_per_minute: 60,
+        }),
+    );
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let expiry = register(&app, &admin).await.body["expiry"].clone();
+    assert_eq!(expiry["defaultExpiresOn"], json!("9999-12-31"));
+    assert_eq!(expiry["latestExpiresOn"], json!("9999-12-31"));
+
+    let last = create_named(&app, &admin, "r-last", "Last day", &json!("9999-12-31")).await;
+    assert_eq!(last.status, StatusCode::OK, "{}", last.text);
+    assert_eq!(
+        last.body["token"]["expiresAt"],
+        json!("9999-12-31T00:00:00Z")
+    );
+    let value = last.body["value"].as_str().unwrap();
+    let read = send(&app, Method::GET, STATUS, Credentials::Token(value), None).await;
+    assert_eq!(read.status, StatusCode::OK, "{}", read.text);
+
+    let past = create_named(&app, &admin, "r-past", "Past it", &json!("+10000-01-01")).await;
+    assert_eq!(
+        (past.status, past.error()),
+        (StatusCode::UNPROCESSABLE_ENTITY, "expiry_too_late"),
+        "{}",
+        past.text
+    );
+    let tokens = register(&app, &admin).await.body["tokens"].clone();
+    assert_eq!(tokens.as_array().unwrap().len(), 1, "{tokens}");
+    assert_eq!(tokens[0]["expiresAt"], json!("9999-12-31T00:00:00Z"));
+}
+
+#[tokio::test]
+async fn token_routes_are_unavailable_in_public_demo_mode() {
+    let pool = PgPoolOptions::new()
+        .connect_lazy("postgres://unused@127.0.0.1:9/unused")
+        .unwrap();
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+    let Ok(minted) = mint() else {
+        panic!("no token value was drawn")
+    };
+    let value = minted.value;
+    let answer = send(&app, Method::GET, STATUS, Credentials::Token(&value), None).await;
+    assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    let create = json!({
+        "requestId": "demo", "name": "N", "scopes": ["read_status"], "expiresOn": "2099-01-01",
+    });
+    for (method, path, body) in [
+        (Method::GET, TOKENS.to_owned(), None),
+        (Method::POST, TOKENS.to_owned(), Some(create)),
+        (Method::POST, format!("{TOKENS}/1/revoke"), Some(json!({}))),
+    ] {
+        let answer = send(&app, method.clone(), &path, Credentials::None, body).await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");
+    }
+}

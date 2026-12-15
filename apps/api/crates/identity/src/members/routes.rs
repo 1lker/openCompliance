@@ -1,0 +1,368 @@
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::HeaderMap,
+};
+use serde::Deserialize;
+use sqlx::{Postgres, Transaction};
+
+use super::{
+    replay::{self, Request},
+    store,
+    types::{
+        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, MemberRow, NewMember,
+        OneTimeCode, OperatorRequest, SignInMethod, SignInSetup,
+    },
+};
+use crate::{
+    ApiError, AppError, AppState,
+    access::{self, AccessPolicy, Member},
+    assignment_members, errors, limits,
+    members::example_roster as roster,
+    valid_id,
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DirectoryQuery {
+    after: Option<String>,
+    search: Option<String>,
+}
+
+fn body<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, AppError> {
+    payload
+        .map(|Json(value)| value)
+        .map_err(|_| errors::invalid())
+}
+
+fn target(member_id: &str) -> Result<&str, AppError> {
+    valid_id(member_id)
+        .then_some(member_id)
+        .ok_or_else(errors::not_found)
+}
+
+/// Example roster members stay as the example defines them.
+fn changeable<'a>(
+    policy: &AccessPolicy,
+    actor: &Member,
+    member: &'a str,
+) -> Result<&'a str, AppError> {
+    if roster::is_roster_member(policy, &actor.workspace_id, member) {
+        return Err(MemberError::ExampleRosterMember.into());
+    }
+    Ok(member)
+}
+
+fn mark_roster(policy: &AccessPolicy, workspace: &str, mut member: MemberRow) -> MemberRow {
+    member.example_roster = roster::is_roster_member(policy, workspace, &member.member_id);
+    member
+}
+
+fn sign_in_method(state: &AppState) -> SignInMethod {
+    SignInMethod::for_policy(&state.access)
+}
+
+async fn finish(
+    state: &AppState,
+    mut tx: Transaction<'static, Postgres>,
+    actor: Member,
+    member: &str,
+    code: Option<store::IssuedCode>,
+) -> Result<Json<MemberChange>, AppError> {
+    let member = mark_roster(
+        &state.access,
+        &actor.workspace_id,
+        store::row(&mut tx, &actor.workspace_id, member).await?,
+    );
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(MemberChange {
+        access: actor,
+        member,
+        access_code: code.map(|issued| OneTimeCode {
+            code: issued.code,
+            expires_at: issued.expires_at,
+        }),
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/members", operation_id = "listWorkspaceMembers",
+    params(
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page"),
+        ("search" = Option<String>, Query, description = "Text the display name or contact email contains, ignoring case; at most 254 characters")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 active and deactivated members of the operator workspace in member ID order", body = MemberDirectory),
+        (status = 400, description = "Invalid page cursor or search", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only operators manage members", body = ApiError),
+        (status = 404, description = "Member management unavailable in this mode", body = ApiError),
+        (status = 500, description = "Members could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<DirectoryQuery>, QueryRejection>,
+) -> Result<Json<MemberDirectory>, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    if query.after.as_deref().is_some_and(|id| !valid_id(id)) {
+        return Err(errors::invalid());
+    }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
+    if search.is_some_and(|value| value.contains('\0') || value.chars().count() > limits::EMAIL_MAX)
+    {
+        return Err(errors::invalid());
+    }
+    let page_size = assignment_members::PAGE_SIZE;
+    let mut members = store::page(
+        &mut tx,
+        &actor.workspace_id,
+        query.after.as_deref(),
+        None,
+        search,
+        (page_size + 1) as i64,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let next_after = if members.len() > page_size {
+        members.truncate(page_size);
+        members.last().map(|member| member.member_id.clone())
+    } else {
+        None
+    };
+    let members = members
+        .into_iter()
+        .map(|member| mark_roster(&state.access, &actor.workspace_id, member))
+        .collect();
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(MemberDirectory {
+        access: actor,
+        sign_in_method: sign_in_method(&state),
+        members,
+        next_after,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/members", operation_id = "addWorkspaceMember",
+    request_body = AddMember,
+    responses(
+        (status = 200, description = "Member added. The one-time invitation code is included once; it works once and lasts seven days. In OIDC mode it is included when no subject was given, and the first identity sign-in that presents it links the identity. Repeating a request ID with the same request returns the member; while the earlier code is unused it is replaced by a new one, and once it was used no code is returned.", body = MemberChange),
+        (status = 400, description = "Invalid member ID, name, email, identity or request ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Member management unavailable in this scope", body = ApiError),
+        (status = 409, description = "Member ID or identity already in use, or the request ID was used for a different request", body = ApiError),
+        (status = 500, description = "Member could not be added", body = ApiError)
+    )
+)]
+pub async fn add(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<AddMember>, JsonRejection>,
+) -> Result<Json<MemberChange>, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let valid = body(payload)?.validate(&actor)?;
+    let sign_in = match (&state.access.oidc, valid.oidc_subject.as_deref()) {
+        (None, None) => SignInSetup::AccessCode,
+        (Some(policy), Some(subject)) => SignInSetup::Identity {
+            issuer: &policy.issuer,
+            subject,
+        },
+        (Some(_), None) => SignInSetup::IdentityInvitation,
+        (None, Some(_)) => return Err(errors::invalid()),
+    };
+    let (member_id, code) = if let Some(member_id) =
+        replay::replayed_add(&mut tx, &actor, &valid).await?
+    {
+        let code =
+            store::replace_unused_code(&mut tx, &actor.workspace_id, &member_id, &actor.member_id)
+                .await?;
+        (member_id, code)
+    } else {
+        let generated_member_id = valid.new_member_id.is_none();
+        let member_id = match valid.new_member_id {
+            Some(id) => id,
+            None => store::allocate_member_id(
+                &mut tx,
+                &actor.workspace_id,
+                valid.contact_email.as_deref(),
+                &valid.display_name,
+            )
+            .await
+            .map_err(errors::database_unavailable)?,
+        };
+        let input = NewMember {
+            workspace_id: valid.workspace_id,
+            member_id,
+            display_name: valid.display_name,
+            contact_email: valid.contact_email,
+            role: valid.role,
+            presets: valid.presets,
+        };
+        let code = store::add(&mut tx, &input, &actor.member_id, sign_in).await?;
+        let request = Request::Add {
+            member_id: &input.member_id,
+            generated_member_id,
+            display_name: &input.display_name,
+            contact_email: input.contact_email.as_deref(),
+            role: input.role,
+            presets: &input.presets,
+            oidc_subject: valid.oidc_subject.as_deref(),
+        };
+        replay::record(&mut tx, &actor, &valid.request_id, &request).await?;
+        (input.member_id, code)
+    };
+    finish(&state, tx, actor, &member_id, code).await
+}
+
+#[utoipa::path(
+    post, path = "/api/members/{memberId}/access-code", operation_id = "reissueMemberAccessCode",
+    params(("memberId" = String, Path, description = "Member in the operator workspace")),
+    request_body = OperatorRequest,
+    responses(
+        (status = 200, description = "Earlier code replaced; the new one-time code is included once. It lasts seven days for a member who has never signed in (an invitation) and 15 minutes for one who has. When the workspace signs in with OIDC, it is an invitation whose first identity sign-in links the member's identity, for a member with no linked identity. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used.", body = MemberChange),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Member unavailable in this scope", body = ApiError),
+        (status = 409, description = "The workspace signs in with OIDC and the member's identity is already linked, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 500, description = "Code could not be issued", body = ApiError)
+    )
+)]
+pub async fn reissue_code(
+    State(state): State<AppState>,
+    Path(member_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<OperatorRequest>, JsonRejection>,
+) -> Result<Json<MemberChange>, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let request_id = body(payload)?.check(&actor)?;
+    let member = changeable(&state.access, &actor, target(&member_id)?)?;
+    let request = Request::IssueCode { member_id: member };
+    let code = if replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
+        store::replace_unused_code(&mut tx, &actor.workspace_id, member, &actor.member_id).await?
+    } else if state.access.oidc.is_some() {
+        let code = store::issue_identity_invitation(
+            &mut tx,
+            &actor.workspace_id,
+            member,
+            &actor.member_id,
+        )
+        .await?;
+        replay::record(&mut tx, &actor, &request_id, &request).await?;
+        Some(code)
+    } else {
+        let lifetime = store::CodeLifetime::for_member(&mut tx, &actor.workspace_id, member)
+            .await
+            .map_err(errors::database_unavailable)?;
+        let code = store::issue_code(
+            &mut tx,
+            &actor.workspace_id,
+            member,
+            Some(&actor.member_id),
+            None,
+            lifetime,
+        )
+        .await?;
+        replay::record(&mut tx, &actor, &request_id, &request).await?;
+        Some(code)
+    };
+    finish(&state, tx, actor, member, code).await
+}
+
+#[utoipa::path(
+    post, path = "/api/members/{memberId}/role", operation_id = "changeMemberRole",
+    params(("memberId" = String, Path, description = "Member in the operator workspace")),
+    request_body = ChangeRole,
+    responses(
+        (status = 200, description = "Role changed; the member's sessions ended and grants of the previous role ended. Repeating a request ID with the same request returns the member.", body = MemberChange),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Member unavailable in this scope", body = ApiError),
+        (status = 409, description = "Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 500, description = "Role could not be changed", body = ApiError)
+    )
+)]
+pub async fn change_role(
+    State(state): State<AppState>,
+    Path(member_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ChangeRole>, JsonRejection>,
+) -> Result<Json<MemberChange>, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let ChangeRole {
+        workspace_id,
+        member_id: actor_id,
+        request_id,
+        role,
+        presets,
+    } = body(payload)?;
+    let presets = super::types::valid_presets(role, presets)?;
+    let request_id = OperatorRequest {
+        workspace_id,
+        member_id: actor_id,
+        request_id,
+    }
+    .check(&actor)?;
+    let member = changeable(&state.access, &actor, target(&member_id)?)?;
+    let request = Request::ChangeRole {
+        member_id: member,
+        role,
+        presets: &presets,
+    };
+    if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
+        store::change_role(
+            &mut tx,
+            &actor.workspace_id,
+            member,
+            role,
+            &presets,
+            &actor.member_id,
+        )
+        .await?;
+        replay::record(&mut tx, &actor, &request_id, &request).await?;
+    }
+    finish(&state, tx, actor, member, None).await
+}
+
+#[utoipa::path(
+    post, path = "/api/members/{memberId}/deactivate", operation_id = "deactivateMember",
+    params(("memberId" = String, Path, description = "Member in the operator workspace")),
+    request_body = OperatorRequest,
+    responses(
+        (status = 200, description = "Sessions, codes, identities and grants ended; earlier records stay attributed. Repeating a request ID with the same request returns the member.", body = MemberChange),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Member unavailable in this scope", body = ApiError),
+        (status = 409, description = "The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 500, description = "Member could not be deactivated", body = ApiError)
+    )
+)]
+pub async fn deactivate(
+    State(state): State<AppState>,
+    Path(member_id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<OperatorRequest>, JsonRejection>,
+) -> Result<Json<MemberChange>, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let request_id = body(payload)?.check(&actor)?;
+    let member = changeable(&state.access, &actor, target(&member_id)?)?;
+    let request = Request::Deactivate { member_id: member };
+    if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
+        store::deactivate(&mut tx, &actor.workspace_id, member, &actor.member_id).await?;
+        replay::record(&mut tx, &actor, &request_id, &request).await?;
+    }
+    finish(&state, tx, actor, member, None).await
+}

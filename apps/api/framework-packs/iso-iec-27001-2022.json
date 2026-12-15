@@ -1,0 +1,588 @@
+{
+  "formatVersion": 1,
+  "framework": "iso-iec-27001",
+  "name": "ISO/IEC 27001",
+  "edition": "2022",
+  "legacyFramework": "iso27001",
+  "sourceNote": "Identifiers follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Consult the official source for the requirement wording.",
+  "licenceNote": "The standard is copyrighted by ISO and IEC.",
+  "requirements": [
+    {
+      "identifier": "4",
+      "title": "Organizational context"
+    },
+    {
+      "identifier": "5",
+      "title": "Leadership"
+    },
+    {
+      "identifier": "6",
+      "title": "Planning"
+    },
+    {
+      "identifier": "7",
+      "title": "Support"
+    },
+    {
+      "identifier": "8",
+      "title": "Operation"
+    },
+    {
+      "identifier": "9",
+      "title": "Performance evaluation"
+    },
+    {
+      "identifier": "10",
+      "title": "Improvement"
+    },
+    {
+      "identifier": "A",
+      "title": "Annex A reference controls"
+    },
+    {
+      "identifier": "A.5",
+      "title": "Organizational controls",
+      "parent": "A"
+    },
+    {
+      "identifier": "A.6",
+      "title": "People controls",
+      "parent": "A"
+    },
+    {
+      "identifier": "A.7",
+      "title": "Physical controls",
+      "parent": "A"
+    },
+    {
+      "identifier": "A.8",
+      "title": "Technological controls",
+      "parent": "A"
+    },
+    {
+      "identifier": "A.5.1",
+      "title": "Security policies",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.2",
+      "title": "Security roles and responsibilities",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.3",
+      "title": "Separation of conflicting duties",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.4",
+      "title": "Management duties for security",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.5",
+      "title": "Contact with authorities",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.6",
+      "title": "Contact with specialist groups",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.7",
+      "title": "Threat intelligence",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.8",
+      "title": "Security in projects",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.9",
+      "title": "Asset inventory",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.10",
+      "title": "Acceptable use of assets",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.11",
+      "title": "Return of assets",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.12",
+      "title": "Information classification",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.13",
+      "title": "Information labelling",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.14",
+      "title": "Information transfer",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.15",
+      "title": "Access control rules",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.16",
+      "title": "Identity management",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.17",
+      "title": "Authentication secrets",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.18",
+      "title": "Access rights",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.19",
+      "title": "Supplier relationship security",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.20",
+      "title": "Security in supplier agreements",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.21",
+      "title": "ICT supply chain security",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.22",
+      "title": "Supplier service monitoring and change",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.23",
+      "title": "Cloud service security",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.24",
+      "title": "Incident management planning",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.25",
+      "title": "Security event assessment",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.26",
+      "title": "Incident response",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.27",
+      "title": "Learning from incidents",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.28",
+      "title": "Evidence collection",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.29",
+      "title": "Security during disruption",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.30",
+      "title": "ICT continuity readiness",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.31",
+      "title": "Legal and contractual obligations",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.32",
+      "title": "Intellectual property",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.33",
+      "title": "Records protection",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.34",
+      "title": "Privacy and personal data protection",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.35",
+      "title": "Independent security review",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.36",
+      "title": "Policy and standard conformance",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.5.37",
+      "title": "Documented operating procedures",
+      "parent": "A.5"
+    },
+    {
+      "identifier": "A.6.1",
+      "title": "Background screening",
+      "parent": "A.6"
+    },
+    {
+      "identifier": "A.6.2",
+      "title": "Employment terms",
+      "parent": "A.6"
+    },
+    {
+      "identifier": "A.6.3",
+      "title": "Security awareness and training",
+      "parent": "A.6"
+    },
+    {
+      "identifier": "A.6.4",
+      "title": "Disciplinary process",
+      "parent": "A.6"
+    },
+    {
+      "identifier": "A.6.5",
+      "title": "Duties after leaving or changing role",
+      "parent": "A.6"
+    },
+    {
+      "identifier": "A.6.6",
+      "title": "Confidentiality agreements",
+      "parent": "A.6"
+    },
+    {
+      "identifier": "A.6.7",
+      "title": "Remote working",
+      "parent": "A.6"
+    },
+    {
+      "identifier": "A.6.8",
+      "title": "Reporting security events",
+      "parent": "A.6"
+    },
+    {
+      "identifier": "A.7.1",
+      "title": "Physical perimeters",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.2",
+      "title": "Physical entry",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.3",
+      "title": "Securing offices and facilities",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.4",
+      "title": "Physical monitoring",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.5",
+      "title": "Environmental threat protection",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.6",
+      "title": "Working in secure areas",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.7",
+      "title": "Clear desk and screen",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.8",
+      "title": "Equipment placement and protection",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.9",
+      "title": "Off-site asset security",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.10",
+      "title": "Storage media",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.11",
+      "title": "Supporting utilities",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.12",
+      "title": "Cabling security",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.13",
+      "title": "Equipment maintenance",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.7.14",
+      "title": "Secure disposal or reuse of equipment",
+      "parent": "A.7"
+    },
+    {
+      "identifier": "A.8.1",
+      "title": "Endpoint devices",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.2",
+      "title": "Privileged access",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.3",
+      "title": "Restricting access to information",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.4",
+      "title": "Source code access",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.5",
+      "title": "Secure authentication",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.6",
+      "title": "Capacity management",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.7",
+      "title": "Malware protection",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.8",
+      "title": "Technical vulnerability management",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.9",
+      "title": "Configuration management",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.10",
+      "title": "Information deletion",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.11",
+      "title": "Data masking",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.12",
+      "title": "Data leakage prevention",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.13",
+      "title": "Backups",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.14",
+      "title": "Redundant processing facilities",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.15",
+      "title": "Logging",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.16",
+      "title": "Monitoring",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.17",
+      "title": "Clock synchronisation",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.18",
+      "title": "Privileged utility programs",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.19",
+      "title": "Software installation on production systems",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.20",
+      "title": "Network security",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.21",
+      "title": "Network service security",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.22",
+      "title": "Network segregation",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.23",
+      "title": "Web filtering",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.24",
+      "title": "Cryptography",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.25",
+      "title": "Secure development lifecycle",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.26",
+      "title": "Application security requirements",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.27",
+      "title": "Secure architecture and engineering",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.28",
+      "title": "Secure coding",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.29",
+      "title": "Security testing during development",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.30",
+      "title": "Outsourced development",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.31",
+      "title": "Separate development, test and production",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.32",
+      "title": "Change management",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.33",
+      "title": "Test data",
+      "parent": "A.8"
+    },
+    {
+      "identifier": "A.8.34",
+      "title": "Protecting systems during audit testing",
+      "parent": "A.8"
+    }
+  ],
+  "requiredPolicies": [
+    {
+      "policy": "information-security-policy",
+      "title": "Information security policy",
+      "need": "required",
+      "requirements": [
+        "5",
+        "A.5.1"
+      ],
+      "starterControl": "security-policy"
+    },
+    {
+      "policy": "risk-management-policy",
+      "title": "Risk management policy",
+      "need": "required",
+      "requirements": [
+        "6",
+        "8"
+      ],
+      "starterControl": "risk-management-policy"
+    },
+    {
+      "policy": "acceptable-use-policy",
+      "title": "Acceptable use policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "A.5.10"
+      ],
+      "starterControl": "acceptable-use"
+    },
+    {
+      "policy": "access-control-policy",
+      "title": "Access control policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "A.5.15",
+        "A.5.18",
+        "A.8.3"
+      ],
+      "starterControl": "access-control-rules"
+    },
+    {
+      "policy": "backup-policy",
+      "title": "Backup policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "A.8.13"
+      ],
+      "starterControl": "backup-policy"
+    },
+    {
+      "policy": "incident-response-policy",
+      "title": "Incident response policy",
+      "need": "required_when_applicable",
+      "requirements": [
+        "A.5.26"
+      ],
+      "starterControl": "incident-response"
+    }
+  ]
+}

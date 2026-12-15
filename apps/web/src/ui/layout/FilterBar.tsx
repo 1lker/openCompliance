@@ -1,0 +1,586 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import {
+  MultiSelector,
+  type MultiSelectorProps,
+  type MultiSelectorSelectedItem,
+} from "@astryxdesign/core/MultiSelector";
+import { Popover } from "@astryxdesign/core/Popover";
+import { SegmentedControl } from "@astryxdesign/core/SegmentedControl";
+import { Selector, type SelectorOptionType, type SelectorProps } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import {
+  Children,
+  cloneElement,
+  createContext,
+  Fragment,
+  isValidElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { useIsNarrow } from "../breakpoints";
+import { DateField, type DateFieldProps } from "../DateField";
+import "../ui.css";
+import "./page.css";
+
+const InsideFilterBarContext = createContext(false);
+const DEFAULT_FILTER_WIDTH = 120;
+const INITIAL_OVERFLOW_BUTTON_WIDTH = 88;
+/** Below 600 px (for example, SplitView list panes), wrap filters naturally rather than collapsing into a Filters popover. */
+const NARROW_PANE_THRESHOLD_PX = 600;
+
+/**
+ * Default trigger label for filter-bar `MultiSelector` controls: show the chosen option's own label when
+ * one option is selected ("Open"), and the compact count when multiple options are checked ("2 selected").
+ */
+export function formatMultiFilterValue(items: readonly MultiSelectorSelectedItem[]): string {
+  return items.length === 1 ? (items[0]?.label ?? "1 selected") : `${items.length} selected`;
+}
+
+function flattenChildren(nodes: ReactNode): ReactNode[] {
+  const result: ReactNode[] = [];
+  Children.forEach(nodes, (child) => {
+    if (child === null || child === undefined || typeof child === "boolean" || child === "") return;
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+      result.push(...flattenChildren(child.props.children));
+    } else {
+      result.push(child);
+    }
+  });
+  return result;
+}
+
+/**
+ * Filter-bar selector props: extends Astryx `SelectorProps` with an explicit `defaultValue`
+ * representing the resting, unfiltered state of a non-clearable selector (for example `"active"`
+ * or `"all"`). `FilterBar` counts the filter as active only when `value` differs from `defaultValue`.
+ *
+ * `isScope` marks a context picker that has no unfiltered state (for example a version or a
+ * distribution round): it stays inline, never folds into the `"Filters"` popover and never counts.
+ */
+export type FilterSelectorProps<T extends SelectorOptionType = SelectorOptionType> = SelectorProps<T> & {
+  defaultValue?: string;
+  isScope?: boolean;
+};
+
+/**
+ * Shared filter-bar wrapper around Astryx `Selector` that accepts a resting `defaultValue` so
+ * `FilterBar`'s `"Filters (N)"` overflow badge ignores non-clearable sentinel defaults.
+ */
+export function FilterSelector<T extends SelectorOptionType = SelectorOptionType>({
+  defaultValue: _defaultValue,
+  isScope: _isScope,
+  ...props
+}: FilterSelectorProps<T>) {
+  return <Selector {...(props as SelectorProps<T>)} />;
+}
+
+function isSelectorElement(node: ReactNode): node is ReactElement<FilterSelectorProps> {
+  return isValidElement(node) && (node.type === Selector || node.type === FilterSelector);
+}
+
+function isSortSelector(node: ReactNode): node is ReactElement<FilterSelectorProps> {
+  if (!isSelectorElement(node)) return false;
+  const label = node.props.label;
+  return typeof label === "string" && /^sort\b/i.test(label.trim());
+}
+
+/**
+ * Scope items choose what the list is about rather than narrowing it: every `SegmentedControl`
+ * (all of its options are already visible) and any `FilterSelector` marked `isScope`.
+ */
+function isScopeItem(node: ReactNode): boolean {
+  if (!isValidElement(node)) return false;
+  if (node.type === SegmentedControl) return true;
+  return isSelectorElement(node) && Boolean(node.props.isScope);
+}
+
+function isDirectFilter(node: ReactNode): node is ReactElement<FilterSelectorProps | MultiSelectorProps> {
+  if (!isValidElement(node)) return false;
+  if (isSelectorElement(node)) return !isSortSelector(node);
+  return node.type === MultiSelector;
+}
+
+function isTrailingActionButton(node: ReactNode): boolean {
+  return isValidElement(node) && node.type === Button;
+}
+
+function isHiddenLabelGhostControl(node: ReactNode): boolean {
+  if (!isValidElement(node)) return false;
+  if (isSelectorElement(node)) {
+    const props = node.props;
+    return (props.variant === undefined || props.variant === "ghost") && Boolean(props.isLabelHidden);
+  }
+  if (node.type === MultiSelector) {
+    const props = node.props as MultiSelectorProps;
+    return (props.variant === undefined || props.variant === "ghost") && Boolean(props.isLabelHidden);
+  }
+  return false;
+}
+
+function appendClassName(existing: string | undefined, extra: string): string {
+  return existing ? `${existing} ${extra}` : extra;
+}
+
+function countActiveValues(node: ReactNode): number {
+  if (!isValidElement(node)) return 0;
+  if (isSelectorElement(node)) {
+    const { value, defaultValue } = node.props;
+    if (value === null || value === undefined || value === "") return 0;
+    if (defaultValue !== undefined) {
+      return value === defaultValue ? 0 : 1;
+    }
+    return 1;
+  }
+  if (node.type === MultiSelector) {
+    const value = (node.props as MultiSelectorProps).value;
+    return Array.isArray(value) && value.length > 0 ? 1 : 0;
+  }
+  const props = node.props as { value?: unknown; defaultValue?: unknown; children?: ReactNode };
+  if (typeof props.value === "string") {
+    if (props.defaultValue !== undefined) {
+      return props.value === props.defaultValue ? 0 : 1;
+    }
+    return props.value.trim() !== "" ? 1 : 0;
+  }
+  if (Array.isArray(props.value)) {
+    return props.value.length > 0 ? 1 : 0;
+  }
+  let total = 0;
+  Children.forEach(props.children, (child) => {
+    total += countActiveValues(child);
+  });
+  return total;
+}
+
+function enhanceToolbarControl(child: ReactNode): ReactNode {
+  if (!isValidElement(child)) return child;
+  if (child.type === Fragment) {
+    const fragmentProps = child.props as { children?: ReactNode };
+    return cloneElement(child, undefined, Children.map(fragmentProps.children, enhanceToolbarControl));
+  }
+  if (isSelectorElement(child)) {
+    const props = child.props;
+    const isGhost = props.variant === undefined || props.variant === "ghost";
+    const patch: Partial<FilterSelectorProps> = {};
+    if (props.variant === undefined) {
+      patch.variant = "ghost";
+    }
+    if (isGhost) {
+      patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
+    }
+    if (Object.keys(patch).length > 0) {
+      return cloneElement(child, patch);
+    }
+  }
+  if (child.type === MultiSelector) {
+    const props = child.props as MultiSelectorProps;
+    const isGhost = props.variant === undefined || props.variant === "ghost";
+    const patch: Partial<MultiSelectorProps> = {};
+    if (props.variant === undefined) {
+      patch.variant = "ghost";
+    }
+    if (isGhost) {
+      patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
+    }
+    if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
+      patch.formatValue = formatMultiFilterValue;
+    }
+    if (Object.keys(patch).length > 0) {
+      return cloneElement(child as ReactElement<MultiSelectorProps>, patch);
+    }
+  }
+  return child;
+}
+
+function enhancePopoverFilter(child: ReactNode): ReactNode {
+  if (!isValidElement(child)) return child;
+  if (isSelectorElement(child)) {
+    return cloneElement(child, {
+      isLabelHidden: false,
+      isOptional: false,
+      width: "100%",
+    });
+  }
+  if (child.type === MultiSelector) {
+    const props = child.props as MultiSelectorProps;
+    const patch: Partial<MultiSelectorProps> = {
+      isLabelHidden: false,
+      width: "100%",
+    };
+    if (props.formatValue === undefined && (props.triggerDisplay === undefined || props.triggerDisplay === "count")) {
+      patch.formatValue = formatMultiFilterValue;
+    }
+    return cloneElement(child as ReactElement<MultiSelectorProps>, patch);
+  }
+  if (child.type === DateField) {
+    // Folded into the popover a date field names itself like the selectors do; its default placeholder
+    // replaces the one that stood in for the label in the toolbar.
+    return cloneElement(child as ReactElement<DateFieldProps>, { isLabelHidden: false, placeholder: undefined });
+  }
+  return child;
+}
+
+function filterSignature(items: readonly ReactNode[]): string {
+  return items.map((item, idx) => {
+    if (!isValidElement(item)) return `${idx}:raw`;
+    const props = item.props as { label?: string; value?: unknown; placeholder?: string };
+    const valueStr = Array.isArray(props.value) ? props.value.join(",") : String(props.value ?? "");
+    return `${idx}:${props.label ?? ""}:${props.placeholder ?? ""}:${valueStr}`;
+  }).join("|");
+}
+
+export type FilterBarProps = {
+  /** Accessible name for `role="search"`. */
+  label?: string;
+  /** Result count text shown at the trailing end (for example `Showing 30 controls`). */
+  count?: ReactNode;
+  /** Optional trailing controls kept beside the count text. */
+  endContent?: ReactNode;
+  children?: ReactNode;
+};
+
+/**
+ * Register filter row (LAYOUT-SPEC §1, §2 and §3, DESIGN 5.1, R4):
+ * - Keeps one stable DOM hierarchy across breakpoints and filter changes so search inputs,
+ *   segmented controls, and selectors never unmount or lose focus across 640 px.
+ * - At desktop widths (`>= 40rem`) inside desktop-width bars (`>= 600 px`), keeps search, fitting
+ *   quiet filters, an optional `"Filters"` overflow popover for any remaining filters, a quiet
+ *   trailing sort control, and a non-wrapping muted result count on one single row.
+ * - Below `40rem`, inside narrow split panes (`< 600 px`), or when nested inside another
+ *   `FilterBar`, renders controls directly without collapsing into an overflow popover.
+ * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
+ *   inline and never count toward `"Filters (N)"`.
+ */
+export function FilterBar({ label, count, endContent, children }: FilterBarProps) {
+  const narrow = useIsNarrow();
+  const insideFilterBar = useContext(InsideFilterBarContext);
+
+  const countNode = count !== undefined && count !== null && count !== false ? (
+    typeof count === "string" || typeof count === "number"
+      ? <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{count}</Text>
+      : count
+  ) : null;
+
+  const { leadingItems, filterItems, sortItems, trailingItems } = useMemo(() => {
+    const flat = flattenChildren(children);
+    const leading: ReactNode[] = [];
+    const filters: ReactNode[] = [];
+    const sorts: ReactElement<FilterSelectorProps>[] = [];
+    const trailing: ReactNode[] = [];
+    let seenFilter = false;
+    for (const item of flat) {
+      if (isSortSelector(item)) {
+        sorts.push(item);
+      } else if (isScopeItem(item)) {
+        // Scope pickers never fold into the Filters popover and never count as active filters.
+        if (seenFilter) trailing.push(item);
+        else leading.push(item);
+      } else if (isDirectFilter(item)) {
+        seenFilter = true;
+        filters.push(item);
+      } else if (!seenFilter) {
+        leading.push(item);
+      } else if (isTrailingActionButton(item)) {
+        trailing.push(item);
+      } else {
+        // Secondary non-button filter groups after the first filter (for example Activity date inputs)
+        // overflow into the Filters popover ahead of primary dropdowns instead of starving the row.
+        filters.push(item);
+      }
+    }
+    return {
+      leadingItems: leading,
+      filterItems: filters,
+      sortItems: sorts,
+      trailingItems: trailing,
+    };
+  }, [children]);
+
+  const canManageOverflow = !narrow && !insideFilterBar && (filterItems.length > 0 || sortItems.length > 0);
+  const [isNarrowPane, setIsNarrowPane] = useState(false);
+  const [visibleFilterCount, setVisibleFilterCount] = useState<number>(filterItems.length);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  const barRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const overflowBtnRef = useRef<HTMLDivElement>(null);
+  const filterWidthsRef = useRef<number[]>([]);
+  const overflowBtnWidthsRef = useRef<Record<number, number>>({
+    0: INITIAL_OVERFLOW_BUTTON_WIDTH,
+    1: INITIAL_OVERFLOW_BUTTON_WIDTH + 20,
+    2: INITIAL_OVERFLOW_BUTTON_WIDTH + 28,
+  });
+
+  const manageOverflow = canManageOverflow && !isNarrowPane;
+  const sig = filterSignature(filterItems);
+  const effectiveVisibleCount = manageOverflow
+    ? Math.min(visibleFilterCount, filterItems.length)
+    : filterItems.length;
+  const visibleFilters = filterItems.slice(0, effectiveVisibleCount);
+  const overflowFilters = filterItems.slice(effectiveVisibleCount);
+  const hasOverflowButton = overflowFilters.length > 0;
+  const filterActiveCounts = useMemo(
+    () => filterItems.map((item) => countActiveValues(item)),
+    [filterItems],
+  );
+  const activeOverflowCount = filterActiveCounts
+    .slice(effectiveVisibleCount)
+    .reduce<number>((sum, countForItem) => sum + countForItem, 0);
+  const overflowWidthTier = activeOverflowCount === 0 ? 0 : activeOverflowCount < 10 ? 1 : 2;
+
+  useEffect(() => {
+    if (overflowFilters.length === 0 && filtersOpen) {
+      setFiltersOpen(false);
+    }
+  }, [overflowFilters.length, filtersOpen]);
+
+  const recomputeOverflow = useCallback(() => {
+    if (!canManageOverflow) {
+      setIsNarrowPane(false);
+      setVisibleFilterCount(filterItems.length);
+      return;
+    }
+    const bar = barRef.current;
+    const controls = controlsRef.current;
+    if (!bar || !controls) return;
+    const availableWidth = bar.clientWidth;
+    if (availableWidth <= 0) return;
+
+    // A bar in the end slot of a list's tabs row (ViewTabs) shares that row on purpose: the pane is the row, so a
+    // short end slot folds filters into "Filters" instead of wrapping them onto lines of their own.
+    const paneWidth = bar.closest<HTMLElement>(".oc-view-tabs")?.clientWidth ?? availableWidth;
+    const tabsRowEnd = bar.closest<HTMLElement>(".oc-view-tabs-end");
+    if (paneWidth < NARROW_PANE_THRESHOLD_PX) {
+      tabsRowEnd?.style.removeProperty("--oc-view-tabs-end-min");
+      setIsNarrowPane(true);
+      setVisibleFilterCount(filterItems.length);
+      return;
+    }
+    setIsNarrowPane(false);
+
+    const barStyle = getComputedStyle(bar);
+    const controlsStyle = getComputedStyle(controls);
+    const barGap = Number.parseFloat(barStyle.columnGap) || 12;
+    const controlsGap = Number.parseFloat(controlsStyle.columnGap) || 8;
+
+    const leadingWidths: number[] = [];
+    const trailingWidths: number[] = [];
+
+    for (const child of Array.from(controls.children)) {
+      if (!(child instanceof HTMLElement)) continue;
+      const slot = child.dataset.ocFilterSlot;
+      const rectWidth = Math.ceil(child.getBoundingClientRect().width);
+      if (slot === "leading") {
+        leadingWidths.push(rectWidth);
+      } else if (slot === "trailing") {
+        trailingWidths.push(rectWidth);
+      } else if (slot === "filter") {
+        const index = Number(child.dataset.ocFilterIndex);
+        if (Number.isInteger(index) && index >= 0) {
+          filterWidthsRef.current[index] = rectWidth;
+        }
+      }
+    }
+
+    if (overflowBtnRef.current) {
+      const measuredBtn = Math.ceil(overflowBtnRef.current.getBoundingClientRect().width);
+      if (measuredBtn > 0) {
+        const prevTierWidth = overflowWidthTier > 0 ? (overflowBtnWidthsRef.current[overflowWidthTier - 1] ?? 0) : 0;
+        overflowBtnWidthsRef.current[overflowWidthTier] = Math.max(measuredBtn, prevTierWidth);
+      }
+    }
+
+    const endWidth = endRef.current ? Math.ceil(endRef.current.scrollWidth) : 0;
+    const endTotal = endWidth > 0 ? endWidth + barGap : 0;
+    const leadingTotal = leadingWidths.reduce((sum, w) => sum + w, 0);
+    const trailingTotal = trailingWidths.reduce((sum, w) => sum + w, 0);
+    const fixedControlCount = leadingWidths.length + trailingWidths.length;
+
+    const overflowTierFor = (shownFilters: number): number => {
+      let active = 0;
+      for (let i = shownFilters; i < filterActiveCounts.length; i += 1) {
+        active += filterActiveCounts[i] ?? 0;
+      }
+      return active === 0 ? 0 : active < 10 ? 1 : 2;
+    };
+
+    const totalWidthFor = (shownFilters: number, hasOverflowBtn: boolean): number => {
+      let width = leadingTotal + trailingTotal + endTotal;
+      for (let i = 0; i < shownFilters; i += 1) {
+        width += filterWidthsRef.current[i] ?? DEFAULT_FILTER_WIDTH;
+      }
+      if (hasOverflowBtn) {
+        const tier = overflowTierFor(shownFilters);
+        width += overflowBtnWidthsRef.current[tier] ?? INITIAL_OVERFLOW_BUTTON_WIDTH;
+      }
+      const controlCount = fixedControlCount + shownFilters + (hasOverflowBtn ? 1 : 0);
+      if (controlCount > 1) {
+        width += (controlCount - 1) * controlsGap;
+      }
+      return width;
+    };
+
+    const filterCount = filterItems.length;
+    // On a tabs row the end slot keeps room for the controls that never fold (search, count and the "Filters"
+    // button), so when the tabs leave less than that the bar moves under the tabs instead of running over them.
+    tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${totalWidthFor(0, filterCount > 0)}px`);
+    let nextVisible = filterCount;
+    if (filterCount > 0 && totalWidthFor(filterCount, false) > availableWidth) {
+      nextVisible = 0;
+      for (let k = filterCount - 1; k >= 0; k -= 1) {
+        if (totalWidthFor(k, true) <= availableWidth) {
+          nextVisible = k;
+          break;
+        }
+      }
+    }
+
+    setVisibleFilterCount((previous) => (previous === nextVisible ? previous : nextVisible));
+  }, [canManageOverflow, filterItems.length, filterActiveCounts, overflowWidthTier]);
+
+  useLayoutEffect(() => {
+    if (!canManageOverflow) {
+      setIsNarrowPane(false);
+      setVisibleFilterCount(filterItems.length);
+      return;
+    }
+    filterWidthsRef.current.length = filterItems.length;
+    recomputeOverflow();
+  }, [
+    canManageOverflow,
+    filterItems.length,
+    sig,
+    leadingItems.length,
+    trailingItems.length,
+    sortItems.length,
+    count,
+    endContent,
+    hasOverflowButton,
+    overflowWidthTier,
+    recomputeOverflow,
+  ]);
+
+  useEffect(() => {
+    if (!canManageOverflow) return;
+    const bar = barRef.current;
+    if (!bar || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      recomputeOverflow();
+    });
+    observer.observe(bar);
+    if (endRef.current) observer.observe(endRef.current);
+    if (overflowBtnRef.current) observer.observe(overflowBtnRef.current);
+    return () => observer.disconnect();
+  }, [canManageOverflow, hasOverflowButton, recomputeOverflow]);
+
+  const hasEnd = sortItems.length > 0 || Boolean(countNode) || Boolean(endContent);
+
+  return (
+    <InsideFilterBarContext.Provider value={true}>
+      <div
+        ref={barRef}
+        role={label ? "search" : undefined}
+        aria-label={label}
+        className="oc-filter-bar"
+        data-overflow-managed={manageOverflow ? "true" : undefined}
+      >
+        <div ref={controlsRef} className="oc-filter-bar-controls">
+          {leadingItems.map((item, index) => (
+            <div
+              key={isValidElement(item) && item.key != null ? item.key : `lead-${index}`}
+              className="oc-filter-bar-item"
+              data-oc-filter-slot="leading"
+            >
+              {enhanceToolbarControl(item)}
+            </div>
+          ))}
+          {visibleFilters.map((item, index) => (
+            <div
+              key={isValidElement(item) && item.key != null ? item.key : `filter-${index}`}
+              className="oc-filter-bar-item"
+              data-oc-filter-slot="filter"
+              data-oc-filter-index={index}
+              data-oc-leading-ghost={leadingItems.length === 0 && index === 0 && isHiddenLabelGhostControl(item) ? "true" : undefined}
+            >
+              {enhanceToolbarControl(item)}
+            </div>
+          ))}
+          {hasOverflowButton && (
+            <div
+              ref={overflowBtnRef}
+              className="oc-filter-bar-item"
+              data-oc-filter-slot="overflow"
+              data-oc-leading-ghost={leadingItems.length === 0 && visibleFilters.length === 0 ? "true" : undefined}
+            >
+              <Popover
+                label="More filters"
+                isOpen={filtersOpen}
+                onOpenChange={setFiltersOpen}
+                isModal={false}
+                placement="below"
+                alignment="start"
+                padding={4}
+                content={(
+                  <div className="oc-filter-popover">
+                    <VStack gap={3}>
+                      {overflowFilters.map((filter, index) => (
+                        <Fragment
+                          key={isValidElement(filter) && filter.key != null
+                            ? filter.key
+                            : `overflow-${effectiveVisibleCount + index}`}
+                        >
+                          {enhancePopoverFilter(filter)}
+                        </Fragment>
+                      ))}
+                    </VStack>
+                  </div>
+                )}
+              >
+                <Button
+                  label={activeOverflowCount > 0 ? `Filters (${activeOverflowCount})` : "Filters"}
+                  variant="ghost"
+                  className="oc-filter-overflow-trigger"
+                  data-active={activeOverflowCount > 0 ? "true" : undefined}
+                  endContent={<Icon icon="chevronDown" size="sm" />}
+                />
+              </Popover>
+            </div>
+          )}
+          {trailingItems.map((item, index) => (
+            <div
+              key={isValidElement(item) && item.key != null ? item.key : `trail-${index}`}
+              className="oc-filter-bar-item"
+              data-oc-filter-slot="trailing"
+            >
+              {enhanceToolbarControl(item)}
+            </div>
+          ))}
+        </div>
+        {hasEnd && (
+          <div ref={endRef} className="oc-filter-bar-end">
+            {sortItems.map((item, index) => (
+              <div
+                key={item.key ?? `sort-${index}`}
+                className="oc-filter-bar-item"
+              >
+                {enhanceToolbarControl(item)}
+              </div>
+            ))}
+            {countNode}
+            {endContent}
+          </div>
+        )}
+      </div>
+    </InsideFilterBarContext.Provider>
+  );
+}

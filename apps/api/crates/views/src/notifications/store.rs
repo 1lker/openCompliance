@@ -1,0 +1,589 @@
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::Serialize;
+use sqlx::{FromRow, PgConnection, types::Json as DbJson};
+use utoipa::ToSchema;
+
+use super::{
+    destinations::{EVENT_DELIVERY_RETRIED, EVENT_SETTINGS_UPDATED},
+    message::Message,
+    transport::{AttemptOutcome, Failure},
+};
+use crate::{
+    access::{self, DEMO_WORKSPACE, Role},
+    control_register::TODAY_UTC,
+    people::profile_display_name_sql,
+    route_guard::ADMINISTER,
+};
+
+pub(crate) const EMAIL: &str = "email";
+pub(crate) const WEBHOOK: &str = "webhook";
+pub(crate) const SLACK: &str = "slack";
+pub(crate) const TEAMS: &str = "teams";
+/// Every delivery channel admitted by `notification_deliveries`.
+pub(crate) const CHANNELS: [&str; 4] = [EMAIL, WEBHOOK, SLACK, TEAMS];
+/// Every state a delivery can be in, as stored.
+pub(crate) const STATUSES: [&str; 4] = ["pending", "sent", "failed", "suppressed"];
+
+#[derive(FromRow)]
+pub(crate) struct Candidate {
+    pub(crate) workspace_id: String,
+    pub(crate) member_id: String,
+    pub(crate) role: Role,
+    pub(crate) presets: Vec<crate::capabilities::Preset>,
+    pub(crate) has_workspace_settings: bool,
+    pub(crate) workspace_due_soon_days: Option<i16>,
+}
+
+/// Active members whose digest for today has not been prepared, once today's digest hour has
+/// passed (honoring `workspace_notification_settings.digest_hour_utc` when configured, else the
+/// server default). Deactivated members are not members any more and are never listed.
+pub(crate) async fn digest_candidates(
+    connection: &mut PgConnection,
+    digest_hour_utc: u8,
+    limit: i64,
+) -> Result<Vec<Candidate>, sqlx::Error> {
+    sqlx::query_as(&format!(
+        "SELECT m.workspace_id, m.member_id, m.role, m.presets,
+                (ws.workspace_id IS NOT NULL) AS has_workspace_settings,
+                ws.due_soon_days AS workspace_due_soon_days
+         FROM workspace_members m
+         LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         LEFT JOIN workspace_notification_settings ws ON ws.workspace_id = m.workspace_id
+         WHERE m.workspace_id <> $1 AND p.deactivated_at IS NULL
+           AND extract(hour FROM statement_timestamp() AT TIME ZONE 'UTC')
+               >= COALESCE(ws.digest_hour_utc, $2)
+           AND NOT EXISTS (
+               SELECT 1 FROM notification_digests d
+               WHERE d.workspace_id = m.workspace_id AND d.member_id = m.member_id
+                 AND d.digest_on = {TODAY_UTC})
+         ORDER BY m.workspace_id, m.member_id
+         LIMIT $3"
+    ))
+    .bind(DEMO_WORKSPACE)
+    .bind(i16::from(digest_hour_utc))
+    .bind(limit)
+    .fetch_all(connection)
+    .await
+}
+
+/// Claims today's digest for a member. Exactly one caller per member and UTC day gets the date
+/// back; every other caller, concurrent or later, gets nothing.
+pub(crate) async fn claim_digest(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Option<NaiveDate>, sqlx::Error> {
+    sqlx::query_scalar(&format!(
+        "INSERT INTO notification_digests (workspace_id, member_id, digest_on)
+         VALUES ($1, $2, {TODAY_UTC})
+         ON CONFLICT DO NOTHING
+         RETURNING digest_on"
+    ))
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await
+}
+
+pub(crate) struct NewDelivery<'a> {
+    pub(crate) workspace: &'a str,
+    pub(crate) channel: &'static str,
+    pub(crate) recipient: Option<&'a str>,
+    pub(crate) destination_id: Option<i64>,
+    pub(crate) destination_name_snapshot: Option<&'a str>,
+    pub(crate) retried_from_delivery_id: Option<i64>,
+    pub(crate) dedupe_key: String,
+    pub(crate) message: &'a Message,
+    /// A delivery known to be impossible is recorded as suppressed straight away.
+    pub(crate) suppressed: Option<Failure>,
+}
+
+/// Queues one delivery. The same key in the same workspace is queued once.
+pub(crate) async fn enqueue(
+    connection: &mut PgConnection,
+    delivery: NewDelivery<'_>,
+) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, recipient_member_id, destination_id,
+              destination_name_snapshot, retried_from_delivery_id, dedupe_key, message,
+              status, failure, finished_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+                 CASE WHEN $10::text IS NULL THEN 'pending' ELSE 'suppressed' END, $10,
+                 CASE WHEN $10::text IS NULL THEN NULL ELSE statement_timestamp() END)
+         ON CONFLICT (workspace_id, dedupe_key) DO NOTHING
+         RETURNING id",
+    )
+    .bind(delivery.workspace)
+    .bind(delivery.message.event())
+    .bind(delivery.channel)
+    .bind(delivery.recipient)
+    .bind(delivery.destination_id)
+    .bind(delivery.destination_name_snapshot)
+    .bind(delivery.retried_from_delivery_id)
+    .bind(&delivery.dedupe_key)
+    .bind(DbJson(delivery.message))
+    .bind(delivery.suppressed.map(Failure::as_str))
+    .fetch_optional(connection)
+    .await
+}
+
+/// The member's contact address if they are still an active member: `None` when they are
+/// not, `Some(None)` when they have no address.
+pub(crate) async fn contact(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Option<Option<String>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT p.contact_email
+         FROM workspace_members m
+         LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         WHERE m.workspace_id = $1 AND m.member_id = $2 AND p.deactivated_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await
+}
+
+/// The active members who administer the workspace's connectors, whom a collection alert asks
+/// to act: those the connector routes admit.
+pub(crate) async fn administrators(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(&format!(
+        "SELECT m.member_id
+         FROM workspace_members m
+         LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         WHERE m.workspace_id = $1 AND {} AND p.deactivated_at IS NULL
+         ORDER BY m.member_id",
+        ADMINISTER.member_sql("m")
+    ))
+    .bind(workspace)
+    .fetch_all(connection)
+    .await
+}
+
+/// Records when each configured channel was first set up, the first time the server runs with
+/// it, and returns those times.
+pub(crate) async fn channels_set_up(
+    connection: &mut PgConnection,
+    channels: &[&str],
+) -> Result<Vec<(String, DateTime<Utc>)>, sqlx::Error> {
+    sqlx::query_as(
+        "WITH added AS (
+             INSERT INTO notification_channels (channel) SELECT unnest($1::text[])
+             ON CONFLICT DO NOTHING
+             RETURNING channel, set_up_at)
+         SELECT channel, set_up_at FROM added
+         UNION ALL
+         SELECT channel, set_up_at FROM notification_channels WHERE channel = ANY($1)",
+    )
+    .bind(channels)
+    .fetch_all(connection)
+    .await
+}
+
+#[derive(FromRow)]
+pub(crate) struct CollectionAlert {
+    pub(crate) id: i64,
+    pub(crate) workspace_id: String,
+    pub(crate) incomplete_runs: i32,
+    pub(crate) raised_at: DateTime<Utc>,
+}
+
+/// Takes up to `limit` collection alerts that scheduled collection raised and nobody has
+/// handed to delivery yet, restricted to workspaces that have either a server channel or an
+/// enabled destination subscribed to `connector_health`. Each alert is taken once; the caller
+/// queues its messages in the same transaction.
+pub(crate) async fn take_collection_alerts(
+    connection: &mut PgConnection,
+    has_server_channel: bool,
+    limit: i64,
+) -> Result<Vec<CollectionAlert>, sqlx::Error> {
+    sqlx::query_as(
+        "UPDATE collection_alerts alert
+         SET delivered_at = statement_timestamp()
+         FROM (SELECT id FROM collection_alerts ca
+               WHERE ca.delivered_at IS NULL AND ca.workspace_id <> $1
+                 AND ($3::boolean OR EXISTS (
+                     SELECT 1 FROM notification_destinations nd
+                     WHERE nd.workspace_id = ca.workspace_id
+                       AND nd.enabled = true
+                       AND nd.events @> ARRAY['connector_health']::text[]
+                 ))
+               ORDER BY ca.raised_at, ca.id
+               LIMIT $2
+               FOR UPDATE SKIP LOCKED) due
+         WHERE alert.id = due.id
+         RETURNING alert.id, alert.workspace_id, alert.incomplete_runs, alert.raised_at",
+    )
+    .bind(DEMO_WORKSPACE)
+    .bind(limit)
+    .bind(has_server_channel)
+    .fetch_all(connection)
+    .await
+}
+
+#[derive(FromRow)]
+pub(crate) struct Claimed {
+    pub(crate) workspace_id: String,
+    pub(crate) id: i64,
+    pub(crate) channel: String,
+    pub(crate) recipient_member_id: Option<String>,
+    pub(crate) destination_id: Option<i64>,
+    pub(crate) destination_name_snapshot: Option<String>,
+    pub(crate) message: DbJson<Message>,
+    pub(crate) attempts: i32,
+    pub(crate) now_epoch: i64,
+}
+
+/// Leases the next delivery that is due, in one workspace or all, and counts the attempt. The
+/// lease covers that one attempt only, so it cannot run out while earlier messages are sent,
+/// and two workers never send the same delivery while it runs.
+pub(crate) async fn claim_next(
+    connection: &mut PgConnection,
+    workspace: Option<&str>,
+    lease_seconds: i32,
+) -> Result<Option<Claimed>, sqlx::Error> {
+    sqlx::query_as(
+        "UPDATE notification_deliveries d
+         SET attempts = d.attempts + 1,
+             lease_expires_at = statement_timestamp() + make_interval(secs => $1)
+         FROM (SELECT workspace_id, id FROM notification_deliveries
+               WHERE status = 'pending' AND next_attempt_at <= statement_timestamp()
+                 AND ($2::text IS NULL OR workspace_id = $2)
+                 AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
+               ORDER BY next_attempt_at, id
+               LIMIT 1
+               FOR UPDATE SKIP LOCKED) due
+         WHERE d.workspace_id = due.workspace_id AND d.id = due.id
+         RETURNING d.workspace_id, d.id, d.channel, d.recipient_member_id, d.destination_id,
+                   d.destination_name_snapshot, d.message, d.attempts,
+                   extract(epoch FROM statement_timestamp())::bigint AS now_epoch",
+    )
+    .bind(f64::from(lease_seconds))
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await
+}
+
+/// Records the result of one attempt. A retryable failure before the last attempt waits
+/// `retry_seconds` times the attempts made; the last one is recorded as failed.
+pub(crate) async fn finish(
+    connection: &mut PgConnection,
+    claimed: &Claimed,
+    outcome: AttemptOutcome,
+    max_attempts: u16,
+    retry_seconds: f64,
+) -> Result<(), sqlx::Error> {
+    let (status, failure) = match outcome.result {
+        Ok(()) => ("sent", None),
+        Err(failure) if !failure.retryable() => ("suppressed", Some(failure)),
+        Err(failure) if claimed.attempts >= i32::from(max_attempts) => ("failed", Some(failure)),
+        Err(failure) => ("pending", Some(failure)),
+    };
+    sqlx::query(
+        "UPDATE notification_deliveries
+         SET status = $4, failure = $5, http_status = $7, lease_expires_at = NULL,
+             next_attempt_at = CASE WHEN $4 = 'pending'
+                 THEN statement_timestamp() + make_interval(secs => $6 * attempts) ELSE next_attempt_at END,
+             finished_at = CASE WHEN $4 = 'pending' THEN NULL ELSE statement_timestamp() END
+         WHERE workspace_id = $1 AND id = $2 AND attempts = $3 AND status = 'pending'",
+    )
+    .bind(&claimed.workspace_id)
+    .bind(claimed.id)
+    .bind(claimed.attempts)
+    .bind(status)
+    .bind(failure.map(Failure::as_str))
+    .bind(retry_seconds)
+    .bind(outcome.http_status)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Delivery {
+    pub(crate) id: i64,
+    /// `work_digest`, `collection_incomplete`, `policy_acknowledgement_reminder` or `test`.
+    pub(crate) event: String,
+    /// `email`, `webhook`, `slack` or `teams`.
+    pub(crate) channel: String,
+    #[schema(required = true)]
+    pub(crate) recipient_member_id: Option<String>,
+    /// The recipient's display name, when they have one.
+    #[schema(required = true)]
+    pub(crate) recipient_name: Option<String>,
+    /// `pending`, `sent`, `failed` or `suppressed`.
+    pub(crate) status: String,
+    pub(crate) attempts: i32,
+    /// Why the last attempt did not deliver, or why the message was suppressed.
+    #[schema(required = true)]
+    pub(crate) failure: Option<String>,
+    pub(crate) created_at: DateTime<Utc>,
+    /// When the next attempt is due, while the message is pending.
+    #[schema(required = true)]
+    pub(crate) next_attempt_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub(crate) finished_at: Option<DateTime<Utc>>,
+    /// Workspace destination ID when delivered to a UI-configured destination; null for server
+    /// environment channels or after the destination is removed.
+    #[schema(required = false)]
+    pub(crate) destination_id: Option<String>,
+    /// Current or historical name of the targeted workspace destination.
+    #[schema(required = false)]
+    pub(crate) destination_name: Option<String>,
+    /// Numeric HTTP status code returned by the remote destination on the newest attempt.
+    #[schema(required = false)]
+    pub(crate) http_status: Option<i16>,
+    /// Original failed delivery ID when this row was queued by a manual retry.
+    #[schema(required = false)]
+    pub(crate) retried_from_delivery_id: Option<i64>,
+}
+
+/// One page of the workspace's delivery log, newest first, optionally filtered by status and
+/// channel.
+pub(crate) async fn log(
+    connection: &mut PgConnection,
+    workspace: &str,
+    status: Option<&str>,
+    channel: Option<&str>,
+    before: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Delivery>, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "SELECT d.id, d.event, d.channel, d.recipient_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS recipient_name,
+                d.status, d.attempts, d.failure, d.created_at,
+                CASE WHEN d.status = 'pending' THEN d.next_attempt_at END AS next_attempt_at,
+                d.finished_at,
+                d.destination_id::text AS destination_id,
+                COALESCE(nd.name, d.destination_name_snapshot) AS destination_name,
+                d.http_status, d.retried_from_delivery_id
+         FROM notification_deliveries d
+         LEFT JOIN workspace_member_profiles p
+             ON p.workspace_id = d.workspace_id AND p.member_id = d.recipient_member_id
+         LEFT JOIN notification_destinations nd
+             ON nd.workspace_id = d.workspace_id AND nd.id = d.destination_id
+         WHERE d.workspace_id = $1 AND ($2::bigint IS NULL OR d.id < $2)
+           AND ($4::text IS NULL OR d.status = $4)
+           AND ($5::text IS NULL OR d.channel = $5)
+         ORDER BY d.id DESC
+         LIMIT $3"
+    ))
+    .bind(workspace)
+    .bind(before)
+    .bind(limit)
+    .bind(status)
+    .bind(channel)
+    .fetch_all(connection)
+    .await
+}
+
+/// The newest delivery on a channel that was attempted.
+#[derive(FromRow)]
+pub(crate) struct LastAttempt {
+    pub(crate) channel: String,
+    pub(crate) status: String,
+    pub(crate) failure: Option<String>,
+    pub(crate) at: DateTime<Utc>,
+}
+
+/// The newest attempted delivery of each server-configured channel, across the whole log:
+/// messages never attempted (suppressed, or still queued) say nothing about the channel, and
+/// workspace-configured destinations — including deleted ones whose `destination_id` was cleared
+/// while keeping `destination_name_snapshot` — track their own health separately.
+pub(crate) async fn last_attempts(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<LastAttempt>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT c.channel, d.status, d.failure, d.at
+         FROM unnest($2::text[]) AS c (channel)
+         CROSS JOIN LATERAL (
+             SELECT status, failure, coalesce(finished_at, created_at) AS at
+             FROM notification_deliveries
+             WHERE workspace_id = $1 AND channel = c.channel
+               AND destination_id IS NULL
+               AND destination_name_snapshot IS NULL
+               AND (status <> 'suppressed' OR failure = 'blocked_destination')
+               AND attempts > 0
+             ORDER BY id DESC
+             LIMIT 1) d",
+    )
+    .bind(workspace)
+    .bind([EMAIL, WEBHOOK])
+    .fetch_all(connection)
+    .await
+}
+
+/// Reads a single delivery row in `workspace`, or `None` when absent or belonging to another
+/// workspace. Never returns secrets or remote response bodies.
+pub(crate) async fn get_delivery(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<Option<Delivery>, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "SELECT d.id, d.event, d.channel, d.recipient_member_id, ",
+        profile_display_name_sql!("p"),
+        " AS recipient_name,
+                d.status, d.attempts, d.failure, d.created_at,
+                CASE WHEN d.status = 'pending' THEN d.next_attempt_at END AS next_attempt_at,
+                d.finished_at,
+                d.destination_id::text AS destination_id,
+                COALESCE(nd.name, d.destination_name_snapshot) AS destination_name,
+                d.http_status, d.retried_from_delivery_id
+         FROM notification_deliveries d
+         LEFT JOIN workspace_member_profiles p
+             ON p.workspace_id = d.workspace_id AND p.member_id = d.recipient_member_id
+         LEFT JOIN notification_destinations nd
+             ON nd.workspace_id = d.workspace_id AND nd.id = d.destination_id
+         WHERE d.workspace_id = $1 AND d.id = $2"
+    ))
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+}
+
+/// Stored fields of an existing delivery inspected before creating a manual retry row.
+#[derive(FromRow)]
+pub(crate) struct RetrySource {
+    pub(crate) id: i64,
+    pub(crate) channel: String,
+    pub(crate) recipient_member_id: Option<String>,
+    pub(crate) destination_id: Option<i64>,
+    pub(crate) destination_name_snapshot: Option<String>,
+    pub(crate) message: DbJson<Message>,
+    pub(crate) status: String,
+}
+
+/// Reads a delivery row for manual retry inside the write transaction.
+pub(crate) async fn load_for_retry(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<Option<RetrySource>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, channel, recipient_member_id, destination_id, destination_name_snapshot,
+                message, status
+         FROM notification_deliveries
+         WHERE workspace_id = $1 AND id = $2
+         FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+}
+
+/// Inserts a new pending retry row referencing `source.id`, leaving the original failed delivery
+/// immutable, and records `notification_delivery_retried` in `access_events`.
+pub(crate) async fn record_manual_retry(
+    connection: &mut PgConnection,
+    workspace: &str,
+    actor_member_id: &str,
+    source: &RetrySource,
+    channel: &'static str,
+    destination_name: Option<&str>,
+    token: &str,
+) -> Result<i64, sqlx::Error> {
+    let inserted = enqueue(
+        connection,
+        NewDelivery {
+            workspace,
+            channel,
+            recipient: source.recipient_member_id.as_deref(),
+            destination_id: source.destination_id,
+            destination_name_snapshot: destination_name
+                .or(source.destination_name_snapshot.as_deref()),
+            retried_from_delivery_id: Some(source.id),
+            dedupe_key: format!("retry:{}:{token}", source.id),
+            message: &source.message.0,
+            suppressed: None,
+        },
+    )
+    .await?
+    .ok_or(sqlx::Error::RowNotFound)?;
+
+    access::event(
+        connection,
+        workspace,
+        actor_member_id,
+        EVENT_DELIVERY_RETRIED,
+        None,
+    )
+    .await?;
+    Ok(inserted)
+}
+
+/// Persisted workspace reminder defaults from `workspace_notification_settings`.
+#[derive(FromRow)]
+pub(crate) struct WorkspaceSettingsRow {
+    pub(crate) digest_hour_utc: i16,
+    pub(crate) weekly_digest_day: i16,
+    pub(crate) due_soon_days: Option<i16>,
+    pub(crate) updated_at: DateTime<Utc>,
+}
+
+pub(crate) async fn workspace_settings(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<WorkspaceSettingsRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT digest_hour_utc, weekly_digest_day, due_soon_days, updated_at
+         FROM workspace_notification_settings
+         WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await
+}
+
+pub(crate) async fn upsert_workspace_settings(
+    connection: &mut PgConnection,
+    workspace: &str,
+    actor_member_id: &str,
+    digest_hour_utc: u8,
+    weekly_digest_day: u8,
+    due_soon_days: Option<u16>,
+) -> Result<WorkspaceSettingsRow, sqlx::Error> {
+    let due_soon_i16 = due_soon_days.map(|days| i16::try_from(days).unwrap_or(i16::MAX));
+    let row: WorkspaceSettingsRow = sqlx::query_as(
+        "INSERT INTO workspace_notification_settings (
+             workspace_id, digest_hour_utc, weekly_digest_day, due_soon_days,
+             updated_by_member_id, updated_at
+         )
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+         ON CONFLICT (workspace_id) DO UPDATE
+             SET digest_hour_utc = EXCLUDED.digest_hour_utc,
+                 weekly_digest_day = EXCLUDED.weekly_digest_day,
+                 due_soon_days = EXCLUDED.due_soon_days,
+                 updated_by_member_id = EXCLUDED.updated_by_member_id,
+                 updated_at = statement_timestamp()
+         RETURNING digest_hour_utc, weekly_digest_day, due_soon_days, updated_at",
+    )
+    .bind(workspace)
+    .bind(i16::from(digest_hour_utc))
+    .bind(i16::from(weekly_digest_day))
+    .bind(due_soon_i16)
+    .bind(actor_member_id)
+    .fetch_one(&mut *connection)
+    .await?;
+
+    access::event(
+        connection,
+        workspace,
+        actor_member_id,
+        EVENT_SETTINGS_UPDATED,
+        None,
+    )
+    .await?;
+    Ok(row)
+}

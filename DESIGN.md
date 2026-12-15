@@ -1,0 +1,1208 @@
+# Design language
+
+Decided 4 Dec 2026 for `main` `b4e2694`. This section is canonical. Where it differs from an older line in this file, this section wins; each such difference is listed in "What this changes in the older text" at the end.
+
+Open Compliance has one design language of its own. It is built on [Astryx](https://github.com/meta/astryx) (`@astryxdesign/core` 0.7.17, theme Neutral, by Meta Open Source, MIT; [documentation](https://astryx.atmeta.com/storybook/)). Credit: this paragraph, the README, and `About` in the account area, which opens a dialog headed `Interface built with Astryx` (today a button in the rail dock and in the participant top bar; the decided account menu will hold it).
+
+Sources used: the component inventory and interaction census of 4 Dec 2026, the twelve contact sheets, UX-FOUNDATION.md (approved 3 Dec), and each Astryx component's own `*.doc.mjs`. Astryx facts below were read from those docs, not from memory.
+
+## 0. The five rules everything else follows
+
+1. **One implementation per job.** Every job is done by an Astryx component or by one wrapper in `apps/web/src/ui`. A module never builds its own.
+2. **Screens own no layout.** A screen passes no gap, padding, width, density or className, renders no raw layout element and imports no stack, grid, section, card or layout component; the wrappers in `src/ui` own every frame and every space (§4.9). There is no module CSS.
+3. **Stay in context.** Opening a record from a list opens a side panel over the list. A new page is the exception and has to earn it (section 1.2).
+4. **Quiet by default.** Every status is a soft tinted Astryx badge carrying its own tone and shape icon (section 2). Non-state values (governing dates, counts, roles, categories, "No review date", "No policy linked") stay plain text.
+5. **The URL says what is open.** Reload, Back and a copied link all give the same screen.
+
+`pnpm --dir apps/web lint` and `tests/layout-guard.spec.ts` (run inside `pnpm --dir apps/web test`) enforce the layout, stylesheet, inline-`style`, drawer and feedback rules. `oc-layout/screen-owns-no-layout` runs in its own ESLint namespace on every script file under `src` outside `src/ui/**` and `src/main.tsx` so `eslint-suppressions.json` cannot hide layout violations: it refuses spacing and sizing props (`gap`, `padding*`, `margin*`, `width`, `minWidth`, `maxWidth`, `height`, `contentWidth`, `density`, `className`, `xstyle`), raw HTML layout elements, direct imports of Astryx layout/dialog components (`VStack`, `HStack`, `Stack`, `StackItem`, `Grid`, `GridSpan`, `Center`, `Section`, `Card`, `Layout*`, `Toolbar`, `Dialog`, `AlertDialog`), and `type="body"` or `size` on `Text`. Outside `src/ui` and `src/main.tsx`, lint also refuses every stylesheet import (zero module CSS files remain outside `src/ui`), any new inline `style`, direct `useToast` / `Drawer` imports, `role="alert"` on anything but a `Banner`, and `status="success"` on any element. `tests/lint-rules.spec.ts` verifies a fixture for each rule (`layout-screen.txt`, drawer and feedback fixtures), `tests/layout-guard.spec.ts` fails on any `oc-layout/screen-owns-no-layout` message, any `oc-layout/*` suppression or raised `no-restricted-syntax` count in `eslint-suppressions.json`, or any `*.css` file outside `src/ui`, and `tests/design-language.spec.ts` fails on `@import` inside a stylesheet under `src`.
+
+---
+
+## 1. Interaction model
+
+### 1.1 The four surfaces
+
+| Surface | Astryx | Use it for | Never for |
+| --- | --- | --- | --- |
+| **Peek** | `Drawer hasScrim={false}`, end side | Looking at one record from a list, a queue or a link inside another record | Forms; long text that is read in full |
+| **Form drawer** | `Drawer purpose="form"` (modal) | Every create and edit, and every picker of several records | Showing a record |
+| **Page** | route + `PageHeader` + tabs | Heavy records, long reading, setup that saves step by step | A record you only glance at |
+| **Dialog** | `AlertDialog`, or `Dialog` with one reason field | Confirming something destructive or hard to undo; a form of one or two fields; the one-time secret (pattern 12); export options (pattern 13) | Anything reversible; any success message |
+
+The Astryx Drawer doc names the peek use directly: the "click a table row, see its details" pattern, with `hasScrim={false}` "for master-detail flows", and `purpose="form"` "when a stray scrim click would discard unsaved input".
+
+Inline forms, inline confirm panels, "View … / Hide …" toggle buttons and detail drawn below a list are removed. Nothing is ever inserted above, inside or below a list.
+
+### 1.2 Peek, page or split
+
+A row title always opens the **peek** first. The record's weight decides what the peek is.
+
+| | Light record | Heavy record |
+| --- | --- | --- |
+| Test | No tabs needed; fits one panel | Has revisions and at least two tabs of related records |
+| The peek | **Is** the record. All facts and actions are in it. | A summary: status, owner, governing date, description, the next action, and one line per tab with its count, each a link to that tab |
+| `Open full record` | Not shown | Shown in the peek footer; goes to the page |
+| Records | Scope entry, evidence request, document, member, activity event, test run, exception, notification destination | Control, risk, policy, audit engagement, finding, framework, test, applicability statement |
+
+A connector opens in a peek from a list; `Open connection` in the footer goes to its page (pattern 18).
+
+A **page** opens directly, with no peek, in four cases only:
+
+- The user pressed `Open full record` in a heavy record's peek.
+- The link comes from outside the app (email, notification, pasted URL) and names a heavy record.
+- The content is read in full: the participant's policy revision (`/tasks/policies/$policyId`).
+- Multi-step setup that saves on each step (pattern 3).
+
+A **split** (list and detail side by side) exists on three screens, where comparing is the task. They are all built from one wrapper, `SplitView`.
+
+| Screen | Left | Right |
+| --- | --- | --- |
+| Evidence inspector (`/evidence`) | Checks list | The open check |
+| Audit evidence review (`/audits/$auditId/evidence/$itemId`) | Pinned items | The item and its disposition |
+| Framework requirement tree (`/frameworks/$frameworkId`, pattern 14) | Tree | The requirement |
+
+Findings, Program scope, Documents and the Engagements list lose their splits and become list plus peek.
+
+**Links between records** (a mapped control inside a requirement, a treatment control on a risk, a check on a queue row) open that record's peek over the current screen. They never navigate away. Only one peek is open at a time; a link inside a peek replaces its content.
+
+Below 1024 px the peek fills the width, because beside it only a strip of the list would remain. Below 640 px a heavy record's title links straight to its page, so the user does not pass through two full screens.
+
+Public guidance agrees on the split of duties, with one difference we accept on purpose:
+- Primer: a right side sheet suits "quick previews in full-width pages"; it prefers a full page for create and edit forms. We keep forms in a drawer (approved pattern 2) because our forms are short and the list behind them is the context. https://primer.style/product/components/dialog/guidelines
+- Atlassian: drawers suit secondary tasks while staying on the page, "should be used sparingly", and extended content should become a page. https://atlassian.design/components/drawer/usage
+
+### 1.3 Peek anatomy
+
+One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every register's record peek. Standalone non-register read-only panels (licence notes, one-time setup instructions, export panels, receipt readers) stay on `InfoDrawer`. Both accept `size?: "default" | "wide"` and default to `"wide"` (§1.6). `PeekPanel` fills the width below 1024 px, `InfoDrawer` below 640 px.
+
+| Region | Content |
+| --- | --- |
+| Header (`DrawerHeader`) | Title (`<h2>` focus target, optional `mark`); optional subtitle (`<reference> · <kind>`); end content: `Previous` (`K`) and `Next` (`J`) ghost `IconButton`s with tooltips, optional `MoreMenu` (`headerEndContent`), and the single close control (`isBusy` blocks dismissal and stepping) |
+| Body | Stacked `PeekBlock`s (`gap={4}` with hairline dividers; optional `wholeTimes`): lifecycle mark, vertical `Facts placement="peek"` (`placement="stack"` for wide or multi-line values), description as body-size `<Text color="secondary">`, then sections or tab summaries |
+| Footer (`LayoutFooter`, end-aligned) | Rendered only when `footer` is passed: `Open full record` / `Open connection` (heavy records) and the record's one primary action; never duplicate the header's Close button. Below 640 px two actions stay side by side where they fit, otherwise the row wraps; three or more keep the primary and move the other buttons into a `MoreMenu` (`More footer actions`) |
+
+No `Section` or `Card` inside a peek: the panel is the frame. Use headings and `Divider`.
+
+### 1.4 URL and Back
+
+Record pages stay path segments and view state stays in search params, as UX-FOUNDATION §2 decided. This adds the peek.
+
+| State | In the URL | History |
+| --- | --- | --- |
+| Search, filters, sort, page of a list | `q`, repeated filter keys, `sort`, `page` | replace |
+| Open peek | `peek=<kind>:<id>` (or view-scoped `entry`, `document`, `finding`), for example `/controls?status=active&peek=control:14` | **push** on open; replace when switching rows (`Previous`/`Next` or clicking another row); **unwind** on close when pushed from the same list (`unwindPeek`), falling back to replace on direct deep-links or cross-view arrivals |
+| Record page | path: `/controls/14` | push |
+| Tab on a page | `tab=` | replace |
+| Selected item in a split | path or param as today (`check`, `requirement`, `item`) | **push** (Evidence and Engagements stop using replace) |
+| Create drawer, when linked from elsewhere | `new=<kind>` opens the drawer on arrival and is then removed | replace |
+| The starter controls flow, when linked from elsewhere | `starter=frameworks`, `controls`, `owner` or `review` opens the flow on that step on arrival and is then removed, as `new=<kind>` is. A step without a chosen framework starts at the first. Opening and closing the flow from the page change no address, so the screen is not rebuilt and focus returns to the opener | replace |
+| Any other drawer or dialog | not in the URL (UX-FOUNDATION: "Forms are not routes") | none |
+
+- **Back** closes the peek and lands on the same list with the same filters, page and scroll. Back from a page reached through a peek returns to the list with that peek still open. Closing a peek opened from its own list via `Escape` or `Close` unwinds that single history entry (`useWorkspaceNavigation` `unwindPeek`) while keeping the list mounted and settled, so the next Back leaves the list in one step rather than repeating it or reopening the peek; direct deep-links and cross-view arrivals fall back to `replace` so closing stays on the list.
+- **Reload** and a copied link reopen the same list, peek, page and tab.
+- The list stays mounted under a peek, so its scroll, filters and loaded rows are untouched. Scroll is restored per history entry on Back.
+- Breadcrumbs on a page link to the register with the search params the user came from.
+- A route UX-FOUNDATION listed for a light record (`/settings/members/$memberId`) resolves to its list with the peek open.
+- Until the router lands, the same params sit beside `view=`: `?view=controls&peek=control:14`.
+
+### 1.5 Keyboard and focus
+
+| Key | Does |
+| --- | --- |
+| `Enter` on a row title | Opens the peek; focus moves to the peek heading (`<h2>`) |
+| `Esc` | Closes the topmost thing: dialog, then form drawer, then peek. Focus returns to the control that opened it (`PeekPanel` owns opener capture and safe focus return on close or unmount across Chromium and WebKit, without stealing focus from newly opened modal drawers or sibling panels; do not add per-screen focus return) |
+| `J` / `K` | With a peek open, not busy, and focus outside editable controls, open modal dialogs, and open menus/listboxes: next / previous record in the list. The same as the `Next` and `Previous` buttons, whose tooltips name the keys; changing `focusKey` moves focus to the updated heading without remounting `PeekPanel` |
+| Arrow keys | Move between tabs, tree nodes and menu items as Astryx provides |
+| `Tab` | From 1024 px up a peek does not trap focus, the list beside it stays usable. Below 1024 px the peek covers the list, so Tab and Shift+Tab stay inside it. A form drawer and a dialog trap focus |
+
+The opened row's title link carries `aria-current="true"`; `RegisterTable` (`.oc-register-table`) draws the shared current-row highlight (`--color-overlay-pressed`, the same fill as a checked row, with rounded ends and no bar, excluding split-view `.oc-row-trigger` buttons) with no per-register CSS or table plugin. After an action removes a row (queue item done, record retired), focus moves to the next row's title.
+
+An element that script focuses so a screen reader announces it (a record's title, a status line, a section heading) is not a control: it carries `tabIndex={-1}`, is never in the Tab order, and draws no focus ring, however the page was reached: from a pointer, the keyboard or a link. A ring around it reads as a selected text field. One rule in `ui/ui.css` covers every such element; a page does not add its own, and it never moves focus to a control just to announce something. Controls that hold `tabindex="-1"` while they wait for an arrow key (tabs, menu items, options) keep their ring. The next `Tab` goes to the first control after the focused element, and that control shows its own ring.
+
+### 1.6 The form drawer
+
+One component, `FormDrawer`, for every create and edit.
+
+**Width.** Astryx has no width tokens and `Drawer` has no size names: `width` is a number or a CSS length, default `400`. All three side-panel wrappers (`PeekPanel`, `InfoDrawer`, `FormDrawer`) accept `size?: "default" | "wide"` and use these two options and nothing else (no new width value; content that needs more room than `wide` belongs on a page or a tab):
+
+| Size | `width` | Used for |
+| --- | --- | --- |
+| `wide` | `WIDE_DRAWER_WIDTH` = `clamp(40rem, 50%, var(--oc-panel-wide-max))`: half the viewport, pattern 9's "about half the viewport", never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM`) and never wider than the cap of 760 px (47.5rem, `--oc-panel-wide-max` in `appearance.tsx`, product owner decision D8, 12 Dec 2026), both in `src/ui/overlay/widths.ts` | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
+| `default` | prop omitted, so Astryx's default (`400`) applies and follows upgrades | `FormDrawer`s with only a few short fields (defaults to `default`) |
+
+In short:
+- **Open `wide`:** `PeekPanel`, `InfoDrawer`, and any `FormDrawer` holding a table, picker or checkbox list, timeline, long text, stepped flow, or more than a few short fields.
+- **Stay `default`:** `FormDrawer`s with only a few short fields (such as adding a domain, editing a schedule, or rotating a secret).
+
+No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs or a wide facts list, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds `WIDE_DRAWER_MIN_WIDTH_REM = 40` and `WIDE_DRAWER_WIDTH`, which stops growing at the cap of 760 px so a peek on a large screen never covers the list titles beside it (the panel is 760 wide from 1520 px up). The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every panel (`PeekPanel`, `InfoDrawer`, `FormDrawer`) fills the width (`experimental.isFullWidthOnMobile`, set in the wrappers only, so a change in Astryx is a one-file fix). `PeekPanel` already fills it below 1024 px (`useIsCompact`).
+
+**Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
+
+**Footer.** End-aligned (Drawer and Dialog docs: footer actions "aligned to the end"). The disabled-reason text has its own line above the buttons (`role="status"`), so a long reason never pushes a button onto a second row. The buttons are one row, in this order: `Cancel` (ghost), any secondary action (`Back` in a stepped drawer, `Save changes` beside `Approve`), the one primary. The primary is a verb plus object: `Save control`, `Add risk`, `Upload document`. Never `Submit`, never a secondary-styled submit.
+
+**Fields.** Mark only optional fields. Validate on blur and on submit. Each message sits under its own field through the input's `status`. On submit, focus moves to the first invalid field. An error that belongs to no field is an error `Banner` at the top of the drawer.
+
+**Dirty close.** `Esc`, `Cancel`, the close button, Back and any link, while input has changed, open an `AlertDialog`: title `Discard changes?`, description `What you entered in <form title> will be lost.`, action `Discard changes`, cancel `Keep editing` (focus starts there). With no change, the drawer just closes. (The Dialog doc allows exactly this nesting: an `AlertDialog` over a dialog.)
+
+**Read-only panels.** Every register record peek uses `PeekPanel` (`purpose="info"`, `hasScrim={false}`); standalone non-register panels that take no input (licence notes, one-time setup details, export panels, receipt readers) use `InfoDrawer`. Astryx's `Drawer` is imported only by `FormDrawer`, `PeekPanel` and `InfoDrawer` in `apps/web/src/ui/overlay`.
+
+**Peek plus form.** Editing from a peek hides the peek and shows the form drawer in its place; saving or cancelling brings the peek back. Two drawers are never visible at once.
+
+**After save.** The drawer closes, a toast confirms, and the saved record is open in the peek (create) or refreshed in place (edit). Denied and conflict (`The record changed since you opened it`) keep the input.
+
+**Single facts.** The owner is changed in place: it shows through the shared owner field (`ui/people/OwnerField.tsx`), clicking it opens the person picker, and choosing a person saves at once through the record's own owner write. That write records the change as the record's other edits do: a privacy request event, a vulnerability history entry, a processing activity revision, or a policy governance revision and activity entry. While a save runs the field is disabled, so a second choice is never dropped silently. A failed save offers Retry, which does nothing once the record has a newer owner. When the record changed or closed since it was opened, the field says so and offers to reload the record, not a retry. Read-only viewers see the owner as text. Changing only a due date or a role is a `MoreMenu` item that opens a `Dialog` with that one field. There is no other click-to-edit text in v1: every other edit writes a revision and should look like one.
+
+### 1.7 Multi-step flows
+
+| Flow | Host | Why |
+| --- | --- | --- |
+| Saves on each step, can be left and resumed: connector setup, first run, framework activation with its starter program | **Page** with `Stepper` (pattern 3 as written) | Reload must resume from server state |
+| Creates one thing at the end, three steps at most: new audit engagement (details → evidence), new applicability statement (details → controls) | **`FormDrawer size="wide"`** with `Stepper` in the header area, `Back` (ghost) and `Continue` / final verb in the footer | Nothing is created until the last step; the list behind is the context |
+| Starter controls: four steps, frameworks → controls → owner → review | The same stepped `FormDrawer` | The one exception to "nothing is saved": its first step activates the chosen frameworks, after a confirmation, because adoption needs them active. The controls are created on the third step. The fourth is a review of the result and ends on the Controls list |
+
+A stepped drawer keeps every step's input when moving back, validates a step on `Continue`, and uses the same dirty-close confirm. The Stepper doc asks for at least three steps; a two-step flow shows `Step 1 of 2` as the header subtitle instead of a `Stepper`. `SegmentedControl` is never used to move between steps or pickers.
+
+### 1.8 Confirm, undo, or just do it
+
+| The action | What happens | Examples |
+| --- | --- | --- |
+| Destructive or hard to undo | `AlertDialog`. Title names the record. Description states the consequence and what stays. The action button repeats the verb. Focus starts on `Cancel`. The dialog stays open with a busy button until the work settles. | Revoke engagement access, retire a control / risk / policy / scope entry, deactivate a framework, remove or deactivate a member, withdraw document access, delete a document, approve your own revision |
+| Destructive and a reason is recorded | `Dialog purpose="form"` with the one reason field, an error `Banner` on failure, destructive button | Retire scope entry |
+| Reversible | Runs at once. Toast with `Undo` in `endContent`. The user stays where they were. | Activate a framework, map or unmap a control, pin or unpin a selection, dismiss a queue item |
+| A recorded act the screen exists for | Runs at once from the primary button. One line of supporting text beside the button says what is recorded. Toast after. No confirm. | `Acknowledge revision`, `Submit evidence`, `Record disposition` |
+
+- Activating a framework is reversible, but it makes every requirement of the framework a visible gap, so it asks once. An `AlertDialog` titled `Activate <framework>?` says what activation does (it lists the requirements and shows which have no control; it creates no controls and changes none; it can be deactivated later and mappings stay). The same dialog serves the Frameworks list and the first step of the starter controls flow. Activation never moves the person into the requirement tree: the toast links to it.
+- A destructive action lives in a `MoreMenu` (item `variant: "destructive"`), never as a visible button beside routine ones. `Revoke engagement` moves out of the header; `Deactivate` on a framework row moves into the row menu and gains the confirm.
+- `Undo` is offered only when the server can reverse the action without leaving a misleading trail. Otherwise the toast carries a `View` link instead.
+- The undo toast uses Astryx's default duration (no custom number). The same reversal is always reachable on the record, so nothing is lost when the toast leaves.
+
+### 1.9 Module by module
+
+★ marks a flow that moves into a side panel.
+
+| Module | Flow | Today | Decided |
+| --- | --- | --- | --- |
+| Controls | Open from list ★ | Detail 1,450 px below the list, no URL | Peek (`peek=control:<id>`); `Open full record` → `/controls/$controlId` |
+| Controls | Sections | 8 "View …" toggles | Page tabs `Evidence`, `Details`, `Mappings`, `History`, `Activity` (pattern 1); the peek shows one line per tab |
+| Controls | New / Edit ★ | Form above the list | `FormDrawer` |
+| Controls | Request evidence ★ | Inline, third level | `FormDrawer` from the peek or page |
+| Controls | Paging | "Load older controls" | `RegisterTable` with search, filters, count and `Pagination` |
+| Risk register | Open ★ | No list; every risk a stacked card | Table (title, owner, likelihood × impact, treatment, status) + peek; heavy, so `/risks/$riskId` exists |
+| Risk register | Add / Reassess ★ | Inline at the top | `FormDrawer` |
+| Program scope | Open ★ | Split | Peek (light). `Show` filter in the URL |
+| Program scope | Add / Edit | Drawer 480 | `FormDrawer`. Retire keeps its reason dialog |
+| Applicability | New statement ★ | Inline builder | Stepped `FormDrawer size="wide"` with the record picker; then the statement page |
+| Policies | Open ★ | Body replaced, no URL | Peek; `Open full record` → `/policies/$policyId`, tabs in the URL |
+| Policies | New / Draft / Review | Drawer 520 | `FormDrawer size="wide"` (policy text) |
+| Policies | Acknowledgements | Toggle inside a tab; one participant by ID | The tab shows the list; `Assign` opens `FormDrawer` with the multi-person picker |
+| Evidence | Open a check | Split, URL replaced | Split stays; URL **pushed** |
+| Evidence | Upload document ★ | Drawer 480 | `FormDrawer`; a document opens in a peek |
+| Audit engagements | Open ★ | Split, URL replaced | Peek (status, period, reviewer, counts); `Open full record` → `/audits/$auditId` |
+| Audit engagements | New engagement ★ | Inline, replaces the detail | Stepped `FormDrawer size="wide"`: details → evidence (record picker) |
+| Audit engagements | Evidence item | In place, URL replaced | Operator: peek over the engagement page. Reviewer: the review split, pushed |
+| Audit engagements | Revoke | Visible red button beside Export | `MoreMenu` item → `AlertDialog` (the reference dialog) |
+| External findings | Open ★ | Split | Peek; heavy, so `/findings/$findingId` exists |
+| External findings | New finding / Record report ★ | Inline panels | `FormDrawer` (`wide` for the report) |
+| Members | Open ★ | Not openable | Peek (role, sign-in, what they own) |
+| Members | Add | Drawer, footer inline | `FormDrawer` |
+| Activity | Open ★ | Not openable | Peek with the event, names, and a link to the record |
+| Tests | Open ★ | Page replaced, search lost | Peek with the latest runs; `Open full record` → test page; search in the URL |
+| Frameworks | Activate | No confirm, jumps away | Stays on the list; toast `SOC 2 activated` with `Open` and `Undo` |
+| Frameworks | Deactivate | No confirm, grey button | Row `MoreMenu` → `AlertDialog` |
+| Frameworks | Open while inactive | Nothing happens | Peek with edition, counts and `Activate` |
+| Frameworks | Requirement → control ★ | Full page jump | Control peek over the framework page |
+| Frameworks | Map control | Drawer 400, select + "Load more" | Record picker (`FormDrawer size="wide"`) |
+| Frameworks | Add starter controls | Stepped drawer ~640 | Same flow, `size="wide"` |
+| Home (Overview) | Count links | Unfiltered lists | The list filtered to what was counted (`/evidence?result=failed`); a link that names one record opens it |
+| Home | `Prepare audit engagement` | Bare list | `/audits?new=engagement` (opens the create drawer) |
+| Home | `Assign failed run` ★ | Inline form 900 px down | `FormDrawer` |
+| My work / queue | Row title ★ | Leaves for a focused page, scroll lost | Peek over the queue |
+| My work / queue | Row action ★ | Leaves for a focused page | The action's `FormDrawer` over the queue; on success the row leaves and focus moves to the next |
+| Assigned policies (participant) | Open | Body replaced, Back leaves the app | Page `/tasks/policies/$policyId` (long reading), `Acknowledge revision` primary |
+
+The census proposed a two-pane inbox for My work; we use the standard peek instead, so there is one way to look at a record. It proposed a peek for Evidence checks; we keep the approved split because observations are long and comparing checks is the task.
+
+---
+
+## 2. Status and badge vocabulary
+
+### 2.1 Seven forms, one tinted badge
+
+Every status in the product is drawn through `StatusMark` (`apps/web/src/ui/status/StatusMark.tsx`) as one tinted Astryx `Badge` carrying its own semantic tone and leading shape icon, so states read apart in greyscale as well as by colour. The word is always present; the icon never stands alone. Values that are not states (governing dates, "No review date", "Not tracked", "No policy linked", "Not available", "Not set", "Unknown member", "Former member") stay plain text, with no decorative calendar or clock icon before them.
+
+| Form | Means | Shape icon | Badge tone |
+| --- | --- | --- | --- |
+| **On** | A fact in effect: active, enabled, published, in use | `Icon` `oc:statusOn` (check badge) | `success` |
+| **Done** | A good outcome or finished state: in force, compliant, encrypted, connected, passed, current, collected, covered | `Icon` `check` (bare check) | `success` |
+| **In progress** | Work is under way or waits on someone | `StatusDot variant="accent"` (`--color-on-info-muted`) | `info` |
+| **Attention** | Someone must act | `Icon` `warning` (triangle) | `warning` |
+| **Failure** | Something failed and someone must act | `Icon` `error` (cross in a circle) | `error` |
+| **Plain** (state) | Off, not yet, ended, retired, superseded, draft, withdrawn, disabled, not connected, or a neutral conclusion | caller `icon` or `oc:notRun` (dashed circle) | `neutral` |
+| **Badge** | Explicit tone (`success`, `info`, `warning`, `error`, `neutral`), e.g. check results and connection health | tone's icon (`error` circled cross for `error`, `warning` for `warning`, `check` for `success`, `StatusDot` for `info`, `oc:notRun` for `neutral`) | explicit tone |
+
+- **Each form keeps its own shape and tone.** Check/check-badge (`success`), dot (`info`), triangle (`warning`), cross in a circle (`error`), and dashed-circle/clock (`neutral`) read apart in greyscale and with colour-vision deficiency, not by hue alone.
+- **Never the Appearance accent.** All five semantic badge tones (`success`, `info`, `warning`, `error`, `neutral`) and `StatusDot` (`--color-on-info-muted`) are fixed semantic hues defined once in `appearance.tsx` (`badgeComponents`, `statusDotComponents`). None inherit `--color-accent`, so badge colour and contrast never shift across the eight Appearance accents.
+- **Shape and type.** Tinted fill with strong text and icon of the same hue; Astryx `Badge` fixed height (`--spacing-5`, 20 px), `--radius-inner` corners, small semibold text (`--text-supporting-size`, `--font-weight-semibold`), `xsm` leading icon. Light mode uses Neutral's 90 lightness step across all five tones (`green.light[90]`, `blue.light[90]`, `--color-warning-muted`, `red.light[90]`, `--color-background-gray`); dark mode uses each hue's 25 stop (`badgeDarkFillStep = "25"`) so badges lift cleanly off dark surfaces and selected/current rows (20 stop).
+- **Contrast.** Every badge pair meets WCAG AA (≥ 4.5:1) in light and dark mode across all eight Appearance accents (`success` 8.49 / 5.76, `info` 8.80 / 6.63, `warning` 8.67 / 6.73, `error` 9.03 / 6.52, `neutral` 13.30 / 7.56).
+- **One line, never crushed.** A badge stays on one line and never truncates or crosses into the 32 px (`--spacing-8`) column gap of a wide register table. `RegisterTable` stacks the register whenever a badge would truncate or cross `contentRight`. Beside other content the badge keeps its whole width and the content around it wraps. The one exception is a badge wider than its whole box, as with 200% text on a narrow screen: it wraps between words inside itself, never inside a word, and is never cut off or scrolled sideways (WCAG 1.4.10).
+- **Detail beside the badge.** Supporting detail (a revision, date, or reviewer name) sits as secondary text beside the badge in `.oc-status-facts`, separated by an evenly spaced `·` on the same line and wrapping cleanly below without a leading `·`. Governing dates paired with a lifecycle label (such as `Revoked 12 Dec 2026` or `Retires on 3 Dec 2026`) render as plain supporting text outside the tinted badge.
+- A `StatusDot` is never shown without its word, and never as an icon-only cell.
+- Palette variants (`blue`, `green`, `orange`, `purple`, `teal`, `red`, `yellow` …) are never used directly on `Badge`, `Token` or `Card`; `Badge` is imported only inside `ui/status/StatusMark.tsx`.
+
+### 2.2 Families: which fact gets which forms
+
+Seven kinds of fact. They are different facts and are never merged into one word, column or mark.
+
+| Family | Component | States → form |
+| --- | --- | --- |
+| Check result | `CheckResultBadge` | Failed → **Badge** error; Insufficient evidence → **Badge** warning; Passed → Done; Not applicable, Not run, Skipped → Plain |
+| Connection health | `ConnectorHealthText` | Connected → Done; Needs attention, for a degraded or revoked connection → **Badge** warning; Needs attention, for a failing one (access refused, unreachable, a failed probe) → **Badge** error; Not connected, Paused → Plain. A connection nobody set up is `Not connected`; one that was set up and stopped working is `Needs attention` |
+| Source coverage | `CoverageText` (new) | Covered → Done; Partly covered, Not covered, Not assessed, No control → Attention (warning) |
+| Setup stage | `SetupStageText` (new) | Done → Done; In progress → In progress; Not started → Plain. A stage of Home's setup checklist, judged from the states of its steps |
+| Reviewer disposition | `DispositionText` (new) | Pending review, Follow-up requested → In progress; Accepted, Follow-up resolved → Done; Exception noted → Plain. The reviewer's name follows as text: `Accepted · Daniel Okafor` |
+| Record lifecycle and work state | `LifecycleText` | Active, In use, Enabled, Published → On; In force, Compliant, Encrypted, Enrolled, Granted, Reported → Done, the good answers to a judgement whose bad answer asks for attention; Draft, Not active, Disabled, Superseded, Ended, Revoked, Retired, Withdrawn, Dismissed, Not decided in time, Can no longer be decided, Rejected, Changed, a vulnerability's Accepted → Plain; Proposed, In review, Open, Awaiting original report, Waiting for retest → In progress; Approved, Resolved, Verified, Closed, Acknowledged, Submitted → Done; Finding confirmed, Still open → Attention (warning) |
+| Time state | `DueText` | `Due 20 Dec 2026`, `Waiting since …`, `Period ended …` → Plain (no decorative clock icon); `Overdue · due …`, `Expired …`, `Stale …` → Attention (warning) |
+| Ownership | `Person` | A person → avatar and name; `No owner` → Attention (warning); `Left the workspace` → supporting text |
+
+Not statuses, so never a mark: roles (`Operator`), kinds (`System`), `Applicable` / `Excluded`, `Read-only`, counts, editions, "Latest 30". They are plain text. Selections a user can remove (picker tray, active filters) are neutral `Token`s; that is the only use of `Token`.
+
+### 2.3 When a badge is used
+
+Every status form in 2.1 renders as a tinted `Badge` via `StatusMark` (`Badge` is imported only inside `apps/web/src/ui/status/StatusMark.tsx`).
+
+- **States are badges:** lifecycle states (`Active`, `In force`, `Draft`, `Retired`, `Disabled`, `Connected`, `Not connected`), check results (`Passed`, `Failed`, `Insufficient evidence`, `Not run`), work states (`Open`, `In review`, `Pending`, `Completed`), coverage (`Covered`, `Not covered`), and missed time states (`Overdue`, `Stale`, `Expired`, `outside period`).
+- **Non-states stay plain text:** governing dates (`12 Mar 2027`, `Due 20 Dec 2026`, `Waiting since …`, `Period ended …`), missing-value labels (`No review date`, `No due date`, `No policy linked`, `Not tracked`, `Not available`, `Not set`, `Unknown member`, `Former member`), roles (`Operator`), kinds (`System`), categories (`Applicable` / `Excluded`), counts, and prose descriptions.
+- A badge is one line and never truncates inside a wide register table. Only a badge wider than its whole box (200% text on a narrow screen) wraps, between words, rather than being cut off or scrolled sideways (2.1).
+
+### 2.4 One fact, one mark
+
+- A fact is drawn once per row and once per record view. The record header shows the lifecycle mark; the header strip does not repeat it.
+- One fact has one form everywhere: list, peek, page, queue, export preview, light and dark.
+- Two facts are never fused into one mark. Split them: the state is the mark, the rest is plain text beside it.
+  - `Approved · revision 1` → Done `Approved`, then text `Revision 1`.
+  - `Open · Due 2026-12-20 (UTC)` → `DueText` only: `Due 20 Dec 2026`. A due date already says it is open.
+  - `Active Since 3 Dec 2026, 22:09` → On `Active`, then `DateText` `since 3 Dec 2026`.
+- In a table column whose header names the fact, the cell shows the value's form with no extra label.
+- A status never truncates; it wraps under the title on a narrow row.
+- Unknown or denied reads `Not available`. A missing value reads `No due date`, `No owner`; never a blank cell.
+
+### 2.5 Every mark on the status sheet, mapped
+
+Tile numbers are those on `sheets/status-and-badges.png`.
+
+| Seen today (tiles) | Family | Form after |
+| --- | --- | --- |
+| Failed: tinted pill (03, 26, 32, 37, 76), solid pill (51) | Check result | **Badge** error with icon, one tinted form |
+| Insufficient evidence: pill with icon (02, 25, 31), small pill without icon (29, 30), solid pill (50, 55) | Check result | **Badge** warning with icon, one tinted form |
+| Passed: grey pill (04, 27, 33, 52) | Check result | Done: success check + `Passed` |
+| Skipped (69) | Check result (setup item) | Plain |
+| Pending review: outlined pill with clock (36) | Reviewer disposition | In progress: dot + `Pending review` |
+| Not configured: warning icon + text (06) | Connection health | Plain `Not connected` (4.5) |
+| Not connected: text (68, 72, 75), icon-only dot (67, 71, 74) | Connection health | Plain `Not connected`. The icon-only cells are removed |
+| Disabled, with "GitHub is not connected" (48, 49, 53, 54) | Lifecycle (test) | Plain `Disabled`; the reason stays as supporting text; no plug icon |
+| Active: check + text (17, 46, 47), plain (18, 41, 56, 80), grey check (40, 79), circled check (58, 59) | Lifecycle | On: check badge + `Active`, one tinted success form |
+| Not active: plain (57), empty box glyph (60) | Lifecycle | Plain. The box glyph, which reads as a checkbox, is removed |
+| Active since 3 Dec 2026, 22:09 (58, 61) | Lifecycle + date | On `Active`, then `DateText` |
+| Approved · revision 1 (19–22), Approved (23, 24) | Lifecycle (policy revision) | Done `Approved`; `Revision 1` as separate text |
+| Awaiting original report: clock + text (43, 44) | Lifecycle (finding) | In progress: dot |
+| Active + Period in progress (39, 78); Period in progress (42, 81) | Lifecycle + time state | On `Active`. The period is shown as its dates (`1 Jan 2026 – 1 Jan 2027`); "Period in progress" is dropped. After the end: `DueText` `Period ended 1 Jan 2027` |
+| Audit engagement for its team: Draft, Released · access from 1 Apr 2027, Released, In review, Completed, Access ended, Reviewer removed | Lifecycle (engagement) | Plain `Draft`; plain `Released` with a clock and `access from <date>` while access has not started; On `Released`; In progress `In review`; Done `Completed`; plain `Access ended` and `Reviewer removed` |
+| Exception: Waiting since, Pending decision, Approved, Rejected, Expired, Not decided in time, Can no longer be decided; remediation: Open, Verified, Needs a new owner | Lifecycle + time state | `Waiting since <proposed date>` when the proposal date is known, else In progress `Pending decision`; Done `Approved`; plain `Rejected`, with no expiry date, because a rejection never took effect; a pending proposal shows the date it asks for as `Requested until <date>`, never `Expires`, because it is not in force yet; `DueText` `Expired <date>` for an approved exception that ran out; plain `Not decided in time` for a proposal that reached its date with no decision, which was never in force, so its date reads `Requested until <date>`, never `Expires` and never `Expired`; it sits beside `Can no longer be decided`, both plain sentences; plain `Can no longer be decided` for a proposal nobody decided whose evidence changed afterwards, with supporting text that a new proposal is the way forward (pointing to the check's own `Propose exception` where the viewer may propose) and no expiry date. It is never counted or listed as pending decision work. Remediation: In progress `Open`, Done `Verified` (Done `Closed` for a vendor finding's item closed by decision with a note), Attention `Needs a new owner` |
+| Open · Due 2026-12-20 (UTC) (13) | Time state | `DueText`: `Due 20 Dec 2026`, or `Overdue · due 20 Dec 2026` |
+| No control (64), No control 0 (62) | Source coverage | A requirement with none: Attention (warning) `No control`. As a header count: plain number |
+| Mapped (65), Mapped 33 (63) | Not a status | Plain count: `2 controls`, `33 mapped` |
+| Applicable (09, 11, 66) | Category | Plain text |
+| Active and upcoming (15, 16) | Not a status (filter value) | The `Selector` as it is |
+| `1` (05) | Not a status (count) | Plain tabular number |
+| Approved access requests (07); Required sign-in assurance level (70) | Not a status (label) | Plain text |
+| `example-operator` chips (08, 10, 12, 14); You (45) | Person | `Person` (avatar + name; `You` after the name) |
+| `example/approval-demo` (01, 28, 34, 38, 77) | Identifier | `Code`: a repository name is one of the two allowed monospace uses |
+| `github…cdb7` (35) | Identifier | `Identifier`, on a Details tab only |
+| `OPEN_COMPLIANCE_GOOGLE_WORKSPACE…` (73) | Identifier | `Code` in setup instructions only |
+
+States the inventory found in code but the sheet did not capture:
+
+| Seen today | Form after |
+| --- | --- |
+| Accepted (green Badge in review, neutral Badge in engagements), Follow-up resolved | Done, with the reviewer's name |
+| Exception noted | Plain, with the reviewer's name |
+| Follow-up requested (purple / orange Badge) | In progress |
+| Finding confirmed (orange in findings, red in engagements), Still open | Attention (warning) |
+| Resolved, Verified (teal / green Badge) | Done |
+| Remediation Open (orange Badge) | In progress; lateness comes from `DueText` |
+| Revoked (amber in engagements) | Plain |
+| Notification delivery Failed (amber) | Failure `Delivery failed` |
+| Role badge, Read-only, counts, "Latest 30 …" (neutral Badges) | Plain text |
+| Owner removed (neutral Badge) | `Person` with `Left the workspace`, or Attention `No owner` |
+| Overview metric tiles on red / yellow / grey palette backgrounds | Removed (section 3, question 5) |
+
+---
+
+## 3. The eleven product-owner questions, answered
+
+1. **Widths.**
+   - Drawers: `default` (Astryx default, prop omitted) and `wide` (`WIDE_DRAWER_WIDTH`, 40rem to 760 px). Dialogs are 520 wide (`--oc-dialog-width`); menus take the Astryx width, prop omitted (menu widths 192 and 240 go).
+   - Astryx ships no width tokens (the theme has spacing, radius, font-size and element-size only). The app therefore names exactly two layout constants in `ui/layout.css`, both taken from values already in the code, and no other width literal is allowed:
+     - `--oc-page-max: 80rem` for every page (72 and 76rem go).
+     - `--oc-measure: 42rem` for prose read in a column (policy text, observations). The 40rem variant goes.
+   - Forms have no max width of their own: the drawer is the width.
+2. **Splits.** Three keep it: Evidence inspector, audit evidence review, framework requirement tree. Findings, Scope, Documents and Engagements lose it and use list plus peek.
+3. **Finding outcome and remediation state.** They are work state, in the lifecycle family, rendered through the shared status kit (`StatusMark` / `LifecycleText`) rather than hand-rolled chips or palette orange, teal or green. Mapping in 2.2.
+4. **Reviewer disposition as `Token`.** No. It is `DispositionText`: a dot plus the state, then the reviewer's name, with no tone. `Token` is kept for things a user can remove (selections, filters), which is what its doc describes. This replaces the `Token` line in pattern 7.
+5. **Overview metric tiles.** Removed. Coverage is one line of counts, each a link to the filtered list: `11 controls with checks: Failed 2 · Insufficient evidence 2 · Passed 5 · Not run 2`. Non-zero check results render through `CheckResultBadge`; zero counts stay plain text. No `Card` tiles, no tinted backgrounds, no "Compliance workflow" strip. (Pattern 4 and UX-FOUNDATION §3 already say this; the older "framed neutral result cards" line goes.)
+6. **Primary action per view.** Table in 4.6. Create is the primary on every register. A record's primary follows its state. A view whose rows carry their own action has none.
+7. **Inline confirmation.** Not used. The three outcomes in 1.8 cover every case. Acknowledging a policy and submitting evidence run from the primary button with one line saying what is recorded.
+8. **Page descriptions.** Registers, overviews, splits, and settings sections carry no header description sentence (DESIGN-GATE Check 17; R3). Record pages keep the record's own objective or summary below tabs, and connection pages keep their connection line. Wording in 4.7.
+9. **Account area.** One row at the foot of the rail: `Person` (name; role and workspace name as supporting text). It opens a menu: `Appearance`, `Switch role` (example workspace only), `About`, `Sign out`. `Settings` stays a nav item above it. Roles on `TopNav` get the same menu. The separate Appearance, Switch role and Sign out rows, their three icon sources and the menu-height measuring code go.
+10. **Multi-step host.** Both, by rule (1.7): a page when each step saves, a wide form drawer when the flow commits once and has three steps at most. Starter controls stays in a drawer with four steps (frameworks, controls, owner, a review of the result); it saves the activation at the first step, after a confirmation, and creates the controls at the third.
+11. **Success banners.** None. Every success is a toast, and the new or changed record is shown (peek opens, row updates). Results the user must read stay as content, not as success banners: per-item bulk results (pattern 10), the one-time secret (pattern 12), the finished export (pattern 13).
+
+---
+
+## 4. Layout rules
+
+### 4.1 Frames
+
+- A region is a `Region` (`ui/Region.tsx`) on the page line; regions are separated by space (`gap={6}`) and a `Divider` owned by `Page`; collections are rows (`RegisterTable`, `Rows`, `DividerRows`); `Card` is used only for count tiles (`TileGrid`) and the one-time secret display (`SecretCard`). Bordered `Panel` frames are removed.
+- **One frame level.** Nothing with a border sits inside something with a border.
+- A register's main table (`RegisterTable`) sits directly on the page with no outer frame.
+- `muted` is not used. Attention is a `Banner`'s job.
+- Inside a drawer, peek or dialog there are no frames at all (except `SecretCard` around a one-time secret value).
+- The header facts strip at the top of a record or connection page is `Facts` (`MetadataList orientation="vertical" label={{ position: "top" }}`, at most five items) with no frame (§4.9): one row, each column as wide as its fact, while that row fits the strip's own width; when a value would wrap onto a second line the strip becomes label and value pairs instead, and a wider strip tries the row again. The strip measures its own box, never the window, so it reads the same in a pane as on a full page. Inside a peek or split detail pane, `Facts placement="peek"` renders vertically (`columns="single" label={{ position: "start" }}`, the label column as wide as the longest label so the values share one edge) with no frame. A fact with no value (`null`, blank text, an empty fragment) is not drawn, and below 640 px the strip is label and value pairs on one line.
+- Module CSS does not exist outside `src/ui`.
+
+### 4.2 Headings
+
+Astryx `Heading` takes its size from `level`. Its `type` prop only offers display sizes, so the inventory's "set `type` per role" is not possible; the role fixes the level instead.
+
+| Role | Component |
+| --- | --- |
+| Page title; on a record page this is the record's title | `Heading level={1}`, from `PageHeader` only |
+| Region title | `Text type="label"` as an `h2` (`h3` for `level={3}`), medium weight, from `Region` only (decision D6) |
+| Sub-region title | A `Region level={3}` is drawn like a region title, as an `h3`; outside `Region`, `Heading level={3}` |
+| Anything smaller | `Text type="label"`; never a fourth heading size |
+| Title of a peek, drawer or dialog | `DrawerHeader` / `DialogHeader` title |
+| Section title inside a peek (`PeekBlock`) | `Text as="h3" type="label"` with `aria-level={2}`: 14 / 20, medium, the same step as a `Region` title |
+| Section title inside a drawer form | `Heading level={3}` with `accessibilityLevel={2}` |
+
+**Type scale.** Five steps, each an Astryx text token; no other size appears on a page.
+
+| Step | Token | Neutral | Used for |
+| --- | --- | --- | --- |
+| 1 | `--text-heading-1-size` | 24 px | Page title |
+| 2 | `--text-heading-2-size` | 20 px | `Heading level={2}` outside `Region` (a peek or drawer section title) |
+| 3 | `--text-heading-3-size` | 17 px | `Heading level={3}` outside `Region`; a count that leads a cell (`Text type="large"`) |
+| 4 | `--text-body-size` | 14 px | Body, region titles, labels, links, buttons and machine identifiers (`body`, `label`, `code`) |
+| 5 | `--text-supporting-size` | 12 px | Supporting lines: counts, "as of" times, column headings, navigation group labels |
+
+- No display size, and nothing below 12 px: `--font-size-xs` (10 px) and the `heading-6` size are not used.
+- Module CSS never sets `font-size`, `line-height` or `letter-spacing`; a size comes only from `Text type` and `Heading level`. A machine identifier in a list or summary is monospace text at its step's size (`--font-family-code` on a `Text`), not a `Code` chip; the chip stays for values copied from a receipt.
+- The number of steps and the smallest size are a product owner decision; five steps and 12 px are the proposal in use.
+
+- Body text is plain `<Text>` with no `type`, `size` or `color` prop (`type="body"` and `size` on `Text` are forbidden).
+- A sentence that supports something is `<Text color="secondary">` at body size: page, region and settings descriptions, test statements and explanations. Descriptions are never `type="supporting"`.
+- `type="supporting"` (12 px) is only for metadata: timestamps, counts, "as of", captions, the supporting line of `ItemLines` and column headings.
+- One lead per region: the title from `Region` (`Text type="label"`), or `Text weight="semibold"` as an item's lead. No bold run-ins before a value; a label is a `MetadataList` label.
+- Never set `type`, `weight`, `size`, letter spacing or line height on a heading. The one exception is the page title in `PageHeader`, which sets `weight="medium"` (500) and nothing else.
+- A record page shows no module title above the record title; the breadcrumb names the module. This removes the "Policies / Policies / Access control policy" stack.
+- `EmptyState headingLevel` is one below its host region.
+
+### 4.3 Lists and tables
+
+| Region | Density | Control size in the row | Wrapper |
+| --- | --- | --- | --- |
+| Register tables of records (controls, risks, vendors, policies, tests, members, findings, engagements, scope, connectors, tokens, email domains, incidents, processing activities, data subject requests, changes, internal audits, Trust Center, vulnerabilities) | `balanced` | default (`md`) | `RegisterTable kind="records"` |
+| Logs and run histories (Activity, evidence checks, test runs, delivery history, connector run lists) | `compact` | `sm` | `RegisterTable kind="log"` / `Rows kind="log"` |
+| Settings rows and short selection lists | `spacious` (`List`) | default (`md`) | `Rows kind="settings"` |
+| Page header | — | `sm` (28 px) at a fine pointer from 640 px up; default (`md`) on touch and below 640 px; one size per row | `PageHeader` |
+| Region heading row | — | as the page header: `sm` (28 px) at a fine pointer from 640 px up; default (`md`) on touch and below 640 px | `Region` |
+| Peek and drawer footers | — | default (`md`), one size per row | `Actions` |
+| Pickers and menus | `compact` | `sm` | `RecordPicker`, menus |
+
+`RegisterTable` and `Rows` own `dividers="rows"` / `hasDividers`, `hasHover`, density and in-row control size (`SizeProvider`); no screen passes `density` or a control `size`.
+
+| Thing | Setting |
+| --- | --- |
+| Column widths | Proportional or shared presets inside `RegisterTable`. A screen never passes layout spacing or scroll wrappers |
+| Scroll | The `Table` owns its overflow. No wrapper `div` with `overflow-x` |
+| Paging on a page | Astryx `Pagination variant="none" hasMore getPageHref` passed through `RegisterTable`'s `pagination` slot, with the count text beside the filters (`Showing 30 controls · next review first`). Never a total we do not have. A register its API pages by cursor (risks, policies, access reviews, documents, assigned policies) passes `RecordPages` there instead: `usePagedRecordsQuery` with `numbered` and the URL's `page` reads the pages before it (`usePageInUrl`), and Previous and Next replace the address |
+| Paging a list inside a record or a drawer | `RecordPages` (`src/ui/layout`): `Pagination variant="none"` under the last row, one page at a time, no pager for a single page, and a page that fails shows its failure and Retry where the pager is while the rows read last stay. The page is kept in the URL where the list owns one; a section of a record keeps it while the record is open. Data comes from `usePagedRecordsQuery` with `numbered`, or `useNumberedPages` for a section that reads its own list |
+| Paging inside a picker | The Table's `useTableInfiniteScroll` plugin |
+| "Load more / older" buttons | Only on time-ordered logs and feeds read newest first (activity, audit timelines, revision history, delivery log, connector run history), where new entries shift what a numbered page holds. Record lists page by number |
+| Stacked rows | `RegisterTable` measures the box it sits in and swaps automatically to `narrowColumns` (stacked rows: title, then `reference · owner · status`, then result and due text) when the box is narrower than 640 px, when the columns would scroll sideways, or when a word does not fit its column. Wide cells never break a word. The register tries its columns again when the box grows wider than where they did not fit |
+| Filters | One row above the table via `FilterBar` (R4): search `TextInput` first, quiet borderless (`variant="ghost"`) `Selector` / `MultiSelector` dropdowns per facet, `SegmentedControl` for a two- or three-way mode, then muted count text at the end |
+
+### 4.4 Links and buttons
+
+- **A row title is a `Link`** in primary ink (`--color-text-primary`) with no underline and no accent link colour (R5), whose `href` is the peek or record URL so it can be opened in a new tab and copied. The whole register row is clickable with Astryx row hover background and a visible focus ring; secondary links inside other cells underline on hover only. No per-row button repeats the row click; extra row actions live in a hover/focus-revealed `⋯` `MoreMenu` at the row end (a row without a page of its own, such as Required policies, may show its one most-used action as a quiet ghost button on hover beside `⋯`). List collections (`Rows`) use `ListRow` so whole-row clicks open the row's single target, `⋯` sits on the title line rather than in a fixed `endContent` side column that starves narrow viewports, the meta line stays on one line with ellipsis and hover tooltip, and in-row links render in primary ink without underlines or mid-word breaks. A `Button` never navigates.
+- No Back buttons on pages: `Breadcrumbs` in `PageHeader`, above the title, at every width. `Back` exists only between the steps of a stepped drawer or setup page.
+- One primary button per view, in `PageHeader`, a peek footer or a drawer footer. Other header actions are secondary: at most one stays visible beside the primary and the rest are items of the header's one `MoreMenu` (a header with no primary keeps its buttons); `Cancel` and in-row actions are ghost.
+- **One secondary-action style.** An action that changes something in place, in a page header or at the end of a region's title row, is `Button variant="secondary"` at its region's control size. An action that goes somewhere is a `Link`. `ghost` is only for `Cancel`, icon buttons and in-row actions, never for a region action beside a secondary one. A choice between two or three views of one list is a `SegmentedControl`, not a pair of buttons.
+- Touch targets: one rule in `ui/ui.css` on `var(--spacing-11)`, below 40rem and on a coarse pointer, for every button, tab, menu item and link outside running text (a link inside a sentence keeps its line, as WCAG 2.5.8 allows). The 12 CSS copies and 14 inline styles go.
+- No inline `style` objects for size or spacing.
+
+### 4.5 Feedback
+
+| Situation | Form |
+| --- | --- |
+| An action succeeded | `Toast` (info), a few words in the past tense naming the object: `Control saved`, `SOC 2 activated`. `Undo` or `View` in `endContent` where 1.8 says so |
+| An in-place action failed (no form open) | `Toast type="error"`; it stays until dismissed, a form opens or the screen closes |
+| A form field is wrong | The input's `status`, under that field |
+| A form failed for a reason no field owns | Error `Banner` at the top of the drawer, `collapsible={false}` |
+| A lasting condition of the page | `Banner`: denied (warning, says who can grant access), refresh failed (warning, keeps the last result with its load time and `Retry`), load failed (error with `Retry`). One per page; never stacked |
+| A capability the server is not set up for (document storage, follow-up drafting, Prowler import) | `NotSetUp`, in place of the action it makes impossible. Never a `Banner`, never a warning, never `Retry` |
+| An async result with no visible change | `useAnnounce` |
+
+- A page with several parts that load on their own still shows one banner. It names the parts that could not be read, its `Retry` reads them again, and each part's heading row carries its own load time.
+- `LayerProvider`, the Astryx app-level host that mounts the `ToastViewport`, is mounted once in `App.tsx`.
+- A form drawer closes every toast on screen as it opens (`clearToasts` in `feedback.ts`), because a toast sits in the corner where the drawer's pinned footer is and would cover `Cancel` and the primary. The confirmation has done its job once the person starts the next task, and the result stays on the page.
+- Text is never coloured to signal an error and never carries `role="alert"` as a bare paragraph. The 33 alert paragraphs and about 20 success paragraphs go.
+- `role="alert"` only on a banner the person must act on now.
+- A banner that holds the screen's only next step (`Retry`, `Search older remediations`) cannot be dismissed. Only a purely informational banner, one with no action, is `isDismissable`. The action keeps its whole label: on a narrow row it wraps onto a second line and never ends in an ellipsis.
+- Toasts confirm actions; they never hold results. A result the person needs to read later stays on the page as status-kit text (the downloaded file and its fingerprint match, a verified connection), and the toast only says the action happened (`File downloaded`).
+- Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
+- Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied view is the denied `Banner`, not an "unavailable" empty state.
+- One retry label: `Retry`.
+- A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that their server administrator sets it up, with an `Open Workspace settings` link; every other role is told to ask an operator. On a connector's own page (`ConnectorNotSetUp`), the operator's link is `Open setup guide`, to that connector's section of the setup guide, where its connect steps are, and the permissions it needs (scopes, roles, policies) stay on the page, folded behind one closed `Permissions it needs` trigger. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
+
+### 4.6 Primary action per view
+
+| View | Primary | Notes |
+| --- | --- | --- |
+| Home, My work / queue, Activity | none | Rows carry their own action |
+| Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` in the `MoreMenu` |
+| Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
+| Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
+| Controls / a control | `New control` / `Edit control` | The empty register also offers `Add starter controls`, secondary |
+| Risks / a risk | `Add risk` / `Reassess risk` | |
+| Program scope / an entry | `Add scope entry` / `Edit` | `Retire` in the menu |
+| Applicability / a statement | `New statement` / `Export statement` | |
+| Policies / a policy | `New policy` / by state: `Submit for review`, `Review revision`, `New draft revision` | |
+| Audits / an engagement | `New engagement` / `Export handoff` | `Revoke access` in the menu. Reviewer: `Record disposition` on the item |
+| Findings / a finding | `New finding` (operator) / `Record report` (tester, by state); operator, by remediation state: `Assign remediation`, `Record fix` or `Verify fix`, the same in the finding's peek | `Edit finding` secondary (operator). `Send back` and `Replace fix` beside the Remediation region, `Change owner` in its menu |
+| Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
+| Tests | none | |
+| Members | `Add member` | |
+| Notifications | `Save`, once settings can be changed here; none while the view is read-only | `Send test` secondary: per destination once destinations exist, in the header until then |
+| Setup check | `Run again` | |
+| A connection | `Connect <provider>` until connected; then none | `Run again` secondary |
+| Participant: tasks / a policy | none / `Acknowledge revision` | |
+
+### 4.7 Page descriptions
+
+Registers, overviews, splits, and settings pages keep quiet title-only headers with no boilerplate description sentence (R3, DESIGN-GATE Check 17). A record page keeps its own description below its tabs, and connection pages keep their one-line description. The navigation label equals the title.
+
+| View | Description |
+| --- | --- |
+| Home | None; the next audit milestone is a Coverage tile (pattern 4) |
+| My work | Everything assigned to you, most urgent first. |
+| Evidence | Check results from your connected sources, newest first. |
+| Evidence, Documents section | Documents your team stored or referenced as evidence. |
+| Controls | The controls you operate, with their owners, evidence and review dates. |
+| Frameworks | `No framework is active. Activate one to see how ready you are and which requirements have no control.`, then `2 of 3 frameworks active. Open one to see what is left before it is ready.` The page never tells someone to activate what they already did. Each active framework shows its readiness (`77% · 24 of 31`) and `<n> of <total> have a control`, requirements counted, never sections. |
+| Risks | Risks to the program, with their owners, ratings and treatment. |
+| Policies | Policy versions with their approvals, effective dates and review dates. |
+| Assigned policies (participant) | Policies assigned to you to read and acknowledge. |
+| Applicability | Statements of which controls apply, and why the others are excluded. |
+| Audits | Engagements with independent auditors and the evidence shared with them. |
+| Findings | Findings from external testers, with their reports and retests. |
+| Vendors | The vendors you depend on, how critical each one is, and when each review is due. |
+| Tests | What each connected source checks, which version runs and how it has run so far. |
+| Members | People who can sign in to this workspace, and their roles. |
+| Connectors | The sources evidence is collected from, and their health. |
+| A connection page (GitHub, Google Workspace, Google Cloud, AWS, Azure, Slack, Okta, Microsoft Entra ID) | What Open Compliance reads from `<name>`, when it runs and how its tests ran. |
+| Connector coverage | What each connector would test and which of your framework requirements that covers. |
+| Email domains | Checks senders, signing and spoofing rules (SPF, DKIM, DMARC). |
+| Program scope | The systems, entities and environments the program covers. |
+| Activity | Who did what in this workspace, newest first. |
+| Notifications | Email and webhook messages about due, overdue and failed work. |
+| Workspace | Workspace name, sign-in method, and connection status. |
+
+### 4.8 Breakpoints and sizes
+
+- **Two breakpoints**, the two Astryx itself uses: **640 px** (`40rem`) and **1024 px** (`64rem`, `AppShell mobileNav.breakpoint="lg"`). The side rail collapses into the mobile drawer at 1024 px.
+- Responsive contract (owned by `Page`, `PageHeader`, `RegisterTable`, `SplitView`, `Facts`, `TileGrid`, `SettingsGroup`, and `ui/breakpoints.ts`):
+
+  | Region | Above 1024 | 640–1024 | Below 640 | Mechanism |
+  | --- | --- | --- | --- | --- |
+  | Navigation | Rail | Mobile drawer | Bottom bar: Home and My work (each only when the member's rail holds it), then More, which opens the whole rail (Settings and the account row included) in a bottom sheet | `AppShell mobileNav.breakpoint` (1024 px); below 640 px `useIsNarrow` in `WorkspaceShellFrame` |
+  | Page header actions | On the title row: the secondary, the `MoreMenu`, the primary last | On the title row, same order | The title and the `MoreMenu` share the first line; the primary fills the line under it; secondaries are items of the menu (one secondary alone stays beside the primary rather than leave a one-item menu) | `useIsNarrow` (`useMediaQuery`) in `PageHeader` |
+  | Region heading row | Title with its count beside it, the action at the end | Same | The action (a button, several, a `SegmentedControl`) stays at the end of the title's row when it fits and takes its own line under the title, start-aligned, when it does not; the count goes under the title and no label is cut | `Region` wrapping flex in `ui.css` |
+  | Register table | Columns where they fit its box, else stacked rows | Columns where they fit its box, else stacked rows | Stacked rows | `RegisterTable` (`narrowColumns`) measures its own box (§4.3) |
+  | Content column (every workspace page, R1) | Centred `960` (`640` for short forms) | Fills | Fills | `Layout contentWidth={960}` (`640` for forms) in `Page` |
+  | `Facts` | One row while it fits the strip, else label and value pairs | Same | Label and value pairs | `Facts` measures its own box and whether a value wraps |
+  | `TileGrid` | Reflow by themselves | Reflow | Reflow | `Grid columns={{ minWidth, max }}` |
+  | Split reading pane | Side by side, resizable (`table-inbox`, 58% reading pane clamped so the list keeps its floor), while the split's own width holds both 320 px pane floors; stacked when it does not | Stacked with `Divider`, or the detail in place of the list | Stacked with `Divider`, or the detail in place of the list | `useIsCompact` (`useMediaQuery`) and the split's measured width in `SplitView` |
+  | Peek | 400 / wide | Full width | Full width | `useIsCompact` in `PeekPanel` |
+  | Drawer form, info drawer | 400 / wide | 400 / wide | Full width | `experimental.isFullWidthOnMobile` |
+
+- Media queries live only in `ui/*.css`, written as `40rem` and `64rem`. `ui/breakpoints.ts` exports `useIsNarrow` and `useIsCompact` for wrappers. Module CSS does not exist.
+- **Sizes come from tokens or component defaults, never numbers.** Spacing: `--spacing-*` on the theme scale (`0`, `0-5`, `1`, `1-5`, `2`, `3` … `12`). Radius: Astryx's "Extra rounded" scale (`{ base: 4, multiplier: 1.5 }`) set once in `appearance.tsx`, read through components and `--radius-*` tokens only (see "Motion"). Type: only through `Text type` and `Heading level`. Skeleton heights: spacing tokens.
+- Page inset is owned by `Page` (`LayoutHeader padding={6}`, `LayoutContent padding={6}`); `AppShell` keeps `contentPadding` at `0`. No selector reaches into Astryx internals (`.astryx-*`, `[data-testid]`, `> div:first-child`), except the documented shell exceptions in `ui/shell.css` (`astryx-app-shell-sidenav`, `astryx-layout-content`, `astryx-mobile-nav-drawer`) until the shell work removes them (`tests/design-language.spec.ts` guards `ui/ui.css` and pins those shell exceptions).
+- The split is `SplitView` (`Layout` with `LayoutContent` for the list and an `end` `LayoutPanel` sized with `useResizable({ defaultSize: "58%" })` and `ResizeHandle isReversed hasDivider`, matching Astryx's `table-inbox` template), side by side from 1024 px while its own width holds both 320 px pane floors, and stacked otherwise. A pane narrower than 640 px shows registers as stacked rows. With `compactLayout="replace"` the stacked detail replaces the whole list pane (pattern 14).
+
+### 4.9 Page frames and rhythm
+
+#### The one rhythm
+
+Every page, in every page type, uses these steps and no others. A screen never passes any of them; the wrapper in the third column owns each one.
+
+| Space | Value | Owner (`src/ui`) | Source |
+| --- | --- | --- | --- |
+| Page inset (the content line) | `6` (`--spacing-6`) on every edge, at every width | `Page` → `LayoutHeader padding={6}`, `LayoutContent padding={6}` | `shell-side-nav`, `work-item-detail`, `dashboard`, `library` |
+| Page header → first region | The header's own `padding={6}` (`paddingBlockEnd={3}`), no rule at rest (opaque canvas surface and quiet 1 px bottom hairline only while scrolled), then `LayoutContent` compact top handoff (`--spacing-1` under a toolbar or tabs, `--spacing-4` otherwise) (R2, R3, R6) | `Page` | `library`, `work-item-detail`, `headers-and-footers` |
+| Between top-level regions | `gap={6}` with space (`--spacing-2` block-start padding), no full-bleed rules between regions (R6) | `Page` body | `work-item-detail`, `dashboard`, `layout` |
+| Region heading row → region content | `gap={3}` | `Region` | `work-item-detail`, `settings`, `detail-page` |
+| Region title → its description | `gap={1}` | `Region` | `settings`, `layout-spacing` |
+| Inside a heading row (title, meta, actions) | `gap={2}`, `justify="between"`, `wrap` | `Region`, `PageHeader` | `work-item-detail` |
+| Buttons in one row | `gap={2}` | `Actions`, `PageHeader`, drawer and dialog footers | `DrawerForm`, `detail-page` |
+| Filter row | Single desktop row (`gap={1}` between filters, overflow into one `Filters` popover, quiet trailing sort and non-wrapping count); stacks below `40rem` | `FilterBar` | `table-page`, `incident-console` |
+| Records in a collection | Rows with dividers and no gap: `Table dividers="rows"` or `List hasDividers` | `RegisterTable`, `Rows`, `DividerRows` | `layout/structure` |
+| Inside one item (title line, supporting line, body) | `gap={1}` | `ItemLines`, `TightStack` | `layout-spacing`, `work-item-detail` |
+| Facts on one line | `gap={2}`, `wrap` | `InlineFacts`, `InlineRow` | `layout/structure` |
+| Count tiles | `Grid columns={{ minWidth: 240, max: 4 }} gap={3}` | `TileGrid` | `layout/responsive` |
+| Settings group: heading above its rows or fields | the shared section heading (`Region`), rows under it | `SettingsGroup` | `settings` |
+| Peek: between blocks | `gap={4}` separated by space, no rules between blocks (R6) | `InfoDrawer`, `PeekPanel` | `incident-console` |
+| Peek: block heading → block content | `gap={2}` | `PeekBlock` | `incident-console` |
+| Form fields (drawer, dialog, settings) | `FormLayout` owns them; no gap | `FormDrawer`, `FormDialog`, `SettingsGroup` | `layout-spacing` |
+| Drawer and dialog content inset | The `LayoutContent` default (`--spacing-4`) | `FormDrawer`, `InfoDrawer`, `PeekPanel`, `FormDialog`, `InfoDialog` | `DrawerForm`, `LayoutContent` |
+
+Squint check: with every border removed, you can still name the groups. Gaps of 6 separate regions, 4 separate a heading from its content, and 1–2 bind the lines of an item.
+
+#### Frames by page type
+
+Every workspace page sits in one centred column (`Layout contentWidth={960}`, or `640` for short forms) right of the sidebar so page titles share one left edge across the entire app (R1, superseding earlier full-width registers/overviews and start-aligned PO-13a capped pages). Headers draw no full-bleed rule beneath them (R3), and top-level regions separate by generous space rather than full-bleed rules (R6).
+
+| Page type | Start from (`astryx build`) | Frame | Width | Inside |
+| --- | --- | --- | --- | --- |
+| **Register**: Controls, Risks, Vendors, Policies, Tests, Members, Activity, Findings, Engagements list, Scope, Applicability, Frameworks list, Connectors, API tokens, Incidents, Processing activities, Data subject requests, Changes, Internal audits, Trust Center, Vulnerabilities | `table-filter` | `Layout height="fill" contentWidth={960}`. `header`: `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider) holding title-only `PageHeader`, then `FilterBar`. `content`: `LayoutContent padding={6}` holding `RegisterTable`, then `Pagination` | Centred `960` | `RegisterTable` fits the `960` column (moving secondary facts into the title's meta line before stacking, R2). Empty state: `EmptyState` in place of the table |
+| **Record page**: control, risk, policy, engagement, finding, statement, test, vendor, evidence request, custom rule, migration report, incident, processing activity, data subject request, change, internal audit, management review, nonconformity, vulnerability | `detail-page`; facts per `table-page` | `Layout height="fill" contentWidth={960}`. `header`: `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider) holding `Breadcrumbs`, title row (title, status, actions) and `RecordTabs`. `content`: `LayoutContent padding={6}` holding the record description, `Facts`, then the tab's regions separated by space | Centred `960` | `Facts` is the record-level `MetadataList` in the content, with no frame |
+| **Connection page**: GitHub, Google Workspace, Google Cloud, Slack, AWS, Azure, Entra, Okta, Rippling, Email domains | `table-page` | `Layout height="fill" contentWidth={960}`. `header` holds `Breadcrumbs` and `PageHeader` (mark, status, description, actions) | Centred `960` | `Facts`, then regions: Tests (`RegisterTable kind="log"`), Access, Schedule… separated by space |
+| **Settings dialog**: Workspace, Members, Program scope, Notifications, Evidence retention, API tokens | `settings-dialog` | `SettingsDialog`: header row (`Settings`, close), `SideNav` section list, and the pane holding the section's `Page type="settings"` with its title at the section-heading step (D6) and no breadcrumb | 1120 x `min(800px, 100dvh - 2rem)`; full-screen sheet below 640 | `SettingRow`s under `SettingsGroup` / `Region` headings; lists as `RegisterTable`; records open in the pane |
+| **Settings or form page**: Import, Activity log, Setup check | `settings` | `Layout height="fill" contentWidth={960}` (`640` for a pure short form). `header`: `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider) holding `Breadcrumbs` and title-only `PageHeader`. `content`: `LayoutContent padding={6}` holding `SettingsGroup`s / `Region`s separated by space | Centred `960` (short form `640`) | `SettingsGroup`, destinations or history lists as `Rows` or `RegisterTable kind="log"` |
+| **Overview**: Home, My work, Connector coverage | `dashboard` | `Layout height="fill" contentWidth={960}`. `header`: title-only `PageHeader` in `LayoutHeader padding={6}` (`paddingBlockEnd={3}`, no divider). `content`: `LayoutContent padding={6}` holding bands separated by space | Centred `960` | Counts in `TileGrid`; work queue and recent activity as `Rows`, `DividerRows` or `RegisterTable`. `Tile` (`Card`) is used only for count tiles |
+| **Split**: Evidence inspector, framework requirement tree | `table-inbox` | `Page type="split"` wraps `SplitView` in `.oc-page-split-frame` (`max-inline-size: 960px`, centred): list on the left and resizable `LayoutPanel` reading pane on the right (`ResizeHandle isReversed hasDivider`, 58% default share clamped to preserve list width) | Centred `960` | Stacks with `Divider` below 1024 px |
+| **Drawer form** | `DrawerForm` block | `FormDrawer`: `Drawer purpose="form"` → `Layout` with `DrawerHeader`, `LayoutContent` (default inset) holding `FormLayout`, and `LayoutFooter` holding `Actions` end-aligned | `default` (400) / `wide` | Screens pass fields only. Side-by-side pairs use `FormRow` (`FormLayout direction="horizontal"`) |
+| **Peek** | `incident-console` inspector | `InfoDrawer` and `PeekPanel` with `hasScrim={false}` | `wide` (default) / `default` (400) | Body: `PeekBlock`s at `gap={4}` separated by space; facts via `Facts placement="peek"` (`columns="single" label={{ position: "start" }}`); Record sections as clickable `ListItem href` rows with no underline |
+| **Dialog** | `DialogFormDialog` block | `FormDialog` / `ReasonDialog` (`Dialog purpose="form" width="var(--oc-dialog-width)"`), `InfoDialog` (same width), `ConfirmDialog` (`AlertDialog`, same width) | `520` | Built only by `FormDialog`, `ConfirmDialog`, `ReasonDialog` and `InfoDialog` in `src/ui/overlay/Dialogs.tsx` |
+
+**Header slot.** Every page type pins its header in `Layout`'s `header` slot so every screen shares one `Page` wrapper.
+**The shell.** `AppShell` keeps `contentPadding` at `0` and renders the page's `Page` directly; the rail keeps the 240–280 SideNav budget and collapses at 1024 px.
+
+---
+
+## Navigation map
+
+Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and fixed in order: 16 items in the example workspace (15 scrollable + `Settings` pinned at the foot above the account row), or 17 when a privacy framework (`eu-gdpr`, `uk-gdpr`, or `tr-kvkk`) is active.
+
+### Outer rail (canonical order)
+
+| Group | Header | Item | Label | Canonical URL | Active while viewing |
+| --- | --- | --- | --- | --- | --- |
+| Primary (`Workspace`) | hidden | `my-work` | `My work` | `/my-work` | `my-work` |
+| Primary (`Workspace`) | hidden | `overview` | `Home` (operator) / `Overview` (public demo) | `/` | `overview` |
+| `Evidence` | visible | `evidence` | `Evidence` | `/evidence` | `evidence` |
+| `Evidence` | visible | `tests` | `Tests` | `/tests` | `tests` |
+| `Evidence` | visible | `connectors` | `Connectors` | `/connectors` (or `/connectors/coverage` / `/connectors/prowler-scans` when restricted from earlier connector views) | `connectors`, `connector-coverage`, `prowler-scans`, and all connector pages |
+| `Evidence` | visible | `vulnerabilities` | `Vulnerabilities` | `/vulnerabilities` | `vulnerabilities` |
+| `Program` | visible | `controls` | `Controls` | `/controls` | `controls` |
+| `Program` | visible | `frameworks` | `Frameworks` | `/frameworks` | `frameworks`, `iso27001-isms`, `applicability-statements` |
+| `Program` | visible | `policies` | `Policies` | `/policies` | `policies` |
+| `Program` | visible | `assigned-policies` *(participant only)* | `Assigned policies` | `/assigned-policies` | `assigned-policies` |
+| `Program` | visible | `risk-register` | `Risks` | `/risk-register` | `risk-register` |
+| `Program` | visible | `vendors` | `Vendors` | `/vendors` | `vendors` |
+| `Program` | visible | `incidents` | `Incidents` | `/incidents` | `incidents` |
+| `Program` | visible | `changes` | `Changes` | `/changes` | `changes` |
+| `Privacy` *(conditional)* | visible | `privacy` | `Privacy` | `/privacy` | `privacy`, `data-subject-requests`, `processing-activities` |
+| `Audits` | visible | `audits` | `Audits` | `/audits` | `audits`, `engagements`, `internal-audits`, `findings` |
+| `Audits` | visible | `trust-center` | `Trust Center` | `/trust-center` | `trust-center` |
+| Foot *(pinned above account row)* | hidden | `settings` | `Settings` | `/settings` | `settings` and all 8 Settings sections (the dialog's six and its two pages) |
+
+- **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
+- **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
+- **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 8 Settings sections (hidden for reviewers, testers, participants, demo workspace, and pure contributors).
+- **Non-operator rails (same groups and order):**
+  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`).
+  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`).
+  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes`.
+  - **Public / unauthenticated shell:** `Overview`, `Evidence` (no `Settings`).
+
+### Settings sections (`/settings`)
+
+Opening `/settings` redirects (`replace: true`) to the first section the signed-in member is allowed to open. Settings is a dialog over the page the person was on (IAN-897): the Astryx settings-dialog template's size (1120 wide, `min(800px, 100dvh - 2rem)` high), a header row with `Settings` and the close button, the section list on the left (an Astryx `SideNav` at its default width, with search, three groups split by short dividers, and the pages that leave the dialog pinned at its foot with an arrow), and the section's own `Page type="settings"` in the pane, its title at the section-heading step and no breadcrumb. Every section keeps its address; closing returns to the page behind, or to the member's start page when the address was loaded directly, which is drawn live behind the dialog. A record a section opens shows inside the pane with a `‹ <Section>` back row. Drawers and confirms open over Settings with the Settings dim as their only backdrop. Below 640 px Settings is a full-screen sheet: the list first, then the section with a `‹ Settings` back row; a link that names a section opens that section.
+
+| # | Section | Label | Canonical URL | Opens |
+| --- | --- | --- | --- | --- |
+| 1 | `workspace` | `Workspace` | `/settings/workspace` | dialog |
+| 2 | `members` | `Members` | `/settings/members` | dialog |
+| 3 | `program-scope` | `Program scope` | `/settings/program-scope` | dialog |
+| 4 | `notifications` | `Notifications` | `/settings/notifications` | dialog |
+| 5 | `evidence-retention` | `Evidence retention` | `/settings/evidence-retention` | dialog |
+| 6 | `api-tokens` | `API tokens` | `/settings/api-tokens` | dialog |
+| 7 | `import` | `Import` | `/settings/import` | page, from the list foot (`Settings / Import`) |
+| 8 | `activity` | `Activity log` | `/settings/activity` | page, from the list foot (`Settings / Activity log`) |
+
+Groups: 1–2, 3–4 and 5–6, split by short dividers; 7–8 at the foot. A page's `Settings` breadcrumb opens the dialog over it.
+
+### Areas with section tabs
+
+No page shows a section list beside it, and the rail keeps its width on every page. An area with more than one section shows its sections as tabs under the page title at every width, in one row that scrolls sideways when it does not fit; a member with one section sees its title and no tabs.
+
+1. **Audits** (`/audits/*`) — the `Audits sections` tabs. Each list's search and filters sit at the end of the tabs row, or on the line under the tabs when the two cannot share the row.
+2. **Audit engagement** (`/audits/engagements?engagement=<id>`) — record tabs `Overview`, `Audit team`, `Selected evidence`, `Policies & scope`, `Reviewer feedback`, and `Details`.
+3. **Connectors** (`/connectors`, `/connectors/coverage`, `/connectors/prowler-scans`) — `All connectors`, `Connector coverage` and `Prowler scans`, each for the roles that may open it. A connected connector is reached from `All connectors` with Status set to Connected; a connector's page and a Prowler scan record show no tabs.
+4. **ISO/IEC 27001 framework workspace** (`/frameworks?pack=shipped%2Fiso-iec-27001%2F2022`) — shown **only while the ISO/IEC 27001 pack is active**, as the framework pages' tabs: `Overview`, `SoA`, `Risks`, `Clauses 4–10`, `Traceability`, `Gaps`, and `Requirements`.
+
+Settings lists its sections in the Settings dialog.
+
+### Wayfinding rules
+
+- **Where am I:** The active outer rail item stays selected (`aria-current="page"`) and is scrolled into view inside its scroll region above `.workspace-rail-dock`, with no floating overflow chip covering rail items at any height (R8); the current tab stays selected; pages below a top-level page with a navigable ancestor (records, connector pages, and the Settings pages Import and Activity log) render area-down breadcrumbs (`Program / Controls / Periodic access review`, `Evidence / Connectors / GitHub`, `Settings / Activity log`); sections in the Settings dialog have none, while top-level pages and top-level section pages (audits sections included) show no breadcrumb (R3).
+- **Why am I here:** Following a cross-area link records the origin on `window.history.state.ocArrivalOrigin` and renders an `ArrivalBackLink` above breadcrumbs naming where the reader came from (for example `Home · Needs attention` or `Controls`), returning to the exact origin URL, filters, page, and scroll position. Deliberate outer rail clicks and returning to the origin area clear it.
+- **Stay in place:** Work-list items on Home (`Needs attention`), `My work`, and registers open in a record peek (`PeekPanel`) over the list; the reader leaves the list only via `Open` / `Open full record` in the peek.
+
+### DESIGN-GATE Check 16 — No new rail item
+
+Every new screen opens from an existing item: a tab or section of an existing page, a Settings section, or a framework's own page. Adding a rail item or rail group requires product owner approval and an update to this navigation map. `apps/web/tests/navigation-rail-guard.spec.ts` guards `workflowNavGroups` and `pinnedFooterItem` and fails when the rail differs from this map.
+
+---
+
+## 5. The shared layer in `apps/web/src/ui`
+
+### 5.1 Wrappers
+
+Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier`, `Person`, `icons.tsx`, `truncate.ts`.
+
+| Wrapper | Composes | Props | Replaces |
+| --- | --- | --- | --- |
+| `status/StatusMark` (internal) | `Icon`, `StatusDot`, `Text`, `Badge` | `form: "on" \| "plain" \| "done" \| "progress" \| "attention" \| "failure" \| "badge"`, `label`, `detail?` | Every hand-made icon-plus-text status |
+| `status/CheckResultBadge` (exists) | `StatusMark` | `result` | Local `CheckResult` (20 sites), all tint CSS |
+| `status/ConnectorHealthText` (exists) | `StatusMark` | `health`, `reason?` | Two local dot copies |
+| `status/CoverageText` (new) | `StatusMark` | `coverage`, `count?` | Three coverage drawings |
+| `status/SetupStageText` (new) | `StatusMark` | `state` | The setup checklist's own stage marks |
+| `status/DispositionText` (new) | `StatusMark`, `Text` | `disposition`, `reviewer` | `ReviewBadges`, engagement disposition badges |
+| `status/LifecycleText` (exists, widened) | `StatusMark` | `kind` (record type), `state` | `PolicyStatus`, `ScopeStatus`, `EngagementStates`, `pack-display`, finding and remediation badges; `ExceptionStateText` and `RemediationStatusText` become thin maps onto it |
+| `status/DueText` (exists) | `StatusMark`, `DateText` | `state`, `date` | "Open · Overdue", raw ISO due dates |
+| `layout/Page` | `Layout`, `LayoutHeader`, `LayoutContent`, `PageHeader`, `Divider` | `type: "register" \| "record" \| "connection" \| "settings" \| "form" \| "overview" \| "split"`, `title`, `description`, `breadcrumbs?`, `status?`, `actions?`, `toolbar?`, `tabs?`, `tabPanel?` (the current tab's panel when `tabs` is a `TabList role="tablist"`; ids from `useTabPanelIds`), `facts?`, `notice?`, `overlays?`, `children` | `PageWithHeader`, per-screen shell padding and width CSS |
+| `PageHeader` | `Breadcrumbs`, `Heading`, `Text`, `Actions`, `MoreMenu`, `marks/Mark` | `title`, `mark?`, `description?`, `breadcrumbs?`, `status?`, `primaryAction?`, `secondaryActions?`, `actions?`, `headingId?`, `headingRef?` | `WorkspacePageHeader`, in-body record headers, `.oc-page-header*` CSS |
+| `Region` | `HStack`, `VStack`, `Text`, `Actions`, `marks/Mark` | `title`, `mark?`, `headingId?`, `level?: 2 \| 3`, `meta?`, `description?`, `actions?`, `menu?`, `isFocusTarget?`, `children` | Each module's region header row, `ActionRegion` |
+| `layout/Facts` | `MetadataList` | `placement?: "page" \| "peek" \| "stack"`, `items?`, `children?` | `Panel layout="columns"`, `ConnectionFacts`, per-screen `MetadataList` |
+| `layout/RegisterTable` | `Table`, `SizeProvider`, `Pagination` | `kind?: "records" \| "log"`, `data`, `columns`, `narrowColumns?`, `idKey`, `plugins?`, `pagination?`, `emptyState?`, `recentlySavedRowId?`, `onRecentlySavedEnd?` | Per-screen `Table`, density props, narrow hooks, bespoke current-row plugins/CSS (`.oc-register-table` highlights `aria-current="true"` and `data-oc-recently-saved="true"` rows) |
+| `layout/Rows`, `DividerRows`, `DividerRow` | `List`, `SizeProvider`, `VStack` | `kind?: "records" \| "log" \| "settings"`, `as?: "ul" \| "ol"`, `listStyle?`, `aria-label?`, `aria-labelledby?` | `Panel layout="rows"`, raw `<ul>`/`<li>` lists |
+| `layout/ItemLines`, `InlineFacts`, `InlineRow`, `TokenList` | `VStack`, `HStack`, `Text` | `lead`, `supporting?`, `body?` / `items`, `tone?`, `separator?` / `as?`, `wrap?`, `fill?` | `Fact`, manual metadata lines |
+| `layout/Actions`, `FilterBar`, `SettingsGroup` | `HStack`, `Grid`, `FormLayout` | `align?`, `stretchBelow?` / `search?`, `filters?`, `actions?`, `selection?` / `title`, `description?`, `children` | Per-screen action rows, filter bars, settings layouts |
+| `layout/TileGrid`, `Tile`, `StatTile`, `SecretCard` | `Grid`, `Card`, `ClickableCard`, `ProgressBar`, `VStack`, `InlineFacts` | `maxColumns?`, `aria-label?`, `children` / `href?` + `linkLabel?` / `label`, `value` or `progress`, `facts?` (at most two); with `href` the whole tile is the link | Hand-built stat grids, a link inside a tile, secret boxes |
+| `layout/SplitView` | `Layout`, `LayoutContent`, `LayoutPanel`, `ResizeHandle`, `useResizable`, `Divider` | `list`, `detail?`, `detailLabel`, `resizeLabel?`, `notice?` | All custom split CSS |
+| `layout/TextHelpers` (`MachineText`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
+| `RowWithAction` | `HStack`, `VStack`, `Actions`, `useIsNarrow` | `summary`, `action?` | `.oc-row-with-action*` CSS |
+| `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `IconButton`, `Actions` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `onPrevious?`, `onNext?`, `hasNavigation?`, `headerEndContent?`, `footer?`, `focusKey?`, `children` | Every register's record peek drawer, custom J/K listeners, and per-screen focus/history shims |
+| `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Text`, `VStack` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `footer?`, `children` | Standalone non-register read-only info panels and shared peek content blocks |
+| `overlay/FormDrawer` | `Drawer purpose="form"`, `Layout`, `DrawerHeader`, `FormLayout`, `Banner`, `LayoutFooter`, `Actions`, `Stepper`, `AlertDialog` | `title`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `onSubmit`, `submitLabel`, `isSubmitting`, `isDirty`, `error?`, `disabledReason?`, `steps?` | Inline forms, form shells |
+| `overlay/Dialogs` (`FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog`) | `Dialog width="var(--oc-dialog-width)"` (520), `AlertDialog`, `Layout`, `FormLayout`, `Actions` | `title`, `subtitle?`, `isOpen?`, `onClose`, `onSubmit?` / `onConfirm`, `children` | Direct `Dialog` and `AlertDialog` imports in screens |
+| `overlay/OverlayPresence`, `overlay/useDialogExitTransition`, `overlay/useRestoreOverlayFocus` | Context + `<dialog>` lifecycle & top-layer helpers (`watchDialogClose`, `focusAfterClosingModals`, `raiseToastViewport`, `getOverlayPortalContainer`) | `value`, `children` (node or `(active) => ReactNode`) | Conditional overlay unmounting, blank exit flashes, region DOM pollution, and premature focus return |
+| `motion/useRecentlySavedRow` | `useState`, `matchMedia` | returns `{ recentlySavedRowId, markSaved, clearSaved }` | Ad-hoc row flash timers |
+| `record/TimelineEntry` | `HStack`, `Text`, `Person`, `DateText`, `Collapsible`, the status kit | `title` (the title, or the outcome with its status mark), `meta` (one supporting line: who, then when, then at most one more fact), `children?` (the body), `changes?` (the changed fields, the rest behind `Show full revision`), `items?` (nested rows, `NestedWorkItemRow`) | Each list's own entry markup: revision history, observations, follow-ups, report history, reviewer feedback. Activity is a `Table` (pattern 17) |
+| `record/NestedWorkItemRow` | `HStack`, `Link`, `Person`, `DueText`, `MoreMenu`, the status kit | The item's name, a link that opens its peek; its state (dot plus text); `Person` with its relationship label; `DueText`; a row `MoreMenu` for its actions, where a missing fact (`Assign owner`) may be a visible step. The indent is one spacing token, set once in the wrapper; no screen sets its own. At 360 px the row stacks: state, then the person, then the due text, and the `MoreMenu` stays at the end of the first line | Each screen's own indented row |
+| `pickers/PersonPicker` | `Typeahead` (`searchSource`, `hasEntriesOnFocus`), `Person` | `label`, `value`, `onChange`, `eligible?`, `status?` | `AssignmentMemberSelector` (13 sites) |
+| `people/OwnerField` | `ComplexSelector` (ghost), `PersonPicker`, `Person`, `useActionToast` | `access`, `owner`, `operator?`, `canChange`, `onSave`, `onReload`, `role?`, `size?`, `onAuthFailure?`; one save per record type, each next to its record's own code (`ownerSave.ts` in `data-subject-requests`, `policies`, `processing-activities`, `vulnerabilities`), so a screen loads only its own | Owner text and the per-screen "Change owner" dialogs on the screens that use it |
+| `pickers/PeoplePicker` | `Tokenizer`, `Person` | as above, many | One-at-a-time acknowledgement assignment |
+| `pickers/RecordSelect` | `Typeahead` | `kind`, `value`, `onChange` | `Selector` over unbounded lists |
+| `pickers/RecordPicker` | `FormDrawer size="wide"`, `FilterBar`, `Table` selection, `Token` tray, infinite scroll | `kind`, `limit`, `selected`, `onSubmit`, `submitLabel` | 13 picker variants, per-row Select buttons |
+| `DateTimeField`, `DateRangeField` | `DateTimeInput`, `DateRangeInput` with the shared format | field props | Native date inputs, the `datetime-local` shim |
+| `states/PageSkeleton` | `Skeleton` | `template: "register" \| "record" \| "peek" \| "form"` | Bespoke skeletons, spinner panes |
+| `marks/Mark` | `HStack`, `Icon`, `Text` | `kind`, `id`, `size?: "md" \| "lg"`, `inline?`, `lazy?` (the browser loads the file when the row scrolls near; only long pickers pass it), `children` (the name) | Logos drawn per screen; see "Marks" |
+| `NotSetUp` | `ConnectorHealthText`, `Heading`, `Text`, `Link` | `capability`, `consequence`, `access`, `headingLevel?: 2 \| 3`, `labelledBy?` (the page heading, when the name is not drawn) | The "Not configured" banner, "configure … in your deployment" and "connect a model provider" texts, an upload form that fails after it is filled |
+| `states/PageFailure` (named in UX-FOUNDATION) | `Banner`, `DateText`, `Button` | `kind: "denied" \| "refresh" \| "load"`, `loadedAt?`, `onRetry?`, `grantedBy?` | 28 "unavailable" empty states, mixed banners |
+| `feedback.ts` → `useActionToast` | `useToast` | `done(message, {undo?, href?})`, `failed(message, {retry?, reload?})` | Inline success text, success banners |
+| `url.ts` | router | `usePeek()`, `peekHref(kind, id)`, `useListState()` | Per-module URL code, `replaceState` selection |
+| `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
+| `breakpoints.ts`, `shell.css`, `ui.css`, `motion.css` | `useMediaQuery`, tokens | breakpoints (`640` / `1024`), shell rail & top bar, touch target, structural primitives, shared motion & reduced-motion rules | All module CSS, per-screen media queries, ad-hoc animations |
+
+Lint and `tests/layout-guard.spec.ts` enforce the layout, stylesheet, drawer, feedback and inline-`style` guardrails described in section 0.
+
+### 5.2 Migration order
+
+Smallest risk and largest visible gain first. Steps 1 to 6 change no behaviour and need no API or router work.
+
+| # | Step | Gain | Size | Depends on |
+| --- | --- | --- | --- | --- |
+| 1 | Status kit: `StatusMark`, widen the families, theme the two badges, swap all 25 `Badge` sites and the 7 icon-plus-text families | Every list and record; removes the colours and the dark-mode glare | S | — |
+| 2 | Feedback: mount `ToastViewport`, `useActionToast`, replace success text, success banners and bare alert paragraphs | Every action | S | — |
+| 3 | Dates and identifiers: `CheckTimestamp` (92 sites) reads through `DateText`'s format; `DigestCell` / `DigestValue` → `Identifier` | Microseconds and hex walls disappear | S–M | — |
+| 4 | `PageHeader` everywhere, primary action per 4.6, descriptions per 4.7 | Every view | S | — |
+| 5 | Frames and headings: `Region`, heading levels, delete the 37 frame rules, module by module | The boxes-in-boxes look | S–M | — |
+| 6 | States: `PageSkeleton`, `PageFailure`, empty-state rules | Loading and denied screens | S | — |
+| 7 | `FormDrawer`: move the 28 inline forms, starting with Controls, Risks, Applicability, then Findings and Engagements; add `ConfirmDialog` and fix the destructive placements | Forms stop moving the page | M | 2 |
+| 8 | `PeekPanel`, `RecordPeek`, `url.ts`: first where a split exists today (Scope, Findings, Documents), then Controls (removes the inline detail), Risks (table + peek), Members, Activity, My work | The headline change: one way to open a record | M | 1, 3, 5 |
+| 9 | `RegisterTable`, `FilterBar`, `Pagination` on every register | Consistent rows, no "Load more" | M | 1, 3, 8 |
+| 10 | Record pages, `RecordTabs`, breadcrumbs, `SplitView` for the three splits | Heavy records | L | Router (UX-FOUNDATION PR 0), 4, 5, 9 |
+| 11 | People: `Person` everywhere, `PersonPicker`, `PeoplePicker` | Names instead of IDs | M–L | API returns names (UX-FOUNDATION §5.1) |
+| 12 | `RecordPicker`, `RecordSelect` | One picker | L | Record search endpoints, 7, 9 |
+| 13 | Shell: `AccountMenu`, `oc:*` icons with `selectedIcon`, `contentPadding`, remove internal selectors | Rail and account | M | UX-FOUNDATION PR 3 |
+| 14 | Delete emptied module CSS files; turn the guard rails on as errors | Keeps it that way | S | all |
+
+Step 8 does not wait for the router: the `peek` param works beside today's `view=`.
+
+To verify while building (engineering checks, not product decisions):
+- That the `astryx-badge` theme target accepts the muted token pair for `warning` and `error` in both modes, with measured contrast.
+- That a non-modal `Drawer` over a `Table` leaves the row under the pointer clickable at 1024 px with the default width.
+- `experimental.isFullWidthOnMobile` on each Astryx upgrade.
+
+---
+
+## Motion
+
+Open Compliance uses one motion language and one corner-radius scale, driven directly from Astryx's documented theme options and CSS tokens. No screen invents durations, easing curves, keyframes, or corner radii.
+
+### Theme motion and corner radius
+
+`apps/web/src/appearance.tsx` applies the same `radius`, `motion`, and `components` configuration in `defineTheme` for every accent (`open-compliance-monochrome` and all seven colour accents: `blue`, `violet`, `teal`, `cyan`, `pink`, `orange`, `amber`), extending `neutralTheme`:
+
+- **Corner radius ("Extra rounded"):** Every accent sets Astryx's documented "Extra rounded" scale `radius: { base: 4, multiplier: 1.5 }` (`appRadius`), which resolves the seed radius tokens to:
+
+  | Token | Value |
+  | --- | --- |
+  | `--radius-none` | `0px` |
+  | `--radius-inner` | `6px` |
+  | `--radius-element` | `12px` |
+  | `--radius-container` | `18px` |
+  | `--radius-page` | `42px` |
+  | `--radius-full` | `9999px` |
+
+  No corner radius is set by hand in screens or module CSS. Shared UI stylesheets (`apps/web/src/ui/shell.css`, `apps/web/src/ui/ui.css`) read Astryx radius tokens (`var(--radius-inner)`, `var(--radius-element)`, `var(--radius-full)`, `var(--radius-none)`) only, so every button, input, menu, badge, card, drawer, peek, and dialog follows the theme scale.
+
+- **Theme motion settings:** Every accent sets Astryx's documented motion knobs `motion: { tempo: 1, character: "crisp" }` (`appMotion`).
+  - Keeping `tempo: 1` on `neutralTheme` preserves Neutral's documented duration scale (`{ fast: 125, medium: 300, slow: 700, ratio: 0.75 }`): `--duration-fast-min` (`95ms`), `--duration-fast` (`125ms`), `--duration-fast-max` (`165ms`), `--duration-medium-min` (`225ms`), `--duration-medium` (`300ms`), `--duration-medium-max` (`400ms`), `--duration-slow-min` (`525ms`), `--duration-slow` (`700ms`), `--duration-slow-max` (`935ms`), and `--duration-exit` (`var(--duration-fast)`, `125ms`).
+  - `character: "crisp"` sets `--ease-entrance` and `--ease-move` to `cubic-bezier(0, 0, 0.2, 1)` (no overshoot), alongside Astryx's `--ease-standard` (`cubic-bezier(0.24, 1, 0.4, 1)`) and `--ease-exit` (`cubic-bezier(0.3, 0, 0.6, 0.6)`).
+  - Every transition and keyframe in `apps/web/src/ui/motion.css` consumes these Astryx CSS tokens. `motion: { tempo: 1, character: "crisp" }` is the decided setting across every accent; no screen or stylesheet invents its own duration or easing curve.
+
+### Overlays
+
+Each kind of overlay has one way in and one way out, the same on every screen:
+
+| Overlay | Shared wrapper | Enter | Exit |
+| --- | --- | --- | --- |
+| **Form drawer** | `FormDrawer` (`src/ui/overlay/FormDrawer.tsx`) | Astryx `Drawer` (`purpose="form"`, `side="end"`, `@starting-style`) | Slide-out `transform` + `::backdrop` `opacity` over `--duration-medium` (`300ms`) / `--ease-standard`; `useDrawerClosingState` sets `data-oc-drawer-closing="true"`, `inert = true`, and `pointer-events: none` while exiting; nested Discard `ConfirmDialog` stays mounted and toggles `isOpen` |
+| **Peek and info panel** | `PeekPanel`, `InfoDrawer` (`src/ui/overlay/PeekPanel.tsx`, `InfoDrawer.tsx`) | Astryx `Drawer` (`purpose="info"`, `hasScrim={false}`, `side="end"`, `@starting-style`) | Same slide-out `transform` over `--duration-medium` (`300ms`) / `--ease-standard`; `useDrawerClosingState` sets `data-oc-drawer-closing="true"`, `inert = true`, and `pointer-events: none` while exiting |
+| **Dialog and alert dialog** | `FormDialog`, `ConfirmDialog`, `ReasonDialog`, `InfoDialog` (`src/ui/overlay/Dialogs.tsx`) | Astryx `Dialog` / `AlertDialog` native enter animation (`--duration-medium-max` / `--ease-standard`) | `useDialogExitTransition` (`src/ui/overlay/useDialogExitTransition.ts`) holds `renderedOpen = true`, immediately exits modal mode (`dialog.close()`) and promotes the `<dialog>` to an inert non-modal top-layer popover (`popover="manual"` + `showPopover()`) with `data-oc-dialog-closing="true"` so `motion.css` plays `@keyframes oc-dialog-exit` (panel and `::backdrop` opacity `1 -> 0`) over `--duration-exit` (`125ms`) / `--ease-exit` without keeping the page or parent drawer behind inert on frame 0, then hides/closes synchronously before removing `data-oc-dialog-closing` on `animationend` / `toggle` (with a computed-duration backstop; closes synchronously under reduced motion) and notifies `OverlayPresence` after `renderedOpen = false` commits |
+| **Menu** | `DropdownMenu`, `MoreMenu`, `AccountMenu` | Astryx `layerAnimations` (`--duration-fast-max` / `--ease-standard`) | Astryx immediate close |
+| **Toast** | `useActionToast` (`src/ui/feedback.ts`) | Astryx `Toast` / `ToastViewport` (`@starting-style`) | Astryx collapse (`grid-template-rows`, `opacity`, `transform` over `--duration-fast` / `--ease-standard`, finishing on `transitionend`); `useActionToast` runs synchronously and schedules `raiseToastViewport` (`src/ui/overlay/OverlayPresence.tsx`, also called by `InfoDrawer` and `PeekPanel`) so Astryx's top-layer `ToastViewport` (`[role="region"][aria-label="Notifications"]`) stays above non-modal drawers when no active modal `<dialog>` is open |
+
+- **Never unmount before exit finishes.** Overlays are never conditionally unmounted when closing. Callers either keep the overlay mounted and toggle `isOpen`, or wrap conditional mounts in `OverlayPresence` (`apps/web/src/ui/overlay/OverlayPresence.tsx`), which splits open state from its stable dialog registry, keeps the subtree mounted with its last truthy value and `isOpen = false` until `watchDialogClose` observes the registered `<dialog>` finish exiting (`close`, `toggle`, or `MutationObserver` on `open` / detachment), then unmounts cleanly and starts a fresh session on reopen.
+- **DOM isolation, retained content, and focus return.** Shared overlays (`FormDrawer`, `InfoDrawer`, `PeekPanel`, `ConfirmDialog`, `InfoDialog`) portal into `getOverlayPortalContainer()` (`document.body.querySelector("[data-astryx-theme]")`, falling back to `document.body`) so exiting or closed overlays stay inside `document.body` and never pollute `<Region>` subtrees while inheriting `[data-astryx-theme]` tokens from `<html>` (`FormDialog` stays inline so region-scoped form banners stay inside their hosting `<Region>`, rendering children only while `renderedOpen` is true). All shared wrappers retain their last open title, subtitle, body, and footer during exit via `useRetainedWhileOpen`; `OverlayPresenceReset` isolates nested overlays (such as `FormDrawer`'s discard `ConfirmDialog`) from an enclosing presence; `useRestoreOverlayFocus` (`apps/web/src/ui/overlay/useRestoreOverlayFocus.ts`) waits on `watchDialogClose` before returning focus to the opener (including back into a still-open parent modal), and `focusAfterClosingModals` (`OverlayPresence.tsx`) lets screens schedule explicit post-close focus targets after exiting modal drawers finish.
+
+### Page changes
+
+Page changes are instant, with no page animation or view transition. `apps/web/src/routes/router.tsx` configures TanStack Router with `defaultPendingMs: 0`, `defaultPendingMinMs: 0`, and no `viewTransition`; `WorkspaceRouteOutlet.tsx` swaps `<Outlet />` directly with no transition wrapper, and `Page.tsx` aligns tab strips with `behavior: "instant"`.
+
+### Skeletons and loading states
+
+Skeletons and loading placeholders do not pulse or shimmer.
+
+- `apps/web/src/appearance.tsx` sets Astryx's `components.skeleton.base.animation = "none"` in `defineTheme` for every accent. Because every entry point (`App.tsx` and `src/ui/gallery/Gallery.tsx`) renders inside `<Theme>` (which syncs `data-astryx-theme` to `<html>`), `@layer astryx-theme` overrides Astryx's `@layer astryx-base` pulse animation across all `PageSkeleton` (`apps/web/src/ui/states/PageSkeleton.tsx`) and standalone `<Skeleton>` (`apps/web/src/ui/pickers/RecordPicker.tsx`) placeholders — including inside top-layer overlays — with no `.astryx-*` CSS selectors.
+- `StatusDot` never pulses, and no custom loading `@keyframes` exist under `apps/web/src/`. `Spinner` is restricted to busy buttons and unknown-size regions (§4.5) and stops under `prefers-reduced-motion: reduce`.
+
+### Saved or added rows
+
+A register row that was just saved or added gets one brief highlight after the form drawer closes:
+
+- `useRecentlySavedRow` (`apps/web/src/ui/motion/useRecentlySavedRow.ts`) tracks the saved row ID (`markSaved` / `clearSaved`), clears automatically on filter/page/scope changes, dynamic reduced-motion changes, or a bounded fallback timeout, and passes `recentlySavedRowId` and `onRecentlySavedEnd` to `RegisterTable` (`apps/web/src/ui/layout/RegisterTable.tsx`), whose `ocRecentlySaved` plugin sets `data-oc-recently-saved="true"` on the matching `<tbody> <tr>` and clears it on `animationend`, `animationcancel`, or mid-animation row removal.
+- `apps/web/src/ui/motion.css` plays `@keyframes oc-row-saved-highlight` once (`1`), fading from `var(--oc-row-saved-bg)` (set in `apps/web/src/appearance.tsx`: `var(--color-accent-muted)` in light mode and dark palette step `20` in dark mode for `>= 4.5:1` AA contrast on primary and secondary text across all eight accents) over Astryx's `var(--duration-slow)` (`700ms`) and `var(--ease-standard)`. Omitting the `to` stop lets the row settle into its normal fill.
+- Under `prefers-reduced-motion: reduce`, `useRecentlySavedRow` skips marking (or clears) the row and `motion.css` disables the animation.
+
+### Reduced motion
+
+`prefers-reduced-motion: reduce` turns all motion off:
+
+- `apps/web/src/ui/motion.css` (imported in `apps/web/src/main.tsx` and `apps/web/src/ui/gallery/main.tsx`) sets `animation-name: none !important`, `animation-duration: 0ms !important`, `animation-delay: 0ms !important`, `animation-iteration-count: 1 !important`, `transition-duration: 0ms !important`, `transition-delay: 0ms !important`, and `scroll-behavior: auto !important` across `*, *::before, *::after, ::backdrop`, stopping every transition, dialog or row animation, `Spinner` rotation, and coarse-pointer fade.
+- Because Astryx's `Drawer` (`dialog[data-side]`) and `ToastViewport` (`[data-toast-id]`) rely on `transitionend` to complete closing and unmounting, `motion.css` keeps Astryx's own sub-frame `transition-duration: 0.01ms !important` on those two hosts only so dismissal still finishes cleanly with no visible motion.
+- Programmatic motion also honours `prefers-reduced-motion: reduce`: `useDialogExitTransition` closes synchronously, `useRecentlySavedRow` skips marking rows, and `apps/web/src/prowler-scans/ProwlerScanRecordPage.tsx` switches `scrollIntoView` to `"instant"`.
+
+---
+
+## What this changes in the older text of this file
+
+- **Pattern 1:** a row title opens the peek first; the record page stays as written and is reached from the peek. Lists that had a split (other than the three named) use the peek.
+- **Pattern 2:** drawer width is the Astryx default or `"50%"`; no 520.
+- **Pattern 3:** adds the rule for flows that commit once (stepped form drawer).
+- **Pattern 7:** five families become seven; forms are the seven in 2.1. Connector health no longer uses `StatusDot`; `StatusDot` now draws the dot forms of 2.1. Reviewer disposition is text, not a `Token`. Passed, Not applicable and Not run are no longer badges. "One icon per state" is replaced by one form per kind of state.
+- **Pattern 9:** `Token` stays for the picker tray only.
+- **Pattern 11:** unchanged, and now applied to Revoke engagement, Deactivate framework and Withdraw access.
+- **"Workspace overview":** the "framed neutral result cards" and "framed audit ledger" lines are replaced by pattern 4's Home.
+- **"Shared components", rail:** the bottom dock becomes one account row with a menu.
+- **"Evidence workspace":** opening a check pushes history; `Older checks` / `Newest checks` become `Pagination`; a check opens from the `Link` on its title, not from a button.
+- **Pattern 4, Coverage:** check results are counts, not outcome badges; only Failed and Insufficient evidence get a badge, when their count is above zero.
+- **Pattern 5:** a person opens in a peek over the list, not beside it.
+- **"Rules by area", first two paragraphs:** the Astryx link is the repository, `https://github.com/meta/astryx`, the one the credit uses, where it was `https://astryx.atmeta.com/`. A check outcome is paired with its label in the form 2.2 gives it, not always with an icon.
+
+---
+
+# Rules by area
+
+Open Compliance uses [Astryx](https://github.com/meta/astryx) with the Neutral theme. The default is Light and Monochrome. Appearance offers Light, Dark and System modes and the accents defined in [appearance.tsx](apps/web/src/appearance.tsx). Preferences stay on the current device. Optional accents extend Neutral's accent tokens with colors from its own palette. Figtree and the Neutral icon set ship with the app.
+
+Use neutral surfaces, text, lines and badges for the base interface. Keep semantic outcomes independent of the selected accent. Use Astryx error red for failed checks and destructive actions, warning amber for insufficient evidence, and the success check for passed checks. Pair each check outcome with its text label, in the form section 2.2 gives it (a badge with an icon, a dot, or plain text).
+
+## Shared components
+
+- Start with the Astryx component for each control. Keep spacing and geometry on the theme scale, and use the component's role-based radius for controls, menus and dialogs. Add local CSS for layout, wrapping and scoped adjustments to existing tokens.
+- Use Figtree for interface text, a monospace face for identifiers, and tabular figures for comparable counts. Use one icon family, keep active navigation and hover neutral in both modes, and reserve semantic colors for results and actions. Pair icon-only controls with an accessible name and tooltip.
+- Use the same page heading and action alignment across views. On desktop (`>= 1024 px`), use a full-height collapsible workspace rail with brand header, primary navigation (one icon per item from the app icon registry; `Members`, `Program scope`, and workspace settings live under `Settings`, while `Connectors` stays in `Evidence`, so the rail has no `GitHub connection` item), and an anchored bottom account row: the signed-in person (`Person`: display name, with their role and the workspace's display name as supporting text, never the workspace ID), which opens one menu holding `Appearance`, `About` (`Interface built with Astryx`) and `Sign out`. The example workspace adds `Switch role` to that menu and marks itself with an icon and the words `Example workspace`. On narrow screens (`< 1024 px`), keep the compact header minimal (`Open Compliance` + `"Open navigation"` toggle) and show the full rail and bottom account row inside the Astryx mobile drawer with its keyboard focus handling. Keep view-specific actions (such as `Download evidence`) in the page header. Keep the sidebar mounted across ordinary navigation. Touch controls have at least 44 CSS px hit targets.
+- Measure foreground and background contrast in the rendered app. Check room for focus, visible controls and long workspace names at 320 px with 200% text, in addition to the browser and viewport matrix. Wide tables own their horizontal overflow.
+
+## Loading and refresh
+
+- Use the companion layout when loading each page. Overview reserves its framed check-result cards and recent ledger rows. Evidence reserves its framed checks-list rail (header, column strip, and check rows) alongside its inspection detail sheet (header badges, metadata surface, rule, and numbered observations). GitHub preserves its own reading structure. Use Astryx Skeleton, a single accessible status and a busy region with static placeholders.
+- Show a minimal loading header while the initial session is being checked. Ordinary navigation retains the confirmed workspace shell, including Back and Forward behavior. Scope or permission changes clear previously loaded evidence.
+- Keep the last authorized results and their load time visible during a temporary refresh failure. Use the same banner and retry action across views, and show the loading, empty and denied states at their respective points in the request lifecycle.
+
+## Workspace overview
+
+- Use a standalone sign-in screen for protected workspace entry. Show the active workspace and real navigation in the signed-in shell. Keep the navigation reachable from the mobile layout and preserve visible focus when it opens or closes.
+- Home follows pattern 4: the work queue, coverage as tiles, then recent activity. The Home summary uses the same authorized check scope as Evidence. Open an individual check through its Evidence URL.
+- Use the shared loading, empty, permission and failure states for both check views.
+
+## Evidence workspace
+
+- Use the Astryx app shell, headings and stacks for page structure. Use theme spacing tokens for responsive gutters and keep local CSS to layout and wrapping.
+- Open a check with the `Link` on its title in the checks table (section 4.4: a `Button` never navigates). Mark the current check with `aria-current`. A check ID in the Evidence URL opens that record when available. The list is one server page of checks, newest first, with `Pagination` under it; the footer says how many checks the page shows, never a total. The page cursor and the open check both live in the URL, and opening a check pushes a history entry. A check that is not on the open page loads by its ID and shows without a current row. While another check opens, the list stays and the detail shows its placeholder (signed in, the shell's loading state covers the page until that one read returns, as it does for any navigation); `Check unavailable` appears only after that check's own read answers 404. On mobile, opening a check moves focus to its detail heading. Back to checks restores focus to the active row.
+- Put the repository and checked time in the metadata list, followed by the check rule and ordered observations. Every observation identifies its source and recorded time. Show times in the one timestamp form (`4 Dec 2026, 06:00 UTC`, to the minute); the full recorded value stays in the `<time>` element's `dateTime`. Let long evidence text wrap and preserve its line breaks.
+- Use Astryx spinner, banner and empty state for request feedback. Keep interface copy free of emoji and preserve imported evidence.
+- Review at 360, 768 and 1440 CSS px in Chromium and WebKit. Check keyboard navigation, focus, long evidence strings and WCAG 2.2 AA contrast.
+
+## Interaction and review rules
+
+- Keep the current workspace and view visible. Use real links for views and keep the selected view in the URL. Keep the record and its sources together on wide screens. Stack them in reading order on narrow screens and restore focus to the exact control that opened the detail. [Codex desktop and review surfaces](https://openai.com/index/introducing-the-codex-app/) · [Codex mobile review](https://developers.openai.com/blog/mastering-codex-remote-for-engineering) · [Claude Projects](https://www.anthropic.com/news/projects)
+- Separate work status, review state, and source freshness. Show dates and outcomes from observed data. Keep the last usable result visible through a temporary refresh failure and identify its age. [Claude Artifacts](https://www.anthropic.com/news/artifacts)
+- Use Astryx typography, focus, density, and spacing. Use local layout CSS for breakpoint and wrapping behavior. Keep source IDs, exact timestamps, and keyboard labels readable. Show a word or icon plus a word for every status.
+- Ship the monochrome default and verify each supported appearance mode. Check the actual foreground against the selected and hovered surfaces. Include 320 px reflow, 200% text scaling, visible keyboard focus, menu dismissal, and preference persistence when those behaviors change. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+
+## Astryx tooling
+
+- Treat this file as the authoritative project design guide. When working in `apps/web`, use the project-scoped Astryx `0.7.17` component and CLI reference skill in [SKILL.md](apps/web/.agents/skills/astryx-project/SKILL.md) alongside these project rules.
+- **Before building or changing any screen:**
+  1. Name the screen's page type from §4.9 (`register`, `record`, `connection`, `settings`, `form`, `overview`, or `split`) and check the `astryx build` template it maps to.
+  2. Read `astryx docs layout` (and the topic doc for the surface: `layout/scaffold`, `layout/structure`, `layout/layout-spacing`, `layout/responsive`, `layout/side-panels`, `layout/headers-and-footers`) before touching any frame or wrapper in `src/ui`.
+  3. Compose only wrappers from `src/ui/layout` and `src/ui/overlay`; never invent spacing, padding, width, or density values in a screen. Any new wrapper value in `src/ui` must cite its Astryx template or doc source.
+  4. Verify project setup and compiled output with `pnpm --dir apps/web astryx:doctor` and `pnpm --dir apps/web astryx:doctor:built`. See the [Astryx workflow and theme audit](docs/astryx-workflow-and-theme-audit.md).
+
+## Page header and wording
+
+- Every view opens with one header: the heading at weight 500, an optional one-line description under it, and the view's actions right-aligned on the heading's row at `>= 640 px`: at most one secondary, the `MoreMenu`, then the one primary last. Below `640 px` the heading and the `MoreMenu` share the first line, the description follows, and the primary fills the line under it; the secondaries are items of the menu (overflow menus stay compact). One primary action per view; everything else is secondary, ghost or in a `MoreMenu`. The navigation label equals the page title.
+- Never present a verdict of compliance or certification, and never the words certified, compliant or audit-ready about the workspace. The certification decision belongs to the independent auditor in every label and export.
+- A percentage appears only as an active framework's readiness, and never without its count: `77% ready · 24 of 31 requirements met` on the framework page, `77% · 24 of 31` where space is short (the frameworks list and Home). Its parts are counts with their denominators and no percent sign, each linked to the records behind it. Never a workspace-wide score. Everything else is counts with their denominators.
+- Connector health, source coverage, check result and reviewer disposition are separate facts with separate labels; never merge two into one word, color or column. Do not call a record-level reviewer disposition an attestation.
+- Show people by display name. Labels name the relationship: `Owner`, `Reviewer`, `Assignee`, `Recorded by`, never `Member ID`. The ID follows as plain secondary text only where people can share a name.
+- Name records by their human title, never by a digest. Middle-truncate identifiers longer than 16 characters in monospace and pair them with a copy `IconButton` whose accessible name says what it copies.
+
+## People, identifiers, dates and statuses
+
+These come from `apps/web/src/ui`. A screen does not print a member ID, a digest, an ISO date or a status of its own.
+
+- People: `Person` shows an `Avatar` with initials and the display name on one line. A relationship label (`Owner`, `Reviewer`, `Assignee`, `Recorded by`), `You` and `Left the workspace` follow the name on that line as supporting text; a label is left out where a column header or a list label already says it. A second line (email, job title, or `Auditor, Halden & Co.`) is shown only where the person is the subject of the row: member tables, people lists and pickers. No owner is the Attention form of 2.1 (the warning mark and `No owner`), never a blank cell. A person who left shows their name with `Left the workspace` as supporting text. When a display name is known to be empty the label is `Name not set`, never the ID. A member ID the response sent no person for reads `Unknown member`: the server should always send the person, so that is a gap to close, and `Name not set` would claim a missing name the client cannot see. The ID is plain secondary text and only on request (`showId`); the member's own detail in Settings shows it with `Identifier`. Activity sentences start with the actor's name.
+- Identifiers: `Identifier` is monospace `Code`, middle-truncated past 16 characters (`sha256:4be1a0…c09a`), with a ghost `IconButton` named `Copy <what it is>` (`Copy revision fingerprint`) that copies the full value. Use it only in a Details tab, a receipt or an export dialog, never in list rows, forms or summaries. Say `revision fingerprint`, not `revision digest`, and `check`, not `check ID`. Monospace is only for things users copy: repository names (`northwind/payments-api`) and requirement codes shown alone (`CC8.1`); not years, editions, people, roles or workspace names.
+- Dates: `formatDate` gives `3 Dec 2026` and `formatDateTime` gives `3 Dec 2026, 09:00 UTC` (`apps/web/src/ui/format.ts`): day first, fixed month names, 24-hour clock, always UTC, no seconds or fractions. `DateText` renders them inside `<time dateTime>` with the recorded value. `CheckTimestamp` is `DateText` with a time, the same text on every screen. A value the API sends as a calendar date (OpenAPI `format: date`, `2026-12-20`) has no time and reads as the date alone, `20 Dec 2026`; an instant that falls at midnight keeps its time (`20 Dec 2026, 00:00 UTC`), because its type does not say it is a date. Say `UTC` once: a time carries it, so the label beside a time never says `(UTC)` (`As of`, not `As of (UTC)`); a date alone carries no zone, so its label may (`Assessed on (UTC)`), and a form field where someone types a date the server compares with the current UTC day does (a due, review or expiry date, a date that may not be in the future). A date that is only recorded, checked against the person's own today, or checked against the latest day begun anywhere (UTC+14, as evidence dates are), says nothing about a zone. Forms use `DateField`, the Astryx `DateInput` with the format fixed, because `DateInput` shows `February 26, 2027` by default. It adds `(UTC)` after the label unless the label or its help already names the zone; a field whose date is not compared with a UTC day passes `utcSuffix={false}`. The Astryx `Timestamp` is not used for visible text: its output follows the browser's locale (`3 Sept 2026` in one engine, `3 Sep 2026 at 09:00` in another). Never print raw ISO. Relative phrases such as `5 days late` never stand alone; they follow the date.
+- Statuses: `Badge` is drawn only inside `apps/web/src/ui/status/StatusMark.tsx`, rendering every status form of 2.1 as one tinted badge with its shape icon while keeping non-state values (2.3) as plain text. Icons come from `apps/web/src/ui/icons.tsx`, which registers `oc:*` keys from `lucide-react` because Astryx ships too few glyphs for one icon per destination and state.
+- Page headers: `PageHeader` implements the header below, with the title, one description line, one primary action and one `MoreMenu`.
+  The header sorts the actions it is given: the one primary button goes last, one secondary stays visible beside it, and every other secondary and every menu the view passes (`PageHeaderMenu`) become the one `MoreMenu`. A button that must keep its tooltip, description, accessible name or `id` stays visible where the view put it. The header can only sort `Button`s and `PageHeaderMenu`s: a view passes those, never a component that renders them, which the header would leave unsorted.
+  Every view draws it through `Page` (`src/ui/layout/Page.tsx`), which uses the workspace shell's defaults on the view's page frame unless overridden. A screen never draws its own toolbar row above its content: it passes the view's description and actions through `Page` / `PageHeader` props (`description`, `primaryAction`, `secondaryActions`, `actions`), or portals nested actions with `PageHeaderActions`. `tests/page-header.spec.ts` checks the title and actions on every view. A view whose line 4.7 writes gets it from `viewDescription` in `workspace-nav.ts`, so the line is in the header at first paint; a view with its own line passes it via `Page`'s `description` prop. A description is one sentence ending in a full stop.
+
+## Marks
+
+A framework, a connector or a catalog vendor whose logo ships is recognised by its mark before its name. `Mark` (`apps/web/src/ui/marks/Mark.tsx`) draws it from `manifest.ts` beside it, which records for each framework, connector and catalog vendor the owner's logo file, or in one line why our own tile is shown. A screen never draws a logo of its own and never links to one on another site.
+
+- **The name is always shown.** A mark never replaces the name, never stands alone in a cell and is never the only way to tell two rows apart. The screen passes the name as `Mark`'s child (text, a link or a heading), and the mark is hidden from assistive technology because the name is read. Where the name sits in phrasing content (an Astryx `label` of a checkbox or a list item, a drawer's title), pass `inline`, so the mark draws spans and no `div` stands inside a `span`.
+- **Decisions.** Each id has one of four forms: the owner's own logo file (`file`), our own text tile (`monogram`, frameworks), our own glyph tile (`tile`, connectors), or, for an id the manifest does not know, a neutral tile (`fallback`). A framework or a connector shows its owner's logo where the owner publishes a file for it; where it publishes none, the manifest entry says why in one line and our own tile is shown. The glyph says what a connector reads (code, directory, cloud, chat, mail); two connectors of one kind share it, because the name tells them apart. A tile never imitates an owner's mark: its glyph is never a brand icon and never a shape an owner uses as a mark. A test carries the mark of the connector that runs it. A decision whose files are missing falls back to the neutral tile. A connector or framework is never drawn as a bare name where a mark belongs. A catalog vendor only ever uses an owner's logo file (`vendor` in `manifest.ts`, or the matching `connector` mark for connector-backed catalog vendors): a vendor without a logo carries no tile and no placeholder.
+- **Where marks appear.** On every list and title that names a framework or a connector as a record of its own: the frameworks register, a framework's requirement view and the connectors that would test a requirement, connector coverage with its connector peek, the connector table, the test catalog, a test's heading and the test a control names, every connector screen's title, the starter controls' framework picker and review, the packs a control is mapped to, Home's active frameworks, a heading about one connector (a connector's validation result, its remediations on Home), and a framework named beside its requirement codes on a row of its own (the connector peek, a test record's mappings). Where a test is named beside its connector in a `Source` row, the mark is on the test and the row stays plain. A name inside a sentence, a selector's option (except the catalog vendor picker, below), a control's citation (a four-value list of frameworks that are not packs) and a framework cited in a table cell beside another record's row (the tests list's `Supports` column) show the name alone: that row is about the test, and a tile before each name in a cell that narrow breaks the name and its codes across lines.
+- **Catalog vendors.** A catalog vendor's mark is found from `catalogVendorId` (matching a connector mark for connector-backed catalog vendors or a `vendor` mark in `manifest.ts`). Every shipped catalog vendor has a logo, and `tests/vendor-catalog.spec.ts` fails for one that has none. Show the mark where the screen is about one vendor or lists catalog vendors to choose from: the vendor peek (`PeekPanel`'s `mark` prop), the vendor record header (`PageHeader`'s `mark` prop through `Page`), the catalog facts (`CatalogFacts`) and each option of the catalog picker, at `md` like any row. Vendors register rows stay name-only: a custom vendor has no logo, and a register where only some rows carry one reads unevenly. A custom vendor shows its name alone and no placeholder.
+- **Placement.** The mark comes first, on the same line as the name, its middle on the middle of the name's first line, with `--spacing-2` between them. A long name wraps between its words beside the mark, which stays level with its first line and not with the middle of the block, and moves under the mark only when a single word would not fit beside it; the mark never shrinks, and a name never breaks inside a word that fits the line. A word wider than the whole line breaks inside the line, never past it, so a table cell does not clip it and a page does not scroll sideways. A title (`lg`) may break anywhere, because the boxes around a title take their minimum size from its longest word.
+- **Slot.** Every framework, connector and vendor mark sits in one fixed square slot as wide and as high as its step, in list rows and page headers alike, so every name in the Frameworks and Connectors lists starts at the same place, and every owned framework, connector and vendor shows its owner's square symbol (never a wide wordmark squeezed into the square). A glyph tile fills the slot. An owner's file is fitted inside the slot one token step smaller (`--spacing-4` in `md`, `--spacing-5` in `lg`), centred, without changing its proportions and with nothing behind it, so it is never larger than the Open Compliance logo; a file wider than it is high is drawn as large as the slot's width allows. A framework text tile (`monogram`, for a framework with no pack on this release) stays as high as its step and as wide as its text.
+- **Sizes.** Two steps, an icon's `md` and `lg`: `md` (`--spacing-5`) beside body text in a row, `lg` (`--spacing-6`) beside a record's heading.
+- **States.** A mark has no loading state: tiles are drawn at once, and a file's slot keeps its size until the file arrives. A mark never shows connection or lifecycle state; it is drawn the same for a connector that is not connected or not enabled.
+- **Dark theme.** Tiles are the gray fill (`--color-background-gray`, one step stronger than the muted fill a selected row takes, so a tile stays a tile there) with primary text, in both themes, with the inner radius (`--radius-inner`); the grey fill, never a status tone, keeps a tile from reading as a status badge. An owner that publishes a light and a dark version has both files in the asset set, each with its `theme`; the appearance shows one, in light, dark and system mode alike. A `file` decision draws only when its files cover both appearances: one file for `any`, or one for `light` and one for `dark`, each once. A file is never filtered to suit a theme, and a multi-colour symbol is never recoloured. A single-colour symbol whose owner publishes no dark version ships a dark file with its one ink colour set to white; every other colour and the shape stay as the owner made them.
+- **No changes to a mark.** A file is drawn as its owner made it: no colour change, crop, outline, shadow, rotation or combination with another mark, and never more prominent than the Open Compliance name.
+- **Fallback.** For frameworks and connectors, an id with no decision (a custom framework pack, a provider added before its decision) shows the neutral tile with the `oc:markFallback` icon and the name, never a broken image. A decision of `file` whose file is missing, or whose files do not cover both appearances, falls back the same way. For a vendor, a missing manifest entry omits `Mark` altogether and shows no placeholder.
+- **Asset set and manifest.** Files live in `apps/web/src/ui/marks/assets`, taken from the owner's own brand, press, icon or public site pages (keeping only the symbol's own paths where an owner's logo file carries a wordmark beside it, never redrawn, and recoloured only as the dark theme rule above allows), and ship with the release. Each mark's file has a `markAssets` entry (frameworks from the same owner, such as ISO standards or EU regulations, may share one file) naming the owner, the page the file was fetched from, the owner's page on how it is shown, one line on what is shown, the day the page was read and the file's own size (an SVG's view box or a PNG's pixels: `width`, `height`), which the image carries so the name beside it does not move when the file arrives; each framework, connector and vendor decision records the same. `tests/marks.spec.ts` fails on a file without an entry, an entry without a file, an entry whose size is not its file's, an SVG that holds a script or an outside reference, a shipped framework or connector without a decision, or a decision without its source, and checks that the build serves each file as shipped; `tests/marks-form.spec.ts` fails on a `file` decision whose files miss an appearance or double one.
+
+## Patterns
+
+Each pattern names the Astryx `0.7.17` components it is built from. Shared states apply everywhere: loading is the view's companion `Skeleton` layout; empty is an `EmptyState` that names the next step (or, for roles that cannot act, who can); denied is the shared warning `Banner` used by `App.tsx`; failure is the shared error `Banner` with `Retry` that keeps the last good result and its load time. Loading, data and errors never shift the layout. Name the pattern you used in the pull request.
+
+### 1. Register list and record detail
+
+Use for every register of owned, revised records: controls, risks, policies, tests, documents, vendors, processing activities, requests, incidents, audits, scope, people.
+
+- Components: `Table`, `TextInput` (search), `MultiSelector` (status and owner filters), `Pagination`, `Link`, `Breadcrumbs`, `BreadcrumbItem`, `Heading`, `MetadataList`, `MetadataListItem`, `TabList`, `Tab`, `Collapsible`, `Button`, `MoreMenu`, and from `apps/web/src/ui`: `PageHeader`, `Person`, `CheckResultBadge`, `LifecycleText`, `DueText`, `DateText`, `Identifier`.
+- List: search and filters sit in one row above the table and come before it in tab order, with the result count and the order at its end (`11 of 12 controls · next review first`). Columns, full width: title (a `Link` to the record, with the reference and frameworks as supporting text), owner (`Person`), status (`LifecycleText`), the register's own latest-result column (for controls `Latest check`, a `CheckResultBadge`), governing date with its time state (`DueText`; next review, effective, due or expiry, named in the header), then at most one more register-specific column, and a row `MoreMenu`. Paging is server-side; search and filters reset to page 1; the page, query, filters and sort live in the URL.
+- Detail: a row title opens the peek first and the record page is reached from the peek (`Open full record`, 1.2); the page is its own route (`/controls/$controlId`, the record ID is a path segment), full width at every size. A breadcrumb (`Controls / CTL-01`, linking back with the register's search params) replaces a back button at every width. Header: title with its lifecycle status (`LifecycleText`) beside it, the one-line description, the one primary action and a `MoreMenu`. Then a header strip, one framed horizontal `MetadataList` of at most five facts (owner, governing date with its time state, latest result, current revision and who recorded it). Then `TabList` tabs `Evidence`, `Details`, `Mappings`, `History`, `Activity` (omit a tab the record type does not have; keep the order; counts as tab end content).
+- History: a vertical timeline of revisions, newest first. Each revision shows number, who recorded it, `DateText`, and only the fields that changed, with old and new values; unchanged fields stay behind a `Collapsible` named `Show full revision`.
+- The record replaces the list at every width. List and detail sit side by side (list about two fifths, the selected row keeping `aria-current`) only where comparing is the task: the Evidence inspector, the audit evidence review and the framework requirement tree (pattern 14), all built from `SplitView`. Every other list that had a split opens a peek instead. Below 640 px a register row is one stacked column: the title link, then `CTL-01 · Daniel Okafor · Active`, then the result badge and the due text; the default columns need no horizontal scroll.
+- States: list and detail have separate skeletons; an empty register names the create action; an empty search says `No <records> match` with a `Clear filters` button; a record that is missing or in another workspace shows the same not-found `EmptyState`.
+- Focus: opening a record moves focus to its heading; the breadcrumb and the browser Back restore focus to the row's title link. Arrow keys move between tabs; the active tab is in the URL.
+- Reference: the Evidence workspace (`apps/web/src/evidence/`) for URL selection, `aria-current` and focus return; search, filters, paging and revision diff: none yet, first built by IAN-59.
+
+### 2. Create and edit forms
+
+Use for every record form and every form longer than two fields.
+
+- Components: `Drawer`, `DrawerHeader`, `Layout`, `LayoutContent`, `LayoutFooter`, `FormLayout`, `Field`, `FieldLabel`, `FieldStatus`, `TextInput`, `TextArea`, `Selector`, `RadioList`, `CheckboxInput`, `DateInput`, `DateRangeInput`, `DateTimeInput`, `NumberInput`, `FileInput`, `Typeahead`, `Dialog`, `Banner`, `Spinner`, `Button`, `Toast`.
+- Open forms in a `Drawer` (`purpose` form) from the header action or the record's `Edit` action; never inline in the page. Use `Dialog` only for forms of one or two fields. Edit opens with the current revision's values and says which revision it changes.
+- Mark only the exception (`defaultOptionality`). Field help states the rule (`UTC, first excluded date`), not the field name again. Conditional fields appear only once their condition is met. People fields use the member picker (pattern 9), never an ID input.
+- Validate on blur and on submit; tie each message to its field with `FieldStatus`; on submit move focus to the first invalid field. Server errors that belong to no field go in an error `Banner` at the top of the drawer. The footer holds the primary submit and `Cancel`; a disabled submit says what is missing in supporting text beside it.
+- 1440 px: drawer on the end side, the list stays visible behind it, at the Astryx default width or `"50%"` for a form with a paragraph-length field, a record picker or a stepped form; no pixel or rem width. 360 px: the drawer fills the width; the footer stays pinned.
+- States: submitting disables the footer and shows a spinner in the submit button; success closes the drawer, shows a `Toast` and selects the saved record; denied and conflict (`The record changed since you opened it`) keep the user's input.
+- Focus: focus starts on the first field; Escape and `Cancel` close with a confirm only when input changed, and return focus to the opener.
+- Reference: none yet (current forms render inline); first built by IAN-58.
+
+### 3. Multi-step setup and first run
+
+Use for installs, connector setup, framework activation and starter programs.
+
+- Components: `Stepper`, `Step`, `Section`, `FormLayout`, `Field`, `FieldStatus`, `Button`, `Banner`, `List`, `ListItem`, `Icon`, `Code`, `CodeBlock`, `EmptyState`.
+- A page, not a modal: header, `Stepper` (horizontal at `>= 1024 px`, vertical at 360 px), one step's content, then `Back` and `Continue` in a footer row. Each step saves on `Continue`; reload resumes at the first incomplete step from server state.
+- A flow that creates one thing at the end (three steps at most: new audit engagement, new applicability statement) is not a page. It is a stepped form drawer (`FormDrawer size="wide"`) with the `Stepper` in the header area and `Back` and `Continue` in the footer, and nothing is saved until the last step (1.7). Add starter controls is the one drawer with four steps (frameworks, controls, owner, a review of the result): it saves the activation at step 1, after a confirmation that says what activation does, and creates the controls at step 3. Only flows that save on each step and can be resumed are pages.
+- Each verification step lists what was tested as rows with result text and icon (pattern 7) and the exact fix for each failure; `Continue` stays enabled when a failure can be fixed later, and the final step lists what is still open.
+- The last step ends on a real destination (the configured view), never on a dead end.
+- States: skeleton of the stepper and step body; denied for non-operators; a failed save keeps input and shows the error `Banner` inside the step.
+- Focus: moving to a step focuses its heading; completed steps are reachable with `onStepClick`; future steps are not.
+- Reference: none yet; first built by IAN-57.
+
+### 4. Work queue and needs attention
+
+Use for overdue, failed, expiring or unowned work across scopes, and for the Overview attention list.
+
+- Components: `Table`, `MultiSelector` (kind, owner, scope), `SegmentedControl` (`Mine` / `Everyone`), `Link`, `Icon`, `Text`, `Pagination`, `EmptyState`, and from `apps/web/src/ui`: `Person`, `DueText`, `DateText`, `CheckResultBadge`.
+- One row per item: what needs attention (link to the record), why (time state or result per patterns 7 and 8), owner, governing date, and the record's own primary action as a secondary button. Order by urgency computed on the server: overdue, then waiting on you, then due soon, then by date, then undated; show the order in the header (`Most urgent first`).
+- The operator Home shows the five most urgent rows of the same query, as many as Recent activity shows, with the open total (`Showing 5 of 26 open`) and `View all` to the full queue; counts carry their denominator (`4 of 31 controls overdue`).
+- `Mine` / `Everyone` is on My work.
+- Operator Home, in this order: the work queue (Needs attention), most urgent first, because "what is late" is the first question on Home; coverage as tiles; the setup checklist while a step of it is still to do; recent activity. The header is `Home` alone, with no description and no primary button, because each row is its own action.
+  - Needs attention: shared list rows (`ListRow`), no header row and no dividers. A row is the item's title (the whole row opens its peek, its form drawer or its record), one muted meta line with its kind and subject (at most three facts), and the end slot: a state worth noticing on the title line (`Overdue`, `Failed`, `Insufficient evidence`, a degraded connection, `No owner`) and the governing date on the meta line (`Due 2 Dec 2026 · 10 days late`, `Checked 3 Dec 2026`, `Waiting since 1 Dec 2026`). The count and order (`Showing 5 of 28 open · most urgent first`), and `View all` to My work, whose `Everyone` view lists the team's late remediation tasks and evidence requests.
+  - Coverage: stat tiles (`StatTile` in `TileGrid`), each a whole-tile link: the check results with their totals (`1 of 3 checks`), a badge only on Failed and Insufficient evidence when their count is above zero (section 2.3), each opening Evidence filtered to that result; then one tile per active framework with its mark, a `ProgressBar` labelled `Ready` and two facts (`77%`, `24 of 31`), opening the framework; then, when an open engagement has an upcoming date, a `Next audit` tile with the engagement and its date (`Period ends 31 Dec 2026`), opening the engagement. The time of the check counts is in the section header.
+  - Setup checklist: one `ProgressBar` (`Ready to audit`, `3 of 9 stages done`), then the stages still to do, each the stage's name with its state (In progress, or plain Not started), one supporting line of its counts (`0 of 8 policies in force`, at most three facts), and one `Link` to the page where the stage's next step is done, visible at the row's end (`RowWithAction`); the done stages fold behind one closed `FoldedRows` trigger (`3 stages done`). Every count comes from the records, never from a tick; a step with nothing to count is still to do, and a step whose source has not shipped reads `not available yet` and never holds the checklist open. The whole region leaves Home once every available step is done. While it loads, skeleton rows; a workspace that was complete when Home last read it shows nothing while it loads. Shown to members with program management only.
+  - Recent activity: the five newest events under day labels (`Today`, `Yesterday`, `12 Dec 2026`; `RowGroup`), one row each: a sentence that starts with a name (`Priya Shah approved Access control policy, revision 4`) with its time at the end (`19:40 UTC`), and `View all` to the activity log.
+  - The program scope analysis lives in each scope entry's peek on Settings › Program scope; the GitHub schedule and recorded coverage live on the GitHub page (Home keeps them only for a member who cannot open that page).
+- 1440 px: My work's table; Home's list rows. 360 px: each row stacks title, reason, owner and date; on Home the state takes its own line under the title.
+- States: skeleton rows; denied for roles without the queue; failure keeps the last list and its load time; empty is one quiet line where the first row would be (`Nothing is waiting for you.`), with the next step as an inline link at its end where there is one (`No active framework. Activate a framework`); a missing owner is itself a row (`No owner`), never a blank cell. A new workspace's Home has one `EmptyState` per fact: an empty queue names what is watched, and empty coverage offers `Activate a framework` and, with no connector, `Connect GitHub` as the first-run setup (pattern 3), not warning cards.
+- Focus: completing an action from the queue removes the row and moves focus to the next row's title.
+- Reference: `apps/web/src/overdue-evidence/` (single kind, no filters); the cross-scope queue: none yet, first built by IAN-84.
+
+### 5. People and member tables
+
+Use for workspace members, the people directory, handovers, leavers, onboarding and training.
+
+- Components: `Table`, `Avatar`, `Text`, `Code`, `TextInput`, `MultiSelector`, `Pagination`, `MoreMenu`, `Drawer`, `DateText`.
+- Columns: name (`Avatar` initials, display name, email as supporting text), role in plain text, source (identity provider or manual), status per pattern 7 (active, ended), last relevant date. Member IDs appear only in the detail, in monospace with copy.
+- Row actions (`Change role`, `Hand over work`, `Remove`) live in a `MoreMenu`; `Remove` and `Revoke` follow pattern 11. The current user's row says `You` and cannot remove itself.
+- 1440 px: full-width table inside the register layout (pattern 1), the person in a peek over it (section 1.2). 360 px: name and role on the first line, status and date as supporting text; the `MoreMenu` stays at the row end with a 44 px target.
+- States: skeleton rows; denied for roles that cannot list members; failure keeps the last list; an empty directory names the identity provider sync or `Add person`.
+- Focus: after a role change focus returns to the row's `MoreMenu`; after removal, to the next row.
+- Reference: none yet; first built by IAN-79.
+
+### 6. Role start screens
+
+Use for what an auditor, tester or participant sees after sign-in.
+
+- Components: `AppShell`, `TopNav` (tester and participant) or the workspace rail, `Heading`, `Text`, `List`, `ListItem`, `Link`, `Button`, `EmptyState`, `Banner`, and from `apps/web/src/ui`: `PageHeader`, `Person`, `DueText`, `DateText`.
+- Start on the role's own work, not on Overview: auditor (`/audits`), the engagements they are invited to with workspace, period (`1 Jan–31 Dec 2026`), access end and the counts that need them (`12 items to review, 2 follow-ups answered`); tester (`/findings`), their assigned findings, oldest first, with due date and status; participant (`/tasks`), the policies, requests and training assigned to them. Each list item names the action (`Review`, `Record report`, `Acknowledge`, `Upload`, `Start`, `Respond`) and its due date (pattern 8).
+- Each role's Home has the operator Home's order (pattern 4): coverage as counts with denominators (`Reviewed 31 of 43 items`, `3 open, 1 waiting for retest, 9 closed`, `Acknowledged 6 of 8 policies`), then the queue, then recent activity (answers to the auditor's follow-ups, newly pinned evidence). A role with one view has no sidebar: the tester and participant use `TopNav` with the workspace name, their view and the account menu. The participant's Home has no workspace ID bar.
+- Show who invited them and the workspace name; never show workspace-wide counts the role cannot open.
+- 1440 px: a single reading column with a sidebar only when the role has more than one view. 360 px: the same column; actions full width.
+- States: skeleton of the list; failure keeps the last list with `Retry`; denied never applies to a role's own start screen. One `EmptyState` per empty fact: it says what will arrive and who sends it (`No audits yet. Northwind Payments invites you to an audit here.`, `Your compliance team assigns policies here`) and offers `Sign out`; expired access shows a warning `Banner` naming the end date and the inviting operator.
+- Focus: after sign-in focus lands on the page heading; completing an item returns focus to the next open item.
+- Reference: none yet (current reviewer and participant screens are empty dead ends); first built by IAN-128.
+
+### 7. Status vocabulary
+
+Every status is a word with, at most, a small mark, readable in greyscale. The seven forms (On, Plain, Done, In progress, Attention, Failure, Badge) are defined in 2.1 and the seven families and their states in 2.2; this pattern applies them. Quiet by default; warning only where someone must act or the evidence is insufficient; error only for failures. Done, Attention and Failure are the check, warning and error glyphs, In progress is the `StatusDot` and On the check badge: each has its own shape and tone, and none takes the accent.
+
+- A `Badge` is drawn only for the states 2.3 lists: Failed and Insufficient evidence as the result of a check or test run, and Needs attention for a connection. Passed, Not applicable and Not run are not badges. Reviewer disposition is text, not a `Token`.
+- Not applicable is a neutral result: it counts as neither passed nor failed, and totals that list passed and failed list it on its own.
+- A check with a single source shows that source by its own noun (repository, Google Workspace tenant) and the connector's health, without a coverage count; the count applies only to checks with more than one source.
+- Dispositions and lifecycle are never badges. The product does not judge an auditor's conclusion: only a conclusion that went well takes Done, and `Exception noted` and the other conclusions 2.1 lists are Plain. Revoked and retired are plain states, not failures.
+- Use one form per kind of state across the product (2.4); do not reuse a result mark for a lifecycle state. No palette colours: green is the success check only, and there are no orange, teal, blue or purple statuses.
+- 1440 and 360 px: the same form at both sizes; a status never truncates and wraps under the title on narrow rows.
+- States: while loading, reserve the status width with a `Skeleton`; unknown or denied facts read `Not available`, never a guessed state; a failed refresh keeps the last status with its load time.
+- Focus: statuses are text, not controls; a `StatusDot` tooltip is reachable from its labelled row, never the only place the meaning appears.
+- Reference: check result badges in `apps/web/src/evidence/`; the other families: none yet as written here, first built by IAN-124 (one badge set), IAN-58 (health) and IAN-62 (lifecycle).
+
+### 8. Time states and timestamps
+
+Use wherever a date governs work.
+
+- Components: `DueText`, `DateText`, `Icon`, `Text`.
+- States: Due soon · neutral, clock icon; Waiting since (work that waits on a person and has no deadline, such as an exception decision) · neutral, clock icon; Overdue · warning; Expired · warning; Stale (evidence older than its collection schedule) · warning; Period ended · neutral. The server computes the state against its clock and a documented setting; the web renders the result and never recomputes it.
+- Text pairs the state with the date: `Overdue · due 28 Nov 2026`, `Waiting since 3 Dec 2026`, `Expires 14 Jan 2027`. Do not use relative phrases alone.
+- Timestamps: one concise UTC form in body text and tables, `3 Dec 2026, 02:48 UTC` (`DateText` with a time), dates alone as `3 Dec 2026`. The element carries the full recorded ISO value in `dateTime`; never print seconds or microseconds, in body text, tables, detail views or evidence observations.
+- 1440 px: state and date share the governing-date column. 360 px: state and date wrap to their own line under the title.
+- States: a missing date reads `No due date` (or `No review date`), never blank; loading, denied and failure follow the host pattern.
+- Focus: statuses and dates are text, not controls; the visible text alone must carry the state and the date.
+- Reference: Overview ledger timestamps (`apps/web/src/WorkspaceOverview.tsx`); time states: none yet, first built by IAN-84.
+
+### 9. Member and record pickers
+
+Use to choose a person (owner, reviewer, assignee) or records (evidence, samples, controls) for another record.
+
+- Member picker: `Typeahead` with `hasEntriesOnFocus`, results showing display name, role and email; the chosen person shows as name with a clear control. Only eligible members are offered; ineligible ones appear disabled with the reason (`Already the operator`).
+- Record picker: a `Drawer` with `TextInput` search, `MultiSelector` filters, a `Table` with `CheckboxInput` per row, and a tray of selected items as removable `Token` chips (the only use of `Token`) with a count and limit (`3 of <limit> selected`). Row warnings come from the server (`Outside the audit period`) and show as warning text with icon in the row and in the tray before submit.
+- One primary button on the screen: `Add 3 records` in the drawer footer; per-row select buttons are not used.
+- The tray is in the drawer footer above the button, so it never covers the form. It is one line of tokens and, whenever they do not fit one line at any width, it collapses to its count (`12 of 50 selected`), which expands into the list. 1440 px: drawer about half the viewport. 360 px: full-width drawer.
+- States: skeleton rows; `No records match`; denied and failure inside the drawer; selections survive paging and filtering.
+- Focus: Space toggles a row; Escape closes the drawer and returns focus to the field that opened it; removing a tray item focuses the next item.
+- Reference: `apps/web/src/assignment-members/` (member choice); record picker: none yet, first built by IAN-112.
+
+### 10. Bulk actions
+
+Use when the same action applies to many rows: reassign, acknowledge reminders, revoke access, mark reviewed.
+
+- Components: `Table` selection, `TableSelectionToolbar`, `Button`, `MoreMenu`, `AlertDialog`, `Toast`, `Banner`.
+- Selecting rows shows the `TableSelectionToolbar` above the table with the count, actions and `Unselect all`; selection across server pages is explicit (`Select all <n> matching`).
+- A bulk action takes at most one page of rows (`BULK_SELECTION_MAX`). Select all and a Shift-click range select only as many rows as the limit leaves, the count says `<n> selected, the most at once`, and at the limit the other rows' checkboxes are disabled. The selection is kept by id across pages, searches and filters; only `Unselect all`, a finished action or a changed session empties it. `useBulkSelection` (`apps/web/src/ui/layout`) holds this; the Controls and Vulnerabilities registers use it.
+- Where a register can act on every row its filters match (the evidence register), selecting every selectable row of the page offers `Select all <n> matching` in the toolbar, and once taken it reads `Select only this page`. The action then sends the filters and `<n>`, not ids, and runs one page of rows per call until none remain: each call names how many rows it still expects, and the server reads the filters again in its transaction, refuses when it counts another number, and skips the rows it may not change. The dialog's button names `<n>`; while a run takes more than one call the dialog shows `<done> of <n>` in a `ProgressBar`, and a run that stops part of the way says how many rows changed and offers `Continue`.
+- Every bulk action confirms with the count and the consequence; destructive ones follow pattern 11. Results report per item: `<n> updated, <m> skipped` with a `Banner` listing skipped rows and reasons.
+- 1440 px: the toolbar replaces the filter row while rows are selected. 360 px: the toolbar sticks to the bottom of the viewport with the count and one action plus a `MoreMenu`.
+- States: actions are disabled with a busy label while running; rows the user cannot change are not selectable and say why; denied hides the action; a failed request changes nothing and keeps the selection.
+- Focus: the toolbar is reachable right after the table header; after the action, focus returns to the table and the result is announced.
+- Reference: none yet; first built by IAN-72.
+
+### 11. Confirmation and destructive actions
+
+Use for revoke, remove, retire, reject, delete and any action that cannot be undone, including Revoke engagement, Deactivate framework and Withdraw access.
+
+- Components: `MoreMenu`, `Section`, `AlertDialog`, `TextArea`, `Button`, `Toast`.
+- Destructive actions live in a `MoreMenu` or a separated `Danger zone` section at the end of the detail; never beside export, edit or other routine buttons. The menu item is the only place error red appears before the dialog.
+- The `AlertDialog` names the record and the consequence (`Revoke access to Synthetic November release audit? The reviewer loses access now. Recorded dispositions stay.`); the confirm button repeats the verb. Where a reason is recorded, the dialog holds the one reason field.
+- 1440 px: the `MoreMenu` sits before the header's primary, which is last in the row; 360 px: it stays on the title line beside the heading with a 44 px target, and the dialog fits the width.
+- States: the confirm button shows a busy label while running; denied removes the item from the menu; a failure keeps the dialog open with an error `Banner` and `Retry`.
+- Default focus is on `Cancel`; Escape cancels; after confirming, focus moves to the record heading and a `Toast` confirms.
+- Reference: the revoke `AlertDialog` in `apps/web/src/audit-engagements/EngagementDetailSheet.tsx` (its trigger must move into a `MoreMenu`); full pattern: none yet, first built by IAN-79.
+
+### 12. One-time secret display
+
+Use for tokens, invite links and signing secrets shown once.
+
+- Components: `Dialog` (`purpose` required), `Banner` (warning), `InputGroup`, `TextInput` (read-only, monospace), `IconButton` (copy), `CheckboxInput`, `Button`.
+- The dialog says the value is shown once, shows the full value without truncation, a copy control named `Copy <secret name>`, and `I stored this <secret name>` that enables `Done`. The value never enters a URL, log, toast or later view; afterwards only its name, creator, creation time and a non-secret hint remain.
+- 1440 px: centered `Dialog` sized to the value. 360 px: the value wraps; the copy control stays beside it.
+- Loading: the dialog opens only once the value exists; the opener shows a busy label meanwhile.
+- States: a failed creation shows the error and no partial value; denied for roles that cannot create secrets.
+- Focus: focus starts on the copy control; the dialog cannot be dismissed by Escape or scrim; `Done` returns focus to the opener.
+- Reference: none yet; first built by IAN-83.
+
+### 13. Export and handoff
+
+Use for downloads of evidence, handoff packages and restricted exports.
+
+- Components: `Button`, `Dialog`, `FormLayout`, `CheckboxList`, `CheckboxListItem`, `DateRangeInput`, `Banner`, `Spinner`, `Link`, `Code`, `IconButton`.
+- `Export` is a secondary button in the page header (primary only when export is the view's purpose). A `Dialog` states what is included (scope, period, record count), what is redacted or excluded, and offers only allowed options.
+- The export carries the auditor-decision wording of the page header rules; its header and file name never claim compliance. After creation show the file name, size, created time and digest (truncated with copy) and how to verify it offline.
+- Long exports show progress text and stay downloadable from the record when ready.
+- 1440 px: centered `Dialog`; 360 px: the dialog fills the width and the options stack. Loading: options show a `Skeleton` until the server returns what is allowed.
+- States: empty scope disables export with the reason; denied hides the action; failure keeps the dialog with an error `Banner` and `Retry`.
+- Focus: focus returns to the `Export` button after the dialog closes; the ready file's link receives focus.
+- Reference: `Download evidence` in the Evidence header; handoff package: none yet, first built by IAN-114.
+
+### 14. Framework requirement tree and gap view
+
+Use to show a framework's requirements, the controls mapped to them, and requirements with no control.
+
+- Components: `TreeList`, `SegmentedControl` (`All` / `No control` / `Mapped`), `TextInput`, `Text`, `Icon`, `Link`, `MetadataList`, `Table`, `Button`, `EmptyState`.
+- Each requirement node shows its reference (`CC6.1`), title and mapped-control count; requirements without a control show `No control` as warning text with icon; a mapped requirement shows its readiness (`Met`, `Met, due soon`, `Not met`, `Not applicable`) per pattern 7.
+- Under the facts strip, a `Readiness` region states the one rule it counts by and shows the framework's figure (`77% ready · 24 of 31 requirements met · 5 due soon`), how the other requirements stand (`7 not met · 2 not applicable, not counted`) and four parts as counts in a `MetadataList`, horizontal from 768 px and stacked below it: controls with current evidence, checks passing, policies in force, evidence documents collected. Each part links to the list of exactly what it is missing, which replaces the Requirements section until `Show requirements`; the open list's link is marked current. Below 768 px a list row keeps three layers: its title, one supporting line, then its status with the requirements it holds back. The `Requirements` section that follows holds its heading row, the search and filters, and the tree.
+- The mapped controls table adds each control's owner and its evidence today: freshness, then its pinned checks with a badge only on Failed and Insufficient evidence.
+
+| Region | 1440 px | 360 px |
+| --- | --- | --- |
+| Header | Framework name, one supporting line under it (what the pack is adapted from, its edition and licence, and a `Licence note` link that opens the full licence and source notes in an `InfoDrawer`), version, `Map control` primary | Same, action full width |
+| Filter row | `SegmentedControl` + search, one row | Stacked |
+| Tree | Left column, about two fifths | Full width |
+| Requirement detail | Right column: text, the levels the pack's source gives the requirement (a horizontal `MetadataList`, only when it gives any), mapped controls `Table`, cross-mapped requirements | Replaces the tree; `Back to requirements` |
+
+```text
+1440: [Header .................................... Map control]
+      [All | No control | Mapped]  [Search requirements      ]
+      [Tree: CC6 > CC6.1 (2) ...  ] [CC6.1 Logical access    ]
+      [      CC6.2  No control    ] [Mapped controls table   ]
+360:  [Header] [Filter] [Tree]  -> select -> [Back] [Detail]
+```
+
+- States: tree skeleton; a framework with no pack activated shows the activation step (pattern 3); shared denied and failure.
+- Focus: arrow keys move through the tree, Right and Left expand and collapse, Enter opens the detail; the selected requirement is in the URL; Back returns focus to its node.
+- Reference: `apps/web/src/framework-packs/` (header strip with the counts and the primary `Map control`, `Map control` also on the requirement being read, `Map` on each unmapped citation).
+
+### 15. Calendar-period evidence view
+
+Use to show whether recurring evidence exists for each interval of an operating period.
+
+- Components: `Table`, `Text`, `Icon`, `DateText`, `DateRangeInput`, `Selector` (interval source), `Link`, `Banner`.
+- Rows are controls or collection sources; columns are the intervals defined by each source's schedule (a documented setting). Each cell shows coverage text and icon per pattern 7 (`Covered`, `Not covered`, `Not assessed`) and links to the evidence for that interval. Intervals outside the audit period are not shown.
+
+| Region | 1440 px | 360 px |
+| --- | --- | --- |
+| Header | Period (`1 Jan–31 Dec 2026 UTC`), source selector | Period, selector below |
+| Grid | Sources by intervals; table owns horizontal overflow; first column sticky | One source at a time: list of intervals with coverage |
+| Cell detail | `Drawer` with evidence for the interval | Full-width `Drawer` |
+
+```text
+1440: Source          | Jan     | Feb         | Mar     | ...
+      GitHub approval | Covered | Not covered | Covered |
+360:  [Source: GitHub approval v]
+      Jan  Covered / Feb  Not covered / Mar  Covered
+```
+
+- States: skeleton grid; a period with no evidence names the first collection setup; shared denied and failure.
+- Focus: arrow keys move between cells; Enter opens the cell drawer; closing returns to the cell.
+- Reference: none yet; first built by IAN-94.
+
+### 16. Notification settings
+
+Use for email and webhook notifications about due, overdue and failed work, per workspace and per person.
+
+- Components: `Section`, `Heading`, `Table`, `Switch`, `Selector`, `FormLayout`, `Field`, `FieldStatus`, `TextInput`, `Button`, `Banner`, `Toast`.
+- Rows are events (`Evidence request overdue`, `Check failed`, `Access ends soon`); columns are channels (`Email`, `Webhook`) with a `Switch` each, labelled with event and channel. Webhook destinations are a separate section with `Send test` and their last delivery result as health text (pattern 7). Signing secrets follow pattern 12.
+
+| Region | 1440 px | 360 px |
+| --- | --- | --- |
+| Header | `Notifications`, `Save` primary | Same |
+| My notifications | Events by channels table | One event per row, switches stacked under it |
+| Workspace webhooks (operators) | Destination list, `Add destination` | Same, `Add destination` on the heading row, or under the title when it does not fit |
+
+```text
+1440: Event                     | Email [x] | Webhook [ ]
+      Evidence request overdue  |   on      |   off
+360:  Evidence request overdue
+        Email   [on]   Webhook [off]
+```
+
+- Until the settings can be written, the view is read-only: each channel with its health text (pattern 7), the reminder settings as a `MetadataList`, and the delivery log as a `Table`. It has no primary action.
+- States: skeleton rows; denied hides the workspace section for non-operators; a failed save keeps the switches as edited with an error `Banner`.
+- Focus: Space toggles; `Save` reports the result with a `Toast`; focus stays on `Save`.
+- Reference: none yet; first built by IAN-83.
+
+### 17. Activity log
+
+Use for the workspace activity, a record's Activity tab and sign-in and export trails.
+
+- Components: `Table`, `TextInput`, `MultiSelector` (actor, action, record type), `DateRangeInput`, `Pagination`, `Link`, `DateText`, `Text`, `Code`, `EmptyState`.
+- Each row: the action as a short label (`Signed in`) in the row's ink, over one muted line with the actor by name and the time, then the record as a link, and details behind a `Collapsible` when an event carries changed values. Newest first, server paged, filters in the URL.
+- 1440 px: two columns, Activity (the action over who did it and when) and Record. 360 px: the action, then who and when, then the record, stacked; details collapse.
+- Loading: skeleton rows in the same columns; paging keeps the filters.
+- States: empty names the filters in effect; denied for roles without activity access; failure keeps loaded pages.
+- Focus: filters precede the table; opening a record from the log and returning restores focus to the row.
+- Reference: `apps/web/src/activity/` (no filters); full pattern: none yet, first built by IAN-80.
+
+### 18. Connection page
+
+Use for one connector's own page once it is connected. Setup before that is pattern 3. A connector the server is not set up for shows `NotSetUp` (4.5).
+
+- Components: `PageHeader`, `Mark`, `ConnectorHealthText`, `MetadataList`, `Region`, `Table`, `CheckResultBadge`, `DateText`, `MoreMenu`, `Dialog`, `Banner`, `EmptyState`.
+- Header: the title carries the connector's `Mark` (`lg`), with its connection health beside the title; one description line (4.7); no primary; `Run again` as a secondary action (`Run now` before the first run); a `MoreMenu` with the links that leave the page (`Open Workspace settings`, `Manage connectors`) and `Disconnect` (pattern 11).
+- Facts: one horizontal `MetadataList` of at most five facts, in this order: what is connected, by the provider's own noun (organization, account, tenant, workspace, or a count of projects, subscriptions or domains); `Schedule`; `Latest run`; `Next run`; then at most one fact of the connector's own.
+- Schedule is a fact, not a section. While it is off, `Enable schedule` is a visible secondary action in the header. Once it is on, `Edit schedule` is a `MoreMenu` item that opens a `Dialog` with the interval field alone, and `Disable schedule` is a `MoreMenu` item.
+- Sections, each a `Region` whose own action sits at the end of its heading row:
+  - `Tests`: a `Table` with one row per test this connector runs: the test's title (a link to the test's peek), its latest result (`CheckResultBadge`) and when it was checked. Before the first run each row reads `Not run`.
+  - What the connector reads, where there are several (projects, subscriptions, repositories, domains, administrators), under the provider's noun in the plural: a `Table` with one row each, its own latest state, and a row `MoreMenu`. The section's action adds one (`Add domain`).
+  - `Access`, where the connection holds named permissions: each permission and whether the latest run held it.
+- One notice at most: a single `Banner` for the most pressing problem (disconnected, the last run failed, a permission is missing), under the header.
+- No `Card` and no frame inside a frame. 360 px: the facts stack, each table stacks as a register row, and the header's primary is full width under the title.
+- States: the page's `Skeleton`; a failed refresh keeps the last result with its load time and `Retry`; denied for roles that cannot open connections.
+- Reference: the Microsoft Entra ID connection (IAN-69) for the facts and the schedule; the whole pattern: none yet.

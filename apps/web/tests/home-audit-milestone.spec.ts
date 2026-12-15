@@ -1,0 +1,193 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { NextAuditMilestone, Overview, WorkspaceAccess } from "../src/api";
+import type { MyWork } from "../src/my-work/transport";
+
+const operator: WorkspaceAccess = {
+  workspaceId: "ws-northwind-01",
+  memberId: "priya-shah",
+  role: "operator",
+};
+
+const emptyGroup = { total: 0, items: [], nextCursor: null };
+
+const emptyMyWork: MyWork = {
+  access: operator,
+  asOf: "2026-12-09T09:00:00Z",
+  dueSoonDays: 7,
+  asked: ["control_review", "evidence_request"],
+  groups: {
+    overdue: emptyGroup,
+    dueToday: emptyGroup,
+    dueSoon: emptyGroup,
+    upcoming: emptyGroup,
+    waiting: emptyGroup,
+    noDate: emptyGroup,
+  },
+};
+
+function overviewFor(access: WorkspaceAccess, nextAuditMilestone?: NextAuditMilestone): Overview {
+  return {
+    access,
+    total: 0,
+    passed: 0,
+    failed: 0,
+    insufficientEvidence: 0,
+    repositoryCount: 0,
+    tenantCount: 0,
+    latestCheckedAt: null,
+    recentChecks: [],
+    ...(nextAuditMilestone ? { nextAuditMilestone } : {}),
+  };
+}
+
+async function routeHome(page: Page, access: WorkspaceAccess, nextAuditMilestone?: NextAuditMilestone) {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(access, nextAuditMilestone) }));
+  await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...emptyMyWork, access } }));
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill({ json: { access, events: [], nextBefore: null } }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
+  await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({
+    json: {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      configured: false,
+      repository: null,
+      scopeStatus: "not_configured",
+      lastVerifiedAt: null,
+      asOf: "2026-12-09T09:00:00Z",
+      coverage: null,
+      cadence: null,
+      freshness: "unknown",
+    },
+  }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
+    json: {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      configured: false,
+      requiresScopeRefresh: false,
+      schedule: null,
+      runs: [],
+      nextBefore: null,
+    },
+  }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({
+    json: { workspaceId: access.workspaceId, memberId: access.memberId, tasks: [], nextBefore: null },
+  }));
+}
+
+function homeHeader(page: Page) {
+  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Home", exact: true }) });
+}
+
+test("names the nearest open audit engagement milestone on Home", async ({ page }) => {
+  await routeHome(page, operator, {
+    engagementId: "eng-2026-soc2",
+    engagementTitle: "2026 SOC 2 Type 2",
+    kind: "period_ends",
+    date: "2027-01-01",
+  });
+  await page.goto("/");
+
+  const main = page.getByRole("main");
+  await expect(homeHeader(page)).toBeVisible();
+  await expect(main).toContainText("2026 SOC 2 Type 2");
+  await expect(main).toContainText("31 Dec 2026");
+  // Never print raw ISO dates, exclusive end dates, or raw workspace IDs in the Home milestone.
+  await expect(main).not.toContainText("2027-01-01");
+  await expect(main).not.toContainText("1 Jan 2027");
+  await expect(main).not.toContainText(operator.workspaceId);
+});
+
+test("formats a point-in-time audit milestone and updates when access end is nearest", async ({ page }) => {
+  let milestone: NextAuditMilestone = {
+    engagementId: "eng-type1",
+    engagementTitle: "SOC 2 Type 1 readiness",
+    kind: "as_of",
+    date: "2027-01-15",
+  };
+  await routeHome(page, operator);
+  await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(operator, milestone) }));
+
+  await page.goto("/");
+  const main = page.getByRole("main");
+  await expect(main).toContainText("SOC 2 Type 1 readiness");
+  await expect(main).toContainText("15 Jan 2027");
+  await expect(main).not.toContainText("2027-01-15");
+
+  milestone = {
+    engagementId: "eng-fieldwork",
+    engagementTitle: "Q1 ISO 27001 audit",
+    kind: "access_ends",
+    date: "2027-02-10",
+  };
+  await page.reload();
+  await expect(main).toContainText("Q1 ISO 27001 audit");
+  await expect(main).toContainText("10 Feb 2027");
+  await expect(main).not.toContainText("SOC 2 Type 1 readiness");
+});
+
+test("opens the engagement from the Next audit tile for a member who can open engagements, and only names it for one who cannot", async ({ page }) => {
+  const milestone: NextAuditMilestone = {
+    engagementId: "eng-2026-soc2",
+    engagementTitle: "2026 SOC 2 Type 2",
+    kind: "period_ends",
+    date: "2027-01-01",
+  };
+  await routeHome(page, operator, milestone);
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage.getByRole("link", { name: "Next audit: 2026 SOC 2 Type 2, Period ends 31 Dec 2026", exact: true }))
+    .toHaveAttribute("href", "/audits/engagements?engagement=eng-2026-soc2");
+  // A click anywhere on the tile opens the engagement.
+  await coverage.getByText("2026 SOC 2 Type 2", { exact: true }).click();
+  await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-2026-soc2$/);
+
+  // A control owner cannot open engagements: the tile still names the audit and its date, with no link.
+  const controlOwner: WorkspaceAccess = {
+    ...operator,
+    memberId: "sam-owner",
+    presets: ["control_owner"],
+    capabilities: [{ capability: "contribution", reach: "own_controls" }],
+  };
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await routeHome(page, controlOwner, milestone);
+  await page.goto("/");
+  const ownerCoverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(ownerCoverage).toContainText("2026 SOC 2 Type 2");
+  await expect(ownerCoverage).toContainText("31 Dec 2026");
+  await expect(ownerCoverage.getByRole("link", { name: /^Next audit:/ })).toHaveCount(0);
+});
+
+test("falls back cleanly with a quiet title-only header when no open audit engagement milestone is returned", async ({ page }) => {
+  await routeHome(page, operator);
+  await page.goto("/");
+
+  const header = homeHeader(page);
+  const main = page.getByRole("main");
+  await expect(header).toHaveText("Home");
+  await expect(main).not.toContainText(/next audit milestone/i);
+  await expect(main).not.toContainText(operator.workspaceId);
+  await expect(main).not.toContainText("undefined");
+});
+
+test("omits the audit milestone in the demo workspace even when the read carries one", async ({ page }) => {
+  const demoOperator: WorkspaceAccess = { ...operator, workspaceId: "demo" };
+  await routeHome(page, demoOperator, {
+    engagementId: "eng-demo",
+    engagementTitle: "Example SOC 2 Type 2",
+    kind: "period_ends",
+    date: "2026-12-31",
+  });
+  await page.goto("/");
+
+  const header = homeHeader(page);
+  const main = page.getByRole("main");
+  await expect(header).toHaveText("Home");
+  await expect(main).not.toContainText(/next audit milestone/i);
+  await expect(main).not.toContainText("Example SOC 2 Type 2");
+  await expect(main).not.toContainText("31 Dec 2026");
+});

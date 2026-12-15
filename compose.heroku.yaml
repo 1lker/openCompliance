@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_HEROKU_TOKEN_FILE: /run/secrets/heroku_api_token
+    secrets:
+      - heroku_api_token
+
+secrets:
+  heroku_api_token:
+    file: "${OPEN_COMPLIANCE_HEROKU_TOKEN_FILE:?Set the host path to the Heroku OAuth token}"

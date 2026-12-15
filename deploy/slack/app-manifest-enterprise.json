@@ -1,0 +1,28 @@
+{
+  "_metadata": {
+    "major_version": 1,
+    "minor_version": 1
+  },
+  "display_information": {
+    "name": "Open Compliance",
+    "description": "Reads the member list of this Enterprise organization, with each member's two-factor and SSO state, for security tests. It cannot post, change or delete anything.",
+    "background_color": "#1f2933"
+  },
+  "oauth_config": {
+    "redirect_urls": [
+      "https://compliance.example.com/api/connectors/slack/callback"
+    ],
+    "scopes": {
+      "user": [
+        "users:read",
+        "users:read.email",
+        "admin.users:read"
+      ]
+    }
+  },
+  "settings": {
+    "org_deploy_enabled": true,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

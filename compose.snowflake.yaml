@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE: /run/secrets/snowflake_private_key
+    secrets:
+      - snowflake_private_key
+
+secrets:
+  snowflake_private_key:
+    file: "${OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE:?Set the host path to the Snowflake RSA private key PEM file}"

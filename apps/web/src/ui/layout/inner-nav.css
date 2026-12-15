@@ -1,0 +1,224 @@
+/*
+ * Shared styles for area tabs, the tabs row, the cross-area arrival back link,
+ * and portal-safe origin tagging.
+ * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
+ */
+
+.oc-origin-scope {
+  display: contents;
+}
+
+.oc-arrival-back {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.oc-area-nav {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.oc-area-nav-divider {
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.oc-area-nav-list {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  column-gap: var(--spacing-0-5);
+  margin: 0;
+  margin-inline-start: calc(-1 * var(--spacing-3));
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.oc-area-nav-item {
+  display: flex;
+  flex: none;
+}
+
+/*
+ * Every tab sits in primary ink at one weight; the current one differs by a thin ink underline
+ * alone. The row scrolls sideways inside itself instead of wrapping.
+ */
+.oc-area-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  column-gap: var(--spacing-1);
+  min-block-size: var(--size-element-sm);
+  padding-block: var(--spacing-1);
+  padding-inline: var(--spacing-3);
+  border-radius: var(--radius-element);
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-leading);
+  font-weight: var(--font-weight-normal);
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-area-nav-link:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-area-nav-link:active {
+  background-color: var(--color-overlay-pressed);
+}
+
+.oc-area-nav-link:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
+}
+
+.oc-area-nav-link[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--spacing-3);
+  inset-block-end: 0;
+  block-size: var(--spacing-0-5);
+  border-radius: var(--radius-full);
+  background-color: var(--color-text-primary);
+}
+
+/* Forced colors drop the underline's fill, so the border draws it in the system text colour. */
+@media (forced-colors: active) {
+  .oc-area-nav-link[aria-current="page"]::after {
+    box-sizing: border-box;
+    border-block-end: var(--spacing-0-5) solid CanvasText;
+  }
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .oc-area-nav-link {
+    min-block-size: var(--spacing-11);
+  }
+}
+
+/*
+ * ViewTabs: the tabs and the list's quiet filters on one row (tabs.md, toolbar.md). The end slot takes the rest of
+ * the row and starts its controls at its right end. When every tab and the filters cannot share the row, the filters
+ * move to the line under the tabs, as below 640 px, so no tab is cut off; tabs wider than the row alone scroll
+ * sideways inside it.
+ */
+.oc-view-tabs {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-view-tabs > .oc-area-nav {
+  inline-size: auto;
+  flex: 0 1 auto;
+}
+
+/* A zero basis: the end slot's width never follows its content, so a filter bar that folds filters by its own width
+ * settles instead of folding and unfolding in turn. Its floor is what can never fold: the filter bar's search, count
+ * and "Filters" button (set by the bar), or plain content on one line, so the end slot moves under the tabs instead
+ * of running over them or breaking its own line. */
+.oc-view-tabs-end {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  min-inline-size: max-content;
+}
+
+/* The floor is never wider than the row: with large text the search and count alone can be wider than a narrow row, and
+ * the slot then takes the whole line under the tabs and wraps its controls instead of running past the row. */
+.oc-view-tabs-end:has(.oc-filter-bar) {
+  min-inline-size: min(100%, var(--oc-view-tabs-end-min, var(--spacing-0)));
+}
+
+.oc-view-tabs:not([data-has-tabs="true"]) .oc-view-tabs-end {
+  justify-content: flex-start;
+  min-inline-size: 0;
+}
+
+.oc-view-tabs-end > .oc-filter-bar {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.oc-view-tabs[data-has-tabs="true"] .oc-view-tabs-end .oc-filter-bar-controls {
+  justify-content: flex-end;
+}
+
+/*
+ * An end slot that moved under the tabs (ViewTabs sets data-end-wrapped) starts at the left edge, as the filter row of a
+ * list with no tabs does: its search and filters first, its count and sort at the right end. Beside the tabs it stays
+ * at the right end, as above.
+ */
+@media (width >= 40rem) {
+  .oc-view-tabs[data-end-wrapped="true"] .oc-view-tabs-end {
+    justify-content: flex-start;
+  }
+
+  .oc-view-tabs[data-has-tabs="true"][data-end-wrapped="true"] .oc-view-tabs-end .oc-filter-bar-controls {
+    justify-content: flex-start;
+  }
+}
+
+/* One column line, so the tabs and the end slot are exactly as wide as the row: a wrapping column grows its line to
+ * the widest control, which with large text ran the search past the screen's edge. */
+@media (width < 40rem) {
+  .oc-view-tabs {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--spacing-2);
+  }
+
+  .oc-view-tabs > .oc-area-nav {
+    inline-size: 100%;
+  }
+
+  .oc-view-tabs-end,
+  .oc-view-tabs-end:has(.oc-filter-bar) {
+    justify-content: flex-start;
+    min-inline-size: 0;
+  }
+}
+
+/*
+ * Below 640 px a tabs row's quiet filters stay side by side on one line under the tabs (wrapping only when they do
+ * not fit), as on the wide row, instead of one full-width control per line. A filter bar that already folds its
+ * filters into a "Filters" disclosure keeps its own layout.
+ */
+@media (width < 40rem) {
+  .oc-view-tabs[data-has-tabs="true"] .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)),
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--spacing-1) var(--spacing-4);
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > *,
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) .oc-filter-bar-item > * {
+    inline-size: auto;
+  }
+
+  /* A control wider than the line (the search, with large text) narrows to the line instead of running past it. */
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > * {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) .oc-filter-ghost-control {
+    width: auto;
+    inline-size: auto;
+  }
+
+  .oc-view-tabs-end > .oc-filter-bar > .oc-filter-bar-controls:not(:has(.oc-filter-bar)) > :not(:first-child) .oc-filter-ghost-control {
+    margin-inline-start: 0;
+  }
+}

@@ -1,0 +1,327 @@
+//! Synthetic role content for the approval example, created through the
+//! product's own API routes so every invariant and activity event applies.
+
+use std::{error::Error, io, path::Path};
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, header},
+};
+use serde_json::{Value, json};
+use sqlx::PgConnection;
+use tower::ServiceExt;
+
+use super::{WORKSPACE, program, program_content as text, roster};
+use crate::{AppState, access, limits};
+
+/// The bundled approval snapshots were merged in January 2026.
+const PERIOD_FROM: &str = "2026-01-01";
+const PERIOD_UNTIL: &str = "2026-02-01";
+/// The synthetic audit team keeps access for as long as the example runs: the last date the
+/// schema allows.
+const ACCESS_ENDS_ON: &str = "9999-12-31";
+/// Upper bound for one seeding response body.
+pub(super) const RESPONSE_LIMIT: usize = limits::BODY_LIMIT_3M;
+
+pub(super) struct Actor {
+    pub(super) member_id: &'static str,
+    cookie: String,
+    origin: String,
+}
+
+/// What the example still lacks. Each part has its own completion marker: the participant's
+/// acknowledgement assignment, the program's evidence request and the document's pin.
+#[derive(Clone, Copy)]
+pub(super) struct Pending {
+    pub(super) roles: bool,
+    pub(super) program: bool,
+    pub(super) document: bool,
+}
+
+impl Pending {
+    async fn read(state: &AppState) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            roles: !seeded(state).await?,
+            program: !program::seeded(&state.pool).await?,
+            document: state.evidence_store.is_some()
+                && !program::document_seeded(&state.pool).await?,
+        })
+    }
+
+    fn is_empty(self) -> bool {
+        !(self.roles || self.program || self.document)
+    }
+}
+
+/// Seeds the engagement, finding and policy each example role starts with, then the
+/// example's compliance program and, when private document storage is available, its
+/// document. Safe to repeat: every write carries a fixed request ID, a part that is complete is
+/// not run again, and the program takes what the workspace already holds as done.
+pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
+    run(state, Pending::read(state).await?).await
+}
+
+pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dyn Error>> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let operator = open(state, roster::OPERATOR).await?;
+    let reviewer = open(state, roster::REVIEWER).await?;
+    let tester = open(state, roster::TESTER).await?;
+    let app = crate::app(state.clone(), Path::new(""));
+    let result = async {
+        if pending.roles {
+            seed_with(&app, state, &operator, &reviewer).await?;
+        }
+        if pending.program {
+            program::seed(&app, state, &operator, &reviewer, &tester).await?;
+        }
+        if pending.document {
+            program::seed_document(&app, state, &operator).await?;
+        }
+        Ok::<(), Box<dyn Error>>(())
+    }
+    .await;
+    let mut connection = state.pool.acquire().await?;
+    for actor in [&operator, &reviewer, &tester] {
+        close(&mut connection, &state.access, &actor.cookie).await?;
+    }
+    result
+}
+
+async fn seeded(state: &AppState) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM policy_acknowledgement_assignments
+                        WHERE workspace_id = $1 AND recipient_member_id = $2)",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::PARTICIPANT)
+    .fetch_one(&state.pool)
+    .await
+}
+
+async fn seed_with(
+    app: &Router,
+    state: &AppState,
+    operator: &Actor,
+    reviewer: &Actor,
+) -> Result<(), Box<dyn Error>> {
+    let selections = check_selections(app, state, operator).await?;
+    let engagement = send(
+        app,
+        operator,
+        "/api/audit-engagements",
+        json!({
+            "workspaceId": WORKSPACE, "memberId": operator.member_id,
+            "requestId": text::ENGAGEMENT_REQUEST,
+            "title": "Example change approval review (synthetic)",
+            "reviewerMemberId": roster::REVIEWER,
+            "periodFrom": PERIOD_FROM, "periodUntil": PERIOD_UNTIL,
+            "accessStartsOn": PERIOD_FROM, "accessEndsOn": ACCESS_ENDS_ON,
+            "selections": selections,
+        }),
+    )
+    .await?;
+    let engagement_id = string(&engagement, "id")?;
+    send(
+        app,
+        operator,
+        &format!("/api/audit-engagements/{engagement_id}/release"),
+        json!({"workspaceId": WORKSPACE, "memberId": operator.member_id}),
+    )
+    .await?;
+    let follow_up_selection = selections
+        .first()
+        .cloned()
+        .ok_or_else(|| io::Error::other("the approval example has no checks to select"))?;
+    send(
+        app,
+        reviewer,
+        &format!("/api/audit-engagements/{engagement_id}/feedback"),
+        json!({
+            "workspaceId": WORKSPACE, "memberId": reviewer.member_id,
+            "requestId": text::FOLLOW_UP_REQUEST, "action": "follow_up",
+            "selection": follow_up_selection,
+            "prompt": "Synthetic question: please confirm who approved the final commit.",
+        }),
+    )
+    .await?;
+
+    send(
+        app,
+        operator,
+        "/api/external-findings",
+        json!({
+            "workspaceId": WORKSPACE, "memberId": operator.member_id,
+            "requestId": text::FINDING_REQUEST,
+            "title": "Example penetration test finding (synthetic)",
+            "scope": "Synthetic scope: the example change approval service.",
+            "testerMemberId": roster::TESTER,
+            "remediationOwnerMemberId": roster::OPERATOR,
+        }),
+    )
+    .await?;
+
+    let policy_body = |request: &str| json!({"workspaceId": WORKSPACE, "memberId": operator.member_id, "requestId": request});
+    let mut creation = policy_body("example-policy");
+    creation["title"] = json!("Example change approval policy (synthetic)");
+    creation["content"] = json!(
+        "Every production change needs an independent approval of its final commit.\nThis policy is synthetic example content."
+    );
+    let policy = send(app, operator, "/api/program/policies", creation).await?;
+    let policy_id = string(&policy["revision"], "policyId")?;
+    let revision = format!("/api/program/policies/{policy_id}/revisions/1");
+    let mut review = policy_body("example-policy-review");
+    review["decision"] = json!("approved");
+    review["reason"] = json!("Synthetic approval for the example workspace.");
+    review["singleOperator"] = json!(true);
+    send(app, operator, &format!("{revision}/review"), review).await?;
+    send(
+        app,
+        operator,
+        &format!("{revision}/publish"),
+        policy_body("example-policy-publication"),
+    )
+    .await?;
+    let mut assignment = policy_body("example-policy-acknowledgement");
+    assignment["recipientMemberId"] = json!(roster::PARTICIPANT);
+    send(
+        app,
+        operator,
+        &format!("{revision}/acknowledgements"),
+        assignment,
+    )
+    .await?;
+    Ok(())
+}
+
+async fn check_selections(
+    app: &Router,
+    state: &AppState,
+    operator: &Actor,
+) -> Result<Vec<Value>, Box<dyn Error>> {
+    let checks = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM checks WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(WORKSPACE)
+    .fetch_all(&state.pool)
+    .await?;
+    let mut selections = Vec::with_capacity(checks.len());
+    for check in checks {
+        let review = request(
+            app,
+            operator,
+            Method::GET,
+            &format!("/api/checks/{check}/review"),
+            None,
+        )
+        .await?;
+        selections.push(json!({
+            "kind": "check", "checkId": check,
+            "evidenceRevisionDigest": string(&review, "evidenceRevisionDigest")?,
+        }));
+    }
+    Ok(selections)
+}
+
+async fn open(state: &AppState, member_id: &'static str) -> Result<Actor, Box<dyn Error>> {
+    let mut connection = state.pool.acquire().await?;
+    let token = access::open_preview_session(&mut connection, WORKSPACE, member_id)
+        .await?
+        .ok_or_else(|| io::Error::other("the example roster is incomplete"))?;
+    let cookie = state.access.cookie(&token, access::SESSION_MAX_AGE_SECONDS)[0]
+        .1
+        .to_str()?
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    Ok(Actor {
+        member_id,
+        cookie,
+        origin: state.access.origin().to_owned(),
+    })
+}
+
+async fn close(
+    connection: &mut PgConnection,
+    policy: &access::AccessPolicy,
+    cookie: &str,
+) -> Result<(), Box<dyn Error>> {
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(header::COOKIE, cookie.parse()?);
+    if let Some(digest) = policy.session_digest(&headers) {
+        sqlx::query("DELETE FROM sessions WHERE digest = $1")
+            .bind(digest.as_slice())
+            .execute(connection)
+            .await?;
+    }
+    Ok(())
+}
+
+pub(super) async fn send(
+    app: &Router,
+    actor: &Actor,
+    path: &str,
+    body: Value,
+) -> Result<Value, Box<dyn Error>> {
+    request(app, actor, Method::POST, path, Some(body)).await
+}
+
+pub(super) async fn request(
+    app: &Router,
+    actor: &Actor,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Value, Box<dyn Error>> {
+    let body = body.map(|value| ("application/json", value.to_string().into_bytes()));
+    call(app, actor, method, path, body).await
+}
+
+/// Posts raw file bytes with their media type, as a document upload does.
+pub(super) async fn upload(
+    app: &Router,
+    actor: &Actor,
+    path: &str,
+    content_type: &str,
+    bytes: Vec<u8>,
+) -> Result<Value, Box<dyn Error>> {
+    call(app, actor, Method::POST, path, Some((content_type, bytes))).await
+}
+
+async fn call(
+    app: &Router,
+    actor: &Actor,
+    method: Method,
+    path: &str,
+    body: Option<(&str, Vec<u8>)>,
+) -> Result<Value, Box<dyn Error>> {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::COOKIE, &actor.cookie);
+    if let Some((content_type, _)) = &body {
+        builder = builder
+            .header(header::ORIGIN, &actor.origin)
+            .header(header::CONTENT_TYPE, *content_type);
+    }
+    let request = builder.body(body.map_or_else(Body::empty, |(_, bytes)| Body::from(bytes)))?;
+    let response = app.clone().oneshot(request).await?;
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), RESPONSE_LIMIT).await?;
+    if !status.is_success() {
+        return Err(io::Error::other(format!(
+            "seeding the approval example failed at {path} with status {status}"
+        ))
+        .into());
+    }
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+pub(super) fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, io::Error> {
+    value[key]
+        .as_str()
+        .ok_or_else(|| io::Error::other(format!("seeding response is missing {key}")))
+}

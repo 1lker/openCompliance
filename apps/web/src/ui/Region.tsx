@@ -1,0 +1,124 @@
+import { HStack } from "@astryxdesign/core/HStack";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useId, type ReactNode } from "react";
+import { Actions } from "./layout/Actions";
+import { Mark } from "./marks/Mark";
+import type { MarkRef } from "./marks/manifest";
+import "./ui.css";
+
+/**
+ * A headed region of a page (LAYOUT-SPEC §1 and §3, DESIGN 4.1 and 4.2, decision D6 of 12 Dec 2026):
+ * - Title: claude.ai's section heading, 15 / 20 at weight 520 (`cds:font-size-heading`). Astryx has no 15 px step, so the
+ *   title is the `label` step (14 / 20 / medium), the quiet form D6 names. The element is still an `h2` (or `h3` for a
+ *   region inside a region); only the size and weight differ from Astryx's `Heading` levels (20 / 28 semibold).
+ * - Heading row → content: `gap={3}` (claude.ai 8 to 12)
+ * - Title → description: `gap={1}` ([T:settings:143], [spacing] Rhythm)
+ * - Heading row: single stable DOM structure inside `.oc-region-title-row` ([T:work-item-detail:349])
+ *   with `.oc-region-heading` (title/meta + optional description) and `.oc-region-tools` (actions + menu).
+ * - Controls in `.oc-region-tools`: the page header's height (decision D1), 28 at a fine pointer from 640 px.
+ * - Description: `<Text color="secondary">` at body size (LAYOUT-SPEC §4)
+ * - Absorbs `ActionRegion`: a wrapping flexbox at every width, so whatever `actions` holds (one button, several, a
+ *   SegmentedControl) sits at the end of the title's row when it fits and takes its own line under the title when it
+ *   does not, without remounting or dropping focus/open menus. Below `40rem` (640 px) the count goes under the title
+ *   and a description keeps its own line last.
+ */
+export function Region({
+  title,
+  mark,
+  headingId,
+  level = 2,
+  meta,
+  description,
+  actions,
+  menu,
+  selection,
+  isFocusTarget = false,
+  "aria-busy": ariaBusy,
+  children,
+}: {
+  title: string;
+  /** The framework or connector the region is about: its mark is drawn before the title, at the title's step. */
+  mark?: MarkRef;
+  /** A region that other views link to by fragment keeps a stable heading ID. */
+  headingId?: string;
+  /** 3 only for a region inside another region. */
+  level?: 2 | 3;
+  meta?: ReactNode;
+  description?: ReactNode;
+  /** Region-level secondary buttons or links. */
+  actions?: ReactNode;
+  /** Overflow MoreMenu that stays at the end of the heading row at every width. */
+  menu?: ReactNode;
+  /**
+   * The select-all `CheckboxInput` of a region whose rows carry a selection slot (`ListRow selection`): drawn before
+   * the title in a slot of the same width, so the heading checkbox sits over the row checkboxes and the title over the
+   * row titles.
+   */
+  selection?: ReactNode;
+  /** Script moves focus to the title to announce the region; the title is never in the Tab order. */
+  isFocusTarget?: boolean;
+  /** Explicit busy state forwarded onto the region section when a region reports loading state. */
+  "aria-busy"?: boolean;
+  children?: ReactNode;
+}) {
+  const generatedId = useId();
+  const id = headingId ?? generatedId;
+  const heading = (
+    <Text
+      as={level === 2 ? "h2" : "h3"}
+      type="label"
+      display="block"
+      id={id}
+      tabIndex={isFocusTarget ? -1 : undefined}
+    >
+      {title}
+    </Text>
+  );
+  const markedHeading = mark ? <Mark {...mark} size="md">{heading}</Mark> : heading;
+  const descriptionNode = description ? <Text color="secondary">{description}</Text> : null;
+  const metaNode = meta ? (
+    <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>
+  ) : null;
+  const titleGroup = metaNode ? (
+    <HStack gap={2} vAlign="center" wrap="wrap" className="oc-region-title-group">
+      {markedHeading}
+      {metaNode}
+    </HStack>
+  ) : markedHeading;
+
+  return (
+    <VStack as="section" gap={3} aria-labelledby={id} aria-busy={ariaBusy} className="oc-region">
+      <div className="oc-region-header">
+        <div className="oc-region-title-row">
+          <div className="oc-region-heading">
+            <div className="oc-region-title" data-has-selection={selection !== undefined ? "true" : undefined}>
+              {selection !== undefined && <span className="oc-region-select">{selection}</span>}
+              {titleGroup}
+            </div>
+            {descriptionNode && (
+              <div className="oc-region-description">{descriptionNode}</div>
+            )}
+          </div>
+          {(actions || menu) && (
+            <div className="oc-region-tools">
+              {actions && (
+                <div className="oc-region-actions">
+                  <Actions align="start">
+                    {actions}
+                  </Actions>
+                </div>
+              )}
+              {menu && (
+                <div className="oc-region-menu">{menu}</div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      {children !== undefined && children !== null && children !== false && (
+        <VStack gap={4}>{children}</VStack>
+      )}
+    </VStack>
+  );
+}

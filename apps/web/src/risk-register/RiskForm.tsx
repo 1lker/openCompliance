@@ -1,0 +1,289 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
+import { Heading } from "@astryxdesign/core/Heading";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Selector } from "@astryxdesign/core/Selector";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useEffect, useRef, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } from "../ui/feedback";
+import { ContentStack } from "../ui/layout";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PersonPicker } from "../ui/pickers/PersonPicker";
+import RiskScopePicker from "./RiskScopePicker";
+import {
+  ANNEX_A_CODES, normalizeRisk, riskLevels, treatmentStrategies,
+  type Risk, type RiskDefinition, type RiskField, type RiskScopeSelection,
+} from "./transport";
+
+const levels = Object.entries(riskLevels).map(([value, label]) => ({ value, label }));
+const strategies = Object.entries(treatmentStrategies).map(([value, label]) => ({ value, label }));
+const annexAOptions = ANNEX_A_CODES.map((code) => ({ value: code, label: code }));
+
+function sameScopeIds(left: readonly RiskScopeSelection[], right: readonly RiskScopeSelection[]): boolean {
+  if (left.length !== right.length) return false;
+  const rightIds = new Set(right.map(({ id }) => id));
+  return left.every(({ id }) => rightIds.has(id));
+}
+
+function sameCodeSet(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const rightSet = new Set(right);
+  return left.every((code) => rightSet.has(code));
+}
+
+export default function RiskForm({
+  access, initial, busy, conflict, error, onOwnerAccessError, onScopeAccessError, save, reload, cancel,
+}: {
+  access: WorkspaceAccess;
+  initial?: Risk;
+  busy: boolean;
+  conflict: boolean;
+  error: string;
+  onOwnerAccessError: (failure?: ApiError) => void;
+  onScopeAccessError: (failure: unknown) => void;
+  save: (definition: RiskDefinition) => void;
+  reload: () => void;
+  cancel: () => void;
+}) {
+  const defaultOwnerId = initial ? (initial.ownerActive ? initial.ownerMemberId : "") : access.memberId;
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [riskStatement, setRiskStatement] = useState(initial?.riskStatement ?? "");
+  const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
+  const [owners, setOwners] = useState<ReadonlySet<string>>(() => new Set());
+  const [scopeEntries, setScopeEntries] = useState<RiskScopeSelection[]>(initial?.scopeEntries ?? []);
+  const [likelihood, setLikelihood] = useState<string | null>(initial?.likelihood ?? null);
+  const [impact, setImpact] = useState<string | null>(initial?.impact ?? null);
+  const [residualLikelihood, setResidualLikelihood] = useState<string | null>(initial?.residualLikelihood ?? null);
+  const [residualImpact, setResidualImpact] = useState<string | null>(initial?.residualImpact ?? null);
+  const [annexACodes, setAnnexACodes] = useState<string[]>(initial?.annexACodes ?? []);
+  const [strategy, setStrategy] = useState<string | null>(initial?.treatment?.strategy ?? null);
+  const [rationale, setRationale] = useState(initial?.treatment?.rationale ?? "");
+  const [problems, setProblems] = useState<FieldProblems<RiskField>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const previousStrategy = useRef(strategy);
+  const serverError = useServerError(error, problems);
+  const locked = busy || conflict;
+
+  useEffect(() => {
+    const wasUnset = previousStrategy.current === null;
+    previousStrategy.current = strategy;
+    if (!wasUnset || strategy === null) return;
+    const frame = window.requestAnimationFrame(() => {
+      const rationaleField = formRef.current?.querySelector<HTMLElement>(
+        '[aria-labelledby="risk-treatment-heading"] textarea',
+      );
+      rationaleField?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [strategy]);
+
+  function clearProblem(field: RiskField) {
+    setProblems((current) => clearFieldProblem(current, field));
+  }
+
+  function submit() {
+    if (locked) return;
+    const keptDefaultOwner = initial
+      ? initial.ownerActive && initial.ownerMemberId === ownerMemberId
+      : ownerMemberId === access.memberId;
+    const input = normalizeRisk({
+      title,
+      riskStatement,
+      ownerMemberId: keptDefaultOwner || owners.has(ownerMemberId) ? ownerMemberId : "",
+      scopeEntryIds: scopeEntries.map(({ id }) => id),
+      likelihood,
+      impact,
+      residualLikelihood,
+      residualImpact,
+      strategy,
+      rationale,
+      annexACodes,
+    });
+    if ("errors" in input) {
+      setProblems(input.errors);
+      return;
+    }
+    setProblems({});
+    serverError.submitted();
+    save(input.value);
+  }
+
+  const isDirty = title !== (initial?.title ?? "")
+    || riskStatement !== (initial?.riskStatement ?? "")
+    || ownerMemberId !== defaultOwnerId
+    || !sameScopeIds(scopeEntries, initial?.scopeEntries ?? [])
+    || likelihood !== (initial?.likelihood ?? null)
+    || impact !== (initial?.impact ?? null)
+    || residualLikelihood !== (initial?.residualLikelihood ?? null)
+    || residualImpact !== (initial?.residualImpact ?? null)
+    || !sameCodeSet(annexACodes, initial?.annexACodes ?? [])
+    || strategy !== (initial?.treatment?.strategy ?? null)
+    || rationale !== (initial?.treatment?.rationale ?? "");
+
+  return (
+    <FormDrawer
+      title={initial ? "Reassess risk" : "Add risk"}
+      subtitle={initial ? `Saves revision ${initial.revision + 1}` : undefined}
+      size="wide"
+      submitLabel="Save risk"
+      isSubmitting={busy && !conflict}
+      disabledReason={conflict ? "Load the latest revision to save the risk." : undefined}
+      isDirty={isDirty}
+      error={conflict ? "" : serverError.shown}
+      onFormChange={serverError.edited}
+      formRef={formRef}
+      onSubmit={submit}
+      onClose={cancel}
+    >
+      {conflict && (
+        <Banner status="warning" role="alert" title="The risk revision changed."
+          description={error || "Load the latest revision before reassessing this risk."}
+          endContent={<Button type="button" label="Load latest revision" variant="secondary" isLoading={busy} onClick={reload} />} />
+      )}
+      <TextInput
+        label="Title"
+        value={title}
+        onChange={(value) => { setTitle(value); clearProblem("title"); }}
+        onBlur={() => {
+          if (title !== "" && title.trim() === "") {
+            setProblems((current) => current.title ? current : { ...current, title: `Enter a title of up to ${TITLE_MAX} characters.` });
+          }
+        }}
+        isDisabled={locked}
+        status={fieldStatus(problems, "title")}
+      />
+      <TextArea
+        label="Risk statement"
+        value={riskStatement}
+        onChange={(value) => { setRiskStatement(value); clearProblem("riskStatement"); }}
+        onBlur={() => {
+          if (riskStatement !== "" && riskStatement.trim() === "") {
+            setProblems((current) => current.riskStatement ? current : {
+              ...current,
+              riskStatement: `Enter a risk statement of up to ${TEXT_MAX.toLocaleString("en")} characters.`,
+            });
+          }
+        }}
+        rows={3}
+        isDisabled={locked}
+        status={fieldStatus(problems, "riskStatement")}
+      />
+      <PersonPicker
+        access={access}
+        role="operator"
+        label="Risk owner"
+        value={ownerMemberId}
+        onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
+        onReturnedIdsChange={setOwners}
+        onAuthFailure={onOwnerAccessError}
+        isDisabled={locked}
+        knownPeople={initial?.owner ? [initial.owner] : undefined}
+        status={fieldStatus(problems, "owner")}
+      />
+      <RiskScopePicker
+        access={access}
+        selected={scopeEntries}
+        onChange={(entries) => { setScopeEntries(entries); clearProblem("scope"); }}
+        onAccessError={onScopeAccessError}
+        disabled={locked}
+      />
+      {problems.scope && <FieldStatus type="error" variant="detached" message={problems.scope} />}
+      <ContentStack as="section" aria-labelledby="risk-assessment-heading">
+        <Heading id="risk-assessment-heading" level={3} accessibilityLevel={2}>Assessment</Heading>
+        <Selector
+          label="Likelihood"
+          options={levels}
+          value={likelihood}
+          onChange={(value) => { setLikelihood(value); clearProblem("likelihood"); }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problems, "likelihood")}
+        />
+        <Selector
+          label="Impact"
+          options={levels}
+          value={impact}
+          onChange={(value) => { setImpact(value); clearProblem("impact"); }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problems, "impact")}
+        />
+        <Selector
+          label="Residual likelihood"
+          description="Qualitative likelihood after planned treatment controls take effect."
+          placeholder="Not set"
+          options={levels}
+          value={residualLikelihood}
+          onChange={(value) => { setResidualLikelihood(value); clearProblem("residualLikelihood"); }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problems, "residualLikelihood")}
+        />
+        <Selector
+          label="Residual impact"
+          description="Qualitative impact after planned treatment controls take effect."
+          placeholder="Not set"
+          options={levels}
+          value={residualImpact}
+          onChange={(value) => { setResidualImpact(value); clearProblem("residualImpact"); }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problems, "residualImpact")}
+        />
+        <MultiSelector
+          label="ISO 27001 Annex A codes"
+          description="ISO/IEC 27001:2022 Annex A control identifiers (A.5.1–A.8.34)."
+          placeholder="Choose Annex A codes"
+          options={annexAOptions}
+          value={annexACodes}
+          onChange={(codes) => { setAnnexACodes(codes); clearProblem("annexACodes"); }}
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problems, "annexACodes")}
+        />
+      </ContentStack>
+      <ContentStack as="section" aria-labelledby="risk-treatment-heading">
+        <Heading id="risk-treatment-heading" level={3} accessibilityLevel={2}>Treatment plan</Heading>
+        <Selector
+          label="Treatment strategy"
+          options={strategies}
+          value={strategy}
+          onChange={(value) => {
+            setStrategy(value);
+            if (value === null) setRationale("");
+            clearProblem("rationale");
+          }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+        />
+        {strategy !== null && (
+          <TextArea
+            label="Treatment rationale"
+            value={rationale}
+            onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
+            onBlur={() => {
+              if (rationale !== "" && rationale.trim() === "") {
+                setProblems((current) => current.rationale ? current : {
+                  ...current,
+                  rationale: `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters for the selected treatment.`,
+                });
+              }
+            }}
+            rows={3}
+            isDisabled={locked}
+            status={fieldStatus(problems, "rationale")}
+          />
+        )}
+      </ContentStack>
+    </FormDrawer>
+  );
+}

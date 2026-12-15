@@ -1,0 +1,1081 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Pagination } from "@astryxdesign/core/Pagination";
+import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { invalidateControlData } from "../controls/useControlRegister";
+import { isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import {
+  ContentStack,
+  EmptyState,
+  InlineFacts,
+  Page,
+  PageFailure,
+  Region,
+  SelectionToolbarFrame,
+  SelectionToolbarSlot,
+} from "../ui/layout";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import { workspaceHref } from "../routes/paths";
+import { views } from "../workspace-nav";
+import { meets } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
+import BulkDueDateDialog from "./BulkDueDateDialog";
+import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
+import { myWorkKeys } from "./queries";
+import {
+  allWorkKinds,
+  bulkAssignWorkOwner,
+  bulkMoveWorkDueDate,
+  bulkWorkItemKey,
+  groupRecords,
+  isBulkSelectable,
+  MyWorkScopeError,
+  workGroupKeys,
+  workItemKey,
+  workRecordTotal,
+  type BulkWorkSkipReason,
+  type MyWork as MyWorkData,
+  type WorkGroupKey,
+  type WorkItem,
+  type WorkKind,
+  type WorkScope,
+  type WorkState,
+} from "./transport";
+import { useMyWork, workTitleId, type GroupPages, type GroupPageView } from "./useMyWork";
+import WorkItemPeek, { workItemPeekKey, workPeekSearch } from "./WorkItemPeek";
+import {
+  kindLabels,
+  opensTaskInPlace,
+  queueRows,
+  rowTitle,
+  Why,
+  WorkRows,
+  type OpenItem,
+  type OpenMode,
+  type QueueRow,
+  type WorkRowSelection,
+} from "./WorkTable";
+
+export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
+
+/** The one line under the page title, shared by every shell that hosts this view. */
+export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
+
+const SCOPE_DESCRIPTIONS: Record<WorkScope, string> = {
+  mine: MY_WORK_DESCRIPTION,
+  everyone: "Open work across the workspace, most urgent first.",
+  no_owner: "Open work without an owner, most urgent first.",
+};
+
+const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
+
+const URGENCY_PARAM_BY_KEY: Record<WorkGroupKey, WorkState> = {
+  overdue: "overdue",
+  waiting: "waiting",
+  dueToday: "due_today",
+  dueSoon: "due_soon",
+  upcoming: "upcoming",
+  noDate: "no_date",
+};
+
+const URGENCY_KEY_BY_TOKEN: ReadonlyMap<string, WorkGroupKey> = new Map<string, WorkGroupKey>([
+  ["overdue", "overdue"],
+  ["waiting", "waiting"],
+  ["due_today", "dueToday"],
+  ["dueToday", "dueToday"],
+  ["due_soon", "dueSoon"],
+  ["dueSoon", "dueSoon"],
+  ["upcoming", "upcoming"],
+  ["no_date", "noDate"],
+  ["noDate", "noDate"],
+]);
+
+type ParsedMyWorkSearch = {
+  scope: WorkScope;
+  kinds: WorkKind[];
+  urgencies: WorkGroupKey[];
+  /** The later pages of long groups, so Back, reload and a shared link return to the page that was open. */
+  pages: GroupPages;
+  needsScopeNormalization: boolean;
+};
+
+const PAGES_PARAM = "pages";
+
+/** Reads the `pages` parameter; anything that is not a list of cursors starts that group on its first page. */
+function parseGroupPages(raw: string | null): GroupPages {
+  if (!raw) return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const pages: GroupPages = {};
+  for (const [token, entries] of Object.entries(value)) {
+    const key = URGENCY_KEY_BY_TOKEN.get(token);
+    if (!key || !Array.isArray(entries)) continue;
+    const chain: { startIndex: number; cursor: string }[] = [];
+    for (const entry of entries) {
+      if (!Array.isArray(entry) || entry.length !== 2) {
+        chain.length = 0;
+        break;
+      }
+      const [startIndex, cursor] = entry as unknown[];
+      if (typeof startIndex !== "number" || !Number.isSafeInteger(startIndex) || startIndex < 2
+        || typeof cursor !== "string" || cursor.length === 0) {
+        chain.length = 0;
+        break;
+      }
+      chain.push({ startIndex, cursor });
+    }
+    if (chain.length > 0) pages[key] = chain;
+  }
+  return pages;
+}
+
+function encodeGroupPages(pages: GroupPages): string | null {
+  const encoded: Record<string, [number, string][]> = {};
+  for (const key of workGroupKeys) {
+    const chain = pages[key];
+    if (chain && chain.length > 0) encoded[URGENCY_PARAM_BY_KEY[key]] = chain.map((entry) => [entry.startIndex, entry.cursor]);
+  }
+  return Object.keys(encoded).length > 0 ? JSON.stringify(encoded) : null;
+}
+
+function readSearchTokens(params: URLSearchParams, key: string): string[] {
+  const tokens: string[] = [];
+  for (const entry of params.getAll(key)) {
+    for (const part of entry.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed) tokens.push(trimmed);
+    }
+  }
+  return tokens;
+}
+
+function parseMyWorkSearch(search: string, canManageTeam: boolean): ParsedMyWorkSearch {
+  const params = new URLSearchParams(search);
+  const rawScope = params.getAll("scope").at(-1)?.trim();
+  const parsedScope: WorkScope =
+    rawScope === "everyone" || rawScope === "no_owner" || rawScope === "mine"
+      ? rawScope
+      : "mine";
+  const scope: WorkScope = canManageTeam ? parsedScope : "mine";
+  const needsScopeNormalization = !canManageTeam && params.has("scope");
+
+  const kindSet = new Set<WorkKind>();
+  for (const token of readSearchTokens(params, "kind")) {
+    if (WORK_KIND_SET.has(token)) {
+      kindSet.add(token as WorkKind);
+    }
+  }
+  const kinds = [...kindSet].sort();
+
+  const urgencySet = new Set<WorkGroupKey>();
+  for (const token of readSearchTokens(params, "urgency")) {
+    const key = URGENCY_KEY_BY_TOKEN.get(token);
+    if (key) urgencySet.add(key);
+  }
+  const urgencies = [...urgencySet].sort((a, b) =>
+    URGENCY_PARAM_BY_KEY[a].localeCompare(URGENCY_PARAM_BY_KEY[b]),
+  );
+
+  const pages = parseGroupPages(params.get(PAGES_PARAM));
+
+  return { scope, kinds, urgencies, pages, needsScopeNormalization };
+}
+
+function buildMyWorkViewSearch({
+  scope,
+  kinds,
+  urgencies,
+  pages,
+  peek,
+}: {
+  scope: WorkScope;
+  kinds: readonly WorkKind[];
+  urgencies: readonly WorkGroupKey[];
+  pages?: GroupPages;
+  peek?: string | null;
+}): string {
+  const params = new URLSearchParams({ view: "my-work" });
+  if (scope !== "mine") {
+    params.set("scope", scope);
+  }
+  const sortedKinds = [...new Set(kinds)].sort();
+  if (sortedKinds.length > 0) {
+    params.set("kind", sortedKinds.join(","));
+  }
+  const sortedUrgencies = [...new Set(urgencies)]
+    .map((key) => URGENCY_PARAM_BY_KEY[key])
+    .sort();
+  if (sortedUrgencies.length > 0) {
+    params.set("urgency", sortedUrgencies.join(","));
+  }
+  const encodedPages = pages ? encodeGroupPages(pages) : null;
+  if (encodedPages) {
+    params.set(PAGES_PARAM, encodedPages);
+  }
+  if (peek) {
+    params.set("peek", peek);
+  }
+  return `?${params.toString()}`;
+}
+
+/** The next step an empty queue offers: the list that holds this role's work. */
+const emptyNextSteps: Partial<Record<WorkspaceAccess["role"], { view: "engagements" | "findings" | "assigned-policies"; label: string }>> = {
+  reviewer: { view: "engagements", label: "Open audit engagements" },
+  tester: { view: "findings", label: "Open external findings" },
+  participant: { view: "assigned-policies", label: "Open assigned policies" },
+};
+
+const TEAM_QUEUE_REQUIRES = "program_management:workspace";
+
+const SKIP_REASONS: Record<BulkWorkSkipReason, string> = {
+  not_open: "It is no longer open.",
+  unchanged: "It already had that value.",
+  not_movable: "Its due date is set by a review schedule.",
+};
+
+type BulkDialogState =
+  | { kind: "assign"; items: QueueRow[]; skippedItems: QueueRow[] }
+  | { kind: "due"; items: QueueRow[]; skippedItems: QueueRow[] }
+  | null;
+
+type BulkInput =
+  | { kind: "assign"; ownerMemberId: string; reason?: string }
+  | { kind: "due"; dueOn: string; reason: string };
+
+type SkippedNotice = {
+  updatedCount: number;
+  skipped: Array<{ title: string; reason: BulkWorkSkipReason }>;
+};
+
+function itemCount(count: number): string {
+  return `${count} ${count === 1 ? "item" : "items"}`;
+}
+
+function groupCountLabel(view: GroupPageView): string {
+  const { page, startIndex, group } = view;
+  const shown = group.items.length;
+  if (page === 1 && group.nextCursor === null && shown === group.total) {
+    return itemCount(groupRecords(group));
+  }
+  if (shown === 0) {
+    return `0 of ${group.total}`;
+  }
+  const endIndex = startIndex + shown - 1;
+  return startIndex === endIndex
+    ? `Showing ${startIndex} of ${group.total}`
+    : `Showing ${startIndex}–${endIndex} of ${group.total}`;
+}
+
+function bulkFailureMessage(failure: unknown): string {
+  if (failure instanceof ApiError) {
+    if (failure.code === "invalid_due_date") return "Choose today or a later UTC date.";
+    if (failure.code === "evidence_request_assignee_role_not_allowed") {
+      return "That member may not be asked for evidence.";
+    }
+    if (failure.code === "invalid_remediation_owner" || failure.status === 422) {
+      return "That member cannot own all of the selected items.";
+    }
+    if (failure.status === 404) {
+      return "The selected owner or one of the items is no longer available. Reload and try again.";
+    }
+    if (failure.status === 409 && failure.code === "request_id_reused") {
+      return "This update conflicts with an earlier one. Close and try again.";
+    }
+    if (failure.status === 400) {
+      return `Select up to ${REGISTER_PAGE_SIZE} eligible items and check the fields before trying again.`;
+    }
+  }
+  return "The change could not be saved. Nothing was changed; try again.";
+}
+
+/** A group's select-all box: checked when every selectable row of the group is, mixed when some are. */
+function groupSelectionValue(rows: readonly QueueRow[], selectedKeys: ReadonlySet<string>): boolean | "indeterminate" {
+  const selectable = rows.filter(isBulkSelectable);
+  const selectedCount = selectable.filter((row) => selectedKeys.has(row.rowKey)).length;
+  if (selectedCount === 0) return false;
+  return selectedCount === selectable.length ? true : "indeterminate";
+}
+
+function WorkGroupSection({
+  groupKey,
+  scope,
+  view,
+  dueSoonDays,
+  asOf,
+  access,
+  showOwner,
+  selectedKeys,
+  onSelectedKeysChange,
+  hasSelectionColumn,
+  onPageChange,
+  onRetryPage,
+  onOpen,
+  activePeekKey,
+  isBusy,
+}: {
+  groupKey: WorkGroupKey;
+  scope: WorkScope;
+  view: GroupPageView;
+  dueSoonDays: number | null;
+  asOf: string;
+  access: WorkspaceAccess;
+  showOwner: boolean;
+  selectedKeys?: Set<string>;
+  onSelectedKeysChange?: (updater: Set<string> | ((previous: Set<string>) => Set<string>)) => void;
+  /** Whether the rows carry the selection slot. A queue that lists several groups sets it for all of them, so every title starts at one place. */
+  hasSelectionColumn: boolean;
+  onPageChange: (key: WorkGroupKey, page: number) => void;
+  onRetryPage: (key: WorkGroupKey) => void;
+  onOpen: OpenItem;
+  activePeekKey: string | null;
+  isBusy?: boolean;
+}) {
+  const headingId = `my-work-${groupKey}`;
+  const title = groupTitle(groupKey, scope);
+  const rows = useMemo(() => queueRows(view.group.items, groupKey), [view.group.items, groupKey]);
+  const showPagination = !view.isRestoring && (view.page > 1 || view.group.nextCursor !== null);
+  const pagination = showPagination ? (
+    <Pagination
+      variant="none"
+      label={`${title} pages`}
+      page={view.page}
+      hasMore={view.group.nextCursor !== null}
+      isDisabled={Boolean(isBusy) || view.status === "loading"}
+      onChange={(target) => onPageChange(groupKey, target)}
+    />
+  ) : undefined;
+
+  const offersSelection = hasSelectionColumn && Boolean(selectedKeys && onSelectedKeysChange);
+  const selection: WorkRowSelection | undefined = offersSelection && selectedKeys && onSelectedKeysChange ? {
+    selectedKeys,
+    onSelectedChange: (row, isSelected) => onSelectedKeysChange((previous) => {
+      const next = new Set(previous);
+      if (isSelected) next.add(row.rowKey);
+      else next.delete(row.rowKey);
+      return next;
+    }),
+  } : undefined;
+  const groupHasSelectableRows = rows.some(isBulkSelectable);
+  const selectAll = offersSelection && selectedKeys && onSelectedKeysChange ? (
+    groupHasSelectableRows && !view.isRestoring ? (
+      <CheckboxInput
+        label={`Select every item in ${title}`}
+        isLabelHidden
+        value={groupSelectionValue(rows, selectedKeys)}
+        onChange={(checked) => onSelectedKeysChange((previous) => {
+          const next = new Set(previous);
+          for (const row of rows) {
+            if (!isBulkSelectable(row)) continue;
+            if (checked) next.add(row.rowKey);
+            else next.delete(row.rowKey);
+          }
+          return next;
+        })}
+      />
+    ) : null
+  ) : undefined;
+  const countLabel = view.isRestoring ? undefined : groupCountLabel(view);
+  const withinDays = groupKey === "dueSoon" && dueSoonDays !== null
+    ? `Within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
+    : undefined;
+
+  return (
+    <Region
+      title={title}
+      headingId={headingId}
+      selection={selectAll}
+      meta={withinDays && countLabel ? <InlineFacts items={[withinDays, countLabel]} /> : (countLabel ?? withinDays)}
+    >
+      {view.isRestoring ? (
+        <RegionSkeleton label={`Loading ${title}`} rows={5} />
+      ) : rows.length === 0 && view.page > 1 ? (
+        <EmptyState
+          variant="no-results"
+          placement="region"
+          action={<Button label="Go to the first page" variant="ghost" onClick={() => onPageChange(groupKey, 1)} />}
+        >
+          No items on this page.
+        </EmptyState>
+      ) : (
+        <WorkRows
+          rows={rows}
+          headingId={headingId}
+          asOf={asOf}
+          access={access}
+          onOpen={onOpen}
+          activePeekKey={activePeekKey}
+          showOwner={showOwner}
+          selection={selection}
+          isBusy={isBusy || view.status === "loading"}
+        />
+      )}
+      {pagination}
+      {view.status === "error" && (
+        <PageFailure
+          kind="refresh"
+          title="More items could not be loaded"
+          onRetry={() => onRetryPage(groupKey)}
+        />
+      )}
+    </Region>
+  );
+}
+
+export default function MyWork({
+  access,
+  search,
+  onNavigateSearch,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  search?: string;
+  onNavigateSearch?: (search: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
+  const queryClient = useQueryClient();
+  const canManageTeam = meets(access, TEAM_QUEUE_REQUIRES);
+  const [localSearch, setLocalSearch] = useState("");
+  const activeSearch = search ?? localSearch;
+  const parsed = useMemo(() => parseMyWorkSearch(activeSearch, canManageTeam), [activeSearch, canManageTeam]);
+  const {
+    scope: activeScope,
+    kinds: selectedKinds,
+    urgencies: selectedUrgencies,
+    pages: groupPages,
+    needsScopeNormalization,
+  } = parsed;
+  const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
+  const urgencyFilterKey = selectedUrgencies.join(",");
+  const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
+  const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
+
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [dialog, setDialog] = useState<BulkDialogState>(null);
+  const [bulkError, setBulkError] = useState("");
+  const [skippedNotice, setSkippedNotice] = useState<SkippedNotice | null>(null);
+  const [actionItem, setActionItem] = useState<WorkItem>();
+  const [bulkRefreshToken, setBulkRefreshToken] = useState(0);
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const nextBulkRefreshToken = useRef(0);
+  const bulkFocusTarget = useRef<number | null>(null);
+  const requestIdRef = useRef<{ key: string; id: string } | null>(null);
+  const inflightRef = useRef<AbortController | null>(null);
+  const onNavigateSearchRef = useRef(onNavigateSearch);
+  onNavigateSearchRef.current = onNavigateSearch;
+  useEffect(() => () => inflightRef.current?.abort(), []);
+
+  const navigateSearch = useCallback((nextSearch: string, options?: NavigateSearchOptions) => {
+    if (onNavigateSearchRef.current) {
+      onNavigateSearchRef.current(nextSearch, options);
+    } else {
+      setLocalSearch(nextSearch);
+    }
+  }, []);
+
+  const sessionHash = useMemo(() => JSON.stringify(myWorkKeys.all(access)), [access]);
+  const lastSessionAsked = useRef<{ session: string; asked: readonly WorkKind[] } | null>(null);
+  if (lastSessionAsked.current !== null && lastSessionAsked.current.session !== sessionHash) {
+    lastSessionAsked.current = null;
+  }
+
+  const clearInteractionState = useCallback(() => {
+    setSelectedKeys(new Set());
+    setActionItem(undefined);
+    setDialog(null);
+    setBulkError("");
+    setSkippedNotice(null);
+    requestIdRef.current = null;
+    bulkFocusTarget.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!needsScopeNormalization) return;
+    const normalized = buildMyWorkViewSearch({
+      scope: "mine",
+      kinds: selectedKinds,
+      urgencies: selectedUrgencies,
+      pages: groupPages,
+      peek: peekKey,
+    });
+    navigateSearch(normalized, { replace: true, settled: true });
+  }, [needsScopeNormalization, selectedKinds, selectedUrgencies, groupPages, peekKey, navigateSearch]);
+
+  const prevFilterKeysRef = useRef<{ query: string; urgency: string } | null>(null);
+  useEffect(() => {
+    const previous = prevFilterKeysRef.current;
+    prevFilterKeysRef.current = { query: queryFilterKey, urgency: urgencyFilterKey };
+    if (previous === null) return;
+    if (previous.query !== queryFilterKey) {
+      clearInteractionState();
+    } else if (previous.urgency !== urgencyFilterKey) {
+      setSelectedKeys(new Set());
+    }
+  }, [queryFilterKey, urgencyFilterKey, clearInteractionState]);
+
+  /** The pages of long groups live in the address, so Back, reload and a refresh keep the one that was open. */
+  const changePages = useCallback((next: GroupPages) => {
+    navigateSearch(
+      buildMyWorkViewSearch({ scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, pages: next }),
+      { replace: true, settled: true },
+    );
+  }, [activeScope, navigateSearch, selectedKinds, selectedUrgencies]);
+
+  const {
+    data,
+    loadedAt,
+    status,
+    isFetching,
+    groupView,
+    goToGroupPage,
+    retryGroupPage,
+    retry,
+  } = useMyWork({
+    access,
+    onAccessChange,
+    scope: activeScope,
+    kinds: selectedKinds,
+    pages: groupPages,
+    onPagesChange: changePages,
+  });
+
+  if (data) {
+    lastSessionAsked.current = { session: sessionHash, asked: data.asked };
+  }
+  const hasLoaded = lastSessionAsked.current !== null;
+
+  const toast = useActionToast();
+  const activePeekKey = actionItem || dialog !== null ? null : peekKey;
+  const onAccessError = useCallback((failure: unknown) => {
+    requestIdRef.current = null;
+    setActionItem(undefined);
+    setDialog(null);
+    onAccessChange(failure instanceof ApiError ? failure : undefined);
+  }, [onAccessChange]);
+  const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
+    toast.clearFailures();
+    if (mode === "action" || opensTaskInPlace(item, access)) {
+      if (peekKey !== null) {
+        navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
+      }
+      setActionItem(item);
+      return;
+    }
+    setActionItem(undefined);
+    navigateSearch(workPeekSearch(activeSearch, workItemPeekKey(item)), {
+      replace: peekKey !== null,
+      settled: true,
+    });
+  }, [access, activeSearch, navigateSearch, peekKey, toast]);
+  const stepPeek = useCallback((nextKey: string) => {
+    navigateSearch(workPeekSearch(activeSearch, nextKey), { replace: true, settled: true });
+  }, [activeSearch, navigateSearch]);
+  const closePeek = useCallback(() => {
+    navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
+  }, [activeSearch, navigateSearch]);
+
+  const nonEmptyGroupKeys = useMemo(
+    () => (data ? workGroupKeys.filter((key) => data.groups[key].total > 0) : []),
+    [data],
+  );
+  const visibleGroupKeys = useMemo(
+    () => (selectedUrgencies.length > 0
+      ? nonEmptyGroupKeys.filter((key) => selectedUrgencies.includes(key))
+      : nonEmptyGroupKeys),
+    [nonEmptyGroupKeys, selectedUrgencies],
+  );
+  const visibleViews = useMemo(() => {
+    const entries: Array<{ key: WorkGroupKey; view: GroupPageView }> = [];
+    for (const key of visibleGroupKeys) {
+      const view = groupView(key);
+      if (view) entries.push({ key, view });
+    }
+    return entries;
+  }, [visibleGroupKeys, groupView]);
+
+  const allVisibleRows = useMemo(
+    () => visibleViews.flatMap(({ key, view }) => queueRows(view.group.items, key)),
+    [visibleViews],
+  );
+
+  /** The first row on screen, which takes focus once a bulk change has been read back. */
+  const firstVisibleRowKey = useRef<string | null>(null);
+  firstVisibleRowKey.current = allVisibleRows[0]?.rowKey ?? null;
+
+  // Prune selection when visible rows change (for example after paging or refreshing).
+  useEffect(() => {
+    setSelectedKeys((previous) => {
+      if (previous.size === 0) return previous;
+      const selectable = new Set(allVisibleRows.filter(isBulkSelectable).map((row) => row.rowKey));
+      let changed = false;
+      const next = new Set<string>();
+      for (const key of previous) {
+        if (selectable.has(key)) next.add(key);
+        else changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [allVisibleRows]);
+
+  useEffect(() => {
+    if (
+      bulkFocusTarget.current === null
+      || bulkRefreshToken < bulkFocusTarget.current
+      || dialog !== null
+      || isFetching
+    ) {
+      return;
+    }
+    bulkFocusTarget.current = null;
+    const firstRow = firstVisibleRowKey.current;
+    const firstTitle = firstRow ? document.getElementById(workTitleId(firstRow)) : null;
+    (firstTitle ?? headingRef.current)?.focus({ preventScroll: true });
+  }, [dialog, bulkRefreshToken, isFetching]);
+
+  const { selectionState: toolbarSelectionState } = useTableSelectionState({
+    data: allVisibleRows,
+    idKey: "rowKey",
+    getIsItemSelectable: isBulkSelectable,
+    selectedKeys,
+    setSelectedKeys,
+  });
+
+  const chosen = useMemo(
+    () => allVisibleRows.filter((row) => selectedKeys.has(row.rowKey)),
+    [allVisibleRows, selectedKeys],
+  );
+  const assignableChosen = useMemo(() => chosen.filter((row) => row.canAssignOwner === true), [chosen]);
+  const movableChosen = useMemo(() => chosen.filter((row) => row.canMoveDueDate === true), [chosen]);
+
+  const bulkMutation = useMutation({
+    mutationFn: ({ input, items, signal }: { input: BulkInput; items: QueueRow[]; signal: AbortSignal }) => {
+      const keys = items.map(bulkWorkItemKey);
+      const idempotencyKey = JSON.stringify([keys, input]);
+      if (requestIdRef.current?.key !== idempotencyKey) {
+        requestIdRef.current = { key: idempotencyKey, id: createRequestId() };
+      }
+      return input.kind === "assign"
+        ? bulkAssignWorkOwner(access, keys, input.ownerMemberId, input.reason, requestIdRef.current.id, signal)
+        : bulkMoveWorkDueDate(access, keys, input.dueOn, input.reason, requestIdRef.current.id, signal);
+    },
+    onSuccess: (outcome, { input, items }) => {
+      requestIdRef.current = null;
+      const token = ++nextBulkRefreshToken.current;
+      bulkFocusTarget.current = token;
+      setDialog(null);
+      setBulkError("");
+      setSelectedKeys(new Set());
+      const titleByKey = new Map(items.map((item) => [item.rowKey, rowTitle(item)]));
+      const skipped = outcome.skipped.map((entry) => ({
+        title: titleByKey.get(workItemKey(entry)) ?? kindLabels[entry.kind],
+        reason: entry.reason,
+      }));
+      setSkippedNotice(skipped.length > 0 ? { updatedCount: outcome.updated.length, skipped } : null);
+      if (outcome.updated.length > 0) {
+        toast.done(
+          input.kind === "assign"
+            ? `${itemCount(outcome.updated.length)} assigned.`
+            : `${itemCount(outcome.updated.length)} given a new due date.`,
+        );
+      }
+      if (items.some((item) => item.kind === "control_owner" || item.kind === "control_review")) {
+        invalidateControlData(queryClient, access);
+      }
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access), refetchType: "none" });
+      void retry().finally(() => {
+        setBulkRefreshToken(token);
+      });
+    },
+    onError: (failure) => {
+      if (isAuthError(failure)) {
+        requestIdRef.current = null;
+        setDialog(null);
+        onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof MyWorkScopeError) {
+        requestIdRef.current = null;
+        setDialog(null);
+        onAccessChange();
+        return;
+      }
+      if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
+        requestIdRef.current = null;
+      }
+      setBulkError(bulkFailureMessage(failure));
+    },
+  });
+
+  function commitSearch(next: {
+    scope: WorkScope;
+    kinds: readonly WorkKind[];
+    urgencies: readonly WorkGroupKey[];
+  }, history: "replace" | "push" = "replace") {
+    const nextSearch = buildMyWorkViewSearch({
+      scope: canManageTeam ? next.scope : "mine",
+      kinds: next.kinds,
+      urgencies: next.urgencies,
+    });
+    navigateSearch(nextSearch, { replace: history === "replace", settled: true });
+  }
+
+  /** A tab switches the scope as a new history entry, so Back returns to the scope before. */
+  function changeScope(next: WorkScope) {
+    if (!canManageTeam || next === activeScope) return;
+    clearInteractionState();
+    commitSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }, "push");
+  }
+
+  /** The queue in another scope as a link, with the kind and urgency filters kept. */
+  function scopeHref(next: WorkScope): string {
+    const params = new URLSearchParams(buildMyWorkViewSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }));
+    params.delete("view");
+    return workspaceHref("my-work", params);
+  }
+
+  function changeKinds(next: WorkKind[]) {
+    clearInteractionState();
+    commitSearch({ scope: activeScope, kinds: next, urgencies: selectedUrgencies });
+  }
+
+  function changeUrgencies(next: WorkGroupKey[]) {
+    setSelectedKeys(new Set());
+    commitSearch({ scope: activeScope, kinds: selectedKinds, urgencies: next });
+  }
+
+  function clearFilters() {
+    clearInteractionState();
+    commitSearch({ scope: activeScope, kinds: [], urgencies: [] });
+  }
+
+  function handleGroupPageChange(key: WorkGroupKey, page: number) {
+    setSelectedKeys(new Set());
+    if (peekKey !== null) {
+      navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
+    }
+    goToGroupPage(key, page);
+  }
+
+  function openBulk(kind: "assign" | "due") {
+    const items = kind === "assign" ? assignableChosen : movableChosen;
+    if (items.length === 0) return;
+    const skippedItems = chosen.filter((row) =>
+      kind === "assign" ? row.canAssignOwner !== true : row.canMoveDueDate !== true,
+    );
+    if (peekKey !== null) {
+      navigateSearch(workPeekSearch(activeSearch, null), { unwindPeek: true, settled: true });
+    }
+    setActionItem(undefined);
+    setBulkError("");
+    setDialog({ kind, items, skippedItems });
+  }
+
+  function closeBulkDialog() {
+    requestIdRef.current = null;
+    setDialog(null);
+    setBulkError("");
+  }
+
+  function submitBulk(input: BulkInput) {
+    if (!dialog || dialog.items.length === 0) return;
+    inflightRef.current?.abort();
+    const controller = new AbortController();
+    inflightRef.current = controller;
+    setBulkError("");
+    bulkMutation.mutate({
+      input,
+      items: dialog.items,
+      signal: withRequestTimeout(controller.signal),
+    });
+  }
+
+  const hasFilters = selectedKinds.length > 0 || selectedUrgencies.length > 0;
+
+  if (status === "unavailable") {
+    return (
+      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
+        <PageFailure kind="denied" title="My work is not available in this workspace" />
+      </Page>
+    );
+  }
+  if (!data && !hasLoaded && status === "loading") {
+    return <WorkspacePending view="my-work" />;
+  }
+  if (!data && !hasLoaded && status === "error" && !canManageTeam && !hasFilters) {
+    return (
+      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
+        <PageFailure
+          kind="load"
+          title="Could not load your work"
+          onRetry={() => { void retry(); }}
+        />
+      </Page>
+    );
+  }
+
+  const total = data ? workRecordTotal(data.groups) : 0;
+  const visibleTotal = data ? visibleGroupKeys.reduce((sum, key) => sum + groupRecords(data.groups[key]), 0) : 0;
+  const showOwner = activeScope !== "mine";
+  const presentKinds = allVisibleRows.map((row) => row.kind);
+  const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
+  const kindOptions = availableKindOptions(activeScope, asked, presentKinds, selectedKinds);
+  const showFilterBar = canManageTeam || total > 0 || hasFilters || (!data && kindOptions.length > 1);
+  const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
+  // One group with something to select gives every group the selection column, so the item columns of all groups line up.
+  const hasSelectionColumn = allVisibleRows.some(isBulkSelectable);
+
+  const refreshBanner = data && status === "error" && loadedAt ? (
+    <PageFailure
+      kind="refresh"
+      title="Your work could not be refreshed"
+      description={<>Showing results loaded at <DateText value={loadedAt} withTime />.</>}
+      onRetry={() => { void retry(); }}
+    />
+  ) : null;
+
+  const skippedBanner = skippedNotice ? (
+    <Banner
+      status="warning"
+      role="status"
+      title={skippedNotice.updatedCount > 0
+        ? `${itemCount(skippedNotice.updatedCount)} updated, ${itemCount(skippedNotice.skipped.length)} skipped`
+        : skippedNotice.skipped.length === 1
+          ? "1 item left as it was"
+          : `${skippedNotice.skipped.length} items left as they were`}
+      description={skippedNotice.skipped.map(({ title, reason }) => `${title}: ${SKIP_REASONS[reason]}`).join(" ")}
+      isDismissable
+      onDismiss={() => setSkippedNotice(null)}
+    />
+  ) : null;
+
+  const notice = refreshBanner && skippedBanner ? (
+    <ContentStack>
+      {refreshBanner}
+      {skippedBanner}
+    </ContentStack>
+  ) : (refreshBanner ?? skippedBanner ?? undefined);
+
+  const selectionToolbar = canManageTeam && toolbarSelectionState.hasSelection ? (
+    <SelectionToolbarFrame aria-label="Bulk work item actions">
+      <TableSelectionToolbar
+        selection={toolbarSelectionState}
+        label="Selected work items"
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => `${count} selected`}
+        startContent={narrow ? (
+          assignableChosen.length > 0 && movableChosen.length > 0 ? (
+            <>
+              <Button label="Assign owner" variant="secondary" onClick={() => openBulk("assign")} />
+              <MoreMenu
+                label="More actions for the selected items"
+                items={[{ label: "Move due date", onClick: () => openBulk("due") }]}
+              />
+            </>
+          ) : assignableChosen.length > 0 ? (
+            <Button label="Assign owner" variant="secondary" onClick={() => openBulk("assign")} />
+          ) : movableChosen.length > 0 ? (
+            <Button label="Move due date" variant="secondary" onClick={() => openBulk("due")} />
+          ) : undefined
+        ) : (
+          <>
+            <Button
+              label="Assign owner"
+              variant="secondary"
+              isDisabled={assignableChosen.length === 0}
+              onClick={() => openBulk("assign")}
+            />
+            <Button
+              label="Move due date"
+              variant="secondary"
+              isDisabled={movableChosen.length === 0}
+              onClick={() => openBulk("due")}
+            />
+          </>
+        )}
+      />
+    </SelectionToolbarFrame>
+  ) : undefined;
+
+  const filterBarNode = showFilterBar ? (
+    <SelectionToolbarSlot
+      filterBar={(
+        <MyWorkFilterBar
+          canManageTeam={canManageTeam}
+          scope={activeScope}
+          scopeHref={scopeHref}
+          onScopeChange={changeScope}
+          kindOptions={kindOptions}
+          selectedKinds={selectedKinds}
+          onKindsChange={changeKinds}
+          groups={data?.groups}
+          selectedUrgencies={selectedUrgencies}
+          onUrgenciesChange={changeUrgencies}
+          onClearFilters={clearFilters}
+          total={total}
+          visibleTotal={visibleTotal}
+          asOf={data?.asOf}
+          isLoaded={Boolean(data)}
+          hasFilters={hasFilters}
+        />
+      )}
+      selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
+    />
+  ) : undefined;
+
+  const emptyState = hasFilters ? (
+    <EmptyState
+      variant="no-results"
+      action={<Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
+    >
+      No items match the filters.
+    </EmptyState>
+  ) : activeScope === "no_owner" ? (
+    <EmptyState variant="first-use">Everything has an owner.</EmptyState>
+  ) : activeScope === "everyone" ? (
+    <EmptyState variant="first-use">No open work in this workspace.</EmptyState>
+  ) : (
+    <EmptyState variant="first-use">
+      Nothing is assigned to you.
+      {nextStep && <> <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link></>}
+    </EmptyState>
+  );
+
+  const assignDialog = dialog?.kind === "assign" ? dialog : null;
+  const dueDialog = dialog?.kind === "due" ? dialog : null;
+  const overlays = (
+    <>
+      <WorkItemPeek
+        access={access}
+        rows={allVisibleRows}
+        ready={Boolean(data) && !visibleViews.some(({ view }) => view.isRestoring)}
+        peekKey={dialog !== null ? null : peekKey}
+        actionItem={actionItem}
+        originLabel="My work"
+        onStepPeek={stepPeek}
+        onClosePeek={closePeek}
+        onStartAction={(item) => open(item, "action")}
+        onCloseAction={() => setActionItem(undefined)}
+        onAccessError={onAccessError}
+        onMutated={(message) => {
+          toast.done(message);
+          void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access), refetchType: "none" });
+          void retry();
+        }}
+      />
+      <OverlayPresence value={assignDialog}>
+        {(activeDialog) => (
+          <BulkAssignOwnerDialog
+            access={access}
+            items={activeDialog.items}
+            skippedItems={activeDialog.skippedItems}
+            busy={bulkMutation.isPending}
+            error={bulkError}
+            returnFocusFallbackRef={headingRef}
+            onCancel={closeBulkDialog}
+            onConfirm={({ ownerMemberId, reason }) => submitBulk({ kind: "assign", ownerMemberId, reason })}
+            onAuthFailure={onAccessError}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={dueDialog}>
+        {(activeDialog) => (
+          <BulkDueDateDialog
+            items={activeDialog.items}
+            skippedItems={activeDialog.skippedItems}
+            asOf={data?.asOf ?? ""}
+            busy={bulkMutation.isPending}
+            error={bulkError}
+            returnFocusFallbackRef={headingRef}
+            onCancel={closeBulkDialog}
+            onConfirm={({ dueOn, reason }) => submitBulk({ kind: "due", dueOn, reason })}
+          />
+        )}
+      </OverlayPresence>
+    </>
+  );
+
+  const renderSection = (
+    { key, view }: { key: WorkGroupKey; view: GroupPageView },
+    loaded: MyWorkData,
+  ) => (
+    <WorkGroupSection
+      key={key}
+      groupKey={key}
+      scope={activeScope}
+      view={view}
+      dueSoonDays={loaded.dueSoonDays}
+      asOf={loaded.asOf}
+      access={access}
+      showOwner={showOwner}
+      selectedKeys={canManageTeam ? selectedKeys : undefined}
+      onSelectedKeysChange={canManageTeam ? setSelectedKeys : undefined}
+      hasSelectionColumn={hasSelectionColumn}
+      onPageChange={handleGroupPageChange}
+      onRetryPage={retryGroupPage}
+      onOpen={open}
+      activePeekKey={activePeekKey}
+      isBusy={isFetching}
+    />
+  );
+
+  return (
+    <Page
+      type="overview"
+      description={scopeDescription}
+      headingRef={headingRef}
+      toolbar={filterBarNode}
+      notice={notice}
+      overlays={overlays}
+      isBusy={isFetching}
+    >
+      {!data ? (
+        status === "error" ? (
+          <PageFailure
+            kind="load"
+            title="Could not load your work"
+            onRetry={() => { void retry(); }}
+          />
+        ) : (
+          <RegionSkeleton label="Loading work queue" rows={5} />
+        )
+      ) : visibleViews.length === 0 ? (
+        emptyState
+      ) : isAutoHeight && selectionToolbar ? (
+        <ContentStack>
+          {visibleViews.map((entry, index) => (
+            <Fragment key={entry.key}>
+              {index > 0 && <Divider />}
+              {renderSection(entry, data)}
+            </Fragment>
+          ))}
+          {selectionToolbar}
+        </ContentStack>
+      ) : (
+        visibleViews.map((entry) => renderSection(entry, data))
+      )}
+    </Page>
+  );
+}

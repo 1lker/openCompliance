@@ -1,0 +1,928 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Pagination } from "@astryxdesign/core/Pagination";
+import { Selector } from "@astryxdesign/core/Selector";
+import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { setupChecklistKeys } from "../home/setupChecklist";
+import { myWorkKeys } from "../my-work/queries";
+import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import {
+  Actions,
+  ContentStack,
+  FilterBar,
+  InlineFacts,
+  Page,
+  PageFailure,
+  PageHeaderActions,
+  PageHeaderMenu,
+  RegisterTable,
+  RowSummary,
+  SelectionToolbarFrame,
+  SelectionToolbarSlot,
+  useBulkSelection,
+  ViewTabs,
+} from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { personFact, personName } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { SortMenu } from "../ui/SortMenu";
+import { StatusMark } from "../ui/status/StatusMark";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import type { StarterOpenTarget } from "../starter-controls/starterRoute";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, changesControl, meets, reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import BulkReassignOwnerDialog from "./BulkReassignOwnerDialog";
+import BulkRequestEvidenceDrawer from "./BulkRequestEvidenceDrawer";
+import ControlDefinitionForm from "./ControlDefinitionForm";
+import { ControlEvidenceState, nextReviewDate } from "./ControlFields";
+import ControlPeek from "./ControlPeek";
+import { RequestEvidenceDrawer } from "./EvidenceRequestForm";
+import type { EvidenceRequest } from "./evidenceRequestTransport";
+import { evidenceTypeFilterOptions } from "./evidenceType";
+import { controlRecordHref, controlRecordSearch } from "./links";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
+import {
+  APPLICABILITY_OPTIONS,
+  controlsCountText,
+  controlsRegisterFrom,
+  controlsRegisterHref,
+  controlsRegisterSearch,
+  DEFAULT_CONTROL_SORT,
+  FRESHNESS_OPTIONS,
+  hasActiveFilters,
+  isControlApplicability,
+  parseControlsRegisterRoute,
+  parseControlSort,
+  parseEvidenceTypeValue,
+  parseFrameworkFilter,
+  SORT_OPTIONS,
+  toListFilters,
+  type ControlsRegisterRoute,
+} from "./registerRoute";
+import { isReviewState, REVIEW_FILTER_OPTIONS } from "./reviewFilter";
+import { SavedRevisionNotice } from "./SavedRevisionNotice";
+import { isFreshnessState, type BulkControlOwnerOutcome, type Control } from "./transport";
+import { useControlRegister, usePeekedControl } from "./useControlRegister";
+
+/** The page header's "New control" button; cancelling the form returns focus to it. */
+export const NEW_CONTROL_BUTTON_ID = "new-control";
+
+const EMPTY_CONTROLS: Control[] = [];
+
+type BulkTarget = { id: string; title: string };
+const CONTROL_NOUN = { one: "control", many: "controls" };
+
+/** The owner as one fact; a former operator or a member who left says so in brackets. */
+function ownerFact(control: Control): string {
+  if (!control.owner) return control.ownerActive ? "Unknown member" : "Unknown member (no longer an operator)";
+  return personFact(control.owner, [], control.ownerActive);
+}
+
+/**
+ * The requirements a control answers, short: its requirement identifiers ("CC6.1, CC6.2 +1"); else
+ * its own code; else its framework, only when the workspace runs more than one (with one, the name
+ * would repeat on every row).
+ */
+function frameworkFact(control: Control, activeFrameworks: number): string | undefined {
+  const refs = control.requirementRefs ?? [];
+  if (refs.length > 0) {
+    const shown = refs.slice(0, 2).join(", ");
+    return refs.length > 2 ? `${shown} +${refs.length - 2}` : shown;
+  }
+  const code = control.externalCode?.trim();
+  if (code) return code;
+  const frameworks = control.frameworks ?? [];
+  if (activeFrameworks <= 1 || frameworks.length === 0) return undefined;
+  return frameworks.length > 1 ? `${frameworks[0]!.name} +${frameworks.length - 1}` : frameworks[0]!.name;
+}
+
+/** The next review as words; a late or near review is ranked by ink, not by an icon. */
+function ReviewFact({ control }: { control: Control }) {
+  const date = nextReviewDate(control);
+  if (!date) return null;
+  if (control.reviewState === "overdue") {
+    return <Text type="supporting" color="primary">Review overdue, <DateText value={date} /></Text>;
+  }
+  if (control.reviewState === "due_soon") {
+    return <Text type="supporting" color="primary">Review due <DateText value={date} /></Text>;
+  }
+  return <>Review <DateText value={date} /></>;
+}
+
+/** The row's one status: the server's health, or "Excluded" when the statement of applicability excludes it. */
+function RowStatus({ control }: { control: Control }) {
+  if (!control.health && !control.freshness && control.applicability !== "excluded") return null;
+  const state = control.health?.state;
+  if (control.applicability === "excluded" && state !== "excluded" && state !== "retired") {
+    return <StatusMark form="plain" label="Excluded" />;
+  }
+  return <ControlEvidenceState control={control} compact />;
+}
+
+function samePeek(left: ControlsRegisterRoute["peek"], right: ControlsRegisterRoute["peek"]): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.kind !== right.kind) return false;
+  return left.kind === "invalid" || (right.kind === "valid" && left.id === right.id);
+}
+
+function sameRegisterRoute(left: ControlsRegisterRoute | null, right: ControlsRegisterRoute): boolean {
+  return left !== null
+    && left.q === right.q
+    && left.framework === right.framework
+    && left.owner === right.owner
+    && left.review === right.review
+    && left.applicability === right.applicability
+    && left.evidence === right.evidence
+    && left.freshness === right.freshness
+    && left.sort === right.sort
+    && left.page === right.page
+    && samePeek(left.peek, right.peek);
+}
+
+export default function ControlRegister({
+  access,
+  search,
+  verifyingNavigation,
+  createRequested = false,
+  onCreateRequestHandled,
+  onAddStarter,
+  onNavigateSearch,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  search: string;
+  verifyingNavigation: boolean;
+  /** A "New control" header press the screen has not handled yet; waits for mount and clears once handled. */
+  createRequested?: boolean;
+  onCreateRequestHandled?: () => void;
+  /** Opens the starter controls or control-list import drawer. */
+  onAddStarter: (target?: StarterOpenTarget) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const requested = useMemo(() => parseControlsRegisterRoute(search), [search]);
+  const [verifiedRoute, setVerifiedRoute] = useState<ControlsRegisterRoute | null>(
+    verifyingNavigation ? null : requested,
+  );
+  if (!verifyingNavigation && !sameRegisterRoute(verifiedRoute, requested)) {
+    setVerifiedRoute(requested);
+  }
+  const route = verifiedRoute ?? requested;
+  const listFilters = useMemo(() => (verifiedRoute ? toListFilters(verifiedRoute) : null), [verifiedRoute]);
+  const filtered = hasActiveFilters(route);
+  const {
+    state,
+    findControl,
+    filtering,
+    receiptRefresh,
+    refreshReplayed,
+    save,
+    revise,
+    loadLatest,
+    handleHistoryError,
+    staleSince,
+    relisting,
+    refreshAfterBulk,
+    retryRelist,
+    retry,
+  } = useControlRegister(access, onAccessChange, listFilters);
+
+  const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
+  const queryClient = useQueryClient();
+  const canBulkActions = reachesSection(access, "reassignControlOwners");
+  const [form, setForm] = useState<"new" | Control>();
+  const [requestingEvidence, setRequestingEvidence] = useState<Control>();
+  const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
+  const [bulkEvidenceTargets, setBulkEvidenceTargets] = useState<BulkTarget[] | null>(null);
+  const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
+  const bulkEvidenceIds = useMemo(() => bulkEvidenceTargets?.map((target) => target.id) ?? null, [bulkEvidenceTargets]);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  const skippedBannerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (skippedNotice) skippedBannerRef.current?.scrollIntoView({ block: "nearest" });
+  }, [skippedNotice]);
+  const savedRowScopeKey = JSON.stringify([
+    route.q,
+    route.framework ?? null,
+    route.owner ?? null,
+    route.review ?? null,
+    route.applicability ?? null,
+    route.evidence ?? null,
+    route.freshness ?? null,
+    route.sort ?? null,
+    route.page,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
+  const toast = useActionToast();
+  const pendingFocus = useRef<"new" | "table" | undefined>(undefined);
+  const controlsTableRef = useRef<HTMLTableElement>(null);
+
+  const bulkScopeKey = JSON.stringify([
+    access.workspaceId,
+    access.memberId,
+    access.role,
+    canBulkActions,
+    route.q,
+    route.framework ?? null,
+    route.owner ?? null,
+    route.review ?? null,
+    route.applicability ?? null,
+    route.evidence ?? null,
+    route.freshness ?? null,
+    route.sort ?? null,
+    route.page,
+  ]);
+  const [shownBulkScope, setShownBulkScope] = useState(bulkScopeKey);
+  if (shownBulkScope !== bulkScopeKey) {
+    setShownBulkScope(bulkScopeKey);
+    setBulkTargets(null);
+    setBulkEvidenceTargets(null);
+    setSkippedNotice(null);
+  }
+  useEffect(() => {
+    if (pendingFocus.current === "table") pendingFocus.current = undefined;
+  }, [bulkScopeKey]);
+
+  const peekRoute = verifiedRoute?.peek;
+  const peekId = peekRoute?.kind === "valid" ? peekRoute.id : undefined;
+  const inListPeek = findControl(peekId);
+  const peekState = usePeekedControl(access, peekRoute, inListPeek, verifiedRoute !== null && state.kind === "ready", onAccessChange);
+
+  const navigateRoute = useCallback(
+    (next: ControlsRegisterRoute, replace: boolean) => {
+      onNavigateSearch(controlsRegisterSearch(next), { replace, settled: true });
+    },
+    [onNavigateSearch],
+  );
+
+  const searchBox = useDebouncedSearch(
+    route.q,
+    (committed) => navigateRoute({ ...route, q: committed, page: 1 }, true),
+    { maxLength: TITLE_MAX },
+  );
+  const { discardPending } = searchBox;
+  useEffect(() => {
+    discardPending();
+  }, [discardPending, route.page]);
+
+  function updateFilters(
+    patch: Partial<Pick<ControlsRegisterRoute, "framework" | "owner" | "review" | "applicability" | "evidence" | "freshness" | "sort">>,
+  ) {
+    navigateRoute({ ...route, ...patch, q: searchBox.takeCommittedDraft(), page: 1 }, true);
+  }
+
+  function clearFilters() {
+    searchBox.reset("");
+    navigateRoute({ q: "", page: 1 }, true);
+  }
+
+  function openPeek(controlId: string, replace = peekRoute !== undefined) {
+    navigateRoute({ ...route, peek: { kind: "valid", id: controlId } }, replace);
+  }
+
+  function closePeek() {
+    onNavigateSearch(controlsRegisterSearch({ ...route, peek: undefined }), { unwindPeek: true, settled: true });
+  }
+
+  function loadSavedControl(receipt: Control, isCreate: boolean) {
+    void refreshReplayed(receipt, (current) => {
+      markSaved(current.id);
+      toast.done(isCreate ? "Control saved." : "Control revision saved.");
+      openPeek(current.id, peekRoute !== undefined);
+    });
+  }
+
+  useEffect(() => {
+    if (!createRequested || verifyingNavigation) return;
+    onCreateRequestHandled?.();
+    setRequestingEvidence(undefined);
+    setBulkTargets(null);
+    setBulkEvidenceTargets(null);
+    setForm("new");
+  }, [createRequested, onCreateRequestHandled, verifyingNavigation]);
+
+  useEffect(() => {
+    if (state.kind === "unavailable") setForm(undefined);
+  }, [state.kind]);
+
+  useLayoutEffect(() => {
+    if (pendingFocus.current !== "new" || form) return;
+    pendingFocus.current = undefined;
+    return focusAfterClosingModals(() => document.getElementById(NEW_CONTROL_BUTTON_ID));
+  }, [form]);
+
+  useLayoutEffect(() => {
+    if (pendingFocus.current !== "table" || bulkTargets !== null || bulkEvidenceTargets !== null) return;
+    const table = controlsTableRef.current;
+    if (table) {
+      pendingFocus.current = undefined;
+      table.focus({ preventScroll: true });
+    }
+  }, [bulkTargets, bulkEvidenceTargets]);
+
+  const controls = state.kind === "ready" ? state.controls : EMPTY_CONTROLS;
+  const owners = state.kind === "ready" ? state.owners : [];
+  const frameworks = state.kind === "ready" ? state.frameworks : [];
+  const bulkSelection = useBulkSelection({
+    rows: controls,
+    idKey: "id",
+    getLabel: (control) => control.title,
+    limit: BULK_SELECTION_MAX,
+    scopeKey: JSON.stringify([access.workspaceId, access.memberId, access.role, canBulkActions]),
+  });
+  const tablePlugins = useMemo(
+    () => (canBulkActions && !narrow ? { selection: bulkSelection.plugin } : undefined),
+    [canBulkActions, narrow, bulkSelection.plugin],
+  );
+
+  function selectedTargets(): BulkTarget[] {
+    return bulkSelection.items.map(({ id, label }) => ({ id, title: label }));
+  }
+
+  function openBulkReassign() {
+    const chosen = selectedTargets();
+    if (chosen.length === 0) return;
+    setBulkTargets(chosen);
+  }
+
+  function openBulkRequestEvidence() {
+    const chosen = selectedTargets();
+    if (chosen.length === 0) return;
+    setBulkEvidenceTargets(chosen);
+  }
+
+  function handleBulkReassignSuccess(outcome: BulkControlOwnerOutcome) {
+    const titleById = new Map<string, string>();
+    for (const control of controls) titleById.set(control.id, control.title);
+    for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
+    const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
+      id: item.id,
+      title: titleById.get(item.id) ?? "A control",
+      reason: item.reason,
+    }));
+    pendingFocus.current = "table";
+    bulkSelection.clear();
+    setBulkTargets(null);
+    setSkippedNotice(
+      skipped.length > 0
+        ? { updatedCount: outcome.updated.length, skipped }
+        : null,
+    );
+    if (outcome.updated.length === 1) {
+      markSaved(outcome.updated[0]!.id);
+    }
+    if (outcome.updated.length > 0) {
+      toast.done(
+        outcome.updated.length === 1
+          ? "1 control reassigned."
+          : `${outcome.updated.length} controls reassigned.`,
+      );
+    }
+    refreshAfterBulk([
+      ...outcome.updated.map((item) => item.id),
+      ...outcome.skipped.map((item) => item.id),
+    ]);
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+  }
+
+  function handleBulkEvidenceSuccess(created: EvidenceRequest[]) {
+    pendingFocus.current = "table";
+    bulkSelection.clear();
+    setBulkEvidenceTargets(null);
+    if (created.length === 1) {
+      markSaved(created[0]!.controlId);
+    }
+    toast.done(
+      created.length === 1
+        ? "1 evidence request sent."
+        : `${created.length} evidence requests sent.`,
+    );
+    refreshAfterBulk(created.map((item) => item.controlId));
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+  }
+
+  const ownerOptions = useMemo(() => {
+    const list = owners.map((person) => ({ value: person.id, label: personName(person) }));
+    if (route.owner && !list.some((option) => option.value === route.owner)) {
+      list.unshift({
+        value: route.owner,
+        label: route.owner === access.memberId ? "Your controls" : "Selected owner",
+      });
+    }
+    return list;
+  }, [owners, route.owner, access.memberId]);
+
+  const frameworkOptions = useMemo(() => {
+    const list = frameworks.map((pack) => ({ value: pack.id, label: pack.name }));
+    if (route.framework && !list.some((option) => option.value === route.framework)) {
+      list.unshift({ value: route.framework, label: "Selected framework" });
+    }
+    return list;
+  }, [frameworks, route.framework]);
+
+  const peekIndex = peekId ? controls.findIndex((control) => control.id === peekId) : -1;
+  const previousControl = peekIndex > 0 ? controls[peekIndex - 1] : undefined;
+  const nextControl = peekIndex >= 0 && peekIndex < controls.length - 1 ? controls[peekIndex + 1] : undefined;
+
+  const formDrawer = (
+    <OverlayPresence value={form && state.kind !== "unavailable" ? form : null}>
+      {(activeForm) => {
+        const activeEditing = activeForm === "new" ? undefined : activeForm;
+        return (
+          <ControlDefinitionForm
+            key={activeEditing ? `${activeEditing.id}:${activeEditing.revision}` : "new"}
+            access={access}
+            initial={activeEditing}
+            onAccessChange={onAccessChange}
+            save={activeEditing
+              ? (definition, requestId, signal) => revise(activeEditing, definition, requestId, signal)
+              : save}
+            onLoadLatest={activeEditing ? async (signal) => {
+              const latest = await loadLatest(activeEditing, signal);
+              if (!signal.aborted && latest) setForm(latest);
+            } : undefined}
+            onSaved={({ status, control }) => {
+              const wasCreate = !activeEditing;
+              setForm(undefined);
+              if (status === 200) {
+                loadSavedControl(control, wasCreate);
+              } else {
+                markSaved(control.id);
+                toast.done(wasCreate ? "Control saved." : "Control revision saved.");
+                openPeek(control.id, peekRoute !== undefined);
+              }
+            }}
+            onCancel={() => {
+              if (!activeEditing) pendingFocus.current = "new";
+              setForm(undefined);
+            }}
+          />
+        );
+      }}
+    </OverlayPresence>
+  );
+
+  if (!verifiedRoute || state.kind === "loading") {
+    return (
+      <>
+        <WorkspacePending view="controls" />
+        {formDrawer}
+      </>
+    );
+  }
+  if (state.kind === "unavailable") {
+    return (
+      <>
+        <Page type="register" description="">
+          <EmptyState title="Controls unavailable" headingLevel={2} description="Controls are unavailable in this workspace scope." />
+        </Page>
+        {formDrawer}
+      </>
+    );
+  }
+  if (state.kind === "error") {
+    return (
+      <>
+        <Page type="register" description="">
+          <PageFailure kind="load" title="Could not load controls" onRetry={retry} />
+        </Page>
+        {formDrawer}
+      </>
+    );
+  }
+  if (receiptRefresh) {
+    return (
+      <>
+        <Page type="register" description="">
+          <SavedRevisionNotice
+            receipt={receiptRefresh.receipt}
+            failed={receiptRefresh.kind === "error"}
+            onRetry={() => loadSavedControl(receiptRefresh.receipt, receiptRefresh.receipt.revision === 1)}
+          />
+        </Page>
+        {formDrawer}
+      </>
+    );
+  }
+  if (state.kind !== "ready") return null;
+
+  const from = controlsRegisterFrom(route);
+  const titleLink = (control: Control) => (
+    narrow ? (
+      <Link href={controlRecordHref(control.id, { from })}>
+        {control.title}
+      </Link>
+    ) : (
+      <Link
+        href={controlsRegisterHref({ ...route, peek: { kind: "valid", id: control.id } })}
+        aria-current={control.id === peekId ? "true" : undefined}
+        onClick={(event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          openPeek(control.id, peekRoute !== undefined);
+        }}
+      >
+        {control.title}
+      </Link>
+    )
+  );
+
+  const changesRow = (control: Control) => !control.retirement && changesControl(access, control);
+  const rowActions = (control: Control) => {
+    if (!changesRow(control)) return null;
+    return (
+      <MoreMenu
+        alignment="end"
+        label={`Actions for ${control.title}`}
+        items={[
+          { label: "Edit control", onClick: () => setForm(control) },
+          { label: "Request evidence", onClick: () => setRequestingEvidence(control) },
+          {
+            label: "Open full record",
+            onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
+          },
+        ]}
+      />
+    );
+  };
+
+  const rowMeta = (control: Control) => [
+    ownerFact(control),
+    frameworkFact(control, frameworks.length),
+    nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
+  ].filter((item) => Boolean(item));
+
+  const columns: TableColumn<Control>[] = [
+    {
+      key: "title",
+      header: "Control",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (control) => (
+        <RowSummary
+          title={titleLink(control)}
+          status={<RowStatus control={control} />}
+          meta={<InlineFacts items={rowMeta(control)} />}
+          menu={rowActions(control) ?? undefined}
+        />
+      ),
+    },
+  ];
+
+  const effectiveSort = route.sort ?? DEFAULT_CONTROL_SORT;
+  const showToolbar = controls.length > 0 || filtered || route.page > 1 || Boolean(route.sort);
+  const countLabel = filtering
+    ? "Loading controls"
+    : controlsCountText(controls.length, state.totalCount, route.page, REGISTER_PAGE_SIZE, state.hasMore);
+  const secondaryFilterCount = (route.framework ? 1 : 0)
+    + (route.owner ? 1 : 0)
+    + (route.review ? 1 : 0)
+    + (route.applicability ? 1 : 0)
+    + (route.evidence ? 1 : 0)
+    + (route.freshness ? 1 : 0);
+
+  const secondaryFilterControls = (
+    <>
+      {(frameworkOptions.length > 0 || Boolean(route.framework)) && (
+        <Selector
+          label="Framework"
+          isLabelHidden
+          options={frameworkOptions}
+          value={route.framework ?? null}
+          placeholder="Framework"
+          hasClear
+          onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}
+        />
+      )}
+      <Selector
+        label="Owner"
+        isLabelHidden
+        options={ownerOptions}
+        value={route.owner ?? null}
+        placeholder="Owner"
+        hasClear
+        onChange={(value) => updateFilters({ owner: value ?? undefined })}
+      />
+      <Selector
+        label="Review"
+        isLabelHidden
+        options={REVIEW_FILTER_OPTIONS}
+        value={route.review ?? null}
+        placeholder="Review"
+        hasClear
+        onChange={(value) => updateFilters({ review: isReviewState(value) ? value : undefined })}
+      />
+      <Selector
+        label="Evidence state"
+        isLabelHidden
+        options={FRESHNESS_OPTIONS}
+        value={route.freshness ?? null}
+        placeholder="Evidence"
+        hasClear
+        onChange={(value) => updateFilters({ freshness: isFreshnessState(value) ? value : undefined })}
+      />
+      <Selector
+        label="Evidence type"
+        isLabelHidden
+        options={evidenceTypeFilterOptions}
+        value={route.evidence ?? null}
+        placeholder="Evidence type"
+        hasClear
+        onChange={(value) => updateFilters({ evidence: parseEvidenceTypeValue(value) })}
+      />
+      <Selector
+        label="Applicability"
+        isLabelHidden
+        options={APPLICABILITY_OPTIONS}
+        value={route.applicability ?? null}
+        placeholder="Applicability"
+        hasClear
+        onChange={(value) => updateFilters({ applicability: isControlApplicability(value) ? value : undefined })}
+      />
+    </>
+  );
+
+  const sortControl = (
+    <SortMenu
+      options={SORT_OPTIONS}
+      value={effectiveSort}
+      onChange={(value) => {
+        const next = value === DEFAULT_CONTROL_SORT ? undefined : parseControlSort(value);
+        updateFilters({ sort: next });
+      }}
+    />
+  );
+
+  const filterBar = showToolbar ? (
+    <FilterBar label="Filter controls" count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+      <TextInput
+        label="Search controls"
+        isLabelHidden
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        placeholder="Search controls"
+        hasClear
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
+      />
+      {narrow ? (
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={(
+            <Text as="span" type="label">
+              {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {secondaryFilterControls}
+          </FilterBar>
+        </Collapsible>
+      ) : secondaryFilterControls}
+      {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
+    </FilterBar>
+  ) : undefined;
+
+  const scope = route.owner === access.memberId ? "yours" : "all";
+  const scopeRow = filterBar ? (
+    <ViewTabs
+      label="Control scope"
+      tabs={[
+        { id: "all", label: "All", href: controlsRegisterHref({ ...route, owner: undefined, page: 1, peek: undefined }) },
+        { id: "yours", label: "Yours", href: controlsRegisterHref({ ...route, owner: access.memberId, page: 1, peek: undefined }) },
+      ]}
+      currentId={scope}
+      onSelect={(id) => updateFilters({ owner: id === "yours" ? access.memberId : undefined })}
+      end={filterBar}
+    />
+  ) : undefined;
+
+  const selectionToolbar = canBulkActions && !narrow && bulkSelection.state.hasSelection ? (
+    <SelectionToolbarFrame aria-label="Bulk control actions">
+      <TableSelectionToolbar
+        selection={bulkSelection.state}
+        label="Selected controls"
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
+        startContent={(
+          <Actions>
+            <Button
+              label="Reassign owner"
+              variant="secondary"
+              onClick={openBulkReassign}
+            />
+            <Button
+              label="Request evidence"
+              variant="secondary"
+              onClick={openBulkRequestEvidence}
+            />
+          </Actions>
+        )}
+      />
+    </SelectionToolbarFrame>
+  ) : undefined;
+
+  const toolbar = scopeRow || (!isAutoHeight && selectionToolbar) ? (
+    <SelectionToolbarSlot
+      filterBar={scopeRow}
+      selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
+    />
+  ) : undefined;
+
+  const staleBanner = staleSince ? (
+    <PageFailure
+      kind="refresh"
+      title="The list could not be refreshed"
+      description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
+      isRetrying={relisting}
+      onRetry={retryRelist}
+    />
+  ) : undefined;
+
+  const skippedBanner = skippedNotice ? (
+    <Banner
+      ref={skippedBannerRef}
+      status="info"
+      role="status"
+      title={skippedNoticeTitle(skippedNotice, CONTROL_NOUN)}
+      description={skippedNoticeDescription(skippedNotice.skipped, CONTROL_NOUN)}
+      isDismissable
+      onDismiss={() => setSkippedNotice(null)}
+    />
+  ) : undefined;
+
+  const notice = staleBanner && skippedBanner ? (
+    <ContentStack>
+      {staleBanner}
+      {skippedBanner}
+    </ContentStack>
+  ) : (staleBanner ?? skippedBanner);
+
+  const activePeek = peekState.kind !== "closed" && !form && !requestingEvidence && !bulkEvidenceTargets
+    ? {
+      peek: peekState,
+      focusKey: peekId ?? null,
+      previousId: previousControl?.id,
+      nextId: nextControl?.id,
+      hasNavigation: peekIndex >= 0 && controls.length > 1,
+    }
+    : null;
+
+  const overlays = (
+    <>
+      <OverlayPresence value={bulkTargetIds}>
+        {(activeTargetIds) => (
+          <BulkReassignOwnerDialog
+            isOpen
+            access={access}
+            selectedIds={activeTargetIds}
+            onClose={() => setBulkTargets(null)}
+            onSuccess={handleBulkReassignSuccess}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={controlsTableRef}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={bulkEvidenceIds}>
+        {(activeEvidenceIds) => (
+          <BulkRequestEvidenceDrawer
+            access={access}
+            selectedIds={activeEvidenceIds}
+            onClose={() => setBulkEvidenceTargets(null)}
+            onSuccess={handleBulkEvidenceSuccess}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={controlsTableRef}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={requestingEvidence ?? null}>
+        {(activeControl) => (
+          <RequestEvidenceDrawer
+            key={activeControl.id}
+            access={access}
+            control={activeControl}
+            onClose={() => setRequestingEvidence(undefined)}
+            onReloadControl={async (signal) => {
+              const latest = await loadLatest(activeControl, signal);
+              if (!signal.aborted && latest) setRequestingEvidence(latest);
+              return latest;
+            }}
+            onAccessError={handleHistoryError}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={activePeek}>
+        {(active) => (
+          <ControlPeek
+            access={access}
+            peek={active.peek}
+            from={from}
+            focusKey={active.focusKey}
+            onPrevious={active.previousId ? () => openPeek(active.previousId!, true) : undefined}
+            onNext={active.nextId ? () => openPeek(active.nextId!, true) : undefined}
+            hasNavigation={active.hasNavigation}
+            onClose={closePeek}
+            onEdit={(control) => setForm(control)}
+            onRequestEvidence={(control) => setRequestingEvidence(control)}
+          />
+        )}
+      </OverlayPresence>
+    </>
+  );
+
+  const canAdoptStarter = meets(access, ADOPT_STARTER_CONTROLS_REQUIRES);
+  const totalPages = Math.max(
+    Math.ceil(state.totalCount / REGISTER_PAGE_SIZE),
+    state.hasMore ? route.page + 1 : route.page,
+    1,
+  );
+
+  return (
+    <>
+      <Page type="register" description="" toolbar={toolbar} notice={notice} overlays={overlays}>
+        {canAdoptStarter && (
+          <PageHeaderActions>
+            <PageHeaderMenu
+              label="More control register actions"
+              items={[
+                { label: "Add starter controls", onClick: () => onAddStarter("frameworks") },
+                { label: "Import controls", onClick: () => onAddStarter("import") },
+              ]}
+            />
+          </PageHeaderActions>
+        )}
+        {controls.length > 0 ? (
+          <ContentStack>
+            <RegisterTable
+              kind="records"
+              tableRef={controlsTableRef}
+              aria-label="Control definitions"
+              aria-busy={filtering}
+              data={controls}
+              idKey="id"
+              columns={columns}
+              isOneColumnList
+              plugins={tablePlugins}
+              recentlySavedRowId={recentlySavedRowId}
+              onRecentlySavedEnd={clearSaved}
+              pagination={(totalPages > 1 || route.page > 1) ? (
+                <Pagination
+                  label="Controls pages"
+                  page={route.page}
+                  totalPages={totalPages}
+                  isDisabled={filtering}
+                  onChange={() => undefined}
+                  getPageHref={(target) => controlsRegisterHref({ ...route, page: target, peek: undefined })}
+                />
+              ) : undefined}
+            />
+            {isAutoHeight && selectionToolbar}
+          </ContentStack>
+        ) : route.page > 1 ? (
+          <EmptyState
+            title="No controls on this page"
+            headingLevel={2}
+            description="The controls changed since this page was read; they start again on the first page."
+            actions={<Link href={controlsRegisterHref({ ...route, page: 1, peek: undefined })}>Go to the first page</Link>}
+          />
+        ) : filtered ? (
+          <EmptyState
+            title="No controls match"
+            headingLevel={2}
+            description="Change or clear the search and filters to see more controls."
+            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+          />
+        ) : !form ? (
+          <EmptyState
+            title="No controls yet"
+            headingLevel={2}
+            description="Start from a reviewed set mapped to your frameworks, or create a control to record its owner, scope and next review date."
+            actions={canAdoptStarter
+              ? <Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter("frameworks"); }} />
+              : undefined}
+          />
+        ) : null}
+      </Page>
+      {formDrawer}
+    </>
+  );
+}

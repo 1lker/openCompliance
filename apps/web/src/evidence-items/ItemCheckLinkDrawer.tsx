@@ -1,0 +1,149 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { CheckLinkDrawer } from "../controls/CheckLinkDrawer";
+import {
+  listEvidenceChoices,
+  previewEvidence,
+  type CheckCursor,
+  type CheckSummary,
+  type EvidencePreview,
+} from "../controls/evidenceTransport";
+import { withRequestTimeout } from "../shared/timeouts";
+import type { EvidenceItem, ItemCheckChoice } from "./transport";
+
+type Choices = { checks: CheckSummary[]; nextCursor: CheckCursor | null };
+
+const LINKABLE_CHECK_RESULTS: readonly CheckSummary["status"][] = [
+  "passed",
+  "failed",
+  "insufficient_evidence",
+];
+
+/** Lets an operator choose a retained check revision and link it to one evidence item. */
+export function ItemCheckLinkDrawer({
+  isOpen,
+  access,
+  item,
+  busy,
+  error,
+  onLink,
+  onClearError,
+  onClose,
+  onAccessError,
+}: {
+  isOpen: boolean;
+  access: WorkspaceAccess;
+  item: EvidenceItem;
+  busy: boolean;
+  error: string;
+  onLink: (choice: ItemCheckChoice) => void;
+  onClearError?: () => void;
+  onClose: () => void;
+  onAccessError: (failure: unknown) => boolean;
+}) {
+  const [stage, setStage] = useState<"choose" | "confirm">("choose");
+  const [choices, setChoices] = useState<Choices>();
+  const [preview, setPreview] = useState<EvidencePreview>();
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const interaction = useRef<AbortController | null>(null);
+
+  const loadChoices = useCallback(async (cursor: CheckCursor | null = null) => {
+    interaction.current?.abort();
+    const controller = new AbortController();
+    interaction.current = controller;
+    const { signal } = controller;
+    setLoading(true);
+    setLoadError("");
+    if (!cursor) setChoices(undefined);
+    try {
+      const next = await listEvidenceChoices(
+        access,
+        cursor,
+        withRequestTimeout(signal),
+        LINKABLE_CHECK_RESULTS,
+      );
+      if (signal.aborted) return;
+      setChoices((previous) => (cursor && previous ? {
+        checks: [...previous.checks, ...next.checks.filter((check) => !previous.checks.some((old) => old.id === check.id))],
+        nextCursor: next.nextCursor,
+      } : next));
+    } catch (failure) {
+      if (!signal.aborted && !onAccessError(failure)) setLoadError("Could not load checks.");
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }, [access, onAccessError]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setStage("choose");
+    setPreview(undefined);
+    void loadChoices();
+    return () => interaction.current?.abort();
+  }, [isOpen, loadChoices]);
+
+  async function inspect(checkId: string) {
+    interaction.current?.abort();
+    const controller = new AbortController();
+    interaction.current = controller;
+    const { signal } = controller;
+    setLoading(true);
+    setLoadError("");
+    onClearError?.();
+    try {
+      const selected = await previewEvidence(access, checkId, withRequestTimeout(signal));
+      if (signal.aborted) return;
+      if (selected.status === "not_applicable") {
+        setLoadError("A not applicable check cannot cover an evidence item.");
+        return;
+      }
+      setPreview(selected);
+      setStage("confirm");
+    } catch (failure) {
+      if (!signal.aborted && !onAccessError(failure)) {
+        setLoadError("Could not load that check. Select it again to retry.");
+      }
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }
+
+  const filteredChoices = useMemo(
+    () => (choices ? { ...choices, checks: choices.checks.filter((check) => check.status !== "not_applicable") } : undefined),
+    [choices],
+  );
+  const linkedCheckIds = useMemo(() => {
+    const ids = item.linkedCheckIds?.length
+      ? item.linkedCheckIds
+      : (item.latestCheck ? [item.latestCheck.checkId] : []);
+    return ids.length > 0 ? new Set(ids) : undefined;
+  }, [item.linkedCheckIds, item.latestCheck]);
+
+  return (
+    <CheckLinkDrawer
+      isOpen={isOpen}
+      subtitle={item.name}
+      stage={stage}
+      choices={filteredChoices}
+      preview={preview}
+      linkedCheckIds={linkedCheckIds}
+      busy={busy}
+      loading={loading}
+      error={error || loadError || undefined}
+      onSelectCheck={(checkId) => void inspect(checkId)}
+      onLoadOlder={(cursor) => void loadChoices(cursor)}
+      onRetryChoices={() => void loadChoices()}
+      onBack={() => {
+        setStage("choose");
+        setPreview(undefined);
+        setLoadError("");
+        onClearError?.();
+      }}
+      onConfirm={() => {
+        if (preview) onLink({ checkId: preview.id, evidenceRevisionDigest: preview.digest });
+      }}
+      onClose={onClose}
+    />
+  );
+}

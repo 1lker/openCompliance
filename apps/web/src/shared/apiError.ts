@@ -1,0 +1,74 @@
+import { isRecord } from "./decoders";
+
+/**
+ * Shared HTTP API error carrying the response status and optional server-reported error code and payload.
+ * `reason` mirrors `code` so callers inspecting either `.code` or `.reason` read the same value.
+ */
+export class ApiError extends Error {
+  readonly reason?: string;
+
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+    readonly payload?: unknown,
+  ) {
+    super(`Evidence request failed (HTTP ${status})`);
+    this.name = "ApiError";
+    this.reason = code;
+  }
+}
+
+/** Extracts a non-empty `error` code string from a decoded JSON error body, if present. */
+export function errorCodeFromPayload(payload: unknown): string | undefined {
+  if (!isRecord(payload) || typeof payload.error !== "string") return undefined;
+  return payload.error.length > 0 ? payload.error : undefined;
+}
+
+/** Attempts to parse a response body as JSON, returning `undefined` on non-JSON or empty bodies. */
+export async function readErrorPayload(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads the server-reported `error` code from a non-OK HTTP response, if present. */
+export async function readErrorCode(response: Response): Promise<string | undefined> {
+  return errorCodeFromPayload(await readErrorPayload(response));
+}
+
+/** Builds an `ApiError` from a non-OK HTTP response, reading its JSON `error` code and optional payload. */
+export async function readApiError(
+  response: Response,
+  options?: { includePayload?: boolean },
+): Promise<ApiError> {
+  const payload = await readErrorPayload(response);
+  const code = errorCodeFromPayload(payload);
+  return new ApiError(response.status, code, options?.includePayload ? payload : undefined);
+}
+
+/** Whether `error` is an `ApiError` representing an unauthenticated (401) or forbidden (403) response. */
+export function isAuthError(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+/**
+ * Whether `error` is a record-level audit refusal (`403 audit_record_withdrawn` or
+ * `403 unredacted_export_restricted`) that renders inline without revalidating or ending the session.
+ */
+export function isRecordLevelForbiddenError(error: unknown): error is ApiError {
+  return error instanceof ApiError
+    && error.status === 403
+    && (error.code === "audit_record_withdrawn" || error.code === "unredacted_export_restricted");
+}
+
+/** Whether `error` is an `ApiError` representing a not-found (404) response. */
+export function isNotFoundError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 404;
+}
+
+/** Returns the server-reported error code when `error` is an `ApiError`, otherwise `undefined`. */
+export function apiErrorCode(error: unknown): string | undefined {
+  return error instanceof ApiError ? error.code : undefined;
+}

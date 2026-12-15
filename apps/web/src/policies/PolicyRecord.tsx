@@ -1,0 +1,660 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Text } from "@astryxdesign/core/Text";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { MemberPerson } from "../people/useMemberPeople";
+import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
+import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
+import PolicyAssignDrawer from "../policy-acknowledgements/PolicyAssignDrawer";
+import PolicyDistributionSettingsDialog from "../policy-acknowledgements/PolicyDistributionSettingsDialog";
+import { ContentStack, DetailRegion, Facts, InlineFacts, Page, PageHeaderMenu, useTabPanelIds } from "../ui/layout";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { OwnerField } from "../ui/people/OwnerField";
+import { WrittenText } from "../ui/WrittenText";
+import { reachesSection } from "../workspace-session/capabilities";
+import { PolicyDate } from "./dates";
+import { usePolicyOwnerSave } from "./ownerSave";
+import PlaceholderRefusal from "./PlaceholderRefusal";
+import PolicyComparison from "./PolicyComparison";
+import PolicyControls from "./PolicyControls";
+import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
+import PolicyDraftForm from "./PolicyDraftForm";
+import {
+  ChangeEffectiveDateDialog,
+  ChangeReviewIntervalDialog,
+  MarkPolicyReviewedDialog,
+} from "./PolicyGovernanceDialogs";
+import PolicyHistory from "./PolicyHistory";
+import { PolicySignOff } from "./PolicyRevisionView";
+import PolicyRosterDrawer from "./PolicyRosterDrawer";
+import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
+import type { PolicyRecordTab } from "./policyRoute";
+import { policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
+import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
+
+export type { PolicyRecordTab };
+type ViewModel = PolicyRecordController;
+type Main = { label: string; action: PolicyAction | "submit" | "revise" };
+
+type RosterTarget = {
+  revision: number;
+  effectiveFrom: string;
+  initialAsOf?: string;
+};
+
+type PolicyCapabilities = {
+  canManage: boolean;
+  canReview: boolean;
+  canPublish: boolean;
+};
+
+function mainAction(detail: PolicyDetail, { canManage, canReview, canPublish }: PolicyCapabilities): Main | undefined {
+  const { currentRevision } = detail;
+  if (currentRevision.state === "in_review") {
+    return canReview ? { label: "Review revision", action: "review" } : undefined;
+  }
+  if (currentRevision.state === "draft") {
+    return canManage ? { label: "Submit for review", action: "submit" } : undefined;
+  }
+  if (currentRevision.state === "approved" && !currentRevision.publication) {
+    if (canPublish) return { label: "Schedule revision", action: "publish" };
+    return canManage ? { label: "New draft revision", action: "revise" } : undefined;
+  }
+  return canManage ? { label: "New draft revision", action: "revise" } : undefined;
+}
+
+export default function PolicyRecord({
+  access,
+  detail,
+  vm,
+  breadcrumbs,
+  initialTab = "revision",
+  initialStatus,
+  onRouteChange,
+  onAccessChange,
+  notice,
+}: {
+  access: WorkspaceAccess;
+  detail: PolicyDetail;
+  vm: ViewModel;
+  breadcrumbs: ReactNode;
+  initialTab?: PolicyRecordTab;
+  initialStatus?: PolicyRecipientState;
+  onRouteChange?: (next: { tab: PolicyRecordTab; status?: PolicyRecipientState }) => void;
+  onAccessChange?: (error?: ApiError) => void;
+  /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
+  notice?: ReactNode;
+}) {
+  const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
+  const { action, error } = vm;
+  const [tab, setTab] = useState<PolicyRecordTab>(initialTab);
+  const { tabId, panelId } = useTabPanelIds<PolicyRecordTab>();
+  const [statusFilter, setStatusFilter] = useState<PolicyRecipientState | undefined>(initialStatus);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [intervalDialogOpen, setIntervalDialogOpen] = useState(false);
+  const [markReviewedOpen, setMarkReviewedOpen] = useState(false);
+  const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [rosterTarget, setRosterTarget] = useState<RosterTarget | null>(null);
+  const [distributionVersion, setDistributionVersion] = useState(0);
+  const [preferredRoundId, setPreferredRoundId] = useState<string | undefined>(undefined);
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const prior = useRef<PolicyAction | undefined>(undefined);
+  const overlayOpener = useRef<HTMLElement | null>(null);
+  const lastClickedButtonRef = useRef<HTMLButtonElement | null>(null);
+  const actionRef = useRef(action);
+  actionRef.current = action;
+
+  const anyOverlayOpen =
+    assignOpen
+    || settingsOpen
+    || directoryOpen
+    || intervalDialogOpen
+    || markReviewedOpen
+    || rescheduleOpen
+    || rosterTarget !== null;
+  const anyOverlayOpenRef = useRef(anyOverlayOpen);
+  anyOverlayOpenRef.current = anyOverlayOpen;
+  const wasOverlayOpen = useRef(false);
+
+  useEffect(() => {
+    const onClickCapture = (event: MouseEvent) => {
+      lastClickedButtonRef.current =
+        event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button") : null;
+    };
+    document.addEventListener("click", onClickCapture, true);
+    return () => document.removeEventListener("click", onClickCapture, true);
+  }, []);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    setStatusFilter(initialStatus);
+  }, [initialStatus]);
+
+  // The heading takes focus when a different policy opens, not when the open one changes (an owner saved in place).
+  useLayoutEffect(() => {
+    return focusAfterClosingModals(() => heading.current);
+  }, [detail.policy.id]);
+
+  useLayoutEffect(() => {
+    // The opener may be gone: the refusal banner's button unmounts as the drawer opens.
+    const wasAction = prior.current;
+    prior.current = action;
+    if (!action && wasAction) {
+      return focusAfterClosingModals(() => (actionRef.current ? null : opener.current?.isConnected ? opener.current : heading.current));
+    }
+  }, [action]);
+
+  useLayoutEffect(() => {
+    const closed = wasOverlayOpen.current && !anyOverlayOpen && !action;
+    wasOverlayOpen.current = anyOverlayOpen;
+    if (!closed) return;
+    const saved = overlayOpener.current;
+    overlayOpener.current = null;
+    return focusAfterClosingModals(() => (
+      anyOverlayOpenRef.current || actionRef.current
+        ? null
+        : saved && saved.isConnected
+          ? saved
+          : heading.current
+    ));
+  }, [action, anyOverlayOpen]);
+
+  const canManage = reachesSection(access, "managePolicies");
+  const canReview = reachesSection(access, "reviewPolicy");
+  const canPublish = reachesSection(access, "publishPolicy");
+  const approved = currentRevision.review?.decision === "approved";
+  const scheduledFuture = currentRevision.state === "approved" && currentRevision.publication !== null;
+  const isDraft = currentRevision.state === "draft";
+  const main = mainAction(detail, { canManage, canReview, canPublish });
+  const disabled = !vm.canChoose;
+  const retired = policy.retiredAt !== null;
+  const saveOwner = usePolicyOwnerSave(access);
+
+  function headerMenuButton(): HTMLButtonElement | null {
+    return document.querySelector<HTMLButtonElement>('button[aria-label="More policy actions"]');
+  }
+
+  function captureOverlayTrigger(explicit?: HTMLElement | null): HTMLElement | null {
+    const clicked = lastClickedButtonRef.current;
+    lastClickedButtonRef.current = null;
+    const trigger =
+      explicit && explicit.isConnected
+        ? explicit
+        : clicked && clicked.isConnected
+          ? clicked
+          : document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+            ? document.activeElement
+            : null;
+    if (trigger && trigger.isConnected) trigger.focus();
+    return trigger;
+  }
+
+  function clearOverlays() {
+    setRosterTarget(null);
+    setAssignOpen(false);
+    setSettingsOpen(false);
+    setDirectoryOpen(false);
+    setIntervalDialogOpen(false);
+    setMarkReviewedOpen(false);
+    setRescheduleOpen(false);
+  }
+
+  useEffect(() => {
+    if (action) {
+      overlayOpener.current = null;
+      clearOverlays();
+    }
+  }, [action]);
+
+  function selectTab(next: PolicyRecordTab, nextStatus?: PolicyRecipientState) {
+    setTab(next);
+    const resolvedStatus = next === "acknowledgements" ? nextStatus : undefined;
+    setStatusFilter(resolvedStatus);
+    onRouteChange?.({ tab: next, status: resolvedStatus });
+  }
+
+  function run(next: Main["action"], event?: { currentTarget: HTMLElement }) {
+    overlayOpener.current = null;
+    clearOverlays();
+    const trigger = event?.currentTarget ?? headerMenuButton();
+    if (trigger && trigger.isConnected) trigger.focus();
+    opener.current = trigger ?? opener.current;
+    if (next === "submit") vm.submit({ kind: "submit", base: currentRevision });
+    else vm.start(next);
+  }
+
+  function openMenuDialog(openDialog: () => void) {
+    clearOverlays();
+    overlayOpener.current = captureOverlayTrigger(headerMenuButton());
+    openDialog();
+  }
+
+  const items: DropdownMenuOption[] = [];
+  if (canManage && isDraft) {
+    items.push({ label: "Edit draft", isDisabled: disabled || retired, onClick: () => run("edit_draft") });
+  }
+  if (canReview && main?.action !== "review" && isDraft) {
+    items.push({ label: "Review revision", isDisabled: disabled, onClick: () => run("review") });
+  }
+  if (canManage && !isDraft && main?.action !== "revise") {
+    items.push({ label: "New draft revision", isDisabled: disabled || retired, onClick: () => run("revise") });
+  }
+  if (canPublish && scheduledFuture && !retired) {
+    items.push({
+      label: "Change effective date",
+      isDisabled: disabled,
+      onClick: () => openMenuDialog(() => setRescheduleOpen(true)),
+    });
+  }
+  if (canManage && !retired) {
+    items.push({
+      label: "Change review interval",
+      isDisabled: disabled,
+      onClick: () => openMenuDialog(() => setIntervalDialogOpen(true)),
+    });
+    if (inForceRevision !== null) {
+      items.push({
+        label: "Mark reviewed",
+        isDisabled: disabled,
+        onClick: () => openMenuDialog(() => setMarkReviewedOpen(true)),
+      });
+    }
+  }
+  if (approved) {
+    items.push({ label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) });
+  }
+  if (canManage) {
+    items.push(
+      {
+        label: "Distribution settings",
+        isDisabled: disabled || retired,
+        onClick: () => openMenuDialog(() => setSettingsOpen(true)),
+      },
+      {
+        label: "Audience directory & exclusions",
+        isDisabled: disabled,
+        onClick: () => openMenuDialog(() => setDirectoryOpen(true)),
+      },
+    );
+  }
+
+  const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === currentRevision.revision;
+  const reviewEvery = policy.reviewIntervalMonths === null
+    ? null
+    : `Every ${policy.reviewIntervalMonths} ${policy.reviewIntervalMonths === 1 ? "month" : "months"}`;
+  const facts = (
+    <ContentStack as="section" aria-label="Policy facts">
+      <Facts
+        placement="page"
+        items={[
+          { label: "Status", value: <PolicyStatus state={policy.currentState} /> },
+          {
+            label: "Owner",
+            value: policy.owner ? (
+              <OwnerField
+                access={access}
+                owner={policy.owner}
+                canChange={canManage && !retired && !disabled}
+                onSave={async (memberId, requestId) => {
+                  const owner = await saveOwner(policy.id, memberId, requestId);
+                  if (owner) vm.showOwner(owner);
+                  else vm.reload();
+                }}
+                onReload={vm.reload}
+                onAuthFailure={(failure) => { if (failure) vm.rejectScope(failure); }}
+              />
+            ) : <MemberPerson person={policy.owner} />,
+          },
+          {
+            label: sameAsInForce ? "Effective from" : "In force",
+            value:
+              policy.inForceRevision === null ? (
+                "Nothing in force yet"
+              ) : sameAsInForce ? (
+                <PolicyDate value={policy.effectiveFrom} missing="" />
+              ) : (
+                <>
+                  Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" />
+                </>
+              ),
+          },
+          ...(policy.inForceRevision !== null
+            ? [{
+              label: "Next review",
+              value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery?.toLowerCase()]} />,
+            }]
+            : reviewEvery ? [{ label: "Review interval", value: reviewEvery }] : []),
+          { label: "Latest revision", value: <Text as="span" hasTabularNumbers>Revision {currentRevision.revision}</Text> },
+        ]}
+      />
+    </ContentStack>
+  );
+
+  const tabs = (
+    <TabList
+      role="tablist"
+      value={tab}
+      onChange={(value) => selectTab(value as PolicyRecordTab, value === "acknowledgements" ? statusFilter : undefined)}
+      aria-label="Policy sections"
+    >
+      <Tab id={tabId("revision")} panelId={panelId("revision")} value="revision" label="Revision" />
+      <Tab
+        id={tabId("acknowledgements")}
+        panelId={panelId("acknowledgements")}
+        value="acknowledgements"
+        label="Acknowledgements"
+      />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Controls" />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
+    </TabList>
+  );
+
+  const pageNotice =
+    !action && (error || vm.refusal || notice) ? (
+      <>
+        {error && <Banner status="error" role="alert" title={error} />}
+        {notice && !error && !vm.refusal && notice}
+        {vm.refusal && (
+          <PlaceholderRefusal
+            placeholders={vm.refusal}
+            subject="draft"
+            isOpen
+            description={
+              isDraft
+                ? "It cannot be submitted for review until each one is replaced in the draft."
+                : "It cannot be submitted for review until each one is replaced in a new draft revision."
+            }
+            endContent={
+              canManage ? (
+                <Button
+                  label={isDraft ? "Edit draft" : "New draft revision"}
+                  variant="secondary"
+                  isDisabled={disabled || retired}
+                  onClick={(event) => run(isDraft ? "edit_draft" : "revise", event)}
+                />
+              ) : undefined
+            }
+          />
+        )}
+      </>
+    ) : undefined;
+
+  const showAssign = canManage && Boolean(inForceRevision) && !retired;
+  const secondaryHeaderActions =
+    showAssign || items.length > 0 ? (
+      <>
+        {showAssign && (
+          <Button
+            label="Assign policy"
+            variant="secondary"
+            isDisabled={disabled}
+            onClick={(event) => {
+              // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
+              event.currentTarget.focus();
+              clearOverlays();
+              overlayOpener.current = event.currentTarget;
+              setAssignOpen(true);
+            }}
+          />
+        )}
+        {items.length > 0 && <PageHeaderMenu label="More policy actions" items={items} />}
+      </>
+    ) : undefined;
+
+  const overlays = (
+    <>
+      <PolicyFormDrawers access={access} detail={detail} vm={vm} />
+      <OverlayPresence value={canManage && !retired && intervalDialogOpen}>
+        <ChangeReviewIntervalDialog
+          access={access}
+          policy={policy}
+          isOpen
+          onClose={() => setIntervalDialogOpen(false)}
+          onSaved={(updated) => {
+            vm.showPolicy(updated);
+            if (scheduledFuture) vm.reload();
+          }}
+          onScopeError={vm.rejectScope}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={canManage && !retired && markReviewedOpen && inForceRevision ? inForceRevision : null}>
+        {(activeInForceRevision) => (
+          <MarkPolicyReviewedDialog
+            access={access}
+            policy={policy}
+            inForceRevision={activeInForceRevision}
+            isOpen
+            onClose={() => setMarkReviewedOpen(false)}
+            onSaved={(updated) => vm.showPolicy(updated)}
+            onScopeError={vm.rejectScope}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canPublish && scheduledFuture && !retired && rescheduleOpen}>
+        <ChangeEffectiveDateDialog
+          access={access}
+          policy={policy}
+          revision={currentRevision}
+          isOpen
+          onClose={() => setRescheduleOpen(false)}
+          onSaved={vm.reload}
+          onScopeError={vm.rejectScope}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={showAssign && inForceRevision && assignOpen ? inForceRevision : null}>
+        {(activeInForceRevision) => (
+          <PolicyAssignDrawer
+            access={access}
+            policy={policy}
+            inForceRevision={activeInForceRevision}
+            isOpen
+            onClose={() => setAssignOpen(false)}
+            onAssigned={(roundId) => {
+              setAssignOpen(false);
+              setPreferredRoundId(roundId);
+              setDistributionVersion((version) => version + 1);
+              selectTab("acknowledgements");
+            }}
+            onScopeError={vm.rejectScope}
+          />
+        )}
+      </OverlayPresence>
+      {canManage && (
+        <>
+          <PolicyDistributionSettingsDialog
+            access={access}
+            policyId={policy.id}
+            policyTitle={policy.title}
+            isOpen={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            onSaved={() => setDistributionVersion((version) => version + 1)}
+            onScopeError={vm.rejectScope}
+          />
+          <AudienceDirectoryDrawer
+            access={access}
+            policyId={policy.id}
+            policyTitle={policy.title}
+            isOpen={directoryOpen}
+            onClose={() => setDirectoryOpen(false)}
+            onChanged={() => setDistributionVersion((version) => version + 1)}
+            onScopeError={vm.rejectScope}
+          />
+        </>
+      )}
+      <OverlayPresence value={rosterTarget}>
+        {(activeTarget) => (
+          <PolicyRosterDrawer
+            access={access}
+            policyId={policy.id}
+            policyTitle={policy.title}
+            revision={activeTarget.revision}
+            effectiveFrom={activeTarget.effectiveFrom}
+            initialAsOf={activeTarget.initialAsOf}
+            isOpen
+            onClose={() => setRosterTarget(null)}
+            onScopeError={vm.rejectScope}
+          />
+        )}
+      </OverlayPresence>
+    </>
+  );
+
+  return (
+    <Page
+      type="record"
+      breadcrumbs={breadcrumbs}
+      title={policy.title}
+      headingRef={heading}
+      primaryAction={
+        main ? (
+          <Button
+            label={main.label}
+            variant="primary"
+            isDisabled={disabled || (main.action === "revise" && retired)}
+            onClick={(event) => run(main.action, event)}
+          />
+        ) : undefined
+      }
+      secondaryActions={secondaryHeaderActions}
+      tabs={tabs}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
+      facts={facts}
+      notice={pageNotice}
+      overlays={overlays}
+    >
+      {tab === "revision" && (
+        <ContentStack as="section" aria-label="Current revision">
+          <DetailRegion title={`Revision ${currentRevision.revision}`}>
+            <WrittenText as="p" dir="auto">{currentRevision.content}</WrittenText>
+          </DetailRegion>
+          <PolicySignOff revision={currentRevision} policy={policy} />
+          {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
+            <PolicyComparison
+              access={access}
+              policyId={policy.id}
+              from={inForceRevision.revision}
+              to={currentRevision.revision}
+              onScopeError={vm.rejectScope}
+            />
+          )}
+        </ContentStack>
+      )}
+      {tab === "acknowledgements" && (
+        <PolicyAcknowledgements
+          access={access}
+          policy={policy}
+          inForceRevision={inForceRevision}
+          lastPublishedRevision={lastPublishedRevision}
+          initialStatus={statusFilter}
+          onStatusChange={(nextStatus) => {
+            setStatusFilter(nextStatus);
+            onRouteChange?.({ tab: "acknowledgements", status: nextStatus });
+          }}
+          canManage={canManage}
+          refreshKey={distributionVersion}
+          preferredRoundId={preferredRoundId}
+          onPreferredRoundApplied={() => setPreferredRoundId(undefined)}
+          onScopeError={vm.rejectScope}
+        />
+      )}
+      {tab === "controls" && (
+        <PolicyControls
+          access={access}
+          policy={policy}
+          canWrite={!disabled}
+          canManage={canManage}
+          onAccessError={vm.rejectScope}
+          onAccessChange={onAccessChange}
+        />
+      )}
+      {tab === "history" && (
+        <PolicyHistory
+          access={access}
+          policy={policy}
+          onOpenRoster={(revision, effectiveFrom, initialAsOf) => {
+            const trigger = captureOverlayTrigger();
+            clearOverlays();
+            overlayOpener.current = trigger;
+            setRosterTarget({ revision, effectiveFrom, initialAsOf });
+          }}
+          onAccessError={vm.rejectScope}
+        />
+      )}
+    </Page>
+  );
+}
+
+function PolicyFormDrawers({ access, detail, vm }: { access: WorkspaceAccess; detail: PolicyDetail; vm: ViewModel }) {
+  const { policy, currentRevision } = detail;
+  const { action, error, errorCode, writing } = vm;
+  const active =
+    action === "edit_draft" || action === "revise" || action === "review" || action === "publish"
+      ? action
+      : null;
+  const hasPublished = policy.latestPublishedRevision !== null;
+  return (
+    <OverlayPresence value={active}>
+      {(activeAction) => {
+        if (activeAction === "edit_draft") {
+          return (
+            <PolicyDraftForm
+              initial={currentRevision}
+              mode="edit"
+              requiresChangeClass={hasPublished && currentRevision.revision > 1}
+              busy={writing}
+              error={error}
+              onCancel={vm.cancel}
+              onSave={(draft, change) => vm.submit({ kind: "edit_draft", base: currentRevision, draft, change })}
+            />
+          );
+        }
+        if (activeAction === "revise") {
+          return (
+            <PolicyDraftForm
+              initial={currentRevision}
+              mode="revise"
+              requiresChangeClass={hasPublished}
+              busy={writing}
+              error={error}
+              onCancel={vm.cancel}
+              onSave={(draft, change) => vm.submit({ kind: "revise", base: currentRevision, draft, change })}
+            />
+          );
+        }
+        if (activeAction === "review") {
+          return (
+            <PolicyReviewForm
+              revision={currentRevision}
+              busy={writing}
+              error={error}
+              errorCode={errorCode}
+              refusal={vm.refusal}
+              onCancel={vm.cancel}
+              memberId={access.memberId}
+              onSave={(review) => vm.submit({ kind: "review", base: currentRevision, review })}
+            />
+          );
+        }
+        return (
+          <PolicyPublishConfirmation
+            revision={currentRevision}
+            busy={writing}
+            error={error}
+            onCancel={vm.cancel}
+            onPublish={() => vm.submit({ kind: "publish", base: currentRevision })}
+          />
+        );
+      }}
+    </OverlayPresence>
+  );
+}

@@ -1,0 +1,9 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_EVIDENCE_DIRECTORY: /var/lib/open-compliance/evidence
+    volumes:
+      - evidence-data:/var/lib/open-compliance/evidence
+
+volumes:
+  evidence-data:

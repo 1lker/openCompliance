@@ -1,0 +1,182 @@
+//! Route registrations for this feature module.
+
+use axum::extract::DefaultBodyLimit;
+use open_compliance_core::limits;
+use open_compliance_core::route_guard::Requirement::{Members, MembersRecordingRefusals, Public};
+use open_compliance_core::route_guard::{
+    self, ApiRoutes, LEGAL_HOLD, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_RETENTION,
+};
+
+use crate::{evidence_retention, platform_migration, trust_center};
+
+pub(super) fn routes() -> ApiRoutes {
+    ApiRoutes::new()
+        .route(
+            "/retention/overview",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::overview),
+        )
+        .route(
+            "/retention/rules/{evidence_class}",
+            route_guard::put(Members(PRIVACY), evidence_retention::update_rule)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/retention/preview",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::preview),
+        )
+        .route(
+            "/retention/records/{evidence_class}/{record_id}/status",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::record_status),
+        )
+        .route(
+            "/retention/run",
+            route_guard::post(Members(PRIVACY), evidence_retention::run_manual)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/retention/tombstones",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::list_tombstones),
+        )
+        .route(
+            "/retention/legal-holds",
+            route_guard::get(Members(READ_RETENTION), evidence_retention::list_holds)
+                .post(Members(LEGAL_HOLD), evidence_retention::place_hold)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/retention/legal-holds/{id}/release",
+            route_guard::post(Members(LEGAL_HOLD), evidence_retention::release_hold)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/redactions",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                evidence_retention::redactions::list_document_redactions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                evidence_retention::redactions::create_document_file_redaction,
+            ),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/redactions/text",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                evidence_retention::redactions::create_document_text_redaction,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/redactions/{redaction_id}/download",
+            route_guard::get(
+                MembersRecordingRefusals(OWN_CONTROLS),
+                evidence_retention::redactions::download_document_redaction,
+            ),
+        )
+        .route(
+            "/checks/{id}/revisions/{digest}/redactions",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                evidence_retention::redactions::list_check_redactions,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                evidence_retention::redactions::create_check_redaction,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/checks/{id}/revisions/{digest}/redactions/{redaction_id}/download",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                evidence_retention::redactions::download_check_redaction,
+            ),
+        )
+        .route(
+            "/migrations",
+            route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::list)
+                .post(Members(MANAGE_PROGRAM), platform_migration::routes::run)
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/uploads",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::create_upload,
+            ),
+        )
+        .route(
+            "/migrations/uploads/{uploadId}/chunks",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::append_upload_chunk,
+            )
+            .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/uploads/{uploadId}",
+            route_guard::delete(
+                Members(MANAGE_PROGRAM),
+                platform_migration::routes::delete_upload,
+            ),
+        )
+        .route(
+            "/migrations/preview",
+            route_guard::post(Members(MANAGE_PROGRAM), platform_migration::routes::preview)
+                .layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/migrations/{id}",
+            route_guard::get(Members(MANAGE_PROGRAM), platform_migration::routes::detail),
+        )
+        .route(
+            "/trust-center",
+            route_guard::get(Members(MANAGE_PROGRAM), trust_center::overview),
+        )
+        .route(
+            "/trust-center/settings",
+            route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_settings)
+                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/documents",
+            route_guard::post(Members(MANAGE_PROGRAM), trust_center::publish_document)
+                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/documents/{id}",
+            route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_document)
+                .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/documents/{id}/withdraw",
+            route_guard::post(Members(MANAGE_PROGRAM), trust_center::withdraw_document)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .merge(public_trust_center())
+}
+
+/// The anonymous Trust Center routes: on the app, and the only API routes of the public Trust
+/// Center site.
+pub(crate) fn public_trust_center() -> ApiRoutes {
+    ApiRoutes::new()
+        .route(
+            "/public/trust-center/{slug}",
+            route_guard::get(
+                Public(
+                    "serves published Trust Center documents and, when enabled, the read-only subprocessor list to anonymous visitors",
+                ),
+                trust_center::public_view,
+            ),
+        )
+        .route(
+            "/public/trust-center/{slug}/documents/{id}/download",
+            route_guard::get(
+                Public(
+                    "serves a published Trust Center document attachment to anonymous visitors while published",
+                ),
+                trust_center::public_download,
+            ),
+        )
+}

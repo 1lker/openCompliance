@@ -1,0 +1,336 @@
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Link } from "@astryxdesign/core/Link";
+import { Selector } from "@astryxdesign/core/Selector";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { personInSentence } from "../program-scope/ScopeRecords";
+import { hrefForViewSearch } from "../routes/paths";
+import { DateText } from "../ui/DateText";
+import { useActionToast } from "../ui/feedback";
+import { ContentStack, FilterBar, InlineFacts, Page, PageFailure, RecordPages, RegisterTable, RowSummary } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { NotSetUp } from "../ui/NotSetUp";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { meets } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { DocumentPeek } from "./DocumentPeek";
+import { DocumentUploadDrawer, type UploadTarget } from "./DocumentUploadDrawer";
+import { EvidenceSections } from "./EvidenceSections";
+import { classificationLabels, type Classification, type DocumentVersion, type EvidenceDocument } from "./transport";
+import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
+import { documentsListSearch, useEvidenceDocuments } from "./useEvidenceDocuments";
+
+function DocumentTitleLink({
+  document,
+  selectedId,
+  searchQuery,
+  classification,
+  page,
+}: {
+  document: EvidenceDocument;
+  selectedId: string | null;
+  searchQuery: string;
+  classification: Classification | null;
+  page: number;
+}) {
+  return (
+    <Link
+      href={hrefForViewSearch(documentsListSearch(searchQuery, document.id, page, classification))}
+      color="inherit"
+      aria-current={document.id === selectedId ? "true" : undefined}
+    >
+      {document.title}
+    </Link>
+  );
+}
+
+/** The current version's file, or "Tombstoned" once retention deleted its bytes; the peek lists every version. */
+function currentFile(version: DocumentVersion) {
+  const isTombstoned = version.tombstonedAt != null || version.fileName === "[deleted]";
+  return isTombstoned ? "Tombstoned" : <bdi key="file">{version.fileName}</bdi>;
+}
+
+function DocumentList({ documents, selectedId, searchQuery, classification, page, pagination, recentlySavedRowId, onRecentlySavedEnd }: {
+  documents: EvidenceDocument[];
+  selectedId: string | null;
+  searchQuery: string;
+  classification: Classification | null;
+  page: number;
+  pagination: ReactNode;
+  recentlySavedRowId?: string | number | null;
+  onRecentlySavedEnd?: () => void;
+}) {
+  // One column of two-line rows at every width (list-row spec): the title over owner, classification and the current
+  // file, with the last upload's date at the end of that line. The peek keeps the version number and the upload time.
+  const columns: TableColumn<EvidenceDocument>[] = [
+    {
+      key: "title",
+      header: "Document",
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (document) => (
+        <RowSummary
+          title={(
+            <DocumentTitleLink document={document} selectedId={selectedId} searchQuery={searchQuery} classification={classification}
+              page={page} />
+          )}
+          meta={(
+            <InlineFacts
+              items={[
+                <bdi key="owner">{personInSentence(document.owner ?? document.ownerMemberId)}</bdi>,
+                classificationLabels[document.classification],
+                currentFile(document.currentVersion),
+              ]}
+            />
+          )}
+          date={<DateText value={document.currentVersion.uploadedAt} />}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <RegisterTable
+      kind="records"
+      aria-label="Documents"
+      data={documents}
+      idKey="id"
+      emptyState={false}
+      columns={columns}
+      isOneColumnList
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={onRecentlySavedEnd}
+      pagination={pagination}
+    />
+  );
+}
+
+export default function EvidenceDocuments({ access, search, onNavigateSearch, onAccessChange }: {
+  access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
+  const [target, setTarget] = useState<UploadTarget | null>(null);
+  const savedRowScopeKey = JSON.stringify([vm.filters.search, vm.filters.classification]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
+  const toast = useActionToast();
+  const list = vm.list;
+  const storageSetUp = list.kind === "ready" ? list.value.limits !== null : null;
+  const documentUnavailable = vm.detail.kind === "missing";
+  const listDenied = list.kind === "denied";
+  const uploadUnavailable = documentUnavailable || listDenied;
+  useReportDocumentStorage(storageSetUp);
+  useReportDocumentUnavailable(uploadUnavailable);
+  // The form may open while the list is still loading. Once the list says storage is not set up,
+  // access to Documents is denied, or a direct link named no available document, no form is open
+  // and none opens: the page says so instead.
+  const openNew = useCallback(() => {
+    if (storageSetUp !== false && !uploadUnavailable) setTarget({ kind: "new" });
+  }, [storageSetUp, uploadUnavailable]);
+  useDocumentUploadRequests(openNew);
+  useEffect(() => {
+    if (storageSetUp === false || uploadUnavailable) setTarget(null);
+  }, [storageSetUp, uploadUnavailable]);
+
+  const filtered = vm.filters.search.trim() !== "" || vm.filters.classification !== null;
+  const peekOpen = vm.selectedId !== null && !uploadUnavailable && target === null;
+  const documents = list.kind === "ready" ? list.value.documents : [];
+  const peekIndex = vm.selectedId ? documents.findIndex((item) => item.id === vm.selectedId) : -1;
+  const previousId = peekIndex > 0 ? documents[peekIndex - 1]?.id : undefined;
+  const nextId = peekIndex >= 0 && peekIndex < documents.length - 1 ? documents[peekIndex + 1]?.id : undefined;
+
+  let body;
+  if (documentUnavailable) {
+    body = (
+      <EmptyState
+        title="Document unavailable"
+        description="This document could not be found in the current workspace."
+        headingLevel={2}
+        actions={(
+          <Link href={hrefForViewSearch(documentsListSearch(vm.filters.search, null, 1, vm.filters.classification))} hasUnderline>
+            Back to documents
+          </Link>
+        )}
+      />
+    );
+  } else if (list.kind === "loading") {
+    body = <PageSkeleton kind="register" label="Loading documents" rows={3} />;
+  } else if (list.kind === "denied") {
+    body = (
+      <PageFailure
+        kind="denied"
+        headingLevel={2}
+        title="Documents unavailable"
+        description={meets(access, "workspace_administration:workspace")
+          ? "Your role in this workspace does not include Documents."
+          : "Your role in this workspace does not include Documents. Ask an administrator of this workspace for access."}
+      />
+    );
+  } else if (list.kind === "error") {
+    body = (
+      <PageFailure
+        kind="load"
+        headingLevel={2}
+        title="Could not load documents"
+        description="The documents could not be retrieved. Try again."
+        onRetry={vm.reload}
+      />
+    );
+  } else if (list.value.total === 0 && !filtered) {
+    body = storageSetUp === false ? null : (
+      <EmptyState
+        title="No documents yet"
+        description="Upload a policy, report or other evidence file."
+        headingLevel={2}
+      />
+    );
+  } else {
+    const { value } = list;
+    body = (
+      <ContentStack>
+        {value.documents.length === 0 ? (
+          <EmptyState
+            title="No documents match"
+            description="Change or clear the search and filters to see more documents."
+            headingLevel={2}
+            isCompact
+            actions={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
+          />
+        ) : (
+          <DocumentList
+            documents={value.documents}
+            selectedId={vm.selectedId}
+            searchQuery={vm.filters.search}
+            classification={vm.filters.classification}
+            page={vm.pageNumber}
+            pagination={(
+              <RecordPages label="Document pages" page={vm.pageNumber} hasMore={vm.hasNextPage}
+                isDisabled={vm.pagingBusy} onChange={vm.goToPage}
+                failure={vm.pageFailed
+                  ? { title: "Could not load this page of documents.", onRetry: vm.retryPage, isRetrying: vm.pagingBusy }
+                  : undefined} />
+            )}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={clearSaved}
+          />
+        )}
+      </ContentStack>
+    );
+  }
+
+  // The list's quiet filters and count at the right end of the Evidence tabs row (toolbar spec), shown once the list
+  // has documents or a filter is on, as the filter row was.
+  const filterBar = !documentUnavailable && list.kind === "ready" && (list.value.total > 0 || filtered) ? (
+    <FilterBar
+      label="Filter documents"
+      count={list.value.total === 1 ? "1 document" : `${list.value.total} documents`}
+    >
+      <TextInput
+        label="Search documents"
+        isLabelHidden
+        placeholder="Search documents"
+        startIcon="search"
+        hasClear
+        type="search"
+        value={vm.searchDraft}
+        onChange={vm.setSearchInput}
+      />
+      <Selector
+        label="Classification"
+        isLabelHidden
+        value={vm.filters.classification}
+        hasClear
+        placeholder="All classifications"
+        onChange={(next) => vm.setClassification(next as Classification | null)}
+        options={(Object.keys(classificationLabels) as Classification[]).map((key) => ({
+          value: key,
+          label: classificationLabels[key],
+        }))}
+      />
+    </FilterBar>
+  ) : null;
+
+  const notice = !documentUnavailable && list.kind === "ready" && list.stale ? (
+    <PageFailure
+      kind="refresh"
+      headingLevel={2}
+      title="Documents could not be refreshed"
+      loadedAt={list.loadedAt || undefined}
+      onRetry={vm.reload}
+    />
+  ) : undefined;
+
+  const overlays = (
+    <>
+      <DocumentPeek
+        access={access}
+        limits={list.kind === "ready" ? list.value.limits : null}
+        detail={vm.detail}
+        isOpen={peekOpen}
+        focusKey={vm.selectedId}
+        isStorageSetUp={storageSetUp !== false}
+        isRetrying={vm.retryingDetail}
+        isLoadingMoreVersions={vm.loadingMoreVersions}
+        onClose={() => vm.select(null)}
+        onPrevious={previousId ? () => vm.select(previousId, { replace: true }) : undefined}
+        onNext={nextId ? () => vm.select(nextId, { replace: true }) : undefined}
+        hasNavigation={peekIndex >= 0 && documents.length > 1}
+        onRetry={vm.retryDetail}
+        onLoadMoreVersions={() => void vm.loadMoreVersions()}
+        onNewVersion={(documentId, title) => setTarget({ kind: "version", documentId, title })}
+        onAccessChange={onAccessChange}
+      />
+      <DocumentUploadDrawer
+        access={access}
+        limits={list.kind === "ready" ? list.value.limits : null}
+        target={target}
+        onClose={(storedDocumentId) => {
+          const created = target?.kind === "new";
+          setTarget(null);
+          if (storedDocumentId) {
+            markSaved(storedDocumentId);
+            vm.reload();
+            vm.select(storedDocumentId, created ? { page: 1 } : undefined);
+          }
+        }}
+        onUploaded={(documentId, message) => {
+          // A new document is the newest, so it lives on the first page; a new version leaves its document in place.
+          const created = target?.kind === "new";
+          setTarget(null);
+          markSaved(documentId);
+          if (message) toast.done(message);
+          vm.reload();
+          vm.select(documentId, created ? { page: 1 } : undefined);
+        }}
+        onStorageUnavailable={() => {
+          setTarget(null);
+          vm.reload();
+        }}
+        onAccessChange={onAccessChange}
+      />
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      tabs={<EvidenceSections current="documents" hasDivider={false} end={filterBar} />}
+      notice={notice}
+      overlays={overlays}
+    >
+      {!documentUnavailable && storageSetUp === false && (
+        <NotSetUp
+          capability="Document storage"
+          consequence="Files cannot be uploaded or downloaded until private storage is set up."
+          access={access}
+          headingLevel={2}
+        />
+      )}
+      {body}
+    </Page>
+  );
+}

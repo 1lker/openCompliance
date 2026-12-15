@@ -1,0 +1,354 @@
+import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import type { components } from "../generated/schema";
+import { sameAccess } from "../shared/access";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
+import { withRequestTimeout } from "../shared/timeouts";
+import {
+  decodeActivityPage,
+  decodeFollowUpPage,
+  decodeFollowUpResponse,
+  decodeIncidentDetailResponse,
+  decodeIncidentPage,
+  decodeSettingsResponse,
+  decodeTimelineEntryResponse,
+  decodeTimelinePage,
+  type AppendTimelineEntryInput,
+  type ChangeIncidentSeverityInput,
+  type ChangeIncidentStateInput,
+  type CloseIncidentInput,
+  type CreateIncidentInput,
+  type IncidentActivityPage,
+  type IncidentDetailResponse,
+  type IncidentFollowUpPage,
+  type IncidentFollowUpResponse,
+  type IncidentListQuery,
+  type IncidentPage,
+  type IncidentSettingsResponse,
+  type IncidentState,
+  type IncidentTimelineEntryResponse,
+  type IncidentTimelinePage,
+  type PinIncidentEngagementInput,
+  type UpdateBreachAssessmentInput,
+  type UpdateIncidentInput,
+  type UpdateIncidentSettingsInput,
+} from "./types";
+
+type Schemas = components["schemas"];
+
+const INCIDENTS_PATH = "/api/incidents";
+
+async function requestJson(path: string, init: RequestInit): Promise<unknown> {
+  const signal = withRequestTimeout(init.signal ?? undefined);
+  const response = await fetch(path, { ...init, signal, cache: "no-store" });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    throw new ApiError(response.status, errorCodeFromPayload(payload));
+  }
+  return payload;
+}
+
+function assertSameScope(expected: WorkspaceAccess, actual: WorkspaceAccess): void {
+  if (!sameAccess(expected, actual)) throw new ControlScopeError();
+}
+
+function jsonPost(body: unknown, signal?: AbortSignal): RequestInit {
+  return {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  };
+}
+
+function jsonPut(body: unknown, signal?: AbortSignal): RequestInit {
+  return {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  };
+}
+
+function writeEnvelope(access: WorkspaceAccess, requestId: string) {
+  return { workspaceId: access.workspaceId, memberId: access.memberId, requestId };
+}
+
+export function buildIncidentListParams(query: IncidentListQuery): URLSearchParams {
+  const params = new URLSearchParams();
+  if (query.before) params.set("before", query.before);
+  if (query.search?.trim()) params.set("search", query.search.trim());
+  if (query.kinds && query.kinds.length > 0) params.set("kind", query.kinds.join(","));
+  if (query.severities && query.severities.length > 0) params.set("severity", query.severities.join(","));
+  if (query.states && query.states.length > 0) params.set("state", query.states.join(","));
+  if (query.exercises && query.exercises !== "exclude") params.set("exercises", query.exercises);
+  if (query.breachStatuses && query.breachStatuses.length > 0) params.set("breachStatus", query.breachStatuses.join(","));
+  if (query.owner) params.set("owner", query.owner);
+  if (query.engagementId) params.set("engagementId", query.engagementId);
+  if (query.sort && query.sort !== "newest") params.set("sort", query.sort);
+  if (!query.before && query.page && query.page > 1) params.set("page", String(query.page));
+  return params;
+}
+
+export async function listIncidents(
+  access: WorkspaceAccess,
+  query: IncidentListQuery,
+  signal: AbortSignal,
+): Promise<IncidentPage> {
+  const params = buildIncidentListParams(query);
+  const path = params.size > 0 ? `${INCIDENTS_PATH}?${params}` : INCIDENTS_PATH;
+  const decoded = decodeIncidentPage(await requestJson(path, { signal }));
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function loadIncidentDetail(
+  access: WorkspaceAccess,
+  id: string,
+  signal: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}`, { signal }),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function loadIncidentTimeline(
+  access: WorkspaceAccess,
+  id: string,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<IncidentTimelinePage> {
+  const params = new URLSearchParams();
+  if (before) params.set("before", before);
+  const suffix = params.size > 0 ? `?${params}` : "";
+  const decoded = decodeTimelinePage(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/timeline${suffix}`, { signal }),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function loadIncidentActivity(
+  access: WorkspaceAccess,
+  id: string,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<IncidentActivityPage> {
+  const params = new URLSearchParams();
+  if (before) params.set("before", before);
+  const suffix = params.size > 0 ? `?${params}` : "";
+  const decoded = decodeActivityPage(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/activity${suffix}`, { signal }),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function loadIncidentFollowUps(
+  access: WorkspaceAccess,
+  options: { before?: string | null; owner?: string; status?: "open" | "completed"; incidentId?: string },
+  signal: AbortSignal,
+): Promise<IncidentFollowUpPage> {
+  const params = new URLSearchParams();
+  if (options.before) params.set("before", options.before);
+  if (options.owner) params.set("owner", options.owner);
+  if (options.status) params.set("status", options.status);
+  if (options.incidentId) params.set("incidentId", options.incidentId);
+  const suffix = params.size > 0 ? `?${params}` : "";
+  const decoded = decodeFollowUpPage(await requestJson(`${INCIDENTS_PATH}/follow-ups${suffix}`, { signal }));
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function loadIncidentSettings(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<IncidentSettingsResponse> {
+  const decoded = decodeSettingsResponse(await requestJson(`${INCIDENTS_PATH}/settings`, { signal }));
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function updateIncidentSettings(
+  access: WorkspaceAccess,
+  requestId: string,
+  input: UpdateIncidentSettingsInput,
+  signal?: AbortSignal,
+): Promise<IncidentSettingsResponse> {
+  const body: Schemas["UpdateIncidentSettings"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeSettingsResponse(await requestJson(`${INCIDENTS_PATH}/settings`, jsonPut(body, signal)));
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function createIncident(
+  access: WorkspaceAccess,
+  requestId: string,
+  input: CreateIncidentInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["CreateIncident"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(await requestJson(INCIDENTS_PATH, jsonPost(body, signal)));
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function updateIncident(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: UpdateIncidentInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["UpdateIncident"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}`, jsonPut(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function changeIncidentState(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: Omit<ChangeIncidentStateInput, "state"> & { state: Exclude<IncidentState, "closed"> },
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["ChangeIncidentState"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/state`, jsonPost(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function changeIncidentOwner(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  ownerMemberId: string,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["ChangeIncidentOwner"] = { ...writeEnvelope(access, requestId), ownerMemberId };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/owner`, jsonPost(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function changeIncidentSeverity(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: ChangeIncidentSeverityInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["ChangeIncidentSeverity"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/severity`, jsonPost(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function appendTimelineEntry(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: AppendTimelineEntryInput,
+  signal?: AbortSignal,
+): Promise<IncidentTimelineEntryResponse> {
+  const body: Schemas["AppendTimelineEntry"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeTimelineEntryResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/timeline`, jsonPost(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function updateBreachAssessment(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: UpdateBreachAssessmentInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["UpsertBreachAssessment"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/breach`, jsonPut(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function closeIncident(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: CloseIncidentInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["CloseIncident"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/close`, jsonPost(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function completeIncidentFollowUp(
+  access: WorkspaceAccess,
+  incidentId: string,
+  followUpId: string,
+  requestId: string,
+  note?: string | null,
+  signal?: AbortSignal,
+): Promise<IncidentFollowUpResponse> {
+  const body: Schemas["CompleteFollowUp"] = {
+    ...writeEnvelope(access, requestId),
+    ...(note ? { note } : {}),
+  };
+  const decoded = decodeFollowUpResponse(
+    await requestJson(
+      `${INCIDENTS_PATH}/${encodeURIComponent(incidentId)}/follow-ups/${encodeURIComponent(followUpId)}/complete`,
+      jsonPost(body, signal),
+    ),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function pinIncidentToEngagement(
+  access: WorkspaceAccess,
+  incidentId: string,
+  requestId: string,
+  input: PinIncidentEngagementInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["PinIncidentEngagement"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(incidentId)}/engagements`, jsonPost(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function unpinIncidentFromEngagement(
+  access: WorkspaceAccess,
+  incidentId: string,
+  engagementId: string,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(
+      `${INCIDENTS_PATH}/${encodeURIComponent(incidentId)}/engagements/${encodeURIComponent(engagementId)}`,
+      { method: "DELETE", signal },
+    ),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}

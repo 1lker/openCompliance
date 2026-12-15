@@ -1,0 +1,204 @@
+//! Route registrations for this feature module.
+
+use axum::extract::DefaultBodyLimit;
+use open_compliance_core::api_tokens::Scope;
+use open_compliance_core::limits;
+use open_compliance_core::route_guard::Requirement::{Members, Token};
+use open_compliance_core::route_guard::{
+    self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
+    READ_TESTS, SET_TEST_SETTINGS,
+};
+
+use crate::{
+    api_status, check_routes, connector_coverage, connector_inventory_routes, custom_rule_view,
+    iso27001_isms, member_handover, my_work, needs_attention, notifications, policy_reminders,
+    setup_checklist, test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
+};
+
+pub fn routes() -> ApiRoutes {
+    ApiRoutes::new()
+        .merge(check_routes::routes())
+        .route(
+            "/connectors/inventory",
+            route_guard::get(Members(ADMINISTER), connector_inventory_routes::list),
+        )
+        .route(
+            "/connectors/inventory/{provider}/validate",
+            route_guard::post_collecting(Members(ADMINISTER), connector_inventory_routes::validate),
+        )
+        .route(
+            "/connectors/inventory/{provider}/scope",
+            route_guard::put(
+                Members(ADMINISTER),
+                connector_inventory_routes::change_scope,
+            ),
+        )
+        .route(
+            "/connectors/inventory/{provider}/secret-reference",
+            route_guard::put_collecting(
+                Members(ADMINISTER),
+                connector_inventory_routes::rotate_secret_reference,
+            ),
+        )
+        .route(
+            "/connectors/inventory/{provider}/disconnect",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                connector_inventory_routes::disconnect,
+            ),
+        )
+        .route(
+            "/connectors/inventory/{provider}/reconnect",
+            route_guard::post(Members(ADMINISTER), connector_inventory_routes::reconnect),
+        )
+        .route(
+            "/program/policies/{id}/distribution/rounds/{round_id}/remind",
+            route_guard::post(Members(MANAGE_PROGRAM), policy_reminders::remind_round)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/workspace/readiness/needs-attention",
+            route_guard::get(Members(MANAGE_PROGRAM), needs_attention::list),
+        )
+        .route(
+            "/workspace/setup-checklist",
+            route_guard::get(Members(MANAGE_PROGRAM), setup_checklist::read),
+        )
+        .route(
+            "/v1/status",
+            route_guard::get(Token(Scope::ReadStatus), api_status::read),
+        )
+        .route(
+            "/custom-rules/{ruleId}",
+            route_guard::get(Members(READ_TESTS), custom_rule_view::read),
+        )
+        .route(
+            "/workspace/activity",
+            route_guard::get(Members(ADMINISTER), workspace_activity::list),
+        )
+        .route(
+            "/workspace/activity/export",
+            route_guard::get(Members(ADMINISTER), workspace_activity::export),
+        )
+        .route(
+            "/test-catalog",
+            route_guard::get(Members(READ_TESTS), test_catalog_routes::list),
+        )
+        .route(
+            "/test-catalog/custom-rules",
+            route_guard::get(Members(READ_TESTS), custom_rule_view::catalog),
+        )
+        .route(
+            "/test-catalog/{ruleId}",
+            route_guard::get(Members(READ_TESTS), test_catalog_routes::read),
+        )
+        .route(
+            "/test-catalog/{ruleId}/settings/{parameter}",
+            route_guard::put(Members(SET_TEST_SETTINGS), test_settings_routes::change)
+                .layer(DefaultBodyLimit::max(test_settings::BODY_LIMIT)),
+        )
+        .route(
+            "/connector-coverage",
+            route_guard::get(
+                Members(ADMINISTER_OR_MANAGE_PROGRAM),
+                connector_coverage::routes::read,
+            ),
+        )
+        .route(
+            "/members/{member_id}/owned-work",
+            route_guard::get(Members(ADMINISTER), member_handover::owned_work),
+        )
+        .route(
+            "/members/{member_id}/handover-owners",
+            route_guard::get(Members(ADMINISTER), member_handover::handover_owners),
+        )
+        .route(
+            "/members/{member_id}/handover",
+            route_guard::post(Members(ADMINISTER), member_handover::hand_over)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/my-work",
+            route_guard::get(Members(ANY_MEMBER), my_work::list),
+        )
+        .route(
+            "/my-work/{group}",
+            route_guard::get(Members(ANY_MEMBER), my_work::list_group),
+        )
+        .route(
+            "/my-work/bulk/assign-owner",
+            route_guard::post(Members(MANAGE_PROGRAM), my_work::bulk::bulk_assign_owner)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/my-work/bulk/due-date",
+            route_guard::post(Members(MANAGE_PROGRAM), my_work::bulk::bulk_move_due_date)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/notifications",
+            route_guard::get(Members(ADMINISTER), notifications::routes::list),
+        )
+        .route(
+            "/notifications/test",
+            route_guard::post_collecting(Members(ADMINISTER), notifications::routes::send_test)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/notifications/deliveries/{id}",
+            route_guard::get(Members(ADMINISTER), notifications::routes::get_delivery),
+        )
+        .route(
+            "/notifications/deliveries/{id}/retry",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                notifications::routes::retry_delivery,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/notifications/settings",
+            route_guard::put(Members(ADMINISTER), notifications::routes::put_settings)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/notifications/destinations",
+            route_guard::post(
+                Members(ADMINISTER),
+                notifications::routes::create_destination,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/notifications/destinations/{id}",
+            route_guard::patch(
+                Members(ADMINISTER),
+                notifications::routes::update_destination,
+            )
+            .delete(
+                Members(ADMINISTER),
+                notifications::routes::delete_destination,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/notifications/destinations/{id}/rotate-secret",
+            route_guard::post(
+                Members(ADMINISTER),
+                notifications::routes::rotate_destination_secret,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/notifications/destinations/{id}/test",
+            route_guard::post_collecting(
+                Members(ADMINISTER),
+                notifications::routes::send_destination_test,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/iso-27001/readiness",
+            route_guard::get(Members(MANAGE_PROGRAM), iso27001_isms::read),
+        )
+}

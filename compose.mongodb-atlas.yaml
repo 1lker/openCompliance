@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE: /run/secrets/mongodb_atlas_client_secret
+    secrets:
+      - mongodb_atlas_client_secret
+
+secrets:
+  mongodb_atlas_client_secret:
+    file: "${OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE:?Set the host path to the MongoDB Atlas client secret}"

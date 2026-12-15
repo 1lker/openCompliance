@@ -1,0 +1,616 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { SizeProvider, type ElementSize } from "@astryxdesign/core/SizeContext";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import {
+  createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
+import { clearToasts } from "../feedback";
+import { FormErrorSummary, harvestFormErrors, sameErrorSummary, type FormErrorSummaryItem } from "../forms/FormErrorSummary";
+import "../ui.css";
+import { ConfirmDialog } from "./Dialogs";
+import {
+  registerFormAuthGuard,
+  type FormAuthDeferred,
+  type FormAuthErrorKind,
+} from "./formAuthGuard";
+import { OverlayFooterActions } from "./OverlayFooterActions";
+import {
+  ACTIVE_MODAL_SELECTOR,
+  getOverlayPortalContainer,
+  hasOpenMenuOrListbox,
+  OverlayPresenceReset,
+  useDrawerClosingState,
+  useDrawerPresenceSync,
+  useOverlayPresence,
+  useRetainedWhileOpen,
+} from "./OverlayPresence";
+import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
+import { WIDE_DRAWER_WIDTH } from "./widths";
+
+export { DRAWER_CLOSING_ATTR } from "./OverlayPresence";
+
+/** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
+const noValidate: Record<string, unknown> = { noValidate: true, [UNSAVED_MANAGED_ATTR]: "true" };
+
+/** The footer's slot above the reason and the buttons, which a screen inside the drawer fills with `FormDrawerFooterContent`. */
+const FooterSlot = createContext<HTMLElement | null>(null);
+
+/** True while a refused save (a 401 or 403) holds the drawer open. */
+const RefusalHeld = createContext(false);
+
+/**
+ * Whether a refused save holds this drawer. A step change settles the refusal and closes the drawer with what was
+ * entered, so a stepped drawer whose steps can be left while the refusal shows (Back) disables that action meanwhile
+ * and says why. Read it from the drawer's children or its `secondaryActions`.
+ */
+export function useFormDrawerRefusalHeld(): boolean {
+  return useContext(RefusalHeld);
+}
+
+/**
+ * Puts content in the drawer's footer, above the reason the primary is disabled and the buttons: the record picker's
+ * selection tray (DESIGN.md pattern 9). It renders where the screen places it and shows in the footer, so the screen
+ * that owns the content keeps its state.
+ */
+export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
+  const slot = useContext(FooterSlot);
+  return slot ? createPortal(children, slot) : null;
+}
+
+/**
+ * The drawer every create and edit uses (DESIGN.md 1.6). `default` keeps the Astryx width, `wide` is
+ * half the viewport, never narrower than `default` and never wider than the theme's wide-panel cap. The footer is the same everywhere: the reason the
+ * primary is disabled on its own line, then one end-aligned row: a ghost Cancel, any secondary actions,
+ * the one primary.
+ */
+export function FormDrawer({
+  title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
+  isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
+  returnFocusFallbackRef, stepKey, children,
+}: {
+  title: string;
+  subtitle?: string;
+  size?: "default" | "wide";
+  isOpen?: boolean;
+  onClose: () => void;
+  /** Absent when the drawer only shows a record and offers no single save. */
+  onSubmit?: () => void;
+  submitLabel?: string;
+  /** The ghost button that closes the drawer: `Close` where nothing is left to cancel. */
+  cancelLabel?: string;
+  isSubmitting: boolean;
+  /** True while a footer action other than the primary saves, such as "Save & submit". It is held like `isSubmitting` when a save is refused. */
+  isSecondarySubmitting?: boolean;
+  /** True once the input differs from what the drawer opened with: closing then asks to discard it. */
+  isDirty: boolean;
+  /** A failure that belongs to no field. */
+  error?: string;
+  /** What is missing. It shows above the buttons and keeps the primary from submitting. */
+  disabledReason?: string;
+  /** Keeps the primary from submitting while something loads and nothing is missing. */
+  isSubmitDisabled?: boolean;
+  /** Actions between Cancel and the primary, such as `Back` in a stepped drawer. */
+  secondaryActions?: ReactNode;
+  /** Sizes the fields; the footer buttons keep the default size. */
+  controlSize?: ElementSize;
+  onFormChange?: () => void;
+  /** The form element, for a caller that moves focus to a field inside it. */
+  formRef?: RefObject<HTMLFormElement | null>;
+  /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
+  /** Identifies the active step inside a stepped drawer so validation summaries and deferred auth refusals settle on step change. */
+  stepKey?: string;
+  children: ReactNode;
+}) {
+  const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
+  const [confirming, setConfirming] = useState(false);
+  const [closeAfterLeave, setCloseAfterLeave] = useState(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  /** A link followed while input had changed: it is followed once the operator discards the input. */
+  const leaving = useRef<{ link: HTMLAnchorElement; discarded: boolean } | null>(null);
+  const dialogElRef = useRef<HTMLDialogElement | null>(null);
+  const formNodeRef = useRef<HTMLFormElement | null>(null);
+  const summaryRef = useRef<HTMLDivElement | null>(null);
+  const [summaryErrors, setSummaryErrors] = useState<FormErrorSummaryItem[]>([]);
+  const [summaryActive, setSummaryActive] = useState(false);
+  const [submitTick, setSubmitTick] = useState(0);
+  const [focusSummaryTick, setFocusSummaryTick] = useState(0);
+  const [authError, setAuthError] = useState<FormAuthErrorKind | null>(null);
+  const [authErrorTick, setAuthErrorTick] = useState(0);
+  const awaitingErrorsRef = useRef(0);
+  const effectiveOpenRef = useRef(effectiveOpen);
+  effectiveOpenRef.current = effectiveOpen;
+  const isDirtyRef = useRef(isDirty);
+  isDirtyRef.current = isDirty;
+  const isSubmittingRef = useRef(isSubmitting);
+  isSubmittingRef.current = isSubmitting;
+  const isSecondarySubmittingRef = useRef(isSecondarySubmitting);
+  isSecondarySubmittingRef.current = isSecondarySubmitting;
+  const isSubmitDisabledRef = useRef(isSubmitDisabled);
+  isSubmitDisabledRef.current = isSubmitDisabled;
+  const authErrorRef = useRef<FormAuthErrorKind | null>(authError);
+  authErrorRef.current = authError;
+  const saveActionActiveRef = useRef(false);
+  /** The click count of the last click in the form, and the step it began on: see `submit`. */
+  const clickCountRef = useRef(1);
+  const gestureStepRef = useRef(stepKey);
+  const explicitDismissRef = useRef(false);
+  const retryStateRef = useRef<"none" | "failed" | "retrying">("none");
+  /** A refusal reached the session while a retry was saving: it counts once that retry ends with the drawer still open. */
+  const refusedInRetryRef = useRef(false);
+  const deferredAuthRef = useRef<FormAuthDeferred | null>(null);
+  /** The same member's new session, applied when the drawer closes. */
+  const heldSessionChangeRef = useRef<(() => void) | null>(null);
+  const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
+  const syncDrawerDialog = useDrawerPresenceSync(effectiveOpen, presence, dialogElRef);
+  const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
+  useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
+  useTrackUnsavedChanges(effectiveOpen && isDirty, title);
+  const setFormNode = useCallback((node: HTMLElement | null) => {
+    const form = node instanceof HTMLFormElement ? node : null;
+    formNodeRef.current = form;
+    if (formRef) formRef.current = form;
+    const dialog = node?.closest<HTMLDialogElement>("dialog") ?? null;
+    dialogElRef.current = dialog;
+    syncDrawerDialog(dialog);
+  }, [formRef, syncDrawerDialog]);
+
+  const settleDeferredAuth = useCallback(() => {
+    const deferred = deferredAuthRef.current;
+    deferredAuthRef.current = null;
+    const explicit = explicitDismissRef.current;
+    explicitDismissRef.current = false;
+    const retryState = retryStateRef.current;
+    retryStateRef.current = "none";
+    saveActionActiveRef.current = false;
+    refusedInRetryRef.current = false;
+    const sessionChange = heldSessionChangeRef.current;
+    heldSessionChangeRef.current = null;
+    sessionChange?.();
+    if (!deferred) return;
+    if (!explicit && retryState === "retrying") {
+      deferred.onCancel?.();
+    } else {
+      deferred.onDismiss();
+    }
+  }, []);
+
+  /** A save starts after a refusal: it is a retry, and the refusal's banner goes while it saves. */
+  const startRetry = useCallback(() => {
+    if (deferredAuthRef.current !== null) retryStateRef.current = "retrying";
+    authErrorRef.current = null;
+    setAuthError(null);
+  }, []);
+
+  useEffect(() => {
+    if (isSecondarySubmitting) startRetry();
+  }, [isSecondarySubmitting, startRetry]);
+
+  useEffect(() => {
+    if (isSubmitting || isSecondarySubmitting || !refusedInRetryRef.current) return;
+    refusedInRetryRef.current = false;
+    if (effectiveOpen && retryStateRef.current === "retrying") retryStateRef.current = "failed";
+  }, [isSubmitting, isSecondarySubmitting, effectiveOpen]);
+
+  useEffect(() => {
+    const inFlight = () => isSubmittingRef.current || isSecondarySubmittingRef.current;
+    const saving = () => inFlight() || saveActionActiveRef.current;
+    const showAuthError = (kind: FormAuthErrorKind | null) => {
+      authErrorRef.current = kind;
+      setAuthError(kind);
+    };
+    return registerFormAuthGuard({
+      isGuardingSave: () =>
+        effectiveOpenRef.current
+        && (saving() || authErrorRef.current !== null || deferredAuthRef.current !== null),
+      isGuardingSessionEnd: () =>
+        effectiveOpenRef.current && (saving() || (authErrorRef.current === 401 && isDirtyRef.current)),
+      isGuardingDraft: () =>
+        effectiveOpenRef.current
+        && (isDirtyRef.current || saving() || authErrorRef.current !== null || deferredAuthRef.current !== null),
+      defer: (kind, deferred, options) => {
+        if (options?.updateOnly && deferredAuthRef.current === null) return;
+        deferredAuthRef.current = deferred;
+        // A refusal that arrives while a retry saves waits for that retry: if it saves and closes the drawer, the retry stands.
+        if (retryStateRef.current === "retrying" && inFlight()) refusedInRetryRef.current = true;
+        else retryStateRef.current = "failed";
+        // A refusal repeated while its banner shows leaves the drawer where the member is.
+        const changed = authErrorRef.current !== kind;
+        showAuthError(kind);
+        if (changed) setAuthErrorTick((count) => count + 1);
+      },
+      holdSessionChange: (apply) => {
+        heldSessionChangeRef.current = apply;
+      },
+      releaseSignIn: (sessionSeq) => {
+        const since = deferredAuthRef.current?.signInSince;
+        if (since === undefined || sessionSeq <= since) return;
+        deferredAuthRef.current = null;
+        retryStateRef.current = "none";
+        refusedInRetryRef.current = false;
+        if (authErrorRef.current === 401) showAuthError(null);
+      },
+      clearDeferred: () => {
+        deferredAuthRef.current = null;
+        retryStateRef.current = "none";
+        explicitDismissRef.current = false;
+        saveActionActiveRef.current = false;
+        refusedInRetryRef.current = false;
+        heldSessionChangeRef.current = null;
+        showAuthError(null);
+      },
+    });
+  }, []);
+
+  useEffect(() => () => {
+    settleDeferredAuth();
+  }, [settleDeferredAuth]);
+
+  const stepKeyRef = useRef(stepKey);
+  useEffect(() => {
+    if (stepKeyRef.current === stepKey) return;
+    stepKeyRef.current = stepKey;
+    // Pressing Continue is not a save: left set, a step whose primary starts disabled would hold the drawer as saving.
+    saveActionActiveRef.current = false;
+    awaitingErrorsRef.current = 0;
+    setSummaryErrors([]);
+    setSummaryActive(false);
+    setSubmitTick(0);
+    setFocusSummaryTick(0);
+    if (deferredAuthRef.current !== null || authErrorRef.current !== null) {
+      if (!explicitDismissRef.current && retryStateRef.current === "retrying") {
+        const deferred = deferredAuthRef.current;
+        deferredAuthRef.current = null;
+        retryStateRef.current = "none";
+        saveActionActiveRef.current = false;
+        refusedInRetryRef.current = false;
+        authErrorRef.current = null;
+        setAuthError(null);
+        deferred?.onCancel?.();
+      } else {
+        authErrorRef.current = null;
+        setAuthError(null);
+        settleDeferredAuth();
+      }
+    }
+  }, [stepKey, settleDeferredAuth]);
+
+  useEffect(() => {
+    if (effectiveOpen) {
+      clearToasts();
+    } else {
+      setConfirming(false);
+      setSummaryErrors([]);
+      setSummaryActive(false);
+      setSubmitTick(0);
+      setFocusSummaryTick(0);
+      setAuthError(null);
+      awaitingErrorsRef.current = 0;
+      settleDeferredAuth();
+    }
+  }, [effectiveOpen, settleDeferredAuth]);
+
+  useEffect(() => {
+    if (isSubmitting || isSubmitDisabled || !saveActionActiveRef.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (!isSubmittingRef.current && !isSubmitDisabledRef.current) {
+        saveActionActiveRef.current = false;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isSubmitting, isSubmitDisabled, submitTick]);
+
+  useEffect(() => {
+    if (authErrorTick === 0 || !effectiveOpen || authError === null) return;
+    const frame = window.requestAnimationFrame(() => {
+      formNodeRef.current
+        ?.querySelector<HTMLElement>('[role="alert"]:not([data-astryx-modal-live-region])')
+        ?.scrollIntoView({ block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [authErrorTick, effectiveOpen, authError]);
+
+  useEffect(() => {
+    if (!isSubmitting) return;
+    awaitingErrorsRef.current = 0;
+    setSummaryErrors([]);
+    setSummaryActive(false);
+  }, [isSubmitting]);
+
+  const applySubmitHarvest = useCallback((harvested: FormErrorSummaryItem[]) => {
+    if (harvested.length >= 2) {
+      awaitingErrorsRef.current = 0;
+      setSummaryErrors(harvested);
+      setSummaryActive(true);
+      setFocusSummaryTick((count) => count + 1);
+      return true;
+    }
+    if (harvested.length === 1) {
+      awaitingErrorsRef.current = 0;
+      setSummaryErrors([]);
+      setSummaryActive(false);
+      harvested[0]!.focus();
+      return true;
+    }
+    setSummaryErrors([]);
+    setSummaryActive(false);
+    return false;
+  }, []);
+
+  useEffect(() => {
+    if (submitTick === 0 || !effectiveOpen || isSubmitting) return;
+    const form = formNodeRef.current;
+    if (!form) return;
+    const harvested = harvestFormErrors(form, summaryRef.current);
+    if (applySubmitHarvest(harvested)) return;
+
+    // A form whose submit handler flips validation state asynchronously gets one frame to render its errors.
+    awaitingErrorsRef.current = submitTick;
+    const observer = new MutationObserver((records) => {
+      if (awaitingErrorsRef.current !== submitTick) return;
+      const summaryNode = summaryRef.current;
+      if (summaryNode && records.every((record) => summaryNode.contains(record.target))) return;
+      const next = harvestFormErrors(form, summaryNode);
+      if (next.length > 0) {
+        observer.disconnect();
+        applySubmitHarvest(next);
+      }
+    });
+    observer.observe(form, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["aria-invalid", "data-type", "aria-describedby"],
+    });
+    const frame = window.requestAnimationFrame(() => {
+      if (awaitingErrorsRef.current === submitTick) awaitingErrorsRef.current = 0;
+      observer.disconnect();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [submitTick, effectiveOpen, isSubmitting, applySubmitHarvest]);
+
+  useEffect(() => {
+    if (focusSummaryTick === 0 || !effectiveOpen) return;
+    // Schedule after callers' own requestAnimationFrame invalid-field focusers so the error summary keeps focus.
+    const frame = window.requestAnimationFrame(() => {
+      const node = summaryRef.current;
+      if (!node || !node.isConnected) return;
+      node.scrollIntoView({ block: "nearest" });
+      node.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusSummaryTick, effectiveOpen]);
+
+  // Keep an open error summary aligned as the member fixes fields, without stealing focus.
+  useEffect(() => {
+    if (!summaryActive || !effectiveOpen || isSubmitting) return;
+    const form = formNodeRef.current;
+    if (!form) return;
+    const sync = () => {
+      const next = harvestFormErrors(form, summaryRef.current);
+      if (next.length === 0) {
+        setSummaryErrors([]);
+        setSummaryActive(false);
+      } else {
+        setSummaryErrors((current) => (sameErrorSummary(current, next) ? current : next));
+      }
+    };
+    const observer = new MutationObserver((records) => {
+      const summaryNode = summaryRef.current;
+      if (summaryNode && records.every((record) => summaryNode.contains(record.target))) return;
+      sync();
+    });
+    observer.observe(form, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["aria-invalid", "data-type", "aria-describedby"],
+    });
+    return () => observer.disconnect();
+  }, [summaryActive, effectiveOpen, isSubmitting]);
+
+  const retained = useRetainedWhileOpen(
+    effectiveOpen,
+    {
+      title,
+      subtitle,
+      size,
+      submitLabel,
+      cancelLabel,
+      error,
+      disabledReason,
+      secondaryActions,
+      controlSize,
+      hasSubmit: Boolean(onSubmit),
+      children,
+    },
+    isClosing,
+  );
+
+  const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
+
+  function requestClose() {
+    if (isSubmitting || !effectiveOpen) return;
+    if (isDirty) setConfirming(true);
+    else {
+      explicitDismissRef.current = true;
+      onClose();
+    }
+  }
+
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+
+  // Safety net if focus falls outside this modal FormDrawer (e.g. to document.body after a child
+  // field swaps on open): Escape still requests close unless another active modal or popup is open.
+  useEffect(() => {
+    if (!effectiveOpen || confirming) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const dialog = dialogElRef.current;
+      if (!dialog || !dialog.isConnected || !dialog.open) return;
+      if (dialog.contains(document.activeElement)) return;
+      for (const modal of document.querySelectorAll<HTMLDialogElement>(ACTIVE_MODAL_SELECTOR)) {
+        if (modal !== dialog) return;
+      }
+      if (hasOpenMenuOrListbox()) return;
+      event.preventDefault();
+      requestCloseRef.current();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [effectiveOpen, confirming]);
+
+  /** A link inside the drawer leaves it, so while input has changed it asks to discard first, as closing does. */
+  function guardLink(event: MouseEvent) {
+    clickCountRef.current = event.detail;
+    if (event.detail <= 1) gestureStepRef.current = stepKey;
+    if (!effectiveOpen || !isDirty || leaving.current?.discarded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    const href = link?.getAttribute("href");
+    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self") || href?.startsWith("#")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (isSubmitting) return;
+    leaving.current = { link, discarded: false };
+    setConfirming(true);
+  }
+
+  useEffect(() => {
+    if (!closeAfterLeave) return;
+    setCloseAfterLeave(false);
+    if (effectiveOpen) onCloseRef.current();
+  }, [closeAfterLeave, effectiveOpen]);
+
+  function discard() {
+    setConfirming(false);
+    explicitDismissRef.current = true;
+    const pending = leaving.current;
+    if (pending) {
+      const beforePathname = window.location.pathname;
+      let browserDefaultAllowed = false;
+      const observeClick = (event: globalThis.MouseEvent) => {
+        if (event.target instanceof Node && pending.link.contains(event.target)) {
+          browserDefaultAllowed = !event.defaultPrevented;
+        }
+      };
+      window.addEventListener("click", observeClick);
+      try {
+        pending.discarded = true;
+        pending.link.click();
+      } finally {
+        window.removeEventListener("click", observeClick);
+        leaving.current = null;
+      }
+      if (browserDefaultAllowed || window.location.pathname !== beforePathname) return;
+      setCloseAfterLeave(true);
+      return;
+    }
+    onClose();
+  }
+
+  function beginSaveAttempt() {
+    saveActionActiveRef.current = true;
+    startRetry();
+  }
+
+  function submit(event: SyntheticEvent) {
+    event.preventDefault();
+    // The second click of a double-click on a step's primary lands on the next step's primary: it is not a press of that one.
+    if (clickCountRef.current > 1 && gestureStepRef.current !== stepKey) return;
+    if (effectiveOpen && !isSubmitting && !blocked) {
+      beginSaveAttempt();
+      setSubmitTick((count) => count + 1);
+      onSubmit?.();
+    }
+  }
+
+  function handleFormChange() {
+    awaitingErrorsRef.current = 0;
+    onFormChange?.();
+  }
+
+  const drawerNode = (
+    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" width={retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
+      experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
+      <OverlayPresenceReset>
+        <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={guardLink} {...noValidate}>
+          <SizeProvider value={retained.controlSize ?? null}>
+            <Layout
+              header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
+              content={(
+                <LayoutContent>
+                  <FormLayout defaultOptionality="required">
+                    {effectiveOpen && summaryErrors.length > 0 && (
+                      <FormErrorSummary items={summaryErrors} summaryRef={summaryRef} />
+                    )}
+                    {effectiveOpen && authError ? (
+                      <Banner
+                        status="error"
+                        role="alert"
+                        collapsible={false}
+                        title={authError === 401 ? "Your session ended" : "You do not have permission to save this"}
+                        description={authError === 401
+                          ? "Copy what you need, or sign in in another tab and save again."
+                          : "Copy what you need before closing, or ask an administrator to check your role."}
+                      />
+                    ) : retained.error ? (
+                      <Banner status="error" role="alert" title={retained.error} />
+                    ) : null}
+                    <FooterSlot.Provider value={footerSlot}>{retained.children}</FooterSlot.Provider>
+                  </FormLayout>
+                </LayoutContent>
+              )}
+              footer={(
+                <LayoutFooter hasDivider>
+                  <VStack gap={2}>
+                    <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
+                    {retained.disabledReason && <Text type="supporting" role="status">{retained.disabledReason}</Text>}
+                    <OverlayFooterActions
+                      cancelAction={
+                        <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+                      }
+                      secondaryActions={retained.secondaryActions}
+                      primaryAction={retained.hasSubmit && retained.submitLabel ? (
+                        <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
+                      ) : undefined}
+                    />
+                  </VStack>
+                </LayoutFooter>
+              )}
+            />
+          </SizeProvider>
+        </VStack>
+        <ConfirmDialog
+          isOpen={confirming}
+          onClose={() => { setConfirming(false); leaving.current = null; }}
+          title="Discard changes?"
+          description={`What you entered in ${retained.title} will be lost.`}
+          actionLabel="Discard changes"
+          cancelLabel="Keep editing"
+          onConfirm={discard}
+        />
+      </OverlayPresenceReset>
+    </Drawer>
+  );
+
+  const portalTarget = getOverlayPortalContainer();
+  return (
+    <RefusalHeld.Provider value={effectiveOpen && authError !== null}>
+      {portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode}
+    </RefusalHeld.Provider>
+  );
+}

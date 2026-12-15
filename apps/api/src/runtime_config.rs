@@ -1,0 +1,110 @@
+//! Runtime access policy, PostgreSQL connection, and evidence directory configuration.
+
+use std::{env, fs, io, time::Duration};
+
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+
+use crate::{access::AccessPolicy, approval_example, config, evidence_store::EvidenceStore};
+use open_compliance_core::trust_center_site;
+
+pub(crate) const DEFAULT_BIND: &str = "127.0.0.1:3000";
+
+pub(crate) struct RuntimeAccess {
+    pub(crate) policy: AccessPolicy,
+    pub(crate) seed_demo: bool,
+    pub(crate) seed_example: bool,
+    /// The public Trust Center site's own listener, when `OPEN_COMPLIANCE_TRUST_CENTER_BIND` is set.
+    pub(crate) trust_center_bind: Option<std::net::SocketAddr>,
+}
+
+pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
+    let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
+    let seed_example = approval_example::requested();
+    let mut policy = AccessPolicy::new(
+        &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
+        seed_demo,
+        env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
+    )?;
+    let trust_center = trust_center_site::configure(&config::setting, policy.origin())?;
+    if trust_center.site.is_some() && policy.public_demo {
+        return Err(io::Error::other(
+            "the public demo serves no Trust Center site; unset OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
+        ));
+    }
+    policy.trust_center = trust_center.site;
+    if seed_example {
+        if seed_demo || policy.secure() {
+            return Err(io::Error::other(
+                "the approval example requires a private loopback HTTP origin",
+            ));
+        }
+        approval_example::require_local_settings()?;
+    }
+    Ok(RuntimeAccess {
+        policy,
+        seed_demo,
+        seed_example,
+        trust_center_bind: trust_center.bind,
+    })
+}
+
+/// The server's connection pool. A request that waits longer than the acquire timeout for a
+/// connection fails, so no request may hold one while a client is still sending.
+pub(crate) fn database_pool() -> PgPoolOptions {
+    PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(Duration::from_secs(3))
+}
+
+pub(crate) fn database_options() -> io::Result<PgConnectOptions> {
+    let invalid_url = || io::Error::other("Invalid PostgreSQL connection URL");
+    let source = match (
+        env::var_os("DATABASE_URL"),
+        env::var_os("DATABASE_URL_FILE"),
+    ) {
+        (Some(url), None) => url.into_string().map_err(|_| invalid_url())?,
+        (None, Some(path)) => fs::read_to_string(path)
+            .map_err(|_| io::Error::other("Could not read the PostgreSQL connection URL file"))?,
+        _ => {
+            return Err(io::Error::other(
+                "Configure exactly one of DATABASE_URL or DATABASE_URL_FILE",
+            ));
+        }
+    };
+    let url = source
+        .strip_suffix("\r\n")
+        .or_else(|| source.strip_suffix('\n'))
+        .unwrap_or(&source);
+    if url.is_empty() || url.chars().any(char::is_control) {
+        return Err(invalid_url());
+    }
+    Ok(url
+        .parse::<PgConnectOptions>()
+        .map_err(|_| invalid_url())?
+        .options([("timezone", "UTC")]))
+}
+
+/// The private evidence store the commands and the check use: the one
+/// `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY` names or, in the approval example, its default directory.
+pub(crate) fn configured_evidence_store() -> io::Result<Option<EvidenceStore>> {
+    environment_evidence_store(false)
+}
+
+/// Only the app's own start creates the example's default directory (`create_example_default`).
+pub(crate) fn environment_evidence_store(
+    create_example_default: bool,
+) -> io::Result<Option<EvidenceStore>> {
+    let working_directory = approval_example::requested()
+        .then(env::current_dir)
+        .transpose()?;
+    approval_example::evidence_store(
+        env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY"),
+        working_directory.as_deref(),
+        create_example_default,
+    )
+}
+
+pub(crate) fn required_evidence_store() -> io::Result<EvidenceStore> {
+    configured_evidence_store()?
+        .ok_or_else(|| io::Error::other("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY is required"))
+}

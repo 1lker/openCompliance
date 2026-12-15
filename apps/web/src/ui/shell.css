@@ -1,0 +1,439 @@
+.signed-workspace {
+  --oc-rail-bg: light-dark(
+    color-mix(in srgb, var(--color-background-body) 72%, var(--color-background-surface) 28%),
+    color-mix(in srgb, var(--color-background-body) 88%, var(--color-background-surface) 12%)
+  );
+  --oc-canvas-bg: var(--color-background-surface);
+  --oc-card-bg: var(--color-background-surface);
+  background-color: var(--oc-rail-bg);
+}
+
+.signed-workspace .astryx-app-shell-sidenav {
+  background-color: var(--oc-rail-bg);
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.signed-workspace .astryx-layout-content[role="main"] {
+  background-color: var(--oc-canvas-bg);
+}
+
+.signed-workspace .workspace-compact-topbar {
+  inline-size: 100%;
+  margin-inline: 0;
+  flex-wrap: wrap;
+  row-gap: var(--spacing-2);
+  padding-block: var(--spacing-1-5, var(--spacing-2));
+  padding-inline: var(--spacing-3);
+  background-color: var(--oc-rail-bg);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.signed-workspace .workspace-compact-topbar > *,
+.workspace-top-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.signed-workspace nav.workspace-sidebar {
+  background-color: var(--oc-rail-bg);
+}
+
+.workspace-rail-heading {
+  min-inline-size: 0;
+  border-radius: var(--radius-element);
+}
+
+.oc-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  inline-size: var(--spacing-6);
+  block-size: var(--spacing-6);
+  border-radius: var(--radius-inner);
+  background-color: var(--color-text-primary);
+  color: var(--color-background-surface);
+}
+
+.rail-collapse-btn {
+  color: var(--color-icon-secondary);
+  border-radius: var(--radius-inner);
+}
+
+.rail-collapse-btn:hover {
+  color: var(--color-text-primary);
+}
+
+.rail-collapsed-expand {
+  padding-block-start: var(--spacing-0-5, var(--spacing-1));
+}
+
+.workspace-sidebar-section {
+  padding-block: 0;
+}
+
+.workspace-sidebar-section-grouped {
+  margin-block-start: var(--spacing-3);
+}
+
+.workspace-sidebar-pinned-section {
+  padding-block: 0;
+}
+
+.workspace-sidebar-section > div:first-child:not([class*="visually"]) {
+  padding-inline: var(--spacing-2);
+  padding-block: 0;
+}
+
+.workspace-sidebar-section > div:first-child span {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.workspace-sidebar-link {
+  border-radius: var(--radius-inner);
+}
+
+.workspace-rail-nav-scope:not([data-rail-collapsed="true"]) .workspace-sidebar-link {
+  padding-inline: var(--spacing-2);
+}
+
+.workspace-rail-nav-scope,
+.workspace-rail-items,
+.workspace-rail-footer {
+  display: contents;
+}
+
+.workspace-rail-skeleton {
+  padding-block: var(--spacing-1);
+  padding-inline: var(--spacing-2);
+}
+
+.workspace-rail-dock-skeleton {
+  padding-block: var(--spacing-1) var(--spacing-0-5);
+}
+
+.signed-workspace nav.workspace-sidebar > div:has(> .workspace-rail-items) {
+  padding-block-start: var(--spacing-1);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-emphasized) transparent;
+}
+
+.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-bottom="true"] > div:has(> .workspace-rail-items),
+.astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] .workspace-rail-items,
+.workspace-more-sheet[data-oc-rail-overflow-bottom="true"] .workspace-rail-items {
+  scroll-padding-block-end: var(--spacing-10);
+}
+
+.signed-workspace nav.workspace-sidebar > div:first-child {
+  border-block-end: 1px solid transparent;
+}
+
+.signed-workspace nav.workspace-sidebar > div:first-child::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(100% + 1px);
+  block-size: var(--spacing-4);
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--oc-rail-bg),
+    color-mix(in srgb, var(--oc-rail-bg) 0%, transparent)
+  );
+  opacity: 0;
+}
+
+.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-top="true"] > div:first-child {
+  border-block-end-color: var(--color-border);
+}
+
+.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-top="true"] > div:first-child::after {
+  opacity: 1;
+}
+
+.signed-workspace nav.workspace-sidebar > div:has(> .workspace-rail-footer) {
+  z-index: 1;
+  border-block-start: 1px solid transparent;
+  background-color: var(--oc-rail-bg);
+}
+
+.signed-workspace nav.workspace-sidebar > div:has(> .workspace-rail-footer[data-has-pinned-nav="true"]) {
+  border-block-start-color: var(--color-border);
+}
+
+.signed-workspace nav.workspace-sidebar > div:has(> .workspace-rail-footer)::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(100% + 1px);
+  block-size: var(--spacing-3);
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    var(--oc-rail-bg),
+    color-mix(in srgb, var(--oc-rail-bg) 0%, transparent)
+  );
+  opacity: 0;
+}
+
+.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-bottom="true"] > div:has(> .workspace-rail-footer) {
+  box-shadow: 0 calc(-1 * var(--spacing-2)) var(--spacing-3) calc(-1 * var(--spacing-2)) var(--color-shadow);
+}
+
+.signed-workspace nav.workspace-sidebar[data-oc-rail-overflow-bottom="true"] > div:has(> .workspace-rail-footer)::before {
+  opacity: 1;
+}
+
+.workspace-sidebar-link:hover {
+  background-color: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+
+.astryx-mobile-nav-drawer {
+  background-color: var(--oc-card-bg);
+}
+
+/*
+ * The current rail and drawer item is the selected fill alone: no card, ring, accent bar or
+ * weight change. Hovering it layers the hover fill over the selected one.
+ */
+.workspace-sidebar-link[aria-current="page"] {
+  background-color: var(--color-overlay-pressed);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-normal);
+}
+
+.workspace-sidebar-link[aria-current="page"]:hover {
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+
+/* Forced colors drop the fill, so the current item is marked by a border in the system highlight colour. */
+@media (forced-colors: active) {
+  .workspace-sidebar-link[aria-current="page"] {
+    border: var(--border-width) solid Highlight;
+  }
+}
+
+.astryx-mobile-nav-drawer nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.astryx-mobile-nav-drawer nav::before,
+.workspace-more-sheet::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  z-index: 1;
+  block-size: var(--spacing-4);
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--oc-card-bg),
+    color-mix(in srgb, var(--oc-card-bg) 0%, transparent)
+  );
+  opacity: 0;
+}
+
+.astryx-mobile-nav-drawer[data-oc-rail-overflow-top="true"] nav::before,
+.workspace-more-sheet[data-oc-rail-overflow-top="true"]::before {
+  opacity: 1;
+}
+
+.astryx-mobile-nav-drawer nav > div:has(> .workspace-rail-items) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.astryx-mobile-nav-drawer .workspace-rail-items,
+.workspace-more-sheet .workspace-rail-items {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  padding-inline: var(--spacing-2);
+  padding-block: var(--spacing-2);
+}
+
+.astryx-mobile-nav-drawer div:has(> .workspace-rail-footer),
+.workspace-more-sheet div:has(> .workspace-rail-footer) {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  margin-block-start: 0;
+  border-block-start: 1px solid transparent;
+  padding-inline: var(--spacing-2);
+  padding-block: var(--spacing-1) var(--spacing-2);
+  background-color: var(--oc-card-bg);
+}
+
+.astryx-mobile-nav-drawer div:has(> .workspace-rail-footer[data-has-pinned-nav="true"]),
+.workspace-more-sheet div:has(> .workspace-rail-footer[data-has-pinned-nav="true"]) {
+  border-block-start-color: var(--color-border);
+}
+
+.astryx-mobile-nav-drawer div:has(> .workspace-rail-footer)::before,
+.workspace-more-sheet div:has(> .workspace-rail-footer)::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: calc(100% + 1px);
+  block-size: var(--spacing-4);
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    var(--oc-card-bg),
+    color-mix(in srgb, var(--oc-card-bg) 0%, transparent)
+  );
+  opacity: 0;
+}
+
+.astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] div:has(> .workspace-rail-footer),
+.workspace-more-sheet[data-oc-rail-overflow-bottom="true"] div:has(> .workspace-rail-footer) {
+  box-shadow: 0 calc(-1 * var(--spacing-2)) var(--spacing-3) calc(-1 * var(--spacing-2)) var(--color-shadow);
+}
+
+.astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] div:has(> .workspace-rail-footer)::before,
+.workspace-more-sheet[data-oc-rail-overflow-bottom="true"] div:has(> .workspace-rail-footer)::before {
+  opacity: 1;
+}
+
+.workspace-rail-dock {
+  padding-block: 0 var(--spacing-0-5);
+  min-inline-size: 0;
+}
+
+.workspace-rail-dock-collapsed {
+  padding-block: var(--spacing-1) var(--spacing-0-5);
+}
+
+.workspace-public-dock {
+  min-inline-size: 0;
+}
+
+.workspace-public-dock-action {
+  justify-content: flex-start;
+}
+
+.workspace-compact-heading {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+}
+
+.workspace-compact-app {
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse), (width < 64rem) {
+  .workspace-sidebar-link,
+  .workspace-public-dock-action,
+  .workspace-top-actions button {
+    min-block-size: var(--spacing-11);
+  }
+
+  .workspace-top-actions [data-testid="mobile-nav-toggle"],
+  .astryx-mobile-nav-drawer > div:first-child button {
+    min-inline-size: var(--spacing-11);
+    min-block-size: var(--spacing-11);
+  }
+
+  .astryx-mobile-nav-drawer[data-oc-rail-overflow-bottom="true"] .workspace-rail-items,
+  .workspace-more-sheet[data-oc-rail-overflow-bottom="true"] .workspace-rail-items {
+    scroll-padding-block-end: var(--spacing-11);
+  }
+}
+
+/*
+ * Below 640 px the shell swaps the top bar's menu button for a bottom bar (Home, My work, More); More opens the
+ * whole rail in a bottom sheet. The page keeps room for the bar at its end, so the bar never covers content.
+ */
+.signed-workspace[data-oc-tab-bar="true"] {
+  --oc-tab-bar-block-size: calc(var(--spacing-11) + 2 * var(--spacing-1) + var(--border-width) + env(safe-area-inset-bottom, 0px));
+}
+
+.signed-workspace[data-oc-tab-bar="true"] .astryx-layout-content[role="main"] {
+  padding-block-end: var(--oc-tab-bar-block-size);
+  scroll-padding-block-end: var(--oc-tab-bar-block-size);
+}
+
+.workspace-tab-bar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: var(--spacing-1);
+  padding-block: var(--spacing-1) calc(var(--spacing-1) + env(safe-area-inset-bottom, 0px));
+  padding-inline: calc(var(--spacing-2) + env(safe-area-inset-left, 0px)) calc(var(--spacing-2) + env(safe-area-inset-right, 0px));
+  border-block-start: var(--border-width) solid var(--color-border);
+  background-color: var(--oc-rail-bg);
+}
+
+.workspace-tab-bar-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+  min-block-size: var(--spacing-11);
+  padding-inline: var(--spacing-2);
+  border: 0;
+  border-radius: var(--radius-inner);
+  background-color: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* Only a real pointer hovers: a tap on a phone must not leave the hover fill behind. */
+@media (hover: hover) {
+  .workspace-tab-bar-item:hover {
+    background-color: var(--color-overlay-hover);
+  }
+
+  .workspace-tab-bar-item[aria-current="page"]:hover,
+  .workspace-tab-bar-item[data-selected="true"]:hover {
+    background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+  }
+}
+
+.workspace-tab-bar-item:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
+}
+
+/* The current item, as in the rail: the selected fill alone, with the hover fill layered over it. */
+.workspace-tab-bar-item[aria-current="page"],
+.workspace-tab-bar-item[data-selected="true"] {
+  background-color: var(--color-overlay-pressed);
+}
+
+@media (forced-colors: active) {
+  .workspace-tab-bar-item[aria-current="page"],
+  .workspace-tab-bar-item[data-selected="true"] {
+    border: var(--border-width) solid Highlight;
+  }
+}
+
+/* The sheet lays the rail out as the drawer does: the items scroll, Settings and the account row stay at the foot. */
+.workspace-more-sheet {
+  --oc-card-bg: var(--color-background-surface);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  contain: size;
+}

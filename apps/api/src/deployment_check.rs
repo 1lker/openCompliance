@@ -1,0 +1,412 @@
+use serde::Serialize;
+
+use crate::{
+    configured_evidence_store, github_routes,
+    oidc_routes::{self, AuthenticationMode},
+    runtime_access_configuration,
+};
+
+mod config;
+mod connectors;
+pub(crate) mod container_health;
+mod database;
+pub(crate) mod live;
+pub(crate) mod recovery;
+#[cfg(test)]
+mod tests;
+
+use config::{Access, Authentication, OptionalConfiguration};
+use connectors::{AsyncConnectorChecks, inspect_async_connectors};
+use database::{
+    DATABASE_CHECK_TIMEOUT, Database, check_pool, connect, inspect_database, inspect_ledger,
+    ledger_error,
+};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Report {
+    access: Access,
+    authentication: Authentication,
+    github: OptionalConfiguration,
+    prowler: OptionalConfiguration,
+    due_soon_window: OptionalConfiguration,
+    notifications: OptionalConfiguration,
+    google_workspace: OptionalConfiguration,
+    google_cloud: OptionalConfiguration,
+    slack: OptionalConfiguration,
+    evidence_store: OptionalConfiguration,
+    database: Database,
+    azure: OptionalConfiguration,
+    entra: OptionalConfiguration,
+    okta: OptionalConfiguration,
+    rippling: OptionalConfiguration,
+    jumpcloud: OptionalConfiguration,
+    supabase: OptionalConfiguration,
+    vercel: OptionalConfiguration,
+    cloudflare: OptionalConfiguration,
+    netlify: OptionalConfiguration,
+    heroku: OptionalConfiguration,
+    render: OptionalConfiguration,
+    digitalocean: OptionalConfiguration,
+    mongodb_atlas: OptionalConfiguration,
+    intune: OptionalConfiguration,
+    jamf_pro: OptionalConfiguration,
+    kandji: OptionalConfiguration,
+    encryption_secret: OptionalConfiguration,
+    azure_devops: OptionalConfiguration,
+    bitbucket: OptionalConfiguration,
+    gitlab: OptionalConfiguration,
+    crowdstrike_falcon: OptionalConfiguration,
+    microsoft_defender_endpoint: OptionalConfiguration,
+    datadog: OptionalConfiguration,
+    knowbe4: OptionalConfiguration,
+    onepassword: OptionalConfiguration,
+    pagerduty: OptionalConfiguration,
+    bamboohr: OptionalConfiguration,
+    deel: OptionalConfiguration,
+    jira: OptionalConfiguration,
+    linear: OptionalConfiguration,
+    snyk: OptionalConfiguration,
+    sophos_central: OptionalConfiguration,
+    snowflake: OptionalConfiguration,
+    tenable_vm: OptionalConfiguration,
+    qualys_vmdr: OptionalConfiguration,
+}
+
+impl Report {
+    pub(crate) fn ready(&self) -> bool {
+        matches!(self.access, Access::Valid)
+            && matches!(
+                self.authentication,
+                Authentication::Preview | Authentication::OidcConfigured
+            )
+            && self.github.valid()
+            && self.prowler.valid()
+            && self.due_soon_window.valid()
+            && self.notifications.valid()
+            && self.google_workspace.valid()
+            && self.google_cloud.valid()
+            && self.slack.valid()
+            && self.azure.valid()
+            && self.entra.valid()
+            && self.okta.valid()
+            && self.rippling.valid()
+            && self.jumpcloud.valid()
+            && self.supabase.valid()
+            && self.vercel.valid()
+            && self.cloudflare.valid()
+            && self.netlify.valid()
+            && self.heroku.valid()
+            && self.render.valid()
+            && self.digitalocean.valid()
+            && self.mongodb_atlas.valid()
+            && self.intune.valid()
+            && self.jamf_pro.valid()
+            && self.kandji.valid()
+            && self.encryption_secret.valid()
+            && self.azure_devops.valid()
+            && self.bitbucket.valid()
+            && self.gitlab.valid()
+            && self.crowdstrike_falcon.valid()
+            && self.microsoft_defender_endpoint.valid()
+            && self.datadog.valid()
+            && self.knowbe4.valid()
+            && self.onepassword.valid()
+            && self.pagerduty.valid()
+            && self.bamboohr.valid()
+            && self.deel.valid()
+            && self.jira.valid()
+            && self.linear.valid()
+            && self.snyk.valid()
+            && self.sophos_central.valid()
+            && self.snowflake.valid()
+            && self.tenable_vm.valid()
+            && self.qualys_vmdr.valid()
+            && self.evidence_store.valid()
+            && matches!(self.database, Database::Current)
+    }
+}
+
+/// The offline report followed by the live probes. The offline fields keep their order and
+/// values, so the output starts with exactly what `inspect` prints.
+#[derive(Serialize)]
+pub(crate) struct LiveOutput {
+    #[serde(flatten)]
+    offline: Report,
+    /// Absent when the access configuration is invalid and no target could be probed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live: Option<live::Report>,
+}
+
+impl LiveOutput {
+    pub(crate) fn ready(&self) -> bool {
+        self.offline.ready() && self.live.as_ref().is_some_and(|live| live.ready)
+    }
+}
+
+pub(crate) async fn inspect_live() -> LiveOutput {
+    let offline = inspect().await;
+    let live = match runtime_access_configuration() {
+        Ok(runtime) => {
+            let target = live::Target::from_environment(&runtime.policy);
+            let pool = check_pool();
+            Some(live::run(&target, pool.as_ref(), live::Scope::Installation).await)
+        }
+        Err(_) => None,
+    };
+    LiveOutput { offline, live }
+}
+
+pub(crate) async fn inspect() -> Report {
+    let (access, mut authentication, github, google_workspace, google_cloud, check_preview_policy) =
+        match runtime_access_configuration() {
+            Ok(runtime) if runtime.seed_example => (
+                Access::Valid,
+                Authentication::ApprovalExample,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                OptionalConfiguration::Disabled,
+                true,
+            ),
+            Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+                Ok(mode) => {
+                    let oidc = matches!(mode, AuthenticationMode::Oidc);
+                    let implicit_preview =
+                        matches!(mode, AuthenticationMode::Preview { explicit: false })
+                            && !runtime.policy.public_demo;
+                    (
+                        Access::Valid,
+                        if oidc {
+                            Authentication::OidcConfigured
+                        } else {
+                            Authentication::Preview
+                        },
+                        OptionalConfiguration::github(github_routes::configure(
+                            &runtime.policy,
+                            oidc,
+                        ))
+                        .await,
+                        OptionalConfiguration::from_result(crate::google_routes::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        OptionalConfiguration::from_result(crate::google_cloud::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        implicit_preview,
+                    )
+                }
+                Err(_) => (
+                    Access::Valid,
+                    Authentication::Invalid,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
+                    false,
+                ),
+            },
+            Err(_) => (
+                Access::Invalid,
+                Authentication::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                false,
+            ),
+        };
+    // Azure refuses to configure without shared OIDC sign-in and in public demo mode.
+    let azure = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => OptionalConfiguration::from_result(crate::azure::Config::load(
+                &runtime.policy,
+                matches!(mode, AuthenticationMode::Oidc),
+            )),
+            Err(_) => OptionalConfiguration::NotChecked,
+        },
+        Err(_) => OptionalConfiguration::NotChecked,
+    };
+    let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
+    let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
+    // Only the notification settings: the origin and the due-soon window are reported above.
+    let notifications = OptionalConfiguration::from_result(
+        crate::notifications::config::configure_with(&crate::config::setting, "", None),
+    );
+    let slack = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => OptionalConfiguration::Disabled,
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => OptionalConfiguration::from_result(crate::slack_connector::Config::load(
+                &runtime.policy,
+                matches!(mode, AuthenticationMode::Oidc),
+            )),
+            Err(_) => OptionalConfiguration::NotChecked,
+        },
+        Err(_) => OptionalConfiguration::NotChecked,
+    };
+    let AsyncConnectorChecks {
+        entra,
+        okta,
+        rippling,
+        jumpcloud,
+        supabase,
+        vercel,
+        cloudflare,
+        netlify,
+        intune,
+        jamf_pro,
+        kandji,
+        crowdstrike_falcon,
+        microsoft_defender_endpoint,
+        datadog,
+        knowbe4,
+        onepassword,
+        pagerduty,
+        bamboohr,
+        deel,
+        jira,
+        linear,
+        snyk,
+        sophos_central,
+        snowflake,
+        tenable_vm,
+        qualys_vmdr,
+    } = inspect_async_connectors().await;
+    let (heroku, render, digitalocean, mongodb_atlas) = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+        ),
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => {
+                let oidc = matches!(mode, AuthenticationMode::Oidc);
+                (
+                    OptionalConfiguration::from_result(crate::heroku_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(crate::render_connector::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(
+                        crate::digitalocean_connector::Config::load(&runtime.policy, oidc),
+                    ),
+                    OptionalConfiguration::from_result(
+                        crate::mongodb_atlas_connector::Config::load(&runtime.policy, oidc),
+                    ),
+                )
+            }
+            Err(_) => (
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+            ),
+        },
+        Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+        ),
+    };
+    let encryption_secret =
+        OptionalConfiguration::from_result(open_compliance_core::server_secret::configure());
+    let (azure_devops, bitbucket, gitlab) = match runtime_access_configuration() {
+        Ok(runtime) if runtime.seed_example => (
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+            OptionalConfiguration::Disabled,
+        ),
+        Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+            Ok(mode) => {
+                let oidc = matches!(mode, AuthenticationMode::Oidc);
+                (
+                    OptionalConfiguration::from_result(crate::azure_devops::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(crate::bitbucket::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                    OptionalConfiguration::from_result(crate::gitlab::Config::load(
+                        &runtime.policy,
+                        oidc,
+                    )),
+                )
+            }
+            Err(_) => (
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+                OptionalConfiguration::NotChecked,
+            ),
+        },
+        Err(_) => (
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+            OptionalConfiguration::NotChecked,
+        ),
+    };
+    let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
+    let (database, preview_blocked) = tokio::time::timeout(
+        DATABASE_CHECK_TIMEOUT,
+        inspect_database(check_preview_policy),
+    )
+    .await
+    .unwrap_or((Database::Unavailable, false));
+    if preview_blocked {
+        authentication = Authentication::Invalid;
+    }
+    Report {
+        access,
+        authentication,
+        github,
+        prowler,
+        due_soon_window,
+        notifications,
+        google_workspace,
+        google_cloud,
+        slack,
+        evidence_store,
+        database,
+        azure,
+        entra,
+        okta,
+        rippling,
+        jumpcloud,
+        supabase,
+        vercel,
+        cloudflare,
+        netlify,
+        heroku,
+        render,
+        digitalocean,
+        mongodb_atlas,
+        intune,
+        jamf_pro,
+        kandji,
+        encryption_secret,
+        azure_devops,
+        bitbucket,
+        gitlab,
+        crowdstrike_falcon,
+        microsoft_defender_endpoint,
+        datadog,
+        knowbe4,
+        onepassword,
+        pagerduty,
+        bamboohr,
+        deel,
+        jira,
+        linear,
+        snyk,
+        sophos_central,
+        snowflake,
+        tenable_vm,
+        qualys_vmdr,
+    }
+}

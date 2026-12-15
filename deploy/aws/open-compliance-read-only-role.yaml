@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Read-only role Open Compliance assumes to run its AWS tests. It holds the AWS managed
+  SecurityAudit policy (which also covers the read-only IAM Identity Center sso:* and
+  identitystore:* checks when deployed in the AWS Organizations management account or a
+  delegated administrator account) plus a narrow inline read-only policy for AWS Backup
+  restore job listing (backup:ListRestoreJobs) that SecurityAudit omits. Optional
+  log-content and parameter reads remain opt-in and are not granted here. The role can only
+  be assumed by the trusted principal and only with the external ID.
+
+Parameters:
+  TrustedPrincipalArn:
+    Type: String
+    Description: >-
+      ARN of the AWS principal Open Compliance runs as. For a server in this same account
+      that uses an SSO or named profile, use the account itself, arn:aws:iam::<account-id>:root,
+      so any identity of the account that is allowed sts:AssumeRole on this role can use it.
+    AllowedPattern: "^arn:aws[a-z-]*:(iam|sts)::[0-9]{12}:.+$"
+  ExternalId:
+    Type: String
+    Description: The external ID Open Compliance passes when it assumes the role (2 to 1,224 characters).
+    MinLength: 2
+    MaxLength: 1224
+    AllowedPattern: "^[A-Za-z0-9+=,.@:/_-]+$"
+  RoleName:
+    Type: String
+    Default: OpenComplianceReadOnly
+    Description: Name of the role to create.
+    AllowedPattern: "^[A-Za-z0-9+=,.@_-]{1,64}$"
+
+Resources:
+  ReadOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: Read-only access for the Open Compliance AWS tests.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref TrustedPrincipalArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/SecurityAudit
+      Policies:
+        - PolicyName: OpenComplianceBackupRestoreReadOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadBackupRestoreTesting
+                Effect: Allow
+                Action:
+                  - backup:ListRestoreJobs
+                Resource: "*"
+
+Outputs:
+  RoleArn:
+    Description: Set OPEN_COMPLIANCE_AWS_ROLE_ARN to this value.
+    Value: !GetAtt ReadOnlyRole.Arn
+  ExternalId:
+    Description: Set OPEN_COMPLIANCE_AWS_EXTERNAL_ID to this value.
+    Value: !Ref ExternalId
+  AccountId:
+    Description: Set OPEN_COMPLIANCE_AWS_ACCOUNT_ID to this value.
+    Value: !Ref AWS::AccountId

@@ -1,0 +1,17 @@
+services:
+  app:
+    depends_on: !reset {}
+    environment:
+      DATABASE_URL: !reset null
+      DATABASE_URL_FILE: /run/secrets/open_compliance_database_url
+    secrets:
+      - open_compliance_database_url
+    networks: !override
+      - frontend
+  db:
+    profiles:
+      - bundled-database
+
+secrets:
+  open_compliance_database_url:
+    file: "${OPEN_COMPLIANCE_DATABASE_URL_FILE:?Set the path to a PostgreSQL URL file}"

@@ -1,0 +1,672 @@
+import {
+  DropdownMenu,
+  DropdownMenuDivider,
+  DropdownMenuGroup,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@astryxdesign/core/DropdownMenu";
+import { defineTheme } from "@astryxdesign/core/theme";
+import { neutralPalettes } from "@astryxdesign/theme-neutral";
+import { neutralTheme } from "@astryxdesign/theme-neutral/built";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { isPublicTrustCenterPath } from "./routes/paths";
+import { APPEARANCE_MENU_MAX_HEIGHT, AppearanceAccentGrid } from "./ui/AppearanceAccentGrid";
+import { AppearanceGlyph } from "./ui/nav-icons";
+
+const storageKey = "open-compliance.appearance";
+const legacyStorageKey = "portable-compliance.appearance";
+const publicThemeStorageKey = "open-compliance.public-theme";
+const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
+const accents = {
+  monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
+  blue: { label: "Blue", palette: neutralPalettes.blue },
+  violet: { label: "Violet", palette: neutralPalettes.purple },
+  teal: { label: "Teal", palette: neutralPalettes.teal },
+  cyan: { label: "Cyan", palette: neutralPalettes.cyan },
+  pink: { label: "Pink", palette: neutralPalettes.pink },
+  orange: { label: "Orange", palette: neutralPalettes.orange },
+  amber: { label: "Amber", palette: neutralPalettes.yellow },
+} as const;
+type Mode = keyof typeof modeLabels;
+type Accent = keyof typeof accents;
+
+export type Appearance = { mode: Mode; accent: Accent };
+export type ThemeMode = Mode;
+
+const defaultAppearance: Appearance = { mode: "light", accent: "monochrome" };
+const defaultPublicMode: Mode = "system";
+
+function isMode(value: unknown): value is Mode {
+  return typeof value === "string" && Object.hasOwn(modeLabels, value);
+}
+
+function isAccent(value: unknown): value is Accent {
+  return typeof value === "string" && Object.hasOwn(accents, value);
+}
+
+function syncDocumentMode(mode: Mode) {
+  if (typeof document === "undefined") return;
+  if (mode === "system") {
+    document.documentElement.removeAttribute("data-theme");
+  } else {
+    document.documentElement.setAttribute("data-theme", mode);
+  }
+}
+
+function readPublicMode(): Mode {
+  try {
+    const saved = window.localStorage.getItem(publicThemeStorageKey);
+    return isMode(saved) ? saved : defaultPublicMode;
+  } catch {
+    return defaultPublicMode;
+  }
+}
+
+function readAppearance(): Appearance {
+  try {
+    const saved = JSON.parse(
+      window.localStorage.getItem(storageKey)
+        ?? window.localStorage.getItem(legacyStorageKey)
+        ?? "null",
+    ) as Partial<Appearance> | null;
+    const appearance: Appearance = {
+      mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
+      accent: isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
+    };
+    if (!publicRouteActive) syncDocumentMode(appearance.mode);
+    return appearance;
+  } catch {
+    if (!publicRouteActive) syncDocumentMode(defaultAppearance.mode);
+    return defaultAppearance;
+  }
+}
+
+const emphasizedBorder: [string, string] = [
+  neutralPalettes.neutral.light["45"],
+  neutralPalettes.neutral.dark["60"],
+];
+
+const progressBarComponents = {
+  "progress-bar": {
+    base: {
+      "--color-background-muted": `light-dark(${neutralPalettes.neutral.light["85"]}, ${neutralPalettes.neutral.dark["35"]})`,
+    },
+  },
+} as const;
+
+/**
+ * Status badges are soft tinted fills with strong text of the same hue, semibold supporting type, and the theme's
+ * smallest corner (`--radius-inner`). Light mode takes Neutral's 90 lightness step across all five semantic tones
+ * (`--color-warning-muted` is already yellow dark 90 and `--color-background-gray` is neutral light 90); dark mode
+ * takes each hue's 25 stop so every badge lifts off the dark surface and selected/current rows (20 stop) while keeping
+ * text and icon contrast well above WCAG AA (4.5:1) in every Appearance accent.
+ */
+const badgeLightFillStep = "90";
+const badgeDarkFillStep = "25";
+const badgeComponents = {
+  badge: {
+    base: {
+      borderRadius: "var(--radius-inner)",
+      fontWeight: "var(--font-weight-semibold)",
+    },
+    "variant:success": {
+      backgroundColor: `light-dark(${neutralPalettes.green.light[badgeLightFillStep]}, ${neutralPalettes.green.dark[badgeDarkFillStep]})`,
+      color: "var(--color-on-success-muted)",
+    },
+    "variant:info": {
+      backgroundColor: `light-dark(${neutralPalettes.blue.light[badgeLightFillStep]}, ${neutralPalettes.blue.dark[badgeDarkFillStep]})`,
+      color: "var(--color-on-info-muted)",
+    },
+    "variant:warning": {
+      backgroundColor: `light-dark(var(--color-warning-muted), ${neutralPalettes.yellow.dark[badgeDarkFillStep]})`,
+      color: "var(--color-on-warning-muted)",
+    },
+    "variant:error": {
+      backgroundColor: `light-dark(${neutralPalettes.red.light[badgeLightFillStep]}, ${neutralPalettes.red.dark[badgeDarkFillStep]})`,
+      color: "var(--color-on-error-muted)",
+    },
+    "variant:neutral": {
+      backgroundColor: `light-dark(var(--color-background-gray), ${neutralPalettes.neutral.dark[badgeDarkFillStep]})`,
+      color: "var(--color-text-gray)",
+    },
+  },
+} as const;
+
+/**
+ * The in-progress dot uses the info badge's strong ink (`--color-on-info-muted`) so it matches the badge label in
+ * both light and dark modes and never takes an Appearance accent hue (`StatusDot` is drawn only by `StatusMark`).
+ */
+const statusDotComponents = {
+  "status-dot": {
+    "variant:accent": {
+      backgroundColor: "var(--color-on-info-muted)",
+      color: "inherit",
+    },
+  },
+} as const;
+
+/** Loading skeletons render as static placeholders with no pulse or shimmer (DESIGN.md, IAN-251 G-010). */
+const skeletonComponents = {
+  skeleton: {
+    base: {
+      animation: "none",
+    },
+  },
+} as const;
+
+const appComponents = { ...progressBarComponents, ...badgeComponents, ...statusDotComponents, ...skeletonComponents };
+
+/**
+ * Values measured on claude.ai (12 Dec 2026, oc-claude-ui `references/tokens.md`) that Astryx has no token for. They are
+ * defined once, here, for every accent theme, and nothing else in the app carries these numbers. The Astryx controls,
+ * menus and dialogs read the radii and paddings through `controlRadiusTokens` and `overlayComponents` below, and the wide
+ * side panels read the cap through `overlay/widths.ts`.
+ */
+const measuredLocalTokens = {
+  /** Control radius (D2): claude.ai draws buttons, tabs, rail items, menu items, the search field and icon tiles at 8 px. */
+  "--oc-radius-control": "8px",
+  /** Menu and popover radius (D3): claude.ai's row menu, sort menu and filter menu measure 14 px. */
+  "--oc-radius-menu": "14px",
+  /** Dialog radius (D3): claude.ai's create dialog measures 16 px. */
+  "--oc-radius-dialog": "16px",
+  /**
+   * Meta text step (D4): claude.ai's row meta line, group labels and tooltips measure 13 px on a 17 px line. Astryx's
+   * supporting text is 12 px on 20, so a meta line takes these two tokens and not `Text type="supporting"`. Both are rem,
+   * as Astryx's own type steps are, so they follow the reader's text size.
+   */
+  "--oc-text-meta-size": "0.8125rem",
+  "--oc-text-meta-leading": "1.0625rem",
+  /** Wide side panel cap: product owner decision D8, 12 Dec. The wide peek and the wide form drawer never grow past 760 px. */
+  "--oc-panel-wide-max": "47.5rem",
+  /** Dialog width: claude.ai's create dialog measures 520 px (`max-w 520`). */
+  "--oc-dialog-width": "32.5rem",
+} as const;
+
+/** `--radius-element` is the radius every Astryx control reads (buttons, tabs, fields, selectors, rail items); it takes the D2 token. */
+const controlRadiusTokens = {
+  "--radius-element": "var(--oc-radius-control)",
+} satisfies Record<string, string>;
+
+/**
+ * Menus, popovers and dialogs take the D3 radii. A menu's padding is claude.ai's 6 px and its items are 28 px high
+ * (4 px above and below a 20 px line); the item corner follows from the menu radius minus its padding, which is the 8 px
+ * claude.ai draws. A dialog's padding is claude.ai's 24 px.
+ */
+const overlayComponents = {
+  "dropdown-menu": {
+    base: { borderRadius: "var(--oc-radius-menu)", padding: "var(--spacing-1-5)" },
+  },
+  "context-menu": {
+    base: { borderRadius: "var(--oc-radius-menu)", padding: "var(--spacing-1-5)" },
+  },
+  "dropdown-menu-item": {
+    "size:md": { paddingBlock: "var(--spacing-1)" },
+  },
+  popover: {
+    base: { borderRadius: "var(--oc-radius-menu)" },
+  },
+  dialog: {
+    base: { borderRadius: "var(--oc-radius-dialog)", padding: "var(--spacing-6)" },
+  },
+} as const;
+
+/** Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page 42px). */
+const appRadius = { base: 4, multiplier: 1.5 } as const;
+
+/** Astryx's documented motion knobs: keeps Neutral's 125/300/700 ms duration scale at tempo 1 with crisp, non-overshooting entrances and moves. */
+const appMotion = { tempo: 1, character: "crisp" } as const;
+
+/**
+ * A checkbox-selected table row and a just-saved row highlight (`--oc-row-saved-bg`, animated by
+ * `oc-row-saved-highlight` in `src/ui/motion.css`) take the accent's muted fill in light mode
+ * (`var(--color-accent-muted)`). In dark mode the muted fill (the 25 stop, or 30 for monochrome) leaves secondary
+ * text below 4.5:1, so selected and saved rows take the 20 stop of the same hue there. Tables that select rows turn
+ * off the plugin's inline wash (`hasRowHighlight: false`) so this theme state draws it. `RegisterTable` draws its own
+ * selected and peek-open rows with `--color-overlay-pressed` (`src/ui/ui.css`).
+ */
+function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
+  const selectedFill = `light-dark(var(--color-accent-muted), ${palette.dark["20"]})`;
+  return {
+    "table-row": {
+      base: {
+        "--oc-row-saved-bg": selectedFill,
+      },
+      "selected:selected": {
+        backgroundColor: selectedFill,
+        "--color-icon-warning": `light-dark(${warningMark.selectedRow}, ${warningMark.dark})`,
+      },
+    },
+  } as const;
+}
+
+/**
+ * Neutral's dark warning and error fills are the light tone at a quarter opacity, which turns olive and maroon over
+ * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner and a
+ * destructive button read as the surface carrying the tone; a badge takes its own stop (`badgeComponents`). Light mode
+ * keeps Neutral's pair.
+ */
+const darkSurfaceStep = "15";
+const statusFills = {
+  "--color-warning-muted": [neutralPalettes.yellow.dark["90"], neutralPalettes.yellow.dark[darkSurfaceStep]],
+  "--color-error-muted": [neutralPalettes.red.light["85"], neutralPalettes.red.dark[darkSurfaceStep]],
+} satisfies Record<string, [string, string]>;
+
+/**
+ * Neutral's light warning icon (yellow 45) reads olive brown beside the gold warning badge, so the Attention mark takes
+ * yellow 55, which reads gold and keeps 3:1 on the surface, the body and the current row. On a checkbox-selected row
+ * (the accent's muted fill) yellow 55 falls under 3:1 in every accent, so there it takes yellow 50, which keeps 3:1 on
+ * all of them (`selectedRowComponents`). Dark mode keeps Neutral's stop.
+ */
+const warningMark = {
+  light: neutralPalettes.yellow.light["55"],
+  selectedRow: neutralPalettes.yellow.light["50"],
+  dark: neutralPalettes.yellow.light["80"],
+} as const;
+const statusMarks = {
+  "--color-icon-warning": [warningMark.light, warningMark.dark],
+} satisfies Record<string, [string, string]>;
+
+function accentColors(value: Accent): [string, string] {
+  if (value === "monochrome") {
+    return [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]];
+  }
+  const { palette } = accents[value];
+  return [palette.light["35"], palette.dark["85"]];
+}
+
+const monochromeTheme = defineTheme({
+  name: "open-compliance-monochrome",
+  extends: neutralTheme,
+  radius: appRadius,
+  motion: appMotion,
+  tokens: {
+    "--color-border-emphasized": emphasizedBorder,
+    ...controlRadiusTokens,
+    ...statusFills,
+    ...statusMarks,
+  },
+  localTokens: measuredLocalTokens,
+  components: { ...appComponents, ...overlayComponents, ...selectedRowComponents(accents.monochrome.palette) },
+});
+
+function accentTheme(value: Exclude<Accent, "monochrome">) {
+  const { palette } = accents[value];
+  const accent = accentColors(value);
+
+  return defineTheme({
+    name: `open-compliance-${value}`,
+    extends: neutralTheme,
+    radius: appRadius,
+    motion: appMotion,
+    tokens: {
+      "--color-accent": accent,
+      "--color-accent-muted": [palette.light["90"], palette.dark["25"]],
+      "--color-text-accent": accent,
+      "--color-icon-accent": accent,
+      "--color-border-emphasized": emphasizedBorder,
+      ...controlRadiusTokens,
+      ...statusFills,
+      ...statusMarks,
+    },
+    localTokens: measuredLocalTokens,
+    components: { ...appComponents, ...overlayComponents, ...selectedRowComponents(palette) },
+  });
+}
+
+const themes = new Map(
+  (Object.keys(accents) as Accent[]).map((value) => [
+    value,
+    value === "monochrome" ? monochromeTheme : accentTheme(value),
+  ] as const),
+);
+
+let appearanceSnapshot: Appearance | null = null;
+let publicRouteActive = typeof window !== "undefined" && isPublicTrustCenterPath(window.location.pathname);
+let publicModeSnapshot: Mode | null = null;
+const appearanceListeners = new Set<() => void>();
+let storageSubscribed = false;
+
+function notifyAppearanceListeners() {
+  for (const listener of appearanceListeners) listener();
+}
+
+function getPublicModeSnapshot(): Mode {
+  if (publicModeSnapshot === null) {
+    publicModeSnapshot = readPublicMode();
+    if (publicRouteActive) syncDocumentMode(publicModeSnapshot);
+  }
+  return publicModeSnapshot;
+}
+
+function persistPublicMode(next: Mode) {
+  if (publicRouteActive) syncDocumentMode(next);
+  try {
+    window.localStorage.setItem(publicThemeStorageKey, next);
+  } catch {
+    // Browser storage can be unavailable. The current session still remembers its choice.
+  }
+}
+
+export function setPublicRouteActive(active: boolean) {
+  if (publicRouteActive === active) {
+    syncDocumentMode(active ? getPublicModeSnapshot() : getAppearanceSnapshot().mode);
+    return;
+  }
+  publicRouteActive = active;
+  syncDocumentMode(active ? getPublicModeSnapshot() : getAppearanceSnapshot().mode);
+  notifyAppearanceListeners();
+}
+
+function setSharedPublicMode(next: Mode) {
+  const current = getPublicModeSnapshot();
+  if (current === next) return;
+  publicModeSnapshot = next;
+  persistPublicMode(next);
+  notifyAppearanceListeners();
+}
+
+function getAppearanceSnapshot(): Appearance {
+  if (appearanceSnapshot === null) {
+    appearanceSnapshot = readAppearance();
+  }
+  return appearanceSnapshot;
+}
+
+function getEffectiveAppearanceSnapshot(): Appearance {
+  if (publicRouteActive) {
+    return { mode: getPublicModeSnapshot(), accent: "monochrome" };
+  }
+  return getAppearanceSnapshot();
+}
+
+function persistAppearance(next: Appearance) {
+  syncDocumentMode(next.mode);
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(next));
+  } catch {
+    // Browser storage can be unavailable. The current session still remembers its choice.
+  }
+}
+
+function setSharedAppearance(update: Appearance | ((current: Appearance) => Appearance)) {
+  const current = getAppearanceSnapshot();
+  const next = typeof update === "function" ? update(current) : update;
+  if (current.mode === next.mode && current.accent === next.accent) return;
+  appearanceSnapshot = next;
+  persistAppearance(next);
+  notifyAppearanceListeners();
+}
+
+function subscribeAppearance(listener: () => void) {
+  appearanceListeners.add(listener);
+  if (!storageSubscribed && typeof window !== "undefined") {
+    storageSubscribed = true;
+    window.addEventListener("storage", (event: StorageEvent) => {
+      if (event.key === null || event.key === publicThemeStorageKey) {
+        const nextPublic = readPublicMode();
+        if (publicModeSnapshot !== nextPublic) {
+          publicModeSnapshot = nextPublic;
+          if (publicRouteActive) syncDocumentMode(nextPublic);
+          notifyAppearanceListeners();
+        }
+      }
+      if (event.key !== null && event.key !== storageKey && event.key !== legacyStorageKey) return;
+      const next = readAppearance();
+      const current = getAppearanceSnapshot();
+      if (current.mode === next.mode && current.accent === next.accent) return;
+      appearanceSnapshot = next;
+      notifyAppearanceListeners();
+    });
+  }
+  return () => {
+    appearanceListeners.delete(listener);
+  };
+}
+
+let cachedEffectiveAppearance: Appearance | null = null;
+function getCachedEffectiveAppearanceSnapshot(): Appearance {
+  const next = getEffectiveAppearanceSnapshot();
+  if (
+    cachedEffectiveAppearance !== null
+    && cachedEffectiveAppearance.mode === next.mode
+    && cachedEffectiveAppearance.accent === next.accent
+  ) {
+    return cachedEffectiveAppearance;
+  }
+  cachedEffectiveAppearance = next;
+  return next;
+}
+
+export function useAppearance() {
+  const appearance = useSyncExternalStore(subscribeAppearance, getCachedEffectiveAppearanceSnapshot);
+
+  useEffect(() => {
+    if (publicRouteActive) {
+      syncDocumentMode(appearance.mode);
+      return;
+    }
+    persistAppearance(appearance);
+  }, [appearance]);
+
+  return {
+    appearance,
+    setAppearance: setSharedAppearance,
+    theme: themes.get(appearance.accent) ?? monochromeTheme,
+  };
+}
+
+export function usePublicTheme() {
+  const mode = useSyncExternalStore(subscribeAppearance, getPublicModeSnapshot);
+  return {
+    mode,
+    setMode: setSharedPublicMode,
+  };
+}
+
+const defaultMenuMaxHeight = APPEARANCE_MENU_MAX_HEIGHT;
+
+function measureMenuMaxHeight(
+  trigger: HTMLElement | null,
+  placement?: "above" | "below" | "start" | "end",
+  alignment?: "start" | "center" | "end",
+): number {
+  if (typeof window === "undefined") return defaultMenuMaxHeight;
+  const viewportHeight = Math.min(
+    window.innerHeight,
+    window.visualViewport?.height ?? window.innerHeight,
+  );
+  const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+  const gutter = rem;
+  const clearance = rem * 0.5;
+  const viewportCap = Math.floor(viewportHeight - 2 * gutter - clearance);
+  if (!trigger) return Math.max(140, Math.min(defaultMenuMaxHeight, viewportCap));
+
+  const rect = trigger.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) {
+    return Math.max(140, Math.min(defaultMenuMaxHeight, viewportCap));
+  }
+
+  let available: number;
+  if (placement === "start" || placement === "end") {
+    const roomAlignStart = Math.floor(viewportHeight - Math.max(gutter, rect.top) - gutter);
+    const roomAlignEnd = Math.floor(Math.min(viewportHeight - gutter, rect.bottom) - gutter);
+    const preferred = alignment === "end" ? roomAlignEnd : roomAlignStart;
+    const best = Math.max(roomAlignStart, roomAlignEnd);
+    available = preferred >= 220 ? preferred : best >= 180 ? best : viewportCap;
+  } else {
+    const roomAbove = Math.floor(rect.top - gutter - clearance);
+    const roomBelow = Math.floor(viewportHeight - rect.bottom - gutter - clearance);
+    const preferred = placement === "above" ? roomAbove : roomBelow;
+    const best = Math.max(roomAbove, roomBelow);
+    available = preferred >= 180 ? preferred : best >= 160 ? best : viewportCap;
+  }
+
+  return Math.max(140, Math.min(defaultMenuMaxHeight, available));
+}
+
+function ensureMenuItemVisible(menu: HTMLElement, item: HTMLElement) {
+  const pad = 4;
+  const menuRect = menu.getBoundingClientRect();
+  const itemRect = item.getBoundingClientRect();
+  if (menuRect.height <= 0 || itemRect.height <= 0) return;
+  if (itemRect.bottom > menuRect.bottom - pad) {
+    menu.scrollTop += itemRect.bottom - (menuRect.bottom - pad);
+  } else if (itemRect.top < menuRect.top + pad) {
+    menu.scrollTop -= (menuRect.top + pad) - itemRect.top;
+  }
+}
+
+export function AppearanceMenuItems({
+  appearance,
+  onChange,
+}: {
+  appearance: Appearance;
+  onChange: (appearance: Appearance) => void;
+}) {
+  return (
+    <>
+      <DropdownMenuGroup title="Theme">
+        <DropdownMenuRadioGroup
+          label="Theme"
+          value={appearance.mode}
+          onChange={(mode) => {
+            if (isMode(mode)) onChange({ ...appearance, mode });
+          }}
+        >
+          {Object.entries(modeLabels).map(([value, label]) => (
+            <DropdownMenuRadioItem key={value} value={value} label={label} />
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+      <DropdownMenuDivider />
+      <AppearanceAccentGrid
+        options={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+          const [lightColor, darkColor] = accentColors(value);
+          return {
+            value,
+            label,
+            color: `light-dark(${lightColor}, ${darkColor})`,
+          };
+        })}
+        value={appearance.accent}
+        onChange={(accent) => {
+          if (isAccent(accent)) onChange({ ...appearance, accent });
+        }}
+      />
+    </>
+  );
+}
+
+export function AppearanceMenu({
+  appearance,
+  onChange,
+  alignment = "end",
+  placement,
+  dockAction = false,
+  showIcon = false,
+  isIconOnly = false,
+}: {
+  appearance: Appearance;
+  onChange: (appearance: Appearance) => void;
+  alignment?: "start" | "center" | "end";
+  placement?: "above" | "below" | "start" | "end";
+  dockAction?: boolean;
+  showIcon?: boolean;
+  isIconOnly?: boolean;
+}) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [menuMaxHeight, setMenuMaxHeight] = useState(defaultMenuMaxHeight);
+
+  const updateMaxHeight = useCallback(() => {
+    setMenuMaxHeight(measureMenuMaxHeight(triggerRef.current, placement, alignment));
+  }, [placement, alignment]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updateMaxHeight();
+    window.addEventListener("resize", updateMaxHeight);
+    window.addEventListener("scroll", updateMaxHeight, true);
+    window.visualViewport?.addEventListener("resize", updateMaxHeight);
+    return () => {
+      window.removeEventListener("resize", updateMaxHeight);
+      window.removeEventListener("scroll", updateMaxHeight, true);
+      window.visualViewport?.removeEventListener("resize", updateMaxHeight);
+    };
+  }, [isOpen, updateMaxHeight]);
+
+  function handleMenuFocus(event: FocusEvent<HTMLDivElement>) {
+    const menu = event.currentTarget;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || target === menu) return;
+    ensureMenuItemVisible(menu, target);
+    window.requestAnimationFrame(() => ensureMenuItemVisible(menu, target));
+  }
+
+  return (
+    <DropdownMenu
+      button={{
+        ref: triggerRef,
+        label: "Appearance",
+        variant: "ghost",
+        size: "sm",
+        width: dockAction ? "100%" : undefined,
+        className: dockAction ? "workspace-public-dock-action" : undefined,
+        isIconOnly,
+        icon: showIcon || isIconOnly ? <AppearanceGlyph /> : undefined,
+        tooltip: isIconOnly ? "Appearance" : undefined,
+        onFocus: updateMaxHeight,
+        onPointerDown: updateMaxHeight,
+      }}
+      alignment={alignment}
+      placement={placement}
+      menuWidth={192}
+      menuMaxHeight={menuMaxHeight}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) updateMaxHeight();
+        setIsOpen(nextOpen);
+      }}
+      onFocus={handleMenuFocus}
+    >
+      <AppearanceMenuItems appearance={appearance} onChange={onChange} />
+    </DropdownMenu>
+  );
+}
+
+/**
+ * Calm theme-only menu (Light, Dark, System) for standalone public routes such as the Trust Center,
+ * omitting Open Compliance's internal workspace accent swatches.
+ */
+export function PublicThemeMenu({
+  mode,
+  onChange,
+  alignment = "end",
+}: {
+  mode: Mode;
+  onChange: (mode: Mode) => void;
+  alignment?: "start" | "center" | "end";
+}) {
+  return (
+    <DropdownMenu
+      button={{
+        label: "Theme",
+        variant: "ghost",
+      }}
+      alignment={alignment}
+    >
+      <DropdownMenuGroup title="Theme">
+        <DropdownMenuRadioGroup
+          label="Theme"
+          value={mode}
+          onChange={(next) => {
+            if (isMode(next)) onChange(next);
+          }}
+        >
+          {Object.entries(modeLabels).map(([value, label]) => (
+            <DropdownMenuRadioItem key={value} value={value} label={label} />
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+    </DropdownMenu>
+  );
+}

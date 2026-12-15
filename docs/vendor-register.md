@@ -1,0 +1,65 @@
+# Vendor register
+
+Operators keep the organization's vendors under **Vendors**: what each vendor does, what data it receives, its processing role, owner, country, contract and data processing agreement, tier, approval, reviews and offboarding. Every change adds a revision; earlier revisions stay readable in the record's **History** tab.
+
+## Lifecycle
+
+| Status | Reached by | Meaning |
+| --- | --- | --- |
+| Proposed | Adding a vendor | Recorded, not yet approved. It has no review date and never needs attention. |
+| Approved | **Approve** | An operator approved the vendor. The approval records the approver, the date and any conditions. |
+| In use | **Start use** | The vendor is used. Only an approved vendor can start use. |
+| Ended | **Offboard** | The relationship ended. The record keeps the end date and whether the vendor returned or deleted the data. An ended vendor cannot change; its reviews and history stay. |
+
+A vendor that receives personal data or special category data can only be approved, or stay approved or in use, with a data processing agreement reference or a recorded reason why there is none (GDPR Art. 28(3)). The server refuses the change with `dpa_reference_required` otherwise, and the database enforces the same rule.
+
+Every write carries the revision it was based on. A write based on an older revision is refused with `409 revision_changed` and changes nothing. A write repeated with the same request ID and the same content returns the first result; the same request ID with different content is refused with `409 request_id_reused`.
+
+## Tiering
+
+The tier rule is the data file [`apps/api/vendor-tiering/tiering.json`](../apps/api/vendor-tiering/tiering.json). The server validates it at startup and refuses to start when it is invalid. A vendor's tier is the highest tier among the data it receives and the answers to the tier questions. Answering the questions sets the tier and the date it was assessed.
+
+| Input | Answer | Tier | Source |
+| --- | --- | --- | --- |
+| Data shared | None | Low | GDPR Art. 28; ISO/IEC 27001:2022 A.5.19 |
+| Data shared | Internal | Medium | |
+| Data shared | Personal | High | |
+| Data shared | Special category | High | |
+| Does the vendor get access to your systems or networks? | No / Yes | Low / Medium | ISO/IEC 27001:2022 A.5.19, A.5.20; SOC 2 CC9.2 |
+| Would an outage of the vendor stop a service in program scope? | No / Yes | Low / Medium | ISO/IEC 27001:2022 A.5.21, A.5.22; SOC 2 CC9.2 |
+
+| Tier | Review interval | A review must examine one of | Source |
+| --- | --- | --- | --- |
+| High | Yearly | An assurance report or a certificate | Interval: the supplier-security starter control. Contents: GDPR Art. 28(1), 28(3)(h); ISO/IEC 27001:2022 A.5.22 |
+| Medium | Yearly | An assurance report, a questionnaire or a certificate | Interval: the supplier-security starter control. Contents: ISO/IEC 27001:2022 A.5.22; SOC 2 CC9.2 |
+| Low | Yearly | Nothing required | ISO/IEC 27001:2022 A.5.19 |
+
+These questions, tiers, intervals and required contents are proposed defaults awaiting a product owner decision. Change them by editing the data file; each entry names its source.
+
+## Starter catalog
+
+The starter vendor catalog is the data file [`apps/api/vendor-catalog/vendor-catalog.json`](../apps/api/vendor-catalog/vendor-catalog.json), served at `GET /api/vendors/catalog` to the members who create and edit vendors (program management; see [permissions](permissions.md)). Each entry carries vendor-stated links, legal entities, hosting options, and certifications marked `stated_by_vendor` with their source link and read date, with no pre-filled data-shared, processing-role, or tiering answers. The server validates the file at startup against the register's length limits, categories, URLs, and unique IDs, and refuses to start when it is invalid. Self-hosters can add, remove, or update entries by editing that JSON file and rebuilding the API binary.
+
+## Reviews and findings
+
+A review records the date, the decision (continue, continue with conditions, or end the relationship), notes, and the exact evidence document versions it examined: an assurance report, a questionnaire, and a certificate with its name, expiry date and document version. A review cannot be dated in the future (`review_date_in_future`), and it must examine what the vendor's tier requires (`review_evidence_required`). Only a document version counts: a certificate typed without its document is kept as a note and does not meet the tier. Findings from a review can link to a risk in the risk register; the risk lists the vendor findings that link to it.
+
+An operator can open a remediation item from a finding (`POST /api/remediations` with `sourceKind` `vendor_finding`). It is the same remediation task as for a failed check, with an operator owner, a severity and a due date counted from the review date by the severity's default (`remediation_tasks::constants`); another date needs a reason. The finding shows its item, and the item names its vendor, review and finding. No check run can prove such a fix, so the item closes only when an operator records the decision with a note (`POST /api/remediations/{id}/close`); a closed item stays closed and the finding opens no second one (the database allows one item per finding, ever). An open item can take a new owner through the same route; its severity and due date stay as recorded, and it shows **Needs a new owner** when its owner left. Open items appear in the remediation list, **Needs attention**, the owner's **My work** and the digest through the same queries as every other remediation task; Needs attention and My work open the vendor at the item. A reviewer sees a finding's item only on a vendor they can read.
+
+Review dates start at approval. Approval sets the next review to the tier's interval after the later of the approval date and the last review, and each later review moves it to the interval after that review. A tier change after approval, from new answers or from a change of the data shared, moves it to the interval after the day of the change. Other changes keep it. A proposed vendor has no next review, is never overdue and never appears in Needs attention or My work; an ended vendor has none either. A vendor is **overdue** from the day after its next review date, measured against the database clock in UTC.
+
+The shipped review questionnaire lives in [`apps/api/vendor-review-questions/questions.json`](../apps/api/vendor-review-questions/questions.json) and is served per vendor at `GET /api/vendors/{id}/review-questions` for the vendor's stored tier. A condition on the data shared or a tier answer is settled by what the vendor stores. A condition on an earlier answer is settled only by `?answers=QUESTION_ID:VALUE,...`; without that answer the question stays in the list and its `conditionalOn` says what it waits for. A vendor with no tier yet is refused with `409 tier_required`. Required review evidence still comes only from `tiering.json`: a High-tier review still requires an assurance report or a certificate. The server validates the question file at startup against the shipped starter control library and `tiering.json` and refuses to start if a tier, starter control ID, or condition reference is invalid; a self-hoster can customize the questions by editing `apps/api/vendor-review-questions/questions.json` while keeping valid tier IDs, starter control IDs, and condition references (`dataShared`, `tierAnswers.<id>`, or an earlier question `answers.<id>`) and rebuilding the API.
+
+## Due soon and expiring
+
+`OPEN_COMPLIANCE_DUE_SOON_DAYS` (see the README's **My work** section) also sets when a vendor review is **due soon** and when a certificate is **expiring**. A certificate is **expired** after its expiry date. When the setting is unset, nothing is due soon or expiring; overdue reviews and expired certificates are still shown.
+
+Overdue and due-soon vendor reviews and expiring and expired certificates of approved and in-use vendors appear in **Needs attention** on the Overview and in the vendor owner's **My work**, which the daily digest reads. The rule is defined once on the server (`vendors::attention`).
+
+## Subprocessors
+
+The **Subprocessors** tab lists exactly the vendors in use whose processing role is subprocessor.
+
+## Access
+
+Operators of the workspace read and change vendors. A reviewer reads only the vendors selected in one of their audit engagements that is not revoked; any other vendor answers `404`, exactly like a missing one, and reviewers never change vendors. Each time a reviewer opens a vendor or a page of its history, the read is recorded in Activity once for every open engagement of theirs that selects the vendor (`audit_vendor_read`, `audit_vendor_revisions_read`), naming the engagement and the vendor; reading the register list is not recorded. Risk titles on findings are shown to operators only. A reviewer sees a document a review examined only while that document version is shared, and not withdrawn, in an open engagement they review; the others are left out and only counted (`documentsNotShared`). Testers and participants receive `403`. A vendor of another workspace answers exactly like a missing one (`404`). An audit engagement's selection can only name vendors of its own workspace.

@@ -1,0 +1,884 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Selector } from "@astryxdesign/core/Selector";
+import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
+import { ControlScopeError } from "../controls/transport";
+import { sessionScopeKey } from "../data/queryClient";
+import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
+import { useActionToast } from "../ui/feedback";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { ContentStack, FilterBar, Page, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { SortMenu } from "../ui/SortMenu";
+import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { personName } from "../ui/personName";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import { reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { riskRegisterKeys } from "./queries";
+import RiskClosureDialog, { type RiskClosureMode } from "./RiskClosureDialog";
+import RiskControlPeek from "./RiskControlPeek";
+import RiskForm from "./RiskForm";
+import RiskPeek from "./RiskPeek";
+import RiskRecordPage from "./RiskRecordPage";
+import RiskRegisterTable from "./RiskRegisterTable";
+import {
+  buildRiskSearch,
+  parseRatingFilter,
+  parseRiskRoute,
+  parseSortOrder,
+  parseStatusFilter,
+  parseTreatmentFilter,
+  riskListHref,
+  type OpenRiskStatusFilter,
+  type RiskFacets,
+  type RiskList,
+  type RiskTab,
+} from "./route";
+import {
+  readRisk,
+  reassignRiskOwners,
+  type BulkRiskOwnerOutcome,
+  type Risk,
+  type RiskListFilters,
+  type RiskRatingFilter,
+  type RiskSort,
+  type RiskTreatmentFilter,
+} from "./transport";
+import type { AcceptanceHost } from "./useRiskAcceptance";
+import { useRiskRegister } from "./useRiskRegister";
+
+type BulkTarget = { id: string; title: string };
+
+const EMPTY_RISKS: Risk[] = [];
+const RISK_NOUN = { one: "risk", many: "risks" };
+const riskOwnerBatch: OwnerBatchRegister<BulkRiskOwnerOutcome> = {
+  noun: RISK_NOUN,
+  requestPrefix: "risk-owner",
+  describe: (count) => count === 1
+    ? "Choose a new owner for 1 selected risk. A new revision will be recorded; if this member already owns it, it will be left unchanged."
+    : `Choose a new owner for ${count} selected risks. Each updated risk gets a new revision; risks already owned by this member are left unchanged.`,
+  reassign: reassignRiskOwners,
+};
+
+const TREATMENT_FILTER_OPTIONS: { value: RiskTreatmentFilter; label: string }[] = [
+  { value: "mitigate", label: "Mitigate" },
+  { value: "transfer", label: "Transfer" },
+  { value: "avoid", label: "Avoid" },
+  { value: "accept", label: "Accept" },
+  { value: "not_set", label: "Not set" },
+];
+
+const STATUS_FILTER_OPTIONS: { value: OpenRiskStatusFilter; label: string }[] = [
+  { value: "accepted", label: "Accepted" },
+  { value: "pending_acceptance", label: "Awaiting approval" },
+  { value: "review_due", label: "Review due" },
+  { value: "needs_acceptance", label: "Needs acceptance" },
+];
+
+const RATING_FILTER_OPTIONS: { value: RiskRatingFilter; label: string }[] = [
+  { value: "high", label: "High" },
+  { value: "medium", label: "Medium" },
+  { value: "low", label: "Low" },
+  { value: "not_assessed", label: "Not assessed" },
+];
+
+const SORT_OPTIONS: { value: RiskSort; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "title_asc", label: "Title (A–Z)" },
+  { value: "title_desc", label: "Title (Z–A)" },
+  { value: "rating_desc", label: "Highest rating" },
+  { value: "rating_asc", label: "Lowest rating" },
+];
+
+export default function RiskRegister({ access, search, onNavigateSearch, onAccessChange }: {
+  access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const route = useMemo(() => parseRiskRoute(search), [search]);
+  const routeQuery = route.q;
+  const [activeQuery, setActiveQuery] = useState(() => routeQuery.trim());
+  const prevRouteQuery = useRef(routeQuery);
+
+  useEffect(() => {
+    if (prevRouteQuery.current === routeQuery) return;
+    prevRouteQuery.current = routeQuery;
+    setActiveQuery(routeQuery.trim());
+  }, [routeQuery]);
+
+  const scopeKey = sessionScopeKey(access).join("\0");
+  // The owner, treatment, status, rating and order live in the URL beside the page, so a reload, Back or a copied link
+  // shows the same list. Every acceptance state the Status filter offers is a state of an open risk, so the filter
+  // belongs to the Open list and the Closed list reads without it.
+  const list = route.list;
+  const facets = route.facets;
+  const { owner: ownerFilter, treatment: treatmentFilter, status: statusFilter, rating: ratingFilter, sort: sortOrder } = facets;
+
+  const searchBox = useDebouncedSearch(
+    activeQuery,
+    (committed) => {
+      setActiveQuery(committed);
+      onNavigateSearch(buildRiskSearch({ q: committed, list, facets }), { replace: true, settled: true });
+    },
+    { maxLength: TITLE_MAX },
+  );
+
+  const listFilters = useMemo<RiskListFilters>(() => ({
+    q: activeQuery,
+    ...(ownerFilter ? { owner: ownerFilter } : {}),
+    ...(treatmentFilter ? { treatment: treatmentFilter } : {}),
+    status: list === "closed" ? "closed" : (statusFilter ?? "open"),
+    ...(ratingFilter ? { rating: ratingFilter } : {}),
+    ...(sortOrder ? { sort: sortOrder } : {}),
+  }), [activeQuery, list, ownerFilter, ratingFilter, sortOrder, statusFilter, treatmentFilter]);
+
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(
+    route.riskId
+      ? `record:${route.riskId}`
+      : JSON.stringify([list, activeQuery, ownerFilter ?? null, treatmentFilter ?? null, statusFilter ?? null, ratingFilter ?? null, sortOrder ?? null]),
+  );
+
+  // A facet narrows or orders the list in place, so it starts again on page 1 and keeps the open peek (DESIGN.md 1.4).
+  function changeFacets(next: RiskFacets) {
+    clearSaved();
+    const q = searchBox.takeCommittedDraft();
+    setActiveQuery(q);
+    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q, list, facets: { ...facets, ...next } }), { replace: true, settled: true });
+  }
+
+  // A page the list corrects keeps the open peek.
+  const toPage = useCallback((page: number) => {
+    onNavigateSearch(buildRiskSearch({ peekId: route.peekId, q: activeQuery, list, page, facets }), { replace: true, settled: true });
+  }, [activeQuery, facets, list, onNavigateSearch, route.peekId]);
+
+  const openerId = useRef<string | undefined>(undefined);
+  const vm = useRiskRegister(access, onAccessChange, (riskId, created) => {
+    if (route.riskId === null) {
+      markSaved(riskId);
+      if (created) {
+        openerId.current = undefined;
+        // A new risk is open, so its peek opens over the Open list even when the risk was added from the Closed one.
+        onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list: "open", facets }), { replace: false, settled: true });
+      }
+    }
+  }, listFilters, { page: route.page, onPageChange: toPage });
+  const { records } = vm;
+  const canManage = reachesSection(access, "manageRisks");
+  const canBulkReassign = reachesSection(access, "reassignRiskOwners");
+  const canDecideAcceptance = reachesSection(access, "decideRiskAcceptance");
+  const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
+  const toast = useActionToast();
+  const previouslyOpen = useRef(false);
+  const savedHeading = useRef<HTMLHeadingElement>(null);
+  const risksTableRef = useRef<HTMLTableElement>(null);
+  const pendingTableFocus = useRef(false);
+  const wasReceipt = useRef(false);
+  const loadedScopeRef = useRef<string | null>(null);
+  if (records.page !== undefined) loadedScopeRef.current = scopeKey;
+  const hasLoadedOnce = loadedScopeRef.current === scopeKey;
+  const formOpen = canManage && vm.form !== undefined;
+  const receiving = vm.receipt !== undefined;
+  const [staleTreatmentPins, setStaleTreatmentPins] = useState<Set<string>>(() => new Set());
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
+  const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  const [closureAction, setClosureAction] = useState<{ risk: Risk; mode: RiskClosureMode } | null>(null);
+  const [peekControlRevision, setPeekControlRevision] = useState<{ controlId: string; revision?: number } | null>(null);
+  const loading = records.status === "loading";
+  // Another page follows the one on screen.
+  const hasMore = records.page?.hasMore ?? false;
+  const items = records.page?.items ?? EMPTY_RISKS;
+
+  const knownOwnersRef = useRef(new Map<string, string>());
+  for (const owner of records.page?.owners ?? []) {
+    knownOwnersRef.current.set(owner.id, personName(owner));
+  }
+  const ownerOptions = useMemo(() => {
+    const options = (records.page?.owners ?? []).map((owner) => ({
+      value: owner.id,
+      label: personName(owner),
+    }));
+    if (ownerFilter && !options.some((option) => option.value === ownerFilter)) {
+      options.push({
+        value: ownerFilter,
+        label: knownOwnersRef.current.get(ownerFilter) ?? "Selected owner",
+      });
+    }
+    return options;
+  }, [ownerFilter, records.page?.owners]);
+
+  const selectionScopeKey = JSON.stringify([
+    access.workspaceId,
+    access.memberId,
+    access.role,
+    canBulkReassign,
+    list,
+    activeQuery,
+    ownerFilter ?? null,
+    treatmentFilter ?? null,
+    statusFilter ?? null,
+    ratingFilter ?? null,
+    sortOrder ?? null,
+  ]);
+  const [shownSelectionScope, setShownSelectionScope] = useState(selectionScopeKey);
+  if (shownSelectionScope !== selectionScopeKey) {
+    setShownSelectionScope(selectionScopeKey);
+    setSelectedKeys(new Set());
+    setBulkTargets(null);
+    setSkippedNotice(null);
+  }
+
+  useEffect(() => {
+    if (!records.page) return;
+    setSelectedKeys((previous) => {
+      if (previous.size === 0) return previous;
+      const visible = new Set(items.map((item) => item.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const key of previous) {
+        if (visible.has(key)) next.add(key);
+        else changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [records.page, items]);
+
+  useLayoutEffect(() => {
+    if (!pendingTableFocus.current || bulkTargets !== null) return;
+    const table = risksTableRef.current;
+    if (table) {
+      pendingTableFocus.current = false;
+      table.focus({ preventScroll: true });
+    }
+  }, [bulkTargets]);
+
+  const { selectionConfig, selectionState } = useTableSelectionState({
+    data: items,
+    idKey: "id",
+    selectedKeys,
+    setSelectedKeys,
+  });
+  const selection = useTableSelection({
+    ...selectionConfig,
+    getRowLabel: (risk) => risk.title,
+    hasRowHighlight: false,
+  });
+  const tablePlugins = useMemo(
+    () => (canBulkReassign && !narrow ? { selection } : undefined),
+    [canBulkReassign, narrow, selection],
+  );
+  const acceptanceHost: AcceptanceHost = {
+    mutationSignal: records.mutationSignal,
+    withdrawScope: records.withdrawScope,
+    rejectScope: records.rejectScope,
+    remember: vm.remember,
+    forget: vm.forget,
+    invalidateLists: vm.invalidateLists,
+    reloadRisk: vm.reloadRisk,
+  };
+
+  const activeId = route.riskId ?? route.peekId;
+  const listed = activeId ? records.page?.items.find((item) => item.id === activeId) : undefined;
+  const needsDetailRead = Boolean(activeId && records.page && !listed && records.status !== "unavailable");
+  const detailQuery = useQuery({
+    queryKey: riskRegisterKeys.detail(access, activeId ?? ""),
+    queryFn: ({ signal }) => readRisk(access, activeId!, withRequestTimeout(signal)),
+    enabled: needsDetailRead,
+  });
+
+  const detailError = detailQuery.error;
+  const { withdrawScope } = records;
+  useEffect(() => {
+    if (!detailError) return;
+    if (detailError instanceof ControlScopeError || isAuthError(detailError)) {
+      withdrawScope(detailError);
+    }
+  }, [detailError, withdrawScope]);
+
+  const detailMissing = detailError instanceof ApiError && detailError.status === 404;
+  const detailData = detailQuery.data?.id === activeId ? detailQuery.data : undefined;
+  const activeRisk = detailMissing
+    ? undefined
+    : (listed && detailData
+      ? (detailQuery.dataUpdatedAt >= (records.loadedAt ?? 0) ? detailData : listed)
+      : (listed ?? detailData));
+  const detailStatus: "loading" | "ready" | "missing" | "error" = activeRisk
+    ? "ready"
+    : detailMissing
+      ? "missing"
+      : detailQuery.isError || (!records.page && records.status === "error")
+        ? "error"
+        : "loading";
+  const recordRefreshFailure = activeRisk
+    ? (needsDetailRead && detailQuery.isError && !isAuthError(detailError) && !(detailError instanceof ControlScopeError) && !detailMissing
+      ? {
+        loadedAt: detailQuery.dataUpdatedAt > 0 ? detailQuery.dataUpdatedAt : undefined,
+        onRetry: () => void detailQuery.refetch(),
+        isRetrying: detailQuery.isRefetching,
+      }
+      : !needsDetailRead && records.status === "error"
+        ? {
+          loadedAt: records.loadedAt,
+          onRetry: () => records.load(null),
+          isRetrying: records.busy,
+        }
+        : undefined)
+    : undefined;
+
+  useLayoutEffect(() => {
+    const shouldFocusOpener = (previouslyOpen.current && !formOpen && !receiving) || (wasReceipt.current && !receiving);
+    const shouldFocusSaved = !wasReceipt.current && receiving;
+    previouslyOpen.current = formOpen;
+    wasReceipt.current = receiving;
+    if (shouldFocusSaved) {
+      return focusAfterClosingModals(() => savedHeading.current);
+    }
+    if (shouldFocusOpener) {
+      const targetId = openerId.current;
+      if (targetId) {
+        return focusAfterClosingModals(() => document.getElementById(targetId));
+      }
+    }
+  }, [formOpen, receiving]);
+
+  function edit(risk: "new" | Risk, id: string) {
+    openerId.current = id;
+    vm.openForm(risk);
+  }
+
+  function openPeek(riskId: string) {
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list, page: route.page, facets }), { replace: route.peekId !== null, settled: true });
+  }
+
+  function stepPeek(riskId: string) {
+    onNavigateSearch(buildRiskSearch({ peekId: riskId, q: activeQuery, list, page: route.page, facets }), { replace: true, settled: true });
+  }
+
+  function closePeek() {
+    onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: route.page, facets }), { unwindPeek: true, settled: true });
+  }
+
+  function openControlPeek(controlId: string, revision?: number) {
+    if (!route.riskId) return;
+    setPeekControlRevision({ controlId, revision });
+    onNavigateSearch(
+      buildRiskSearch({ riskId: route.riskId, tab: route.tab, q: activeQuery, list, peekControlId: controlId }),
+      { replace: route.peekControlId !== null, settled: true },
+    );
+  }
+
+  function closeControlPeek() {
+    if (!route.riskId) return;
+    setPeekControlRevision(null);
+    onNavigateSearch(
+      buildRiskSearch({ riskId: route.riskId, tab: route.tab, q: activeQuery, list }),
+      { unwindPeek: true, settled: true },
+    );
+  }
+
+  function handleQueryChange(next: string) {
+    if (next.trim() !== activeQuery) clearSaved();
+    searchBox.onChange(next);
+  }
+
+  function handleClearFilters() {
+    searchBox.reset("");
+    setActiveQuery("");
+    clearSaved();
+    onNavigateSearch(buildRiskSearch({ list }), { replace: true, settled: true });
+  }
+
+  function selectList(next: RiskList) {
+    if (next === list) return;
+    clearSaved();
+    onNavigateSearch(buildRiskSearch({ q: activeQuery, list: next, facets: { ...facets, status: undefined } }), { replace: true, settled: true });
+  }
+
+  function openBulkReassign() {
+    const chosen = items
+      .filter((risk) => selectedKeys.has(risk.id))
+      .map(({ id, title }) => ({ id, title }));
+    if (chosen.length === 0) return;
+    setBulkTargets(chosen);
+  }
+
+  function handleBulkReassignSuccess(outcome: BulkRiskOwnerOutcome) {
+    const titleById = new Map<string, string>();
+    for (const risk of items) titleById.set(risk.id, risk.title);
+    for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
+    const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
+      id: item.id,
+      title: titleById.get(item.id) ?? "A risk",
+      reason: item.reason,
+    }));
+    pendingTableFocus.current = true;
+    setSelectedKeys(new Set());
+    setBulkTargets(null);
+    setSkippedNotice(
+      skipped.length > 0
+        ? { updatedCount: outcome.updated.length, skipped }
+        : null,
+    );
+    if (outcome.updated.length === 1) {
+      markSaved(outcome.updated[0]!.id);
+    }
+    if (outcome.updated.length > 0) {
+      toast.done(
+        outcome.updated.length === 1
+          ? "1 risk reassigned."
+          : `${outcome.updated.length} risks reassigned.`,
+      );
+    }
+    vm.refreshAfterBulk(outcome.updated.map((item) => item.id));
+  }
+
+  function selectTab(tab: RiskTab) {
+    if (!route.riskId) return;
+    setPeekControlRevision(null);
+    onNavigateSearch(buildRiskSearch({ riskId: route.riskId, tab, q: activeQuery, list }), { replace: true });
+  }
+
+  if (records.status === "unavailable") {
+    return (
+      <Page type="register">
+        <EmptyState title="Risk register unavailable" headingLevel={2}
+          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+      </Page>
+    );
+  }
+
+  if (vm.receipt) {
+    const failed = vm.receipt.state === "error";
+    return (
+      <Page type="register">
+        <Banner
+          status={failed ? "warning" : "info"}
+          role={failed ? "alert" : "status"}
+          title={<Heading level={2} ref={savedHeading} tabIndex={-1}>{`Risk revision ${vm.receipt.risk.revision} was saved`}</Heading>}
+          description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
+          endContent={failed ? <Button label="Retry" onClick={vm.retryReceipt} /> : undefined}
+        />
+      </Page>
+    );
+  }
+
+  const formDrawer = (
+    <OverlayPresence value={formOpen ? { initial: vm.initial } : null}>
+      {(active) => (
+        <RiskForm
+          key={active.initial ? `${active.initial.id}:${active.initial.revision}` : "new"}
+          access={access}
+          initial={active.initial}
+          busy={vm.busy}
+          conflict={vm.conflict}
+          error={vm.error}
+          onOwnerAccessError={(failure) => records.rejectScope(failure ?? new ControlScopeError())}
+          onScopeAccessError={records.rejectScope}
+          save={(input) => void vm.save(input)}
+          reload={() => void vm.reload()}
+          cancel={vm.closeForm}
+        />
+      )}
+    </OverlayPresence>
+  );
+
+  const closureDialog = (
+    <OverlayPresence value={canManage ? closureAction : null}>
+      {(active) => (
+        <RiskClosureDialog
+          key={`${active.mode}:${active.risk.id}:${active.risk.revision}`}
+          access={access}
+          risk={active.risk}
+          mode={active.mode}
+          isOpen
+          onUpdated={vm.remember}
+          onScopeFailure={records.rejectScope}
+          onClose={() => setClosureAction(null)}
+        />
+      )}
+    </OverlayPresence>
+  );
+
+  if (route.riskId !== null) {
+    const controlPeekOverlay = (
+      <OverlayPresence value={route.peekControlId !== null && !formOpen && !closureAction ? {
+        controlId: route.peekControlId,
+        revision: peekControlRevision?.controlId === route.peekControlId ? peekControlRevision.revision : undefined,
+        originLabel: activeRisk?.title,
+      } : null}>
+        {(active) => (
+          <RiskControlPeek
+            access={access}
+            controlId={active.controlId}
+            revision={active.revision}
+            originLabel={active.originLabel}
+            onAccessError={records.rejectScope}
+            onClose={closeControlPeek}
+          />
+        )}
+      </OverlayPresence>
+    );
+
+    return (
+      <RiskRecordPage
+        access={access}
+        risk={activeRisk}
+        status={detailStatus}
+        refreshFailure={recordRefreshFailure}
+        tab={route.tab}
+        searchQuery={activeQuery}
+        list={list}
+        formOpen={formOpen || closureAction !== null}
+        loading={loading}
+        staleTreatmentPins={staleTreatmentPins}
+        acceptanceHost={acceptanceHost}
+        overlays={(
+          <>
+            {controlPeekOverlay}
+            {closureDialog}
+            {formDrawer}
+          </>
+        )}
+        onTab={selectTab}
+        onRetry={() => {
+          if (!records.page) records.load(null);
+          else void detailQuery.refetch();
+        }}
+        onReassess={(risk, id) => edit(risk, id)}
+        onCloseRisk={(risk) => setClosureAction({ risk, mode: "close" })}
+        onReopenRisk={(risk) => setClosureAction({ risk, mode: "reopen" })}
+        onPeekControl={openControlPeek}
+        onAccessError={records.rejectScope}
+        onStaleTreatmentPin={(pin) => setStaleTreatmentPins((previous) => new Set([...previous, pin]))}
+        onReloadRisk={vm.reloadRisk}
+      />
+    );
+  }
+
+  const hasFacetFilters = Boolean(ownerFilter || treatmentFilter || statusFilter || ratingFilter);
+  const isFiltered = activeQuery.length > 0 || hasFacetFilters;
+  const hasNonDefaultSort = Boolean(sortOrder);
+  const secondaryFilterCount = (ownerFilter ? 1 : 0)
+    + (treatmentFilter ? 1 : 0)
+    + (statusFilter ? 1 : 0)
+    + (ratingFilter ? 1 : 0);
+
+  const searching = loading && !records.page && (hasLoadedOnce || isFiltered || hasNonDefaultSort);
+  if (!records.page && loading && !searching) return <WorkspacePending view="risk-register" />;
+
+  const pageActions = (
+    <ScopePageActions
+      label="risks"
+      status={records.status}
+      hasOlder={false}
+      disabled={formOpen}
+      headingLevel={!records.page ? 2 : undefined}
+      load={() => void records.load(null)}
+    />
+  );
+  // Previous and Next replace the address (DESIGN.md 1.4) inside the verified register, so the list stays mounted and
+  // only the asked page is read; they leave an open peek, as another page holds other risks.
+  const pager = (
+    <RecordPages label="Risk pages" page={records.pageNumber} hasMore={hasMore} isDisabled={records.busy}
+      onChange={(target) => onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: target, facets }), { replace: true, settled: true })}
+      failure={records.pageFailed
+        ? { title: "Could not load this page of risks.", onRetry: records.retryPage, isRetrying: records.busy }
+        : undefined} />
+  );
+
+  const showFilterBar = hasLoadedOnce
+    && (items.length > 0 || isFiltered || hasNonDefaultSort || searchBox.draft.trim().length > 0 || searching);
+  const countText = !records.page
+    ? undefined
+    : hasMore || records.pageNumber > 1
+      ? `Showing ${items.length} ${items.length === 1 ? "risk" : "risks"}`
+      : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
+
+  const secondaryFilterControls = (
+    <>
+      <Selector
+        label="Owner"
+        isLabelHidden
+        options={ownerOptions}
+        value={ownerFilter ?? null}
+        placeholder="Owner"
+        hasClear
+        isOptional
+        onChange={(value) => changeFacets({ owner: value ?? undefined })}
+      />
+      <Selector
+        label="Treatment"
+        isLabelHidden
+        options={TREATMENT_FILTER_OPTIONS}
+        value={treatmentFilter ?? null}
+        placeholder="Treatment"
+        hasClear
+        isOptional
+        onChange={(value) => changeFacets({ treatment: parseTreatmentFilter(value) })}
+      />
+      {list === "open" && (
+        <Selector
+          label="Status"
+          isLabelHidden
+          options={STATUS_FILTER_OPTIONS}
+          value={statusFilter ?? null}
+          placeholder="Status"
+          hasClear
+          isOptional
+          onChange={(value) => changeFacets({ status: parseStatusFilter(value) })}
+        />
+      )}
+      <Selector
+        label="Rating"
+        isLabelHidden
+        options={RATING_FILTER_OPTIONS}
+        value={ratingFilter ?? null}
+        placeholder="Rating"
+        hasClear
+        isOptional
+        onChange={(value) => changeFacets({ rating: parseRatingFilter(value) })}
+      />
+    </>
+  );
+
+  const sortControl = (
+    <SortMenu
+      options={SORT_OPTIONS}
+      value={sortOrder ?? "newest"}
+      onChange={(value) => changeFacets({ sort: parseSortOrder(value) })}
+    />
+  );
+
+  const filterBar = showFilterBar ? (
+    <FilterBar
+      label="Filter risks"
+      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
+      endContent={sortControl}
+    >
+      <TextInput
+        label="Search risks"
+        isLabelHidden
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        placeholder="Search risks"
+        hasClear
+        value={searchBox.draft}
+        onChange={handleQueryChange}
+        onKeyDown={searchBox.onKeyDown}
+      />
+      {narrow ? (
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={(
+            <Text as="span" type="label">
+              {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
+            </Text>
+          )}
+        >
+          <FilterBar>
+            {secondaryFilterControls}
+          </FilterBar>
+        </Collapsible>
+      ) : secondaryFilterControls}
+      {(isFiltered || hasNonDefaultSort) && items.length > 0 && (
+        <Button label="Clear filters" variant="ghost" onClick={handleClearFilters} />
+      )}
+    </FilterBar>
+  ) : undefined;
+
+  const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
+    <SelectionToolbarFrame aria-label="Bulk risk actions">
+      <TableSelectionToolbar
+        selection={selectionState}
+        label="Selected risks"
+        clearLabel="Unselect all"
+        renderSelectionLabel={(count) => `${count} selected`}
+        startContent={(
+          <Button
+            label="Reassign owner"
+            variant="secondary"
+            onClick={openBulkReassign}
+          />
+        )}
+      />
+    </SelectionToolbarFrame>
+  ) : undefined;
+
+  // Open and Closed are the tabs row, with the search, filters, sort and count at its right end (tabs.md, toolbar.md).
+  // The tabs stay once the register has loaded, even over an empty list, so closed risks stay one click away.
+  const listTabs = hasLoadedOnce ? (
+    <ViewTabs
+      label="Risk lists"
+      tabs={[
+        { id: "open", label: "Open", href: riskListHref(activeQuery, "open", { ...facets, status: undefined }) },
+        { id: "closed", label: "Closed", href: riskListHref(activeQuery, "closed", facets) },
+      ]}
+      currentId={list}
+      onSelect={(id) => selectList(id === "closed" ? "closed" : "open")}
+      end={filterBar}
+    />
+  ) : undefined;
+
+  const toolbar = listTabs || (!isAutoHeight && selectionToolbar) ? (
+    <SelectionToolbarSlot
+      filterBar={listTabs}
+      selectionToolbar={!isAutoHeight ? selectionToolbar : undefined}
+    />
+  ) : undefined;
+
+  const skippedBanner = skippedNotice ? (
+    <Banner
+      status="info"
+      role="status"
+      title={skippedNoticeTitle(skippedNotice, RISK_NOUN)}
+      description={skippedNoticeDescription(skippedNotice.skipped, RISK_NOUN)}
+      isDismissable
+      onDismiss={() => setSkippedNotice(null)}
+    />
+  ) : undefined;
+
+  const peekIndex = route.peekId !== null ? items.findIndex((item) => item.id === route.peekId) : -1;
+  const previousRisk = peekIndex > 0 ? items[peekIndex - 1] : undefined;
+  const nextRisk = peekIndex >= 0 && peekIndex < items.length - 1 ? items[peekIndex + 1] : undefined;
+
+  const overlays = (
+    <>
+      <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
+        {(activeTargetIds) => (
+          <OwnerBatchDialog
+            register={riskOwnerBatch}
+            isOpen
+            access={access}
+            selectedIds={activeTargetIds}
+            onClose={() => setBulkTargets(null)}
+            onSuccess={handleBulkReassignSuccess}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={risksTableRef}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={route.peekId !== null && !formOpen && !closureAction ? {
+        risk: activeRisk,
+        status: detailStatus,
+        peekId: route.peekId,
+        previousId: previousRisk?.id,
+        nextId: nextRisk?.id,
+        hasNavigation: peekIndex >= 0 && items.length > 1,
+      } : null}>
+        {(active) => (
+          <RiskPeek
+            risk={active.risk}
+            status={active.status}
+            isOpen
+            disabled={loading}
+            canManage={canManage}
+            searchQuery={activeQuery}
+            list={list}
+            focusKey={active.peekId}
+            onClose={closePeek}
+            onPrevious={active.previousId ? () => stepPeek(active.previousId!) : undefined}
+            onNext={active.nextId ? () => stepPeek(active.nextId!) : undefined}
+            hasNavigation={active.hasNavigation}
+            onRetry={() => {
+              if (!records.page) void records.load(null);
+              else void detailQuery.refetch();
+            }}
+            onReassess={(risk) => edit(risk, `peek-reassess-${risk.id}`)}
+            onCloseRisk={(risk) => setClosureAction({ risk, mode: "close" })}
+            onReopenRisk={(risk) => setClosureAction({ risk, mode: "reopen" })}
+          />
+        )}
+      </OverlayPresence>
+      {closureDialog}
+      {formDrawer}
+    </>
+  );
+
+  return (
+    <Page
+      type="register"
+      toolbar={toolbar}
+      notice={skippedBanner}
+      primaryAction={canManage && (records.page || hasLoadedOnce) ? (
+        <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading || formOpen}
+          onClick={() => edit("new", "add-risk")} />
+      ) : undefined}
+      overlays={overlays}
+    >
+      {searching ? (
+        <RegionSkeleton label="Searching risks" rows={2} />
+      ) : records.page?.items.length ? (
+        <ContentStack>
+          <RiskRegisterTable
+            risks={records.page.items}
+            currentId={route.peekId}
+            onOpenPeek={openPeek}
+            pagination={<>{pageActions}{pager}</>}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={clearSaved}
+            plugins={tablePlugins}
+            tableRef={risksTableRef}
+            ariaBusy={searching}
+            searchQuery={activeQuery}
+            list={list}
+            page={route.page}
+            facets={facets}
+          />
+          {isAutoHeight && selectionToolbar}
+        </ContentStack>
+      ) : (
+        <ContentStack>
+          {records.page && (
+            isFiltered ? (
+              <EmptyState
+                title="No risks match"
+                headingLevel={2}
+                description="Change the search or filters to see more risks."
+                actions={<Button label="Clear filters" variant="secondary" onClick={handleClearFilters} />}
+              />
+            ) : list === "closed" ? (
+              <EmptyState
+                title="No closed risks"
+                headingLevel={2}
+                description="A risk appears here once it is closed, with who closed it and why."
+              />
+            ) : (
+              <EmptyState
+                title={canManage ? "No open risks" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
+                headingLevel={2}
+                description={canManage
+                  ? "Add a risk with its owner, likelihood, impact and how it is treated."
+                  : canDecideAcceptance
+                    ? "Risks with acceptance proposals or where you are named as the risk owner appear here."
+                    : "Risks where you are named as the risk owner appear here."}
+              />
+            )
+          )}
+          {pageActions}
+        </ContentStack>
+      )}
+    </Page>
+  );
+}

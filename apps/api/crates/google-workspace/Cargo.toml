@@ -1,0 +1,24 @@
+[package]
+name = "open-compliance-google-workspace"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+jsonwebtoken.workspace = true
+oauth2.workspace = true
+open-compliance-core.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+url.workspace = true
+utoipa.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+open-compliance-core = { workspace = true, features = ["test-support"] }

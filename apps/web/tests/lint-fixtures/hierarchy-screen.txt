@@ -1,0 +1,93 @@
+// Linted by tests/lint-rules.spec.ts as if it were src/lint-fixture/Screen.tsx. Every line that ends in
+// "// caught" or "{/* caught */}" must raise an oc-layout/no-deep-heading or oc-layout/no-small-buttons error,
+// and no other line may.
+import React, { createElement as makeElement } from "react";
+import { jsx as jsxEl } from "react/jsx-runtime";
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { Button } from "@astryxdesign/core/Button";
+import { Button as ActionButton } from "@astryxdesign/core/Button";
+import { "Button" as StringButton } from "@astryxdesign/core/Button";
+import * as ButtonNs from "@astryxdesign/core/Button";
+import { ButtonGroup } from "@astryxdesign/core/ButtonGroup";
+import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Heading as SectionHeading } from "@astryxdesign/core/Heading";
+import { "Heading" as StringHeading } from "@astryxdesign/core/Heading";
+import * as HeadingNs from "@astryxdesign/core/Heading";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
+import { PageHeaderMenu } from "../ui/layout";
+import { PageHeaderMenu as HeaderActionsMenu } from "../ui/PageHeader";
+
+const allowedHeadingProps = { level: 2 as const };
+const deepHeadingProps = { level: 4 as const };
+const allowedButtonProps = { label: "Save" };
+const smallButtonProps = { size: "sm" as const };
+
+export function Screen({ flag }: { flag: boolean }) {
+  return (
+    <>
+      {/* Allowed heading levels (1-3) and non-action size="sm" controls */}
+      <Heading level={1}>Page title</Heading>
+      <Heading level={2}>Section title</Heading>
+      <Heading level={3}>Subsection title</Heading>
+      <Heading level={3} accessibilityLevel={4}>Allowed visual level 3</Heading>
+      <Heading {...allowedHeadingProps}>Spread level 2</Heading>
+      <Button label="Save" />
+      <Button label="Cancel" variant="secondary" />
+      <Button {...allowedButtonProps} />
+      <IconButton label="Close" icon="close" />
+      <MoreMenu label="More actions" items={[]} />
+      <DropdownMenu label="Options" items={[]} />
+      <ToggleButton label="Filter" />
+      <ButtonGroup><Button label="One" /></ButtonGroup>
+      <PageHeaderMenu label="Page actions" items={[]} />
+      <HeaderActionsMenu label="Header actions" items={[]} />
+      <Icon icon="check" size="sm" />
+      <Avatar name="Priya Shah" size="sm" />
+      <Spinner size="sm" aria-label="Working" />
+
+      {/* Deep heading levels (>= 4) */}
+      <Heading level={4}>H4</Heading> {/* caught */}
+      <Heading level={5}>H5</Heading> {/* caught */}
+      <Heading level={6}>H6</Heading> {/* caught */}
+      <Heading level="4">String H4</Heading> {/* caught */}
+      <Heading level={`5`}>Template H5</Heading> {/* caught */}
+      <Heading level={flag ? 4 : 2}>Conditional H4</Heading> {/* caught */}
+      <Heading level={flag || 5}>Logical H5</Heading> {/* caught */}
+      <SectionHeading level={4}>Aliased H4</SectionHeading> {/* caught */}
+      <StringHeading level={4}>String-specifier H4</StringHeading> {/* caught */}
+      <HeadingNs.Heading level={4}>Namespace H4</HeadingNs.Heading> {/* caught */}
+      <Heading {...{ level: 4 }}>Inline spread H4</Heading> {/* caught */}
+      <Heading {...deepHeadingProps}>Variable spread H4</Heading> {/* caught */}
+      {React.createElement(Heading, { level: 4 }, "createElement H4")} {/* caught */}
+      {makeElement(SectionHeading, { level: 5 }, "aliased createElement H5")} {/* caught */}
+      {jsxEl(Heading, { level: 6, children: "jsx H6" })} {/* caught */}
+
+      {/* Small action controls (size="sm") */}
+      <Button label="Small" size="sm" /> {/* caught */}
+      <Button label="Expression" size={"sm"} /> {/* caught */}
+      <Button label="Template" size={`sm`} /> {/* caught */}
+      <Button label="Conditional" size={flag ? "sm" : "md"} /> {/* caught */}
+      <Button label="Logical" size={flag || "sm"} /> {/* caught */}
+      <ActionButton label="Aliased" size="sm" /> {/* caught */}
+      <StringButton label="String-specifier" size="sm" /> {/* caught */}
+      <ButtonNs.Button label="Namespace" size="sm" /> {/* caught */}
+      <IconButton label="Small icon" icon="close" size="sm" /> {/* caught */}
+      <MoreMenu label="Small menu" size="sm" items={[]} /> {/* caught */}
+      <DropdownMenu label="Small dropdown" size="sm" items={[]} /> {/* caught */}
+      <ToggleButton label="Small toggle" size="sm" /> {/* caught */}
+      <ButtonGroup size="sm"><Button label="One" /></ButtonGroup> {/* caught */}
+      <PageHeaderMenu label="Small header menu" size="sm" items={[]} /> {/* caught */}
+      <HeaderActionsMenu label="Aliased header menu" size="sm" items={[]} /> {/* caught */}
+      <Button label="Inline spread" {...{ size: "sm" }} /> {/* caught */}
+      <Button label="Variable spread" {...smallButtonProps} /> {/* caught */}
+      {React.createElement(Button, { label: "createElement", size: "sm" })} {/* caught */}
+      {makeElement(MoreMenu, { label: "createElement menu", size: "sm", items: [] })} {/* caught */}
+      {jsxEl(ToggleButton, { label: "jsx toggle", size: "sm" })} {/* caught */}
+    </>
+  );
+}

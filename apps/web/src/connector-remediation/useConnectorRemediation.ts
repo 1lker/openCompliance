@@ -1,0 +1,287 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { ApiError, isAuthError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import {
+  assignTask, closeTask, connectorRemediationKeys, loadCheckTasks, loadDueDates, sendBackTaskFix, verifyTaskFix,
+  type DueDateDefaults, type RemediationTask, type Severity,
+} from "./transport";
+import { useActionToast } from "../ui/feedback";
+
+export type TaskState =
+  | { phase: "loading" }
+  | { phase: "ready"; tasks: RemediationTask[] }
+  | { phase: "error"; tasks?: RemediationTask[] };
+
+/** Why a write was refused, in the words the drawer shows next to its submit button. */
+export type WriteFailure =
+  | "conflict" | "due_date_fixed" | "severity_fixed" | "invalid_due_date" | "due_reason_required" | "invalid_owner"
+  | "failed";
+
+/** What the operator chose in the drawer; a due date other than the default carries a reason. */
+export type Assignment = { ownerMemberId: string; severity?: Severity; dueOn?: string; dueReason?: string };
+
+export function failureOf(error: unknown): WriteFailure {
+  if (!(error instanceof ApiError)) return "failed";
+  if (error.code === "due_date_fixed") return "due_date_fixed";
+  if (error.code === "severity_fixed") return "severity_fixed";
+  if (error.code === "invalid_due_date") return "invalid_due_date";
+  if (error.code === "due_reason_required") return "due_reason_required";
+  if (error.code === "invalid_remediation_owner") return "invalid_owner";
+  return error.status === 409 ? "conflict" : "failed";
+}
+
+/** Loads the remediation tasks of a failed connector check's subject and records owner and due date. */
+export function useConnectorRemediation({ access, checkId, onAccessChange, enabled = true, showToast = true }: {
+  access: WorkspaceAccess;
+  checkId: string;
+  onAccessChange: (error?: ApiError) => void;
+  enabled?: boolean;
+  showToast?: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const taskKey = useMemo(
+    () => connectorRemediationKeys.check(access, checkId),
+    [access, checkId],
+  );
+  const taskKeyRef = useRef(taskKey);
+  taskKeyRef.current = taskKey;
+  const scopeToken = enabled ? JSON.stringify(taskKey) : "";
+
+  const initialStateForScope = (): TaskState => {
+    if (!enabled) return { phase: "loading" };
+    const cached = queryClient.getQueryData<RemediationTask[]>(taskKey);
+    return cached ? { phase: "ready", tasks: cached } : { phase: "loading" };
+  };
+
+  const [activeScope, setActiveScope] = useState(scopeToken);
+  const [state, setState] = useState<TaskState>(initialStateForScope);
+  const lifetime = useRef<AbortController | null>(null);
+  const assignRequest = useRef<{ key: string; id: string } | null>(null);
+  const toast = useActionToast();
+
+  const scopeChanged = activeScope !== scopeToken;
+  const effectiveState = scopeChanged ? initialStateForScope() : state;
+  if (scopeChanged) {
+    setActiveScope(scopeToken);
+    setState(effectiveState);
+  }
+
+  const authFailure = useCallback((error: unknown) => {
+    if (isAuthError(error)) {
+      queryClient.removeQueries({ queryKey: taskKeyRef.current, exact: true });
+      onAccessChange(error);
+      return true;
+    }
+    return false;
+  }, [onAccessChange, queryClient]);
+
+  const load = useCallback(async () => {
+    const controller = new AbortController();
+    lifetime.current?.abort();
+    lifetime.current = controller;
+    const cached = queryClient.getQueryData<RemediationTask[]>(taskKeyRef.current);
+    setState((current) => (
+      current.phase === "ready"
+        ? current
+        : cached
+          ? { phase: "ready", tasks: cached }
+          : { phase: "loading" }
+    ));
+    try {
+      const tasks = await loadCheckTasks(checkId, controller.signal);
+      if (!controller.signal.aborted) {
+        queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, tasks);
+        setState({ phase: "ready", tasks });
+      }
+    } catch (error) {
+      if (controller.signal.aborted || authFailure(error)) return;
+      setState((current) => ({ phase: "error", tasks: current.phase === "ready" ? current.tasks : undefined }));
+    }
+  }, [authFailure, checkId, queryClient]);
+
+  useEffect(() => {
+    if (!enabled) {
+      lifetime.current?.abort();
+      return;
+    }
+    assignRequest.current = null;
+    void load();
+    return () => lifetime.current?.abort();
+  }, [enabled, load, scopeToken]);
+
+  /** The default due date of each severity for this failed check; null when it cannot be read. */
+  const dueDates = useCallback(async (signal: AbortSignal): Promise<DueDateDefaults | null> => {
+    try {
+      return await loadDueDates("connector_check", checkId, signal);
+    } catch (error) {
+      authFailure(error);
+      return null;
+    }
+  }, [authFailure, checkId]);
+
+  const assign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
+    const key = JSON.stringify([checkId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
+    if (assignRequest.current?.key !== key) assignRequest.current = { key, id: createRequestId() };
+    try {
+      const task = await assignTask(access, {
+        requestId: assignRequest.current.id, sourceKind: "connector_check", sourceId: checkId, ...choice,
+      });
+      assignRequest.current = null;
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => [
+        task,
+        ...(current ?? []).filter((item) => item.id !== task.id),
+      ]);
+      setState((current) => {
+        const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
+        return { phase: "ready", tasks: [task, ...others] };
+      });
+      if (showToast) toast.done("Owner assigned");
+      return null;
+    } catch (error) {
+      if (authFailure(error)) return "failed";
+      return failureOf(error);
+    }
+  }, [access, authFailure, checkId, queryClient, showToast, toast]);
+
+  const changeOwner = useCallback(async (
+    ownerMemberId: string,
+    severity: Severity | null | undefined,
+    requestId: string,
+  ) => {
+    const task = await assignTask(access, {
+      requestId,
+      sourceKind: "connector_check",
+      sourceId: checkId,
+      ownerMemberId,
+      ...(severity ? { severity } : {}),
+    });
+    queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => [
+      task,
+      ...(current ?? []).filter((item) => item.id !== task.id),
+    ]);
+    setState((current) => {
+      const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
+      return { phase: "ready", tasks: [task, ...others] };
+    });
+  }, [access, checkId, queryClient]);
+
+  const [verifying, setVerifying] = useState(false);
+  const verifyRequest = useRef<AbortController | null>(null);
+  // A verification still in flight when the check or the session changes answers nothing here.
+  useEffect(() => () => verifyRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
+  /** Verifies a fixed task's fix. A task that no longer waits for verification, or is gone, is read again. */
+  const verify = useCallback(async (taskId: string) => {
+    verifyRequest.current?.abort();
+    const controller = new AbortController();
+    verifyRequest.current = controller;
+    setVerifying(true);
+    try {
+      const task = await verifyTaskFix(access, taskId, controller.signal);
+      if (controller.signal.aborted) return;
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
+        current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
+      ));
+      setState((current) => {
+        const nextTasks = current.phase === "loading"
+          ? [task]
+          : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
+        return { phase: "ready", tasks: nextTasks };
+      });
+      toast.done("Fix verified");
+    } catch (error) {
+      if (controller.signal.aborted || authFailure(error)) return;
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void load();
+      else toast.failed("Could not verify the fix. Try again.");
+    } finally {
+      if (!controller.signal.aborted) setVerifying(false);
+    }
+  }, [access, authFailure, load, queryClient, toast]);
+
+  const [sendingBack, setSendingBack] = useState(false);
+  const sendBackRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => sendBackRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
+  /** Sends a fixed task's fix back to its assignee with a reason; refreshes on 404/409 so stale actions clear. */
+  const sendBack = useCallback(async (taskId: string, reason: string): Promise<"sent" | "closed" | "failed"> => {
+    sendBackRequest.current?.abort();
+    const controller = new AbortController();
+    sendBackRequest.current = controller;
+    setSendingBack(true);
+    try {
+      const task = await sendBackTaskFix(access, taskId, reason, controller.signal);
+      if (controller.signal.aborted) return "closed";
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
+        current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
+      ));
+      setState((current) => {
+        const nextTasks = current.phase === "loading"
+          ? [task]
+          : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
+        return { phase: "ready", tasks: nextTasks };
+      });
+      toast.done("Fix sent back");
+      return "sent";
+    } catch (error) {
+      if (controller.signal.aborted || authFailure(error)) return "closed";
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        void load();
+        return "closed";
+      }
+      return "failed";
+    } finally {
+      if (!controller.signal.aborted) setSendingBack(false);
+    }
+  }, [access, authFailure, load, queryClient, toast]);
+
+  const [closing, setClosing] = useState(false);
+  const closeRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => closeRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
+  /** Closes a retrospective task by decision with a required note; refreshes on 404/409 so stale actions clear. */
+  const closeByDecision = useCallback(async (taskId: string, note: string): Promise<"closed" | "conflict" | "failed"> => {
+    closeRequest.current?.abort();
+    const controller = new AbortController();
+    closeRequest.current = controller;
+    setClosing(true);
+    try {
+      const task = await closeTask(access, taskId, note, controller.signal);
+      if (controller.signal.aborted) return "conflict";
+      queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
+        current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
+      ));
+      setState((current) => {
+        const nextTasks = current.phase === "loading"
+          ? [task]
+          : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
+        return { phase: "ready", tasks: nextTasks };
+      });
+      toast.done("Task closed by decision");
+      return "closed";
+    } catch (error) {
+      if (controller.signal.aborted || authFailure(error)) return "conflict";
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        void load();
+        return "conflict";
+      }
+      return "failed";
+    } finally {
+      if (!controller.signal.aborted) setClosing(false);
+    }
+  }, [access, authFailure, load, queryClient, toast]);
+
+  return {
+    state: effectiveState,
+    reload: load,
+    assign,
+    changeOwner,
+    dueDates,
+    verify,
+    verifying,
+    sendBack,
+    sendingBack,
+    closeByDecision,
+    closing,
+  };
+}
+
+export type ConnectorRemediationController = ReturnType<typeof useConnectorRemediation>;

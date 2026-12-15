@@ -1,0 +1,137 @@
+[package]
+name = "open-compliance-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The binary only calls `open_compliance_api::run()` and holds no tests; `tests/cli` runs it.
+[[bin]]
+name = "open-compliance-api"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+url.workspace = true
+jsonwebtoken.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+serde_json.workspace = true
+oauth2.workspace = true
+openidconnect.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+utoipa.workspace = true
+rustix.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+webpki-roots.workspace = true
+x509-cert.workspace = true
+open-compliance-core.workspace = true
+open-compliance-github-client.workspace = true
+open-compliance-google-workspace.workspace = true
+open-compliance-migrations.workspace = true
+open-compliance-connectors.workspace = true
+open-compliance-github.workspace = true
+open-compliance-google.workspace = true
+open-compliance-azure.workspace = true
+open-compliance-google-cloud.workspace = true
+open-compliance-email-domain.workspace = true
+open-compliance-slack.workspace = true
+open-compliance-identity.workspace = true
+open-compliance-controls.workspace = true
+open-compliance-remediation.workspace = true
+open-compliance-audit.workspace = true
+open-compliance-views.workspace = true
+open-compliance-aws.workspace = true
+open-compliance-entra.workspace = true
+open-compliance-okta.workspace = true
+open-compliance-hr.workspace = true
+open-compliance-jumpcloud.workspace = true
+open-compliance-supabase.workspace = true
+open-compliance-vercel.workspace = true
+open-compliance-cloudflare.workspace = true
+open-compliance-netlify.workspace = true
+open-compliance-heroku.workspace = true
+open-compliance-render.workspace = true
+open-compliance-digitalocean.workspace = true
+open-compliance-mongodb-atlas.workspace = true
+open-compliance-intune.workspace = true
+open-compliance-jamf-pro.workspace = true
+open-compliance-kandji.workspace = true
+open-compliance-azure-devops.workspace = true
+open-compliance-bitbucket.workspace = true
+open-compliance-gitlab.workspace = true
+open-compliance-crowdstrike-falcon.workspace = true
+open-compliance-microsoft-defender-endpoint.workspace = true
+open-compliance-datadog.workspace = true
+open-compliance-knowbe4.workspace = true
+open-compliance-onepassword.workspace = true
+open-compliance-pagerduty.workspace = true
+open-compliance-jira.workspace = true
+open-compliance-linear.workspace = true
+open-compliance-snyk.workspace = true
+open-compliance-sophos-central.workspace = true
+open-compliance-snowflake.workspace = true
+open-compliance-tenable-vm.workspace = true
+open-compliance-qualys-vmdr.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+rcgen.workspace = true
+open-compliance-core = { workspace = true, features = ["test-support"] }
+open-compliance-github-client = { workspace = true, features = ["test-support"] }
+open-compliance-github = { workspace = true, features = ["test-support"] }
+open-compliance-google = { workspace = true, features = ["test-support"] }
+open-compliance-azure = { workspace = true, features = ["test-support"] }
+open-compliance-google-cloud = { workspace = true, features = ["test-support"] }
+open-compliance-email-domain = { workspace = true, features = ["test-support"] }
+open-compliance-slack = { workspace = true, features = ["test-support"] }
+open-compliance-controls = { workspace = true, features = ["test-support"] }
+open-compliance-audit = { workspace = true, features = ["test-support"] }
+open-compliance-views = { workspace = true, features = ["test-support"] }
+open-compliance-entra = { workspace = true, features = ["test-support"] }
+open-compliance-okta = { workspace = true, features = ["test-support"] }
+open-compliance-hr = { workspace = true, features = ["test-support"] }
+open-compliance-jumpcloud = { workspace = true, features = ["test-support"] }
+open-compliance-supabase = { workspace = true, features = ["test-support"] }
+open-compliance-vercel = { workspace = true, features = ["test-support"] }
+open-compliance-cloudflare = { workspace = true, features = ["test-support"] }
+open-compliance-netlify = { workspace = true, features = ["test-support"] }
+open-compliance-heroku = { workspace = true, features = ["test-support"] }
+open-compliance-render = { workspace = true, features = ["test-support"] }
+open-compliance-digitalocean = { workspace = true, features = ["test-support"] }
+open-compliance-mongodb-atlas = { workspace = true, features = ["test-support"] }
+open-compliance-intune = { workspace = true, features = ["test-support"] }
+open-compliance-jamf-pro = { workspace = true, features = ["test-support"] }
+open-compliance-kandji = { workspace = true, features = ["test-support"] }
+open-compliance-azure-devops = { workspace = true, features = ["test-support"] }
+open-compliance-bitbucket = { workspace = true, features = ["test-support"] }
+open-compliance-gitlab = { workspace = true, features = ["test-support"] }
+open-compliance-crowdstrike-falcon = { workspace = true, features = ["test-support"] }
+open-compliance-microsoft-defender-endpoint = { workspace = true, features = ["test-support"] }
+open-compliance-datadog = { workspace = true, features = ["test-support"] }
+open-compliance-knowbe4 = { workspace = true, features = ["test-support"] }
+open-compliance-onepassword = { workspace = true, features = ["test-support"] }
+open-compliance-pagerduty = { workspace = true, features = ["test-support"] }
+open-compliance-jira = { workspace = true, features = ["test-support"] }
+open-compliance-linear = { workspace = true, features = ["test-support"] }
+open-compliance-snyk = { workspace = true, features = ["test-support"] }
+open-compliance-sophos-central = { workspace = true, features = ["test-support"] }
+open-compliance-snowflake = { workspace = true, features = ["test-support"] }
+open-compliance-tenable-vm = { workspace = true, features = ["test-support"] }
+open-compliance-qualys-vmdr = { workspace = true, features = ["test-support"] }

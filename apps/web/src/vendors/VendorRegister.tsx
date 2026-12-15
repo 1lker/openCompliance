@@ -1,0 +1,246 @@
+import { Button } from "@astryxdesign/core/Button";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { useActionToast } from "../ui/feedback";
+import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import { reachesSection } from "../workspace-session/capabilities";
+import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { canReadReviewQuestions } from "./questionnaireRules";
+import { buildVendorSearch, parseVendorRoute, type VendorRoute } from "./route";
+import { useVendors } from "./useVendors";
+import {
+  ApproveDrawer,
+  OffboardDrawer,
+  ReopenVendorDialog,
+  ReviewDrawer,
+  StartUseDialog,
+  TierDrawer,
+  VendorFormDrawer,
+  type VendorTask,
+} from "./VendorDrawers";
+import { VendorList } from "./VendorList";
+import { VendorPeek } from "./VendorPeek";
+import { VendorQuestionnairePage } from "./VendorQuestionnairePage";
+import { VendorRecord } from "./VendorRecord";
+
+function todayUtc() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export default function VendorRegister({
+  access,
+  search,
+  verifyingNavigation = false,
+  onNavigate,
+  onNavigateSearch,
+  onAccessChange,
+}: {
+  access: WorkspaceAccess;
+  search: string;
+  verifyingNavigation?: boolean;
+  onNavigate?: (event: MouseEvent) => void;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  // Wait for the initial session check before reading vendors, and wait for session verification whenever
+  // entering a vendor record so only one page heading renders and the record read waits for the session check,
+  // while keeping VendorList mounted across settled in-view filter and tab updates.
+  const verifiedRef = useRef(!verifyingNavigation);
+  if (!verifyingNavigation) verifiedRef.current = true;
+  const route = useMemo(() => parseVendorRoute(search), [search]);
+  const waitingForSession = !verifiedRef.current || (route.vendorId !== null && verifyingNavigation);
+  const vm = useVendors(waitingForSession ? null : route, onAccessChange);
+  const [task, setTask] = useState<VendorTask | null>(null);
+  const savedRowScopeKey = JSON.stringify([
+    route.view,
+    route.tier,
+    route.status,
+    route.owner,
+    route.search,
+    route.sort,
+    route.before,
+    route.page,
+  ]);
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
+  const toast = useActionToast();
+  const canManage = reachesSection(access, "manageVendors");
+  const canApprove = reachesSection(access, "approveVendor");
+  const navigate = (next: Partial<VendorRoute>, replace = false) =>
+    onNavigateSearch(buildVendorSearch({ ...route, ...next }), { replace, settled: replace });
+
+  function closePeek() {
+    onNavigateSearch(buildVendorSearch({ ...route, peekId: null }), { unwindPeek: true, settled: true });
+  }
+
+  function stepPeek(peekId: string) {
+    onNavigateSearch(buildVendorSearch({ ...route, peekId }), { replace: true, settled: true });
+  }
+
+  if (waitingForSession) return <WorkspacePending view="vendors" />;
+
+  const openId = route.vendorId ?? route.peekId;
+  const detail = openId !== null && vm.detail.data?.vendor.id === openId ? vm.detail.data : null;
+
+  function saved(message: string, vendorId?: string, openIn: "peek" | "record" = "record") {
+    setTask(null);
+    toast.done(message);
+    if (vendorId && vendorId !== route.vendorId && vendorId !== route.peekId) {
+      if (openIn === "peek" && route.vendorId === null) {
+        markSaved(vendorId);
+        navigate({ vendorId: null, peekId: vendorId, questionnaire: false });
+        vm.reload();
+      } else {
+        navigate({ vendorId, peekId: null, tab: "reviews", questionnaire: false });
+      }
+    } else {
+      if (route.vendorId === null) {
+        markSaved(vendorId ?? route.peekId);
+      }
+      vm.reload();
+    }
+  }
+
+  const isTaskAllowed = (candidate: VendorTask | null): candidate is VendorTask => {
+    if (candidate === null) return false;
+    if (candidate === "approve") return canApprove;
+    return canManage;
+  };
+
+  const activeTask = !isTaskAllowed(task)
+    ? null
+    : task === "add"
+      ? { kind: "add" as const }
+      : detail
+        ? { kind: task, detail }
+        : null;
+
+  const drawer = (
+    <OverlayPresence value={activeTask}>
+      {(active) => {
+        const props = { access, onClose: () => setTask(null), onAccessChange };
+        if (active.kind === "add") {
+          return (
+            <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id, "peek")}
+              onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id, "record")} />
+          );
+        }
+        const vendor = active.detail.vendor;
+        const done = (message: string) => saved(message);
+        switch (active.kind) {
+          case "edit": return <VendorFormDrawer {...props} vendor={vendor} onSaved={(_, message) => done(message)} />;
+          case "tier": return <TierDrawer {...props} vendor={vendor} tiering={active.detail.tiering} onSaved={done} />;
+          case "approve": return <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
+          case "use": return <StartUseDialog {...props} vendor={vendor} onSaved={done} />;
+          case "review": return (
+            <ReviewDrawer {...props} vendor={vendor} rule={active.detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
+              today={todayUtc()} onSaved={done} />
+          );
+          case "offboard": return <OffboardDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
+          case "reopen": return <ReopenVendorDialog {...props} vendor={vendor} onSaved={done} />;
+          default: return null;
+        }
+      }}
+    </OverlayPresence>
+  );
+
+  // Any vendor link opens the record, so one that names no vendor says so instead of showing the list.
+  if (route.vendorId !== null) {
+    if (route.questionnaire && canReadReviewQuestions(access)) {
+      return (
+        <VendorQuestionnairePage
+          route={route}
+          state={vm.detail}
+          access={access}
+          onRetryVendor={vm.reload}
+          onBackToList={() => navigate({ vendorId: null, peekId: null, questionnaire: false })}
+          onBackToVendor={() => navigate({ questionnaire: false, tab: "reviews" }, false)}
+          onTierSaved={(message) => saved(message)}
+          onReviewSaved={(message) => {
+            toast.done(message);
+            navigate({ questionnaire: false, tab: "reviews" }, true);
+            vm.reload();
+          }}
+          onAccessChange={onAccessChange}
+        />
+      );
+    }
+    return (
+      <VendorRecord
+        route={route.questionnaire ? { ...route, questionnaire: false } : route}
+        state={vm.detail}
+        access={access}
+        overlays={drawer}
+        onTask={setTask}
+        onRetry={vm.reload}
+        onOwnerSaved={(updated) => {
+          vm.applyVendor(updated);
+          vm.reload();
+        }}
+        onSaved={(message) => saved(message)}
+        onBack={() => navigate({ vendorId: null, peekId: null, questionnaire: false })}
+        onTab={(tab) => navigate({ tab, questionnaire: false }, true)}
+        onAccessChange={onAccessChange}
+      />
+    );
+  }
+
+  const vendors = vm.page.data?.vendors ?? [];
+  const peekIndex = route.peekId ? vendors.findIndex((vendor) => vendor.id === route.peekId) : -1;
+  const peekSummary = peekIndex >= 0 ? vendors[peekIndex]! : null;
+  const previousPeekId = peekIndex > 0 ? vendors[peekIndex - 1]!.id : null;
+  const nextPeekId = peekIndex >= 0 && peekIndex + 1 < vendors.length ? vendors[peekIndex + 1]!.id : null;
+
+  const activePeek = route.peekId !== null && !task
+    ? { route, summary: peekSummary, state: vm.detail, previousId: previousPeekId, nextId: nextPeekId }
+    : null;
+
+  const overlays = (
+    <>
+      <OverlayPresence value={activePeek}>
+        {(active) => (
+          <VendorPeek
+            access={access}
+            route={active.route}
+            summary={active.summary}
+            state={active.state}
+            canManage={canManage}
+            canApprove={canApprove}
+            previousId={active.previousId}
+            nextId={active.nextId}
+            onClose={closePeek}
+            onStep={stepPeek}
+            onRetry={vm.reload}
+            onOwnerSaved={(updated) => {
+              vm.applyVendor(updated);
+              markSaved(updated.id);
+              vm.reload();
+            }}
+            onTask={setTask}
+            onNavigate={onNavigate}
+            onAccessChange={onAccessChange}
+          />
+        )}
+      </OverlayPresence>
+      {drawer}
+    </>
+  );
+
+  return (
+    <VendorList
+      route={route}
+      state={vm.page}
+      canManage={canManage}
+      isReviewer={access.role === "reviewer"}
+      primaryAction={canManage
+        ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
+        : undefined}
+      overlays={overlays}
+      recentlySavedRowId={recentlySavedRowId}
+      onRecentlySavedEnd={clearSaved}
+      onRetry={vm.reload}
+      onRoute={navigate}
+    />
+  );
+}

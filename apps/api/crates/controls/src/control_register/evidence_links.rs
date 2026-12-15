@@ -1,0 +1,480 @@
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as SqlJson};
+use utoipa::ToSchema;
+
+use super::{
+    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, positive_id, record_activity,
+    retirement::require_not_retired,
+    revisions::{current_revision, require_control},
+};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::Member,
+    check_review, check_review_store as reviews,
+    checks::{CheckStatus, SelfReportedSource},
+    errors,
+    people::{PersonRef, person_sql},
+};
+
+/// The self-reported source the linked check revision's receipt names, or NULL for a check no
+/// script reported.
+macro_rules! pinned_self_reported {
+    () => {
+        "(SELECT receipt.evidence->'selfReported' FROM review_evidence_receipts receipt
+          WHERE (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
+              = (control_evidence_links.workspace_id, control_evidence_links.check_id,
+                 control_evidence_links.evidence_revision_digest))"
+    };
+}
+
+const LINK_SELECT: &str = concat!(
+    "SELECT id::text AS id, control_revision, check_id, check_title,
+            result, checked_at, evidence_revision_digest, linked_at, linked_by_member_id, ",
+    person_sql!(
+        "control_evidence_links.workspace_id",
+        "control_evidence_links.linked_by_member_id"
+    ),
+    " AS linked_by, ",
+    pinned_self_reported!(),
+    " AS self_reported
+     FROM control_evidence_links WHERE workspace_id=$1 AND control_id=$2"
+);
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AttachEvidence {
+    workspace_id: String,
+    member_id: String,
+    expected_revision: i32,
+    check_id: String,
+    evidence_revision_digest: String,
+}
+
+impl AttachEvidence {
+    fn validate(&self, member: &Member) -> Result<(), AppError> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+        }
+        if self.expected_revision < 1
+            || self.check_id.is_empty()
+            || self.check_id.len() > 256
+            || self.check_id.contains('\0')
+            || !check_review::valid_revision(&self.evidence_revision_digest)
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct EvidenceLink {
+    id: String,
+    control_revision: i32,
+    check_id: String,
+    check_title: String,
+    /// Recorded outcome of the linked check revision.
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+    evidence_revision_digest: String,
+    linked_at: DateTime<Utc>,
+    linked_by_member_id: String,
+    #[sqlx(json)]
+    linked_by: PersonRef,
+    /// Present when a script reported the linked check for a custom rule through an API token:
+    /// the result is self-reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<SelfReportedSource>)]
+    self_reported: Option<SqlJson<SelfReportedSource>>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct EvidenceLinkResponse {
+    access: Member,
+    link: EvidenceLink,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceLinkPage {
+    access: Member,
+    links: Vec<EvidenceLink>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct LinkedControlRevision {
+    id: String,
+    control_id: String,
+    control_revision: i32,
+    control_title: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedControlPage {
+    access: Member,
+    links: Vec<LinkedControlRevision>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/checks/{id}/review/revisions/{digest}/control-links", operation_id = "listReceiptControlLinks",
+    params(("id" = String, Path, description = "Workspace check ID"),
+           ("digest" = String, Path, description = "Exact evidence revision digest"),
+           ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    responses(
+        (status = 200, description = "Up to 30 control revisions explicitly linked to this evidence revision, newest links first", body = LinkedControlPage),
+        (status = 400, description = "Invalid digest or page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Check unavailable in this scope", body = ApiError),
+        (status = 500, description = "Control links could not be read", body = ApiError)
+    )
+)]
+pub async fn for_receipt(
+    State(state): State<AppState>,
+    Path((id, digest)): Path<(String, String)>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<LinkedControlPage>, AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    check_review::require_check(&mut tx, &member, &id, check_review::CheckLock::Read).await?;
+    if !check_review::valid_revision(&digest) {
+        return Err(invalid());
+    }
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let mut links = sqlx::query_as::<_, LinkedControlRevision>(
+        "SELECT l.id::text AS id, l.control_id::text AS control_id, l.control_revision,
+                CASE WHEN l.control_revision=1 THEN c.title ELSE r.definition->>'title' END AS control_title
+         FROM control_evidence_links l
+         JOIN program_controls c ON (c.workspace_id,c.id)=(l.workspace_id,l.control_id)
+         LEFT JOIN program_control_revisions r ON (r.workspace_id,r.control_id,r.revision)
+                                               =(l.workspace_id,l.control_id,l.control_revision)
+         WHERE l.workspace_id=$1 AND l.check_id=$2 AND l.evidence_revision_digest=$3
+           AND ($4::bigint IS NULL OR l.id < $4)
+         ORDER BY l.id DESC LIMIT $5",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(digest)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let next_before = if links.len() > PAGE_SIZE {
+        links.truncate(PAGE_SIZE);
+        links.last().map(|link| link.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(LinkedControlPage {
+        access: member,
+        links,
+        next_before,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PinnedCheck {
+    title: String,
+    checked_at: DateTime<Utc>,
+    status: CheckStatus,
+}
+
+#[utoipa::path(
+    get, path = "/api/controls/{id}/evidence-links", operation_id = "listControlEvidenceLinks",
+    params(
+        ("id" = String, Path, description = "Control ID"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 pinned check revisions across the control history, newest links first", body = EvidenceLinkPage),
+        (status = 400, description = "Invalid control ID or page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Control unavailable in this scope", body = ApiError),
+        (status = 500, description = "Control evidence links could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<EvidenceLinkPage>, AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    require_control(&mut tx, &member, id, false).await?;
+    let mut links = sqlx::query_as::<_, EvidenceLink>(&format!(
+        "{LINK_SELECT} AND ($3::bigint IS NULL OR control_evidence_links.id < $3)
+         ORDER BY control_evidence_links.id DESC LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let next_before = if links.len() > PAGE_SIZE {
+        links.truncate(PAGE_SIZE);
+        links.last().map(|link| link.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(EvidenceLinkPage {
+        access: member,
+        links,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/controls/{id}/evidence-links", operation_id = "attachControlEvidence",
+    params(("id" = String, Path, description = "Control ID")), request_body = AttachEvidence,
+    responses(
+        (status = 200, description = "The exact evidence link already exists", body = EvidenceLinkResponse),
+        (status = 201, description = "The selected check revision was pinned to the current control revision", body = EvidenceLinkResponse),
+        (status = 400, description = "Invalid control, check or evidence revision identifiers", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused", body = ApiError),
+        (status = 404, description = "Control or check unavailable in this scope", body = ApiError),
+        (status = 409, description = "The selected control or evidence revision changed", body = ApiError),
+        (status = 500, description = "The evidence revision or its link could not be stored", body = ApiError)
+    )
+)]
+pub async fn attach(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AttachEvidence>, JsonRejection>,
+) -> Result<(StatusCode, Json<EvidenceLinkResponse>), AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    input.validate(&member)?;
+    require_control(&mut tx, &member, id, true).await?;
+    super::revisions::require_own_control(&mut tx, &member, id).await?;
+    require_not_retired(&mut tx, &member, id).await?;
+
+    let (link, created) = ensure_link_row(
+        &state,
+        &mut tx,
+        &member,
+        id,
+        input.expected_revision,
+        &input.check_id,
+        &input.evidence_revision_digest,
+        false,
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        if created {
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        },
+        Json(EvidenceLinkResponse {
+            access: member,
+            link,
+        }),
+    ))
+}
+
+/// Ensures the exact check revision is pinned to `(control_id, expected_revision)` and returns the
+/// link ID together with whether a new row was created. When `reject_not_applicable` is true,
+/// refuses a check whose result is `not_applicable` with `409 evidence_check_not_applicable`
+/// before writing any receipt or link row.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn ensure_link(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    control_id: i64,
+    expected_revision: i32,
+    check_id: &str,
+    evidence_revision_digest: &str,
+    reject_not_applicable: bool,
+) -> Result<(i64, bool), AppError> {
+    let (link, created) = ensure_link_row(
+        state,
+        tx,
+        member,
+        control_id,
+        expected_revision,
+        check_id,
+        evidence_revision_digest,
+        reject_not_applicable,
+    )
+    .await?;
+    Ok((positive_id(&link.id)?, created))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn ensure_link_row(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+    expected_revision: i32,
+    check_id: &str,
+    evidence_revision_digest: &str,
+    reject_not_applicable: bool,
+) -> Result<(EvidenceLink, bool), AppError> {
+    if let Some(link) = existing_link(
+        tx,
+        member,
+        id,
+        expected_revision,
+        check_id,
+        evidence_revision_digest,
+    )
+    .await?
+    {
+        if reject_not_applicable {
+            let tombstoned: bool = sqlx::query_scalar(
+                "SELECT COALESCE(
+                     (SELECT tombstoned_at IS NOT NULL FROM checks WHERE workspace_id=$1 AND id=$2),
+                     FALSE
+                 ) OR COALESCE(
+                     (SELECT tombstoned_at IS NOT NULL FROM review_evidence_receipts
+                      WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3),
+                     FALSE
+                 )",
+            )
+            .bind(&member.workspace_id)
+            .bind(check_id)
+            .bind(evidence_revision_digest)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            if tombstoned {
+                return Err(errors::conflict(ErrorCode::EvidenceTombstoned));
+            }
+            if link.result == CheckStatus::NotApplicable {
+                return Err(errors::conflict(ErrorCode::EvidenceCheckNotApplicable));
+            }
+        }
+        return Ok((link, false));
+    }
+    if current_revision(tx, member, id).await? != expected_revision {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    let tombstoned: bool = sqlx::query_scalar(
+        "SELECT tombstoned_at IS NOT NULL FROM checks WHERE workspace_id=$1 AND id=$2 FOR SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    if tombstoned {
+        return Err(errors::conflict(ErrorCode::EvidenceTombstoned));
+    }
+
+    let revision = check_review::evidence_revision(state, tx, member, check_id).await?;
+    if revision.digest != evidence_revision_digest {
+        return Err(errors::conflict(ErrorCode::EvidenceRevisionChanged));
+    }
+    let pinned =
+        PinnedCheck::deserialize(&revision.evidence).map_err(|_| evidence_unavailable())?;
+    if reject_not_applicable && pinned.status == CheckStatus::NotApplicable {
+        return Err(errors::conflict(ErrorCode::EvidenceCheckNotApplicable));
+    }
+    reviews::save_receipt(
+        tx,
+        member,
+        check_id,
+        &revision.digest,
+        &revision.evidence,
+        revision.capture_digest(),
+    )
+    .await
+    .map_err(|_| evidence_unavailable())?;
+
+    let link = sqlx::query_as(concat!(
+        "INSERT INTO control_evidence_links
+             (workspace_id,control_id,control_revision,check_id,evidence_revision_digest,
+              check_title,result,checked_at,linked_by_member_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING id::text AS id, control_revision, check_id, check_title, result, checked_at,
+                   evidence_revision_digest, linked_at, linked_by_member_id, ",
+        person_sql!(
+            "control_evidence_links.workspace_id",
+            "control_evidence_links.linked_by_member_id"
+        ),
+        " AS linked_by, ",
+        pinned_self_reported!(),
+        " AS self_reported"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(expected_revision)
+    .bind(check_id)
+    .bind(&revision.digest)
+    .bind(&pinned.title)
+    .bind(pinned.status)
+    .bind(pinned.checked_at)
+    .bind(&member.member_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(errors::database_input)?;
+    record_activity(
+        tx,
+        member,
+        id,
+        expected_revision,
+        ControlActivity::EvidenceAttached,
+    )
+    .await?;
+    Ok((link, true))
+}
+
+async fn existing_link(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    expected_revision: i32,
+    check_id: &str,
+    evidence_revision_digest: &str,
+) -> Result<Option<EvidenceLink>, AppError> {
+    sqlx::query_as(&format!(
+        "{LINK_SELECT} AND control_revision=$3 AND check_id=$4 AND evidence_revision_digest=$5"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(expected_revision)
+    .bind(check_id)
+    .bind(evidence_revision_digest)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+fn evidence_unavailable() -> AppError {
+    AppError::internal(ErrorCode::EvidenceUnavailable)
+}

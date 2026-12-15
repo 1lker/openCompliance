@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE: /run/secrets/bamboohr_api_key
+    secrets:
+      - bamboohr_api_key
+
+secrets:
+  bamboohr_api_key:
+    file: "${OPEN_COMPLIANCE_BAMBOOHR_API_KEY_FILE:?Set the host path to the BambooHR API key}"

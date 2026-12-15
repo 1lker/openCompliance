@@ -1,0 +1,758 @@
+use chrono::{DateTime, Datelike, NaiveDate, TimeDelta, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use utoipa::{IntoParams, ToSchema};
+
+use crate::{
+    AppError,
+    access::Member,
+    errors::invalid,
+    limits::{TEXT_MAX, TITLE_MAX},
+    people::{NamesPeople, PersonRef},
+    valid_id,
+    validation::{optional_text, positive_id, text},
+};
+
+/// Minimum workspace emergency post-implementation approval window (positive whole number of hours;
+/// no default and no upper bound).
+pub const EMERGENCY_WINDOW_MIN_HOURS: i32 = 1;
+pub const CHECKLIST_LEN: usize = 6;
+pub const TICKET_REF_MAX: usize = TITLE_MAX;
+pub const SOURCE_NAME_MAX: usize = TITLE_MAX;
+
+/// Plain-language 6-step change management checklist. Steps 1–3 derive from the recorded fields
+/// (title, description and affected system when the workspace has in-scope systems; risk/impact
+/// note; testing note and rollback plan); steps 4–6 reflect the recorded approval, implementation
+/// and closure stages on the record.
+pub const CHECKLIST_STEPS: [&str; CHECKLIST_LEN] = [
+    "1. Record the title, category, affected system, business reason and change type.",
+    "2. Note security and privacy impact, and trigger a risk or privacy review if needed.",
+    "3. Record pre-change testing or validation results and a rollback plan.",
+    "4. Obtain independent approval from another operator (or pre-approval for a standard change).",
+    "5. Record implementation, post-change verification and supporting evidence.",
+    "6. Close the change record once review and verification are complete.",
+];
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "change_record_type", rename_all = "snake_case")]
+pub enum ChangeType {
+    Standard,
+    Normal,
+    Emergency,
+}
+
+impl ChangeType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Normal => "normal",
+            Self::Emergency => "emergency",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "change_record_category")]
+pub enum ChangeCategory {
+    #[serde(rename = "cloud-console-and-iam")]
+    #[sqlx(rename = "cloud-console-and-iam")]
+    CloudConsoleAndIam,
+    #[serde(rename = "idp-and-sso-policies")]
+    #[sqlx(rename = "idp-and-sso-policies")]
+    IdpAndSsoPolicies,
+    #[serde(rename = "saas-security-configuration")]
+    #[sqlx(rename = "saas-security-configuration")]
+    SaasSecurityConfiguration,
+    #[serde(rename = "dns-tls-and-email-auth")]
+    #[sqlx(rename = "dns-tls-and-email-auth")]
+    DnsTlsAndEmailAuth,
+    #[serde(rename = "production-database-manual")]
+    #[sqlx(rename = "production-database-manual")]
+    ProductionDatabaseManual,
+    #[serde(rename = "endpoint-mdm-and-edr-policies")]
+    #[sqlx(rename = "endpoint-mdm-and-edr-policies")]
+    EndpointMdmAndEdrPolicies,
+}
+
+impl ChangeCategory {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::CloudConsoleAndIam => "cloud-console-and-iam",
+            Self::IdpAndSsoPolicies => "idp-and-sso-policies",
+            Self::SaasSecurityConfiguration => "saas-security-configuration",
+            Self::DnsTlsAndEmailAuth => "dns-tls-and-email-auth",
+            Self::ProductionDatabaseManual => "production-database-manual",
+            Self::EndpointMdmAndEdrPolicies => "endpoint-mdm-and-edr-policies",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "change_record_state", rename_all = "snake_case")]
+pub enum ChangeState {
+    Draft,
+    AwaitingApproval,
+    Approved,
+    Implemented,
+    ImplementedWithoutApproval,
+    Closed,
+    Rejected,
+}
+
+impl ChangeState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::AwaitingApproval => "awaiting_approval",
+            Self::Approved => "approved",
+            Self::Implemented => "implemented",
+            Self::ImplementedWithoutApproval => "implemented_without_approval",
+            Self::Closed => "closed",
+            Self::Rejected => "rejected",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "change_implementation_outcome", rename_all = "snake_case")]
+pub enum ChangeOutcome {
+    Successful,
+    RolledBack,
+    Failed,
+}
+
+impl ChangeOutcome {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Successful => "successful",
+            Self::RolledBack => "rolled_back",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "change_record_source", rename_all = "snake_case")]
+pub enum ChangeSource {
+    Manual,
+    CsvImport,
+    AutomationApi,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum EmergencyApprovalStatus {
+    NotApplicable,
+    Pending,
+    Overdue,
+    Approved,
+    ApprovedOnTime,
+    ApprovedLate,
+    Rejected,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum ChangeHistoryAction {
+    Created,
+    Edited,
+    Submitted,
+    ReturnedToDraft,
+    Approved,
+    Rejected,
+    Implemented,
+    ImplementedWithoutApproval,
+    Closed,
+    ClosedWithoutApproval,
+    Imported,
+    ApiRecorded,
+}
+
+impl ChangeHistoryAction {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Created => "created",
+            Self::Edited => "edited",
+            Self::Submitted => "submitted",
+            Self::ReturnedToDraft => "returned_to_draft",
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+            Self::Implemented => "implemented",
+            Self::ImplementedWithoutApproval => "implemented_without_approval",
+            Self::Closed => "closed",
+            Self::ClosedWithoutApproval => "closed_without_approval",
+            Self::Imported => "imported",
+            Self::ApiRecorded => "api_recorded",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "program_scope_kind", rename_all = "snake_case")]
+pub enum ChangeSystemKind {
+    System,
+    Entity,
+    Environment,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeRecord {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    #[schema(required = true)]
+    pub system_scope_entry_id: Option<String>,
+    #[schema(required = true)]
+    pub system_name: Option<String>,
+    #[schema(required = true)]
+    pub system_kind: Option<ChangeSystemKind>,
+    pub category: ChangeCategory,
+    pub change_type: ChangeType,
+    pub state: ChangeState,
+    pub implemented_without_approval: bool,
+    pub requester_member_id: String,
+    #[sqlx(json)]
+    pub requester: PersonRef,
+    #[schema(required = true)]
+    pub planned_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub actual_at: Option<DateTime<Utc>>,
+    pub risk_impact_note: String,
+    pub testing_note: String,
+    pub rollback_plan: String,
+    #[schema(required = true)]
+    pub linked_ticket_ref: Option<String>,
+    pub checklist: Vec<bool>,
+    pub source: ChangeSource,
+    #[schema(required = true)]
+    pub source_name: Option<String>,
+    #[schema(required = true)]
+    pub imported_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub external_ref: Option<String>,
+    #[schema(required = true)]
+    pub submitted_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub submitted_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub approved_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub approved_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub approval_note: Option<String>,
+    #[schema(required = true)]
+    pub rejected_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub rejected_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub rejection_reason: Option<String>,
+    #[schema(required = true)]
+    pub implemented_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub implemented_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub outcome: Option<ChangeOutcome>,
+    #[schema(required = true)]
+    pub implementation_notes: Option<String>,
+    #[schema(required = true)]
+    pub closed_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub closed_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub closure_note: Option<String>,
+    #[schema(required = true)]
+    pub emergency_approval_window_hours: Option<i32>,
+    #[schema(required = true)]
+    pub emergency_approval_due_at: Option<DateTime<Utc>>,
+    pub emergency_approval_status: EmergencyApprovalStatus,
+    pub evidence_document_count: i64,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl NamesPeople for ChangeRecord {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = vec![&mut self.requester];
+        if let Some(p) = &mut self.submitted_by {
+            people.push(p);
+        }
+        if let Some(p) = &mut self.approved_by {
+            people.push(p);
+        }
+        if let Some(p) = &mut self.rejected_by {
+            people.push(p);
+        }
+        if let Some(p) = &mut self.implemented_by {
+            people.push(p);
+        }
+        if let Some(p) = &mut self.closed_by {
+            people.push(p);
+        }
+        people
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeSettings {
+    #[schema(required = true)]
+    pub emergency_approval_window_hours: Option<i32>,
+    #[schema(required = true)]
+    pub updated_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub updated_by: Option<PersonRef>,
+}
+
+impl NamesPeople for ChangeSettings {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.updated_by.iter_mut().collect()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeSystemChoice {
+    pub id: String,
+    pub name: String,
+    pub kind: ChangeSystemKind,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeEvidenceDocument {
+    pub document_id: String,
+    pub title: String,
+    pub classification: String,
+    pub file_name: String,
+    pub version: i32,
+    pub digest: String,
+    pub linked_at: DateTime<Utc>,
+    #[sqlx(json)]
+    pub linked_by: PersonRef,
+}
+
+impl NamesPeople for ChangeEvidenceDocument {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.linked_by]
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeHistoryEvent {
+    pub id: String,
+    pub action: ChangeHistoryAction,
+    #[sqlx(json)]
+    pub actor: PersonRef,
+    pub occurred_at: DateTime<Utc>,
+    #[schema(required = true)]
+    pub from_state: Option<ChangeState>,
+    pub to_state: ChangeState,
+    #[schema(required = true)]
+    pub note: Option<String>,
+}
+
+impl NamesPeople for ChangeHistoryEvent {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.actor]
+    }
+}
+
+// --- Query & Response wrappers ---
+
+/// Sort order of the change register page.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeSort {
+    /// Newest change records first (by change ID descending).
+    #[default]
+    Newest,
+    /// Title A to Z (case-insensitive), then newest first.
+    TitleAsc,
+    /// Title Z to A (case-insensitive), then newest first.
+    TitleDesc,
+    /// Latest change date first (actual, else planned, else recorded), then newest first.
+    DateDesc,
+    /// Earliest change date first (actual, else planned, else recorded), then newest first.
+    DateAsc,
+}
+
+impl ChangeSort {
+    pub(super) const fn order_sql(self) -> &'static str {
+        match self {
+            Self::Newest => "c.id DESC",
+            Self::TitleAsc => "lower(c.title) ASC, c.title ASC, c.id DESC",
+            Self::TitleDesc => "lower(c.title) DESC, c.title DESC, c.id DESC",
+            Self::DateDesc => "COALESCE(c.actual_at, c.planned_at, c.created_at) DESC, c.id DESC",
+            Self::DateAsc => "COALESCE(c.actual_at, c.planned_at, c.created_at) ASC, c.id DESC",
+        }
+    }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ListChangesQuery {
+    /// Start UTC date of the period (inclusive, YYYY-MM-DD).
+    pub from: Option<NaiveDate>,
+    /// End UTC date of the period (inclusive, YYYY-MM-DD).
+    pub to: Option<NaiveDate>,
+    #[param(inline)]
+    pub state: Option<ChangeState>,
+    #[param(inline)]
+    pub change_type: Option<ChangeType>,
+    #[param(inline)]
+    pub category: Option<ChangeCategory>,
+    pub system_id: Option<String>,
+    #[param(inline)]
+    pub source: Option<ChangeSource>,
+    pub q: Option<String>,
+    /// Copy nextAfter from the preceding page (default newest order only; cannot be combined with
+    /// page).
+    pub after: Option<String>,
+    /// Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.
+    #[param(inline)]
+    pub sort: Option<ChangeSort>,
+    /// 1-based page number; cannot be combined with after.
+    pub page: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct SystemsQuery {
+    /// Copy nextAfter from the preceding page.
+    pub after: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct DetailQuery {
+    /// Copy nextHistoryBefore from the preceding detail response to page older history events.
+    pub before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeRecordPage {
+    pub access: Member,
+    pub changes: Vec<ChangeRecord>,
+    pub total: i64,
+    #[schema(required = true)]
+    pub next_after: Option<String>,
+    /// Whether another page follows under the active period, filters and sort.
+    pub has_more: bool,
+    pub settings: ChangeSettings,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeRecordResponse {
+    pub access: Member,
+    pub change: ChangeRecord,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeRecordDetailResponse {
+    pub access: Member,
+    pub change: ChangeRecord,
+    pub evidence_documents: Vec<ChangeEvidenceDocument>,
+    pub history: Vec<ChangeHistoryEvent>,
+    #[schema(required = true)]
+    pub next_history_before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeImplementationResponse {
+    pub access: Member,
+    pub change: ChangeRecord,
+    pub evidence_documents: Vec<ChangeEvidenceDocument>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeSystemsPage {
+    pub access: Member,
+    pub systems: Vec<ChangeSystemChoice>,
+    #[schema(required = true)]
+    pub next_after: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeSettingsResponse {
+    pub access: Member,
+    pub settings: ChangeSettings,
+}
+
+// --- Request payloads ---
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateChangeRecord {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub system_scope_entry_id: Option<String>,
+    pub category: ChangeCategory,
+    pub change_type: ChangeType,
+    #[serde(default)]
+    pub planned_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub risk_impact_note: Option<String>,
+    #[serde(default)]
+    pub testing_note: Option<String>,
+    #[serde(default)]
+    pub rollback_plan: Option<String>,
+    #[serde(default)]
+    pub linked_ticket_ref: Option<String>,
+    #[serde(default)]
+    pub checklist: Option<Vec<bool>>,
+    /// When true, submit the change immediately after creating it.
+    #[serde(default)]
+    pub submit: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateChangeRecord {
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub system_scope_entry_id: Option<String>,
+    pub category: ChangeCategory,
+    pub change_type: ChangeType,
+    #[serde(default)]
+    pub planned_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub risk_impact_note: Option<String>,
+    #[serde(default)]
+    pub testing_note: Option<String>,
+    #[serde(default)]
+    pub rollback_plan: Option<String>,
+    #[serde(default)]
+    pub linked_ticket_ref: Option<String>,
+    #[serde(default)]
+    pub checklist: Option<Vec<bool>>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubmitChangeRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReturnChangeToDraftRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ApproveChangeRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RejectChangeRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub reason: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImplementChangeRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub actual_at: DateTime<Utc>,
+    pub outcome: ChangeOutcome,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub evidence_document_ids: Vec<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloseChangeRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateChangeSettings {
+    pub emergency_approval_window_hours: i32,
+}
+
+// --- Validated / normalized domain helpers ---
+
+pub struct ValidChangeFields {
+    pub title: String,
+    pub description: String,
+    pub system_scope_entry_id: Option<i64>,
+    pub category: ChangeCategory,
+    pub change_type: ChangeType,
+    pub planned_at: Option<DateTime<Utc>>,
+    pub risk_impact_note: String,
+    pub testing_note: String,
+    pub rollback_plan: String,
+    pub linked_ticket_ref: Option<String>,
+    pub checklist: Vec<bool>,
+}
+
+pub fn valid_timestamp(dt: DateTime<Utc>) -> Result<DateTime<Utc>, AppError> {
+    if (1..=9999).contains(&dt.year()) {
+        Ok(dt)
+    } else {
+        Err(invalid())
+    }
+}
+
+pub fn valid_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
+    if (1..=9999).contains(&day.year()) {
+        Ok(day)
+    } else {
+        Err(invalid())
+    }
+}
+
+pub(crate) fn optional_bounded_text(
+    value: Option<&str>,
+    max: usize,
+) -> Result<Option<String>, AppError> {
+    optional_text(value, max)
+}
+
+pub(crate) fn empty_or_bounded_text(value: Option<&str>, max: usize) -> Result<String, AppError> {
+    Ok(optional_bounded_text(value, max)?.unwrap_or_default())
+}
+
+pub(crate) fn validate_checklist(value: Option<Vec<bool>>) -> Result<Vec<bool>, AppError> {
+    match value {
+        None => Ok(vec![false; CHECKLIST_LEN]),
+        Some(steps) if steps.len() == CHECKLIST_LEN => Ok(steps),
+        Some(_) => Err(invalid()),
+    }
+}
+
+pub(crate) fn parse_optional_record_id(value: Option<&str>) -> Result<Option<i64>, AppError> {
+    value
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(positive_id)
+        .transpose()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn validate_change_fields(
+    title: &str,
+    description: &str,
+    system_scope_entry_id: Option<&str>,
+    category: ChangeCategory,
+    change_type: ChangeType,
+    planned_at: Option<DateTime<Utc>>,
+    risk_impact_note: Option<&str>,
+    testing_note: Option<&str>,
+    rollback_plan: Option<&str>,
+    linked_ticket_ref: Option<&str>,
+    checklist: Option<Vec<bool>>,
+) -> Result<ValidChangeFields, AppError> {
+    let title = text(title, TITLE_MAX)?;
+    let description = empty_or_bounded_text(Some(description), TEXT_MAX)?;
+    let system_scope_entry_id = parse_optional_record_id(system_scope_entry_id)?;
+    let planned_at = planned_at.map(valid_timestamp).transpose()?;
+    let risk_impact_note = empty_or_bounded_text(risk_impact_note, TEXT_MAX)?;
+    let testing_note = empty_or_bounded_text(testing_note, TEXT_MAX)?;
+    let rollback_plan = empty_or_bounded_text(rollback_plan, TEXT_MAX)?;
+    let linked_ticket_ref = optional_bounded_text(linked_ticket_ref, TICKET_REF_MAX)?;
+    let checklist = validate_checklist(checklist)?;
+    Ok(ValidChangeFields {
+        title,
+        description,
+        system_scope_entry_id,
+        category,
+        change_type,
+        planned_at,
+        risk_impact_note,
+        testing_note,
+        rollback_plan,
+        linked_ticket_ref,
+        checklist,
+    })
+}
+
+pub(crate) fn validate_request_id(request_id: &str) -> Result<String, AppError> {
+    if valid_id(request_id) {
+        Ok(request_id.to_owned())
+    } else {
+        Err(invalid())
+    }
+}
+
+/// Computes the post-implementation approval deadline for an emergency change using checked
+/// arithmetic against the workspace's configured window.
+pub(crate) fn emergency_due_at(
+    actual_at: DateTime<Utc>,
+    window_hours: i32,
+) -> Result<DateTime<Utc>, AppError> {
+    if window_hours < EMERGENCY_WINDOW_MIN_HOURS {
+        return Err(invalid());
+    }
+    let delta = TimeDelta::try_hours(i64::from(window_hours)).ok_or_else(invalid)?;
+    let due = actual_at.checked_add_signed(delta).ok_or_else(invalid)?;
+    valid_timestamp(due)
+}
+
+pub(crate) fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>, AppError> {
+    let mut parsed = Vec::with_capacity(ids.len());
+    for raw in ids {
+        parsed.push(positive_id(raw)?);
+    }
+    parsed.sort_unstable();
+    parsed.dedup();
+    Ok(parsed)
+}
+
+pub fn sha256_digest<T: Serialize>(domain: &str, payload: &T) -> Result<Vec<u8>, AppError> {
+    let encoded = serde_json::to_vec(payload).map_err(|_| invalid())?;
+    Ok(Sha256::new()
+        .chain_update(domain.as_bytes())
+        .chain_update([0])
+        .chain_update(&encoded)
+        .finalize()
+        .to_vec())
+}
