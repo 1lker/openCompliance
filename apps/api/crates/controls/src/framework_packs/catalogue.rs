@@ -287,8 +287,12 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 22] = [
+const SHIPPED: [(&str, &str); 26] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
+    shipped_pack!("aicpa-soc2-availability-2017.json"),
+    shipped_pack!("aicpa-soc2-confidentiality-2017.json"),
+    shipped_pack!("aicpa-soc2-processing-integrity-2017.json"),
+    shipped_pack!("aicpa-soc2-privacy-2017.json"),
     shipped_pack!("iso-iec-27001-2022.json"),
     shipped_pack!("eu-gdpr-2016-679.json"),
     shipped_pack!("tr-kvkk-6698-2024.json"),
@@ -352,7 +356,11 @@ mod tests {
 
     /// Packs none of whose requirements asks for a policy document: they list no required policies.
     /// The NCSC Cyber Essentials requirements describe what to do, not which documents to hold.
-    const PACKS_ASKING_FOR_NO_POLICY: [&str; 2] = ["au-essential-eight", "uk-cyber-essentials"];
+    const PACKS_ASKING_FOR_NO_POLICY: [&str; 3] = [
+        "au-essential-eight",
+        "uk-cyber-essentials",
+        "aicpa-soc2-processing-integrity",
+    ];
 
     /// Packs whose policies no shipped template fits yet: a template written for another law would
     /// contradict theirs, so they list no required policies until templates of their own ship.
@@ -468,6 +476,30 @@ mod tests {
                     "2017",
                     "e8c860bee295bb0f21f5096f85af21f3194f47782e2c7a6508b37c48b1c771fe",
                     33
+                ),
+                (
+                    "aicpa-soc2-availability",
+                    "2017",
+                    "e5e07efc1017bafc96a7f56fe3463350915bb4d2c10cb90707b300816e0420ec",
+                    3
+                ),
+                (
+                    "aicpa-soc2-confidentiality",
+                    "2017",
+                    "1f813e9e93cb987b056ead8a6f72a373f6762c057279d9261ffc5605794f1a55",
+                    2
+                ),
+                (
+                    "aicpa-soc2-processing-integrity",
+                    "2017",
+                    "b529339e0280404a4e404d42ab2138d20f46e97329a6d96eebb153c3b09b664c",
+                    5
+                ),
+                (
+                    "aicpa-soc2-privacy",
+                    "2017",
+                    "14bd5f875d03df4ef2bab5f190e04c0a617159f8e939633bfc92f73bec3d77a0",
+                    18
                 ),
                 (
                     "iso-iec-27001",
@@ -726,6 +758,68 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The four SOC 2 categories beside Security ship as packs of their own, so a team turns on
+    /// only the categories its report covers and each choice keeps its activation history. They
+    /// carry the criteria identifiers, the official category headings and this project's own
+    /// titles and summaries, never AICPA text.
+    #[test]
+    fn the_added_soc2_categories_load_with_their_criteria_and_the_aicpa_notice() {
+        let expected: [(&str, &str, &[&str]); 4] = [
+            ("aicpa-soc2-availability", "A1", &["A1.1", "A1.2", "A1.3"]),
+            ("aicpa-soc2-confidentiality", "C1", &["C1.1", "C1.2"]),
+            (
+                "aicpa-soc2-processing-integrity",
+                "PI1",
+                &["PI1.1", "PI1.2", "PI1.3", "PI1.4", "PI1.5"],
+            ),
+            (
+                "aicpa-soc2-privacy",
+                "P",
+                &[
+                    "P1.1", "P2.1", "P3.1", "P3.2", "P4.1", "P4.2", "P4.3", "P5.1", "P5.2", "P6.1",
+                    "P6.2", "P6.3", "P6.4", "P6.5", "P6.6", "P6.7", "P7.1", "P8.1",
+                ],
+            ),
+        ];
+        let mut total = 0;
+        for (framework, prefix, criteria) in expected {
+            let pack = pack_of(framework);
+            assert_eq!(pack.file.edition, "2017", "{framework}");
+            assert!(pack.file.legacy_framework.is_none(), "{framework}");
+            let mut leaves: Vec<&str> = mappable_requirements(pack)
+                .iter()
+                .map(|requirement| requirement.identifier.as_str())
+                .collect();
+            leaves.sort_unstable();
+            assert_eq!(leaves, criteria, "{framework}");
+            for requirement in &pack.file.requirements {
+                assert!(requirement.identifier.starts_with(prefix), "{framework}");
+                assert!(
+                    requirement
+                        .description
+                        .as_deref()
+                        .is_some_and(|text| !text.is_empty()),
+                    "{framework} {}",
+                    requirement.identifier
+                );
+            }
+            assert!(
+                pack.file.licence_note.contains("copyrighted by the AICPA")
+                    && pack
+                        .file
+                        .licence_note
+                        .contains("reproduces none of their text"),
+                "{framework}"
+            );
+            assert!(
+                pack.file.source_note.contains("own words")
+                    || pack.file.source_note.contains("written for this project")
+            );
+            total += criteria.len();
+        }
+        assert_eq!(total, 28);
     }
 
     #[test]

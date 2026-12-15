@@ -1284,6 +1284,10 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
     assert_eq!(
         frameworks,
         [
+            "aicpa-soc2-availability",
+            "aicpa-soc2-confidentiality",
+            "aicpa-soc2-privacy",
+            "aicpa-soc2-processing-integrity",
             "aicpa-soc2-security",
             "au-essential-eight",
             "ccpa-cpra",
@@ -1398,9 +1402,9 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "Business continuity policy",
             "Change management policy",
             "Cryptography and key management policy",
-            "Data classification policy",
             "Data protection policy",
             "Incident response policy",
+            "Information classification and handling policy",
             "Information security policy",
             "Logging and monitoring policy",
             "Physical and environmental security policy",

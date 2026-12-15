@@ -7,6 +7,10 @@ export type PackAttribution = { source: string; edition: string; licence: string
  */
 export const packAttributions: Record<string, PackAttribution> = {
   "aicpa-soc2-security": { source: "the AICPA Trust Services Criteria", edition: "2017", licence: "© AICPA" },
+  "aicpa-soc2-availability": { source: "the AICPA Trust Services Criteria", edition: "2017", licence: "© AICPA" },
+  "aicpa-soc2-confidentiality": { source: "the AICPA Trust Services Criteria", edition: "2017", licence: "© AICPA" },
+  "aicpa-soc2-processing-integrity": { source: "the AICPA Trust Services Criteria", edition: "2017", licence: "© AICPA" },
+  "aicpa-soc2-privacy": { source: "the AICPA Trust Services Criteria", edition: "2017", licence: "© AICPA" },
   "iso-iec-27001": { source: "ISO/IEC 27001", edition: "2022", licence: "© ISO and IEC" },
   "eu-gdpr": { source: "Regulation (EU) 2016/679", edition: "2016", licence: "EU legislation" },
   "tr-kvkk": { source: "Law No. 6698 and its implementing rules", edition: "as amended in 2024", licence: "Turkish legislation, free to reuse under Law No. 5846" },

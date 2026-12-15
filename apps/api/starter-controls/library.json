@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 72,
+  "version": 73,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -1233,6 +1233,13 @@
             "PS-6",
             "PS-6(3)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-confidentiality",
+          "edition": "2017",
+          "requirements": [
+            "C1.1"
+          ]
         }
       ]
     },
@@ -1826,6 +1833,13 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-confidentiality",
+          "edition": "2017",
+          "requirements": [
+            "C1.1"
           ]
         }
       ]
@@ -2875,6 +2889,13 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-processing-integrity",
+          "edition": "2017",
+          "requirements": [
+            "PI1.3"
           ]
         }
       ]
@@ -4585,6 +4606,13 @@
           "requirements": [
             "314.4(c)(2)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-confidentiality",
+          "edition": "2017",
+          "requirements": [
+            "C1.1"
+          ]
         }
       ]
     },
@@ -4962,6 +4990,13 @@
           "requirements": [
             "314.4(c)(3)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-confidentiality",
+          "edition": "2017",
+          "requirements": [
+            "C1.1"
+          ]
         }
       ]
     },
@@ -5130,6 +5165,20 @@
           "requirements": [
             "314.4(c)(6)(i)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-confidentiality",
+          "edition": "2017",
+          "requirements": [
+            "C1.2"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P4.3"
+          ]
         }
       ]
     },
@@ -5283,6 +5332,13 @@
           "requirements": [
             "CIV-1798.100(e)",
             "CIV-1798.150"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-confidentiality",
+          "edition": "2017",
+          "requirements": [
+            "C1.1"
           ]
         }
       ]
@@ -5488,6 +5544,21 @@
             "500.16(d)(2)",
             "500.16(e)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2",
+            "A1.3"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-processing-integrity",
+          "edition": "2017",
+          "requirements": [
+            "PI1.5"
+          ]
         }
       ]
     },
@@ -5557,6 +5628,14 @@
           "edition": "cr26-v33",
           "requirements": [
             "KSI-CNA-OFA"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.1",
+            "A1.2"
           ]
         }
       ],
@@ -5885,6 +5964,13 @@
             "314.4(c)(8)",
             "314.4(d)(1)",
             "314.4(d)(2)"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.1"
           ]
         }
       ]
@@ -6502,6 +6588,13 @@
             "314.4(f)(2)",
             "314.4(f)(3)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P6.4"
+          ]
         }
       ],
       "connectorTests": [
@@ -6811,6 +6904,13 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P6.3"
           ]
         }
       ]
@@ -7138,6 +7238,14 @@
             "500.16(b)",
             "500.16(d)(1)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2",
+            "A1.3"
+          ]
         }
       ]
     },
@@ -7342,6 +7450,21 @@
           "requirements": [
             "314.4(c)(6)(i)",
             "314.4(c)(6)(ii)"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-confidentiality",
+          "edition": "2017",
+          "requirements": [
+            "C1.1",
+            "C1.2"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P4.2"
           ]
         }
       ]
@@ -8018,6 +8141,13 @@
           "requirements": [
             "164.310(a)(2)(ii)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
         }
       ]
     },
@@ -8148,6 +8278,14 @@
             "PM-5(1)",
             "PT-3"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P3.1",
+            "P4.1"
+          ]
         }
       ]
     },
@@ -8247,6 +8385,16 @@
             "CCR-7070",
             "CCR-7071"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P2.1",
+            "P3.2",
+            "P4.1",
+            "P6.1"
+          ]
         }
       ]
     },
@@ -8343,6 +8491,14 @@
             "CCR-7014",
             "CCR-7072",
             "CCR-7220"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P1.1",
+            "P2.1"
           ]
         }
       ]
@@ -8459,6 +8615,15 @@
             "CCR-7221",
             "CCR-7222"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P5.1",
+            "P5.2",
+            "P6.7"
+          ]
         }
       ]
     },
@@ -8564,6 +8729,14 @@
           "requirements": [
             "CIV-1798.100(c)",
             "CCR-7002"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P3.1",
+            "P4.1"
           ]
         }
       ],
@@ -8695,6 +8868,15 @@
             "CCR-7051",
             "CCR-7053"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P6.1",
+            "P6.4",
+            "P6.5"
+          ]
         }
       ]
     },
@@ -8801,6 +8983,14 @@
           "requirements": [
             "314.4(j)(1)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P6.3",
+            "P6.6"
+          ]
         }
       ]
     },
@@ -8899,6 +9089,13 @@
             "ART-24",
             "ART-40",
             "ART-42"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P8.1"
           ]
         }
       ]
@@ -9092,6 +9289,13 @@
           "edition": "23nycrr500-2023",
           "requirements": [
             "500.16(a)(2)"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
           ]
         }
       ]
@@ -9340,6 +9544,14 @@
           "requirements": [
             "500.16(a)(2)"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.1",
+            "A1.3"
+          ]
         }
       ]
     },
@@ -9489,6 +9701,15 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-24"
+          ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P4.1",
+            "P4.2",
+            "P4.3"
           ]
         }
       ]
@@ -10719,6 +10940,13 @@
           "requirements": [
             "DPA-164A"
           ]
+        },
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P8.1"
+          ]
         }
       ]
     },
@@ -11928,6 +12156,86 @@
             "4.5.3.12",
             "4.5.3.13",
             "4.5.3.14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "processing-specifications",
+      "title": "Processing specifications",
+      "objective": "For each service whose output customers rely on, the team writes down what it processes, the data definitions, and what complete, accurate and timely output means, and shares it with the people who use it.",
+      "scope": "Production services that process customer data or transactions on the customer's behalf.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-processing-integrity",
+          "edition": "2017",
+          "requirements": [
+            "PI1.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "processing-integrity-checks",
+      "title": "Processing integrity checks",
+      "objective": "Inputs are validated as they arrive, processing errors are caught and handled, outputs are checked before delivery and reach only the intended recipients, and stored data is reconciled against its source, with exceptions recorded and resolved.",
+      "scope": "Production services that process customer data or transactions on the customer's behalf.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-processing-integrity",
+          "edition": "2017",
+          "requirements": [
+            "PI1.2",
+            "PI1.3",
+            "PI1.4",
+            "PI1.5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "personal-data-disclosure-log",
+      "title": "Personal data disclosure log",
+      "objective": "Each disclosure of personal information to a third party is recorded with what was shared, with whom, when and why, so the team can answer a data subject who asks where their information went.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P6.2",
+            "P6.7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "personal-data-accuracy",
+      "title": "Personal data accuracy",
+      "objective": "Personal information is kept accurate, complete and current: it is checked when collected, reviewed on a schedule, and corrected or removed when found wrong or out of date.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-privacy",
+          "edition": "2017",
+          "requirements": [
+            "P7.1"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-5",
+            "ART-16"
           ]
         }
       ]
