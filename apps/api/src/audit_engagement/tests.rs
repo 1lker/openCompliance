@@ -1560,6 +1560,7 @@ mod handoff_package;
 mod iso27001_scoping;
 mod period;
 mod policy_evidence;
+mod populations;
 mod prowler;
 mod risks;
 mod statement_receipt_links;
