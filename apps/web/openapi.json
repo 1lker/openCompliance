@@ -108284,6 +108284,44 @@
           }
         }
       },
+      "FrameworkSetting": {
+        "type": "object",
+        "description": "One framework entry of a settings update.",
+        "required": [
+          "packId"
+        ],
+        "properties": {
+          "certificateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A currently published Trust Center document; omitted or null cites none."
+          },
+          "packId": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "FrameworkStatus": {
+        "type": "string",
+        "description": "What the organisation states about a framework on its public page.",
+        "enum": [
+          "in_progress",
+          "compliant"
+        ]
+      },
       "FrameworkTagKind": {
         "type": "string",
         "description": "The three compliance frameworks extracted from Prowler's `unmapped.compliance` tags\nas operator-confirmable suggestions.",
@@ -142970,15 +143008,65 @@
           }
         }
       },
+      "PublicCertificate": {
+        "type": "object",
+        "description": "The published document a framework's status cites, as visitors see it.",
+        "required": [
+          "id",
+          "title",
+          "access",
+          "downloadPath"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/TrustCenterDocumentAccess"
+          },
+          "downloadPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Anonymous download path; null for a document shared on request."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PublicFramework": {
         "type": "object",
         "description": "One active framework as the public page names it.",
         "required": [
-          "name"
+          "name",
+          "status",
+          "certificate"
         ],
         "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublicCertificate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -143014,9 +143102,19 @@
           "subprocessorsEnabled",
           "subprocessors",
           "frameworks",
-          "ndaRequired"
+          "ndaRequired",
+          "contactEmail",
+          "privacyUrl",
+          "links"
         ],
         "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to with security questions."
+          },
           "documents": {
             "type": "array",
             "items": {
@@ -143030,9 +143128,22 @@
             },
             "description": "Active frameworks, listed only when the workspace chose to show them."
           },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            }
+          },
           "ndaRequired": {
             "type": "boolean",
             "description": "Whether a visitor must accept confidentiality terms before opening documents shared on request."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's privacy notice."
           },
           "slug": {
             "type": "string"
@@ -164051,6 +164162,7 @@
           "requestedAt",
           "decidedAt",
           "decidedBy",
+          "autoApprovedDomain",
           "declineReason",
           "expiresAt",
           "linkIssuedAt",
@@ -164064,6 +164176,13 @@
           "lastDownloadedAt"
         ],
         "properties": {
+          "autoApprovedDomain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The work domain that approved the request on arrival; null when a member decided it."
+          },
           "decidedAt": {
             "type": [
               "string",
@@ -164362,6 +164481,60 @@
           "withdrawn"
         ]
       },
+      "TrustCenterFramework": {
+        "type": "object",
+        "description": "An active framework with what the public page says about it, as operators see it.",
+        "required": [
+          "packId",
+          "name",
+          "status",
+          "certificateId"
+        ],
+        "properties": {
+          "certificateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trust Center publication that proves the status; null when none is chosen."
+          },
+          "name": {
+            "type": "string"
+          },
+          "packId": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TrustCenterLink": {
+        "type": "object",
+        "description": "One link the organisation lists on its Trust Center, such as a status page.",
+        "required": [
+          "label",
+          "url"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Up to 160 characters, one line."
+          },
+          "url": {
+            "type": "string",
+            "description": "An `https://` address."
+          }
+        },
+        "additionalProperties": false
+      },
       "TrustCenterOverview": {
         "type": "object",
         "description": "Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview.",
@@ -164374,7 +164547,8 @@
           "withdrawnCount",
           "subprocessors",
           "frameworks",
-          "pendingRequestCount"
+          "pendingRequestCount",
+          "emailAvailable"
         ],
         "properties": {
           "access": {
@@ -164389,12 +164563,16 @@
               "$ref": "#/components/schemas/TrustCenterDocument"
             }
           },
+          "emailAvailable": {
+            "type": "boolean",
+            "description": "Whether the server can email an access link, which approving by domain needs."
+          },
           "frameworks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PublicFramework"
+              "$ref": "#/components/schemas/TrustCenterFramework"
             },
-            "description": "Active frameworks the public page lists when `settings.frameworksEnabled` is on."
+            "description": "Active frameworks the public page lists when `settings.frameworksEnabled` is on, with the\nstatus and certificate it shows for each."
           },
           "pendingRequestCount": {
             "type": "integer",
@@ -164433,6 +164611,10 @@
           "ndaText",
           "ndaVersion",
           "accessDays",
+          "contactEmail",
+          "privacyUrl",
+          "links",
+          "autoApproveDomains",
           "updatedAt",
           "updatedBy"
         ],
@@ -164442,9 +164624,30 @@
             "format": "int32",
             "description": "Days an approved access request stays open, unless the approver picks another length."
           },
+          "autoApproveDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Work domains whose access requests are approved on arrival and their link emailed. Used\nonly while the server can send email."
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to with security questions."
+          },
           "frameworksEnabled": {
             "type": "boolean",
             "description": "Whether the public page lists the workspace's active frameworks."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            },
+            "description": "The organisation's own links, in the order the page lists them."
           },
           "ndaText": {
             "type": [
@@ -164460,6 +164663,13 @@
             ],
             "format": "int32",
             "description": "Version of `ndaText`; it goes up each time the text changes."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's privacy notice."
           },
           "publicUrl": {
             "type": "string",
@@ -165846,12 +166056,49 @@
             "format": "int32",
             "description": "Days an approved request stays open by default, 1 to 365; omitted preserves the current length."
           },
+          "autoApproveDomains": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The full list of work domains approved on arrival; omitted preserves it."
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to; null or blank removes it, omitted preserves it."
+          },
+          "frameworks": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FrameworkSetting"
+            },
+            "description": "What the page says about each active framework; omitted preserves it. A framework left out\nis listed by name only."
+          },
           "frameworksEnabled": {
             "type": [
               "boolean",
               "null"
             ],
             "description": "Whether the public page lists active frameworks; omitted preserves the current choice."
+          },
+          "links": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            },
+            "description": "The full list of links, in order; omitted preserves it."
           },
           "memberId": {
             "type": "string"
@@ -165862,6 +166109,13 @@
               "null"
             ],
             "description": "Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted\npreserves them. A changed text becomes a new version."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` privacy notice; null or blank removes it, omitted preserves it."
           },
           "subprocessorsEnabled": {
             "type": "boolean"

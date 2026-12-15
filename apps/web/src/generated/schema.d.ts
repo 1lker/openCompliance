@@ -20711,6 +20711,18 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
+        /** @description One framework entry of a settings update. */
+        FrameworkSetting: {
+            /** @description A currently published Trust Center document; omitted or null cites none. */
+            certificateId?: string | null;
+            packId: string;
+            status?: components["schemas"]["FrameworkStatus"] | null;
+        };
+        /**
+         * @description What the organisation states about a framework on its public page.
+         * @enum {string}
+         */
+        FrameworkStatus: "in_progress" | "compliant";
         /**
          * @description The three compliance frameworks extracted from Prowler's `unmapped.compliance` tags
          *     as operator-confirmable suggestions.
@@ -30399,9 +30411,19 @@ export interface components {
             /** @description Trust Center heading. */
             title: string;
         };
+        /** @description The published document a framework's status cites, as visitors see it. */
+        PublicCertificate: {
+            access: components["schemas"]["TrustCenterDocumentAccess"];
+            /** @description Anonymous download path; null for a document shared on request. */
+            downloadPath: string | null;
+            id: string;
+            title: string;
+        };
         /** @description One active framework as the public page names it. */
         PublicFramework: {
+            certificate: components["schemas"]["PublicCertificate"] | null;
             name: string;
+            status: components["schemas"]["FrameworkStatus"] | null;
         };
         /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
@@ -30414,11 +30436,16 @@ export interface components {
         };
         /** @description Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors. */
         PublicTrustCenter: {
+            /** @description Address visitors write to with security questions. */
+            contactEmail: string | null;
             documents: components["schemas"]["PublicTrustCenterDocument"][];
             /** @description Active frameworks, listed only when the workspace chose to show them. */
             frameworks: components["schemas"]["PublicFramework"][];
+            links: components["schemas"]["TrustCenterLink"][];
             /** @description Whether a visitor must accept confidentiality terms before opening documents shared on request. */
             ndaRequired: boolean;
+            /** @description The organisation's privacy notice. */
+            privacyUrl: string | null;
             slug: string;
             subprocessors: components["schemas"]["PublicSubprocessor"][];
             subprocessorsEnabled: boolean;
@@ -36510,6 +36537,8 @@ export interface components {
         };
         /** @description An access request as operators see it. */
         TrustCenterAccessRequest: {
+            /** @description The work domain that approved the request on arrival; null when a member decided it. */
+            autoApprovedDomain: string | null;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -36603,13 +36632,33 @@ export interface components {
          * @enum {string}
          */
         TrustCenterDocumentStatus: "published" | "withdrawn";
+        /** @description An active framework with what the public page says about it, as operators see it. */
+        TrustCenterFramework: {
+            /** @description Trust Center publication that proves the status; null when none is chosen. */
+            certificateId: string | null;
+            name: string;
+            packId: string;
+            status: components["schemas"]["FrameworkStatus"] | null;
+        };
+        /** @description One link the organisation lists on its Trust Center, such as a status page. */
+        TrustCenterLink: {
+            /** @description Up to 160 characters, one line. */
+            label: string;
+            /** @description An `https://` address. */
+            url: string;
+        };
         /** @description Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview. */
         TrustCenterOverview: {
             access: components["schemas"]["Member"];
             documentStorageAvailable: boolean;
             documents: components["schemas"]["TrustCenterDocument"][];
-            /** @description Active frameworks the public page lists when `settings.frameworksEnabled` is on. */
-            frameworks: components["schemas"]["PublicFramework"][];
+            /** @description Whether the server can email an access link, which approving by domain needs. */
+            emailAvailable: boolean;
+            /**
+             * @description Active frameworks the public page lists when `settings.frameworksEnabled` is on, with the
+             *     status and certificate it shows for each.
+             */
+            frameworks: components["schemas"]["TrustCenterFramework"][];
             /**
              * Format: int64
              * @description Access requests waiting for a decision.
@@ -36629,8 +36678,17 @@ export interface components {
              * @description Days an approved access request stays open, unless the approver picks another length.
              */
             accessDays: number;
+            /**
+             * @description Work domains whose access requests are approved on arrival and their link emailed. Used
+             *     only while the server can send email.
+             */
+            autoApproveDomains: string[];
+            /** @description Address visitors write to with security questions. */
+            contactEmail: string | null;
             /** @description Whether the public page lists the workspace's active frameworks. */
             frameworksEnabled: boolean;
+            /** @description The organisation's own links, in the order the page lists them. */
+            links: components["schemas"]["TrustCenterLink"][];
             /** @description Confidentiality terms a visitor accepts before opening documents shared on request. */
             ndaText: string | null;
             /**
@@ -36638,6 +36696,8 @@ export interface components {
              * @description Version of `ndaText`; it goes up each time the text changes.
              */
             ndaVersion: number | null;
+            /** @description The organisation's privacy notice. */
+            privacyUrl: string | null;
             /**
              * @description The public page's address: the Trust Center site's origin when this workspace is the one
              *     `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`.
@@ -37024,14 +37084,27 @@ export interface components {
              * @description Days an approved request stays open by default, 1 to 365; omitted preserves the current length.
              */
             accessDays?: number | null;
+            /** @description The full list of work domains approved on arrival; omitted preserves it. */
+            autoApproveDomains?: string[] | null;
+            /** @description Address visitors write to; null or blank removes it, omitted preserves it. */
+            contactEmail?: string | null;
+            /**
+             * @description What the page says about each active framework; omitted preserves it. A framework left out
+             *     is listed by name only.
+             */
+            frameworks?: components["schemas"]["FrameworkSetting"][] | null;
             /** @description Whether the public page lists active frameworks; omitted preserves the current choice. */
             frameworksEnabled?: boolean | null;
+            /** @description The full list of links, in order; omitted preserves it. */
+            links?: components["schemas"]["TrustCenterLink"][] | null;
             memberId: string;
             /**
              * @description Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted
              *     preserves them. A changed text becomes a new version.
              */
             ndaText?: string | null;
+            /** @description An `https://` privacy notice; null or blank removes it, omitted preserves it. */
+            privacyUrl?: string | null;
             subprocessorsEnabled: boolean;
             /** @description Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it. */
             summary?: string | null;
