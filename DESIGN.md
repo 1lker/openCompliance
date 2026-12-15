@@ -79,7 +79,7 @@ One component, `PeekPanel` (`apps/web/src/ui/overlay/PeekPanel.tsx`), for every 
 | --- | --- |
 | Header (`DrawerHeader`) | Title (`<h2>` focus target, optional `mark`); optional subtitle (`<reference> · <kind>`); end content: `Previous` (`K`) and `Next` (`J`) ghost `IconButton`s with tooltips, optional `MoreMenu` (`headerEndContent`), and the single close control (`isBusy` blocks dismissal and stepping) |
 | Body | Stacked `PeekBlock`s (`gap={4}` with hairline dividers; optional `wholeTimes`): lifecycle mark, vertical `Facts placement="peek"` (`placement="stack"` for wide or multi-line values), description as body-size `<Text color="secondary">`, then sections or tab summaries |
-| Footer (`LayoutFooter`, end-aligned) | Rendered only when `footer` is passed: `Open full record` / `Open connection` (heavy records) and the record's one primary action; never duplicate the header's Close button. Below 640 px two actions stay side by side where they fit, otherwise the row wraps; three or more keep the primary and move the other buttons into a `MoreMenu` (`More footer actions`) |
+| Footer (`LayoutFooter`, end-aligned) | Rendered only when `footer` is passed: `Open full record` / `Open connection` (heavy records) and the record's one primary action; never duplicate the header's Close button. Below 640 px two actions stay side by side where they fit, otherwise the row wraps; three or more keep the primary and move the other buttons into a `MoreMenu` named after the record (`Other actions for <title>`, apart from the header's record menu) |
 
 No `Section` or `Card` inside a peek: the panel is the frame. Use headings and `Divider`.
 
