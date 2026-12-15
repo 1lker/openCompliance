@@ -3004,3 +3004,43 @@ test("Waiting groups only matching connector failures without loading the catalo
   await expect(region.getByRole("link", { name: "Root account MFA" })).toBeVisible();
   expect(catalogReads).toBe(0);
 });
+
+test("check rows use account names and safe fallbacks on the first queue response", async ({ page }) => {
+  const aws = { provider: "aws", targetId: "123456789012", targetName: "Northwind production" } as const;
+  const waiting = group([
+    waitingCheck("Audit logging", aws),
+    waitingCheck("Storage encryption", aws),
+    waitingCheck("Key rotation", { ...aws, targetId: "123456789013", targetName: "Northwind staging" }),
+    waitingCheck("Service accounts", { ...aws, provider: "google_cloud", targetName: "Payments" }),
+    waitingCheck("Access keys", { ...aws, targetId: "123456789014", targetName: "123456789014" }),
+    waitingCheck("Subscription owners", {
+      provider: "azure", targetId: "subscription", targetName: "11111111-1111-4111-8111-11111111abcd",
+    }),
+    waitingCheck("Example check", { ...aws, targetId: "example:aws", targetName: "210987654321" }),
+    waitingCheck("Unnamed account", { ...aws, targetId: "123456789015", targetName: "" }),
+    waitingCheck("Partial scan", aws, { kind: "insufficient_evidence" }),
+  ]);
+  await routeSession(page, operator, async () => ({ status: 200, json: queue(operator, { waiting }) }));
+  await page.goto("/my-work");
+  const region = page.getByRole("region", { name: "Waiting for you", exact: true });
+  const rows = region.getByRole("listitem");
+  await expect(rows).toHaveCount(8);
+  for (const [title, provider, label] of [
+    ["2 failed checks", "AWS", "Northwind production"],
+    ["Key rotation", "AWS", "Northwind staging"],
+    ["Service accounts", "Google Cloud", "Payments"],
+    ["Access keys", "AWS", "Account ending in 9014"],
+    ["Subscription owners", "Azure", "Account ending in abcd"],
+    ["Example check", "AWS", "Example account"],
+    ["Unnamed account", "AWS", "Account ending in 9015"],
+    ["Partial scan", "AWS", "Northwind production"],
+  ] as const) {
+    const row = rows.filter({ hasText: title });
+    await expect(row).toContainText(provider);
+    await expect(row).toContainText(label);
+  }
+  await expect(rows.filter({ hasText: "Partial scan" })).toContainText("Insufficient evidence");
+  await expect(region).not.toContainText(/\d{12}|11111111abcd/);
+  await region.getByRole("button", { name: "2 failed checks" }).click();
+  await expect(page.getByRole("dialog", { name: "2 failed checks" })).toContainText(aws.targetId);
+});
