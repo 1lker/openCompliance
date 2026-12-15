@@ -2,7 +2,7 @@ import { queryOptions, type QueryFilters } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { listAssignedPolicies, type Assignment } from "../policy-acknowledgements/transport";
+import type { Assignment } from "../policy-acknowledgements/transport";
 import type { ScopePage } from "../program-scope/transport";
 import { loadMyWork, type WorkKind, type WorkScope } from "./transport";
 
@@ -45,6 +45,7 @@ export function assignedPolicyProgressQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: [...myWorkKeys.all(access), "assigned-policy-progress"] as const,
     queryFn: async ({ signal }) => {
+      const { listAssignedPolicies } = await import("../policy-acknowledgements/transport");
       let done = 0;
       let total = 0;
       let before: string | null = null;

@@ -612,6 +612,50 @@ test("starts a participant on their progress through every assigned policy and t
   await expect(page.getByRole("listitem").filter({ hasText: "Acceptable use policy" })).toBeVisible();
 });
 
+test("keeps a participant's queue back until their progress has loaded, so no row moves", async ({ page }) => {
+  const policyPage = deferred();
+  await routeSession(page, participant, async () => ({
+    status: 200,
+    json: queue(participant, {
+      noDate: group([item({ kind: "policy_acknowledgement", id: "37", parentId: "501", title: "Acceptable use policy" })]),
+    }),
+  }));
+  await page.route("**/api/policy-acknowledgements*", async (route) => {
+    await policyPage.promise;
+    return route.fulfill({ json: { access: participant, assignments: [assignedPolicy("37", null)], nextBefore: null } });
+  });
+  await page.route("**/api/trainings/mine", (route) => route.fulfill({ json: { access: participant, trainings: [] } }));
+  await page.goto("/my-work");
+  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+  await expect(page.getByLabel("Loading work queue").first()).toBeAttached();
+  await expect(page.getByText("Acceptable use policy", { exact: true })).toHaveCount(0);
+
+  policyPage.resolve();
+  const row = page.getByRole("listitem").filter({ hasText: "Acceptable use policy" });
+  await expect(row).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Policies accepted" })).toBeVisible();
+  const top = (await row.boundingBox())?.y;
+  await page.waitForTimeout(300);
+  expect((await row.boundingBox())?.y).toBe(top);
+});
+
+test("shows the tiles whose read answered when another progress read fails", async ({ page }) => {
+  await routeSession(page, participant, async () => ({
+    status: 200,
+    json: queue(participant, {
+      noDate: group([item({ kind: "policy_acknowledgement", id: "37", parentId: "501", title: "Acceptable use policy" })]),
+    }),
+  }));
+  await page.route("**/api/policy-acknowledgements*", (route) => route.fulfill({ status: 500, json: { error: "internal" } }));
+  await page.route("**/api/trainings/mine", (route) => route.fulfill({
+    json: { access: participant, trainings: [assignedTraining("5", "due")] },
+  }));
+  await page.goto("/my-work");
+  await expect(page.getByRole("progressbar", { name: "Training complete" })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Policies accepted" })).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: "Acceptable use policy" })).toBeVisible();
+});
+
 test("shows no progress to a participant with nothing assigned", async ({ page }) => {
   await routeSession(page, participant, async () => ({ status: 200, json: queue(participant) }));
   await page.route("**/api/trainings/mine", (route) => route.fulfill({ json: { access: participant, trainings: [] } }));
@@ -627,6 +671,10 @@ test("does not read a participant's progress for an operator", async ({ page }) 
   await page.route("**/api/trainings/mine", (route) => {
     read = true;
     return route.fulfill({ json: { access: operator, trainings: [] } });
+  });
+  await page.route("**/api/policy-acknowledgements*", (route) => {
+    read = true;
+    return route.fulfill({ json: { access: operator, assignments: [], nextBefore: null } });
   });
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
