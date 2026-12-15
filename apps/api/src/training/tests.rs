@@ -764,3 +764,153 @@ async fn a_workspace_keeps_at_most_the_active_trainings_its_list_shows() {
         usize::try_from(MAX_ACTIVE_TRAININGS).unwrap()
     );
 }
+
+const CHART: &str = "/api/program/people/org-chart";
+
+impl Fixture {
+    async fn manager(&self, person: &str, manager: Option<&str>) -> (StatusCode, Value) {
+        send(
+            &self.app,
+            Method::PUT,
+            &format!("/api/program/people/{person}/manager"),
+            &self.priya,
+            Some(json!({
+                "workspaceId": self.workspace, "memberId": "priya", "managerId": manager,
+            })),
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn org_chart_syncs_before_paging_and_preserves_register_links() {
+    let f = fixture().await;
+    assert_eq!(f.get(CHART, &f.rita).await.0, StatusCode::FORBIDDEN);
+    let (status, first) = f.get(CHART, &f.priya).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let sam = f.person_id("sam").await;
+    let lee = f.person_id("lee").await;
+    sqlx::query(
+        "INSERT INTO policy_directory_people (workspace_id, display_name)
+         SELECT $1, 'Ada' FROM generate_series(1, 50)",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.manager(&sam, Some(&lee)).await.0, StatusCode::NO_CONTENT);
+    let (_, page) = f.get(CHART, &f.priya).await;
+    assert_eq!(page["people"].as_array().unwrap().len(), 50);
+    assert_eq!(page["hasMore"], true);
+    let (_, last) = f.get(&format!("{CHART}?page=2"), &f.priya).await;
+    assert_eq!(last["hasMore"], false);
+    assert!(!last["people"].as_array().unwrap().is_empty());
+    let (_, found) = f.get(&format!("{CHART}?q=lee"), &f.priya).await;
+    let report = &found["people"][0];
+    assert_eq!(report["id"], sam);
+    assert_eq!(report["managerId"], lee);
+    assert_eq!(report["page"], 2);
+    let (_, register) = f.get("/api/program/people?page=2", &f.priya).await;
+    assert!(
+        register["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| { p["id"] == report["id"] && p["manager"]["id"] == report["managerId"] })
+    );
+    assert_eq!(
+        f.get(&format!("{CHART}?page=0"), &f.priya).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(f.manager(&sam, None).await.0, StatusCode::NO_CONTENT);
+    let (_, cleared) = f.get(&format!("{CHART}?q=sam"), &f.priya).await;
+    assert_eq!(cleared["people"][0]["managerId"], Value::Null);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn org_chart_enforces_workspace_and_manager_chain_through_departure_and_deletion() {
+    let f = fixture().await;
+    let other = fixture().await;
+    f.get(CHART, &f.priya).await;
+    other.get(CHART, &other.priya).await;
+    let sam = f.person_id("sam").await;
+    let lee = f.person_id("lee").await;
+    let priya = f.person_id("priya").await;
+    let foreign = other.person_id("sam").await;
+    let missing = f.manager("9223372036854775807", None).await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(f.manager(&foreign, None).await, missing);
+    assert_eq!(f.manager(&sam, Some(&foreign)).await, missing);
+    let (_, page) = f.get(CHART, &f.priya).await;
+    assert!(
+        page["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["id"] != foreign)
+    );
+    for (id, code) in [(&sam, "23514"), (&foreign, "23503")] {
+        let error = sqlx::query(
+            "UPDATE policy_directory_people SET manager_id = $3::text::bigint
+             WHERE workspace_id = $1 AND id = $2::text::bigint",
+        )
+        .bind(&f.workspace)
+        .bind(&sam)
+        .bind(id)
+        .execute(&f.pool)
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error.as_database_error().unwrap().code().as_deref(),
+            Some(code)
+        );
+    }
+    assert_eq!(f.manager(&sam, Some(&sam)).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(f.manager(&sam, Some(&lee)).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        f.manager(&lee, Some(&priya)).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        f.manager(&priya, Some(&sam)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    sqlx::query(
+        "UPDATE policy_directory_people SET active = false, left_on = CURRENT_DATE, left_at = now()
+         WHERE workspace_id = $1 AND member_id = 'lee'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.manager(&sam, Some(&lee)).await, missing);
+    let (_, chart) = f.get(&format!("{CHART}?q=sam"), &f.priya).await;
+    assert_eq!(chart["people"][0]["id"], sam);
+    assert_eq!(chart["people"][0]["managerId"], Value::Null);
+    sqlx::query(
+        "DELETE FROM policy_directory_people WHERE workspace_id = $1 AND member_id = 'lee'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let manager: Option<i64> = sqlx::query_scalar(
+        "SELECT manager_id FROM policy_directory_people WHERE workspace_id = $1 AND member_id = 'sam'",
+    ).bind(&f.workspace).fetch_one(&f.pool).await.unwrap();
+    assert_eq!(manager, None);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn org_chart_concurrent_reversals_cannot_both_commit() {
+    let f = fixture().await;
+    f.get(CHART, &f.priya).await;
+    let sam = f.person_id("sam").await;
+    let lee = f.person_id("lee").await;
+    let (a, b) = tokio::join!(f.manager(&sam, Some(&lee)), f.manager(&lee, Some(&sam)));
+    let mut statuses = [a.0, b.0];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::NO_CONTENT, StatusCode::BAD_REQUEST]);
+}
