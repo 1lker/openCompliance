@@ -384,6 +384,44 @@ test("a reviewer already on the team is a disabled option that neither a press n
   await expect(invite.getByRole("button", { name: /^Reviewer\b/ })).toHaveCount(0);
 });
 
+test("with every reviewer already on the team, Existing reviewer is a disabled choice and the drawer opens on New person", async ({ page }) => {
+  await mockOperatorWorld(page, northwindWorld());
+  await page.route("**/api/members*", (route) => route.fulfill({
+    json: {
+      access: operator, signInMethod: "accessCode", nextAfter: null,
+      members: [memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example")],
+    },
+  }));
+  await page.goto("/?view=engagements&engagement=eng-1&section=team");
+  await page.locator("#engagement-detail").getByRole("button", { name: "Invite reviewer" }).click();
+  const invite = page.getByRole("dialog", { name: "Invite reviewer" });
+  const existing = invite.getByRole("radio", { name: /Existing reviewer/ });
+  await expect(existing).toBeDisabled();
+  await expect(invite).toContainText("Every reviewer in this workspace is already on the audit team.");
+  await expect(invite.getByRole("radio", { name: "New person" })).toBeChecked();
+  await expect(invite.getByLabel("Name")).toBeVisible();
+  // An arrow key cannot land on the disabled choice and leave a dead drawer behind.
+  await invite.getByRole("radio", { name: "New person" }).press("ArrowUp");
+  await expect(invite.getByRole("radio", { name: "New person" })).toBeChecked();
+  await expect(invite.getByRole("combobox", { name: /^Reviewer/ })).toHaveCount(0);
+});
+
+test("the create form groups the audit team's access and refuses an access end in the past before submit", async ({ page }) => {
+  await mockOperatorWorld(page, northwindWorld());
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  const access = drawer.getByRole("region", { name: "Audit team access" });
+  await expect(access.getByLabel("Access starts")).toBeVisible();
+  await expect(access.getByRole("combobox", { name: /Lead reviewer/ })).toBeVisible();
+  await expect(access.getByRole("group", { name: /Restrict export/ })).toContainText("For the chosen record types");
+
+  await drawer.getByLabel("Access starts").fill("2020-01-01");
+  await drawer.getByLabel("Access ends").fill("2020-01-31");
+  await expect(drawer.getByText("Access cannot end before today (UTC).")).toBeVisible();
+  await expect(drawer).toContainText("the audit team's access dates");
+});
+
 test("with single sign-on a new reviewer is invited by name alone, and the invitation link can be emailed", async ({ page }) => {
   const world = northwindWorld();
   await mockOperatorWorld(page, world);
