@@ -20,7 +20,9 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    control_register::{evidence_items, evidence_schedule::EvidenceSchedule, invalid, not_found},
+    control_register::{
+        evidence_items, evidence_schedule::EvidenceSchedule, invalid, not_found, responsibilities,
+    },
     errors,
     framework_packs::{Origin, WriteBinding, catalogue},
 };
@@ -41,6 +43,9 @@ pub(crate) enum EntryStatus {
 pub(crate) struct OfferedEntry {
     #[serde(flatten)]
     entry: library::LibraryEntry,
+    /// The program responsibility the entry carries; its holder owns a control adopted from it.
+    #[schema(required = true)]
+    responsibility: Option<responsibilities::ResponsibilityKey>,
     /// How a control adopted from this entry is evidenced.
     evidence: EvidenceSchedule,
     status: EntryStatus,
@@ -152,6 +157,7 @@ pub async fn list(
                 None => (EntryStatus::Available, None),
             };
             OfferedEntry {
+                responsibility: responsibilities::of_entry(&entry.id),
                 evidence: entry.evidence(),
                 entry: entry.clone(),
                 status,
@@ -456,13 +462,24 @@ pub async fn adopt(
     .await
     .map_err(errors::database_input)?;
     let today = today(&mut tx).await?;
+    // A control whose entry carries a responsibility with a holder who may own controls goes to
+    // that holder; every other control goes to the owner the adoption names.
+    let holders = responsibilities::holders(&mut tx, &member.workspace_id).await?;
     for (position, entry) in decided_here.iter().enumerate() {
         let control_id = if selected.contains(entry.id.as_str()) {
+            let owner = responsibilities::default_control_owner(
+                &mut tx,
+                &member.workspace_id,
+                &holders,
+                &entry.id,
+                &input.owner_member_id,
+            )
+            .await?;
             let definition = definition(
                 &entry.title,
                 &entry.objective,
                 &entry.scope,
-                &input.owner_member_id,
+                owner,
                 today,
                 entry.review_interval,
                 entry.evidence(),

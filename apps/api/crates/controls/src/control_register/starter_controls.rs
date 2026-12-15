@@ -27,6 +27,7 @@ pub mod updates;
 pub fn configure() -> std::io::Result<Option<import::ImportBodyLimit>> {
     library::require_valid()?;
     super::starter_risks::require_valid()?;
+    super::responsibilities::require_valid()?;
     super::evidence_items::shipped::require_valid()?;
     import::configure()
 }
