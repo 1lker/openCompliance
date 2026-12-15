@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,17 +10,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import {
-  Facts,
-  InlineFacts,
-  ListRow,
-  MachineText,
-  PageFailure,
-  RecordPages,
-  Region,
-  Rows,
-  TightStack,
-} from "../ui/layout";
+import { Facts, InlineFacts, ListRow, MachineText, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -124,9 +113,9 @@ export default function ControlManualEvidence({
               </MetadataListItem>
               <MetadataListItem label="Control revision">Revision {item.controlRevision}</MetadataListItem>
               <MetadataListItem label="Document reference">
-                <Code size="inherit">
+                <MachineText>
                   <BreakAtSeparators value={item.documentReference} />
-                </Code>
+                </MachineText>
               </MetadataListItem>
               {item.documentDigest && (
                 <MetadataListItem label="SHA-256">
