@@ -8092,6 +8092,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/people/org-chart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peopleOrgChart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/people/{id}/manager": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setDirectoryManager"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies": {
         parameters: {
             query?: never;
@@ -18248,6 +18280,11 @@ export interface components {
             tags?: string[];
             urn: string;
         };
+        DirectoryManager: {
+            displayName: string;
+            email: string | null;
+            id: string;
+        };
         DispositionRevision: {
             disposition: components["schemas"]["RecordedDisposition"];
             evidenceRevisionDigest: string;
@@ -27696,6 +27733,25 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        OrgChart: {
+            access: components["schemas"]["Member"];
+            hasMore: boolean;
+            people: components["schemas"]["OrgChartPerson"][];
+        };
+        OrgChartPerson: {
+            department: string | null;
+            displayName: string;
+            email: string | null;
+            id: string;
+            managerEmail: string | null;
+            managerId: string | null;
+            managerName: string | null;
+            /**
+             * Format: int64
+             * @description Page containing this person's peek in the unfiltered active register.
+             */
+            page: number;
+        };
         /** @enum {string} */
         Origin: "shipped" | "custom";
         /**
@@ -31395,6 +31451,7 @@ export interface components {
             joinedOn: string;
             /** Format: date */
             leftOn: string | null;
+            manager?: components["schemas"]["DirectoryManager"];
             memberRole: components["schemas"]["Role"] | null;
             policies: components["schemas"]["PersonTaskCounts"];
             screening: components["schemas"]["ScreeningState"];
@@ -34298,6 +34355,12 @@ export interface components {
              * @description Months between reviews; null removes the interval.
              */
             intervalMonths: number | null;
+            memberId: string;
+            workspaceId: string;
+        };
+        SetDirectoryManager: {
+            /** @description Explicit null removes the current assignment. Omission is invalid. */
+            managerId: string | null;
             memberId: string;
             workspaceId: string;
         };
@@ -80127,6 +80190,137 @@ export interface operations {
                 };
             };
             /** @description People could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    peopleOrgChart: {
+        parameters: {
+            query?: {
+                /** @description Search a person, department or manager. */
+                q?: string;
+                /** @description 1-based page of up to 50 direct reports. */
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active directory people and their active managers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgChart"];
+                };
+            };
+            /** @description Invalid search or page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description People could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setDirectoryManager: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Directory person */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetDirectoryManager"];
+            };
+        };
+        responses: {
+            /** @description Manager updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input or reporting cycle */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Active person or manager unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Manager could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
