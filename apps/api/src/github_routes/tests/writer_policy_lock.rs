@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn writers() -> [Writer; 177] {
     [
         Writer {
             name: "record a remediation fix",
@@ -835,6 +835,32 @@ fn writers() -> [Writer; 174] {
             path: "/api/custom-rules/backups.restore-tested/retire",
             body: |_, _| json!({"requestId": "rule-retire-1"}),
             event: Some("custom_rule_retired"),
+        },
+        Writer {
+            name: "record an asset",
+            method: Method::POST,
+            path: "/api/assets",
+            body: |_, _| {
+                json!({
+                    "requestId": "asset-lock-1", "name": "Policy lock system",
+                    "reviewDueOn": "2027-01-10",
+                })
+            },
+            event: Some("asset_recorded"),
+        },
+        Writer {
+            name: "update an asset",
+            method: Method::PUT,
+            path: "/api/assets/1",
+            body: |_, _| json!({"classification": ["production"]}),
+            event: Some("asset_updated"),
+        },
+        Writer {
+            name: "retire an asset",
+            method: Method::POST,
+            path: "/api/assets/1/retire",
+            body: |_, _| json!({}),
+            event: Some("asset_retired"),
         },
         Writer {
             name: "create a vulnerability",
