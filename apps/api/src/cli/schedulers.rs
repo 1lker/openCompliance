@@ -406,6 +406,9 @@ pub(super) async fn start_and_layer(
         ))
     });
 
+    if let Some(mailer) = notifications::mailer::mailer(&notifier_config) {
+        router = router.layer(Extension(mailer));
+    }
     let public_signals =
         open_compliance_email_domain::public_signals::system_signal_reader(Arc::clone(&dns));
     router = router
