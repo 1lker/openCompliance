@@ -6,11 +6,13 @@ import { ApiError } from "../shared/apiError";
 import {
   isNonEmptyString,
   isNullableString,
+  isNullableTimestamp,
   isOneOf,
   isRecord,
   isStringArray,
   isTimestamp,
 } from "../shared/decoders";
+import { DOMAIN_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { vendorKeys } from "./queries";
 import { decodeSignalSummary } from "./transport";
@@ -25,10 +27,6 @@ const OUTCOMES = ["passed", "failed", "insufficient_evidence"] as const;
 
 /** The most domains one vendor may list, as the server allows. */
 export const MAX_SIGNAL_DOMAINS = 5;
-
-function isNullableTimestamp(value: unknown): value is string | null {
-  return value === null || isTimestamp(value);
-}
 
 function decodeSignals(value: unknown): DomainSignals {
   if (
@@ -203,7 +201,7 @@ export function domainFromInput(raw: string): string | undefined {
   value = value.split(/[/?#]/)[0] ?? "";
   value = value.replace(/\.$/, "");
   const labels = value.split(".");
-  if (value.length > 253 || labels.length < 2) return undefined;
+  if (value.length > DOMAIN_MAX || labels.length < 2) return undefined;
   if (!labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return undefined;
   if (/^[0-9]+$/.test(labels.at(-1) ?? "")) return undefined;
   return value;

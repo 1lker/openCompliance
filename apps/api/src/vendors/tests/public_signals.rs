@@ -255,18 +255,3 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
     assert_eq!(refused["error"], "vendor_ended");
     assert_eq!(s.reader.reads.load(Ordering::SeqCst), 0);
 }
-
-/// TEMPORARY: reads the example vendors' domains for the bundled snapshot. Removed before merge.
-#[tokio::test]
-#[ignore = "reads the public internet"]
-async fn live_signals_snapshot() {
-    let reader = open_compliance_email_domain::public_signals::system_signal_reader(
-        open_compliance_email_domain::email_domain::system_resolver(),
-    );
-    let mut out = serde_json::Map::new();
-    for domain in ["github.com", "oracle.com", "vercel.com", "linear.app"] {
-        let signals = reader.read(domain).await;
-        out.insert(domain.to_owned(), serde_json::to_value(&signals).unwrap());
-    }
-    println!("SNAPSHOT-BEGIN\n{}\nSNAPSHOT-END", serde_json::to_string_pretty(&out).unwrap());
-}

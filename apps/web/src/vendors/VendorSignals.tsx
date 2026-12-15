@@ -254,16 +254,25 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
 }
 
 function SignalFacts({ signals }: { signals: DomainSignals }) {
+  // Passed tests are named on one line; a test that failed or could not be read keeps its own
+  // line with the Email domains wording, which says what is wrong.
+  const passedChecks = signals.email.checks.filter((check) => check.outcome === "passed");
+  const otherChecks = signals.email.checks.filter((check) => check.outcome !== "passed");
   const items: FactItem[] = [
     {
       label: "Email protection",
       value: (
         <TightStack>
           <LifecycleText kind="public_signal" state={signals.email.state} />
-          {signals.email.checks.map((check) => (
-            <Text key={check.title} type="supporting" color="secondary">
-              <CheckResultBadge result={check.outcome as CheckResult} size="supporting" /> {check.title}: {check.summary}
-            </Text>
+          {passedChecks.length > 0 && (
+            <Text type="supporting" color="secondary">Passed: {passedChecks.map((check) => check.title).join(", ")}</Text>
+          )}
+          {otherChecks.map((check) => (
+            <ItemLines
+              key={check.title}
+              lead={<CheckResultBadge result={check.outcome as CheckResult} size="supporting" />}
+              supporting={`${check.title}: ${check.summary}`}
+            />
           ))}
         </TightStack>
       ),

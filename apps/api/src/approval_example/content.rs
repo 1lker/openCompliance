@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tower::ServiceExt;
 
-use super::{WORKSPACE, connectors, program, program_content as text, roster, samples};
+use super::{
+    WORKSPACE, connectors, program, program_content as text, public_signals, roster, samples,
+};
 use crate::{AppState, access, limits};
 
 /// The bundled approval snapshots were merged in December 2026.
@@ -40,6 +42,7 @@ pub(super) struct Pending {
     pub(super) document: bool,
     pub(super) connectors: bool,
     pub(super) samples: bool,
+    pub(super) signals: bool,
 }
 
 impl Pending {
@@ -51,11 +54,17 @@ impl Pending {
                 && !program::document_seeded(&state.pool).await?,
             connectors: !connectors::seeded(&state.pool).await?,
             samples: !samples::seeded(&state.pool).await?,
+            signals: !public_signals::seeded(&state.pool).await?,
         })
     }
 
     fn is_empty(self) -> bool {
-        !(self.roles || self.program || self.document || self.connectors || self.samples)
+        !(self.roles
+            || self.program
+            || self.document
+            || self.connectors
+            || self.samples
+            || self.signals)
     }
 }
 
@@ -92,6 +101,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the connector results, so the pull request population reads the schedule's run.
         if pending.samples {
             samples::seed(&app, &state.pool, &operator, &reviewer).await?;
+        }
+        // After the program, which creates the vendors the domains belong to.
+        if pending.signals {
+            public_signals::seed(&state.pool).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }
