@@ -3359,7 +3359,10 @@ test("an earlier custom edition can be consulted without mapping actions", async
   await page.route("**/api/framework-packs/custom/*/*/requirements", (route) =>
     route.fulfill({ json: { access: operator, pack: previous, superseded: true, counts: { mapped: 0, noControl: 1 },
       requirements: [requirement("A.1", "Read the daily log", null, "no_control")], unmappedCitations: [] } }));
-  await page.goto("/frameworks?pack=custom%2Fnorthwind-vendor-security%2F2026&section=requirements");
+  await page.goto("/frameworks");
+  const active = page.getByRole("region", { name: "Active", exact: true });
+  await expect(active.getByRole("link", { name: "Map controls" })).toHaveCount(0);
+  await active.getByRole("link", { name: "Review requirements" }).click();
   await expect(page.getByRole("treeitem", { name: /Read the daily log/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Map control" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add starter controls" })).toHaveCount(0);

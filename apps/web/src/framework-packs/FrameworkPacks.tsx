@@ -87,7 +87,7 @@ function nextStep(pack: PackSummary) {
   if (pack.readiness?.notMet) {
     return <Link href={packHref(pack, undefined, "requirements")}>Review gaps</Link>;
   }
-  if (pack.mappedRequirementCount < pack.requirementCount) {
+  if (!pack.superseded && pack.mappedRequirementCount < pack.requirementCount) {
     return <Link href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })}>Map controls</Link>;
   }
   return <Link href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })}>Review requirements</Link>;
