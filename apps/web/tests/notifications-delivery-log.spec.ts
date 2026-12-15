@@ -499,7 +499,8 @@ test("the delivery log shows every column whole at laptop and tablet widths, the
   await expect(log.getByRole("row")).toHaveCount(populatedDeliveries.length + 1);
 
   // Nothing the log draws reaches past the edge of the box that shows it: a column the box cuts off is lost,
-  // because the box clips instead of scrolling.
+  // because the box clips instead of scrolling. A column name kept only for screen readers (a stacked list's header)
+  // is clipped to one pixel and draws nothing, so it is not counted.
   const cut = await log.evaluate((table) => {
     let box: Element = table;
     while (box.parentElement && getComputedStyle(box.parentElement).overflowX === "visible") box = box.parentElement;
@@ -507,6 +508,7 @@ test("the delivery log shows every column whole at laptop and tablet widths, the
     return [...table.querySelectorAll("th, td, th *, td *")]
       .filter((element) => element.childElementCount === 0 && element.textContent?.trim())
       .map((element) => ({ text: element.textContent!.trim(), box: element.getBoundingClientRect() }))
+      .filter(({ box: drawn }) => drawn.width > 1 || drawn.height > 1)
       .filter(({ box: drawn }) => drawn.right > shown.right + 1 || drawn.left < shown.left - 1)
       .map(({ text, box: drawn }) => `${text} at ${Math.round(drawn.left)}–${Math.round(drawn.right)} px, shown ${Math.round(shown.left)}–${Math.round(shown.right)} px`);
   });

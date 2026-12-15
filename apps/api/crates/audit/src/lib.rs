@@ -6,6 +6,7 @@ pub mod access_reviews;
 pub mod audit_engagement;
 pub mod data_subject_requests;
 pub mod evidence_retention;
+pub mod gdpr_profile;
 pub mod governance;
 pub mod handoff_package;
 pub mod incidents;

@@ -18,6 +18,7 @@ import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./trans
 import type { SetupCheckState } from "./useSetupCheck";
 import { workspaceHref } from "../routes/paths";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const probeLabels: Record<ProbeId, string> = {
   oidc_discovery: "Identity provider",
@@ -531,11 +532,7 @@ export default function SetupCheck({
     return (
       <Page type="settings" actions={null} notice={coordinated ? <WorkspaceReadsBanner /> : undefined}>
         {leading}
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Setup check unavailable"
-        />
+        <PageUnavailable />
         {children}
       </Page>
     );

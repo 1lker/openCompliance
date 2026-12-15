@@ -45,6 +45,7 @@ import type {
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const AZURE_MARK = { kind: "connector", id: "azure" } as const;
 
@@ -275,12 +276,7 @@ export default function AzureConnection({ access }: {
   if (viewState.kind === "unavailable") {
     return (
       <Page type="connection" mark={AZURE_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The Azure connection is not available"
-          description="Only an operator of this workspace can see the Azure connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

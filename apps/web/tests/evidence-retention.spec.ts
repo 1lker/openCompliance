@@ -4151,7 +4151,7 @@ test("compliance manager without workspace administration only sees readable ret
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(configDrawer).toHaveCount(0);
   await expect(rulesList).toBeVisible();
-  await expect(page.getByRole("heading", { name: /View unavailable|Evidence retention unavailable/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /View unavailable/ })).toHaveCount(0);
 
   // 3. Deletion preview: Run retention now is omitted on All classes, Activity log, and People records,
   // and offered only on a readable class.
@@ -4190,7 +4190,7 @@ test("compliance manager without workspace administration only sees readable ret
   await page.getByRole("alertdialog", { name: "Discard changes?" }).getByRole("button", { name: "Discard changes", exact: true }).click();
   await expect(runDialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Eligible for deletion", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /View unavailable|Evidence retention unavailable/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /View unavailable/ })).toHaveCount(0);
 
   // 5. Administrator + ComplianceManager regains all 4 Configure triggers and all-class Run retention now.
   activeAccess = fullOperator;

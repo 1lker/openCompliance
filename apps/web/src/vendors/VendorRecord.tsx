@@ -63,9 +63,9 @@ import {
 } from "./transport";
 import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
-import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
+import { CertificateText, NO_DOCUMENT, ReviewDue, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -98,16 +98,17 @@ export function primaryTask(
   return null;
 }
 
-export const primaryLabels: Partial<Record<VendorTask, string>> = {
+/** Button labels of the tasks that have one; a typed constant, so a label read by its key is never empty. */
+export const primaryLabels = {
   tier: "Answer tier questions",
   approve: "Approve",
   use: "Mark in use",
   review: "Record review",
-};
+} as const satisfies Partial<Record<VendorTask, string>>;
 
 /** The label of a task's button: the first review is started, a later one is recorded. */
 export function primaryLabel(task: VendorTask, vendor: Vendor): string {
-  return task === "review" && awaitsFirstReview(vendor) ? "Start review" : primaryLabels[task] ?? "";
+  return task === "review" && awaitsFirstReview(vendor) ? "Start review" : (primaryLabels as Partial<Record<VendorTask, string>>)[task] ?? "";
 }
 
 /**
@@ -125,13 +126,13 @@ export function vendorMenuItems(
   const recordsReview = vendor.tier && (primary !== "review" || startsAtQuestionnaire);
   return [
     { label: "Edit details", onClick: () => run("edit") },
-    ...(primary !== "tier" ? [{ label: primaryLabels.tier ?? "", onClick: () => run("tier") }] : []),
+    ...(primary !== "tier" ? [{ label: primaryLabels.tier, onClick: () => run("tier") }] : []),
     ...(recordsReview ? [{ label: "Record review", onClick: () => run("review") }] : []),
     ...(vendor.tier && vendor.status === "proposed" && canApprove && primary !== "approve"
-      ? [{ label: primaryLabels.approve ?? "", onClick: () => run("approve") }]
+      ? [{ label: primaryLabels.approve, onClick: () => run("approve") }]
       : []),
     ...(vendor.tier && vendor.status === "approved" && primary !== "use"
-      ? [{ label: primaryLabels.use ?? "", onClick: () => run("use") }]
+      ? [{ label: primaryLabels.use, onClick: () => run("use") }]
       : []),
     { type: "divider" as const },
     { label: "Offboard", variant: "destructive" as const, onClick: () => run("offboard") },
@@ -184,13 +185,8 @@ export function VendorRecord({
   );
   if (state.status === "missing") {
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          {resolvedCrumbs}
-          <EmptyState headingLevel={1} title="Vendor not found"
-            description="It may not exist, or it may not be shared with you."
-            actions={<ActionLink href={backHref} label="Back to vendors" />} />
-        </ContentStack>
+      <Page type="record" title="Vendor" breadcrumbs={resolvedCrumbs} overlays={overlays}>
+        <RecordNotFound title="Vendor not found" back={{ href: backHref, label: "Back to vendors" }} />
       </Page>
     );
   }
@@ -359,7 +355,7 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, onRecor
     const action = !canManage || ended
       ? undefined
       : !detail.vendor.tier
-        ? (primary === "tier" ? undefined : <Button label={primaryLabels.tier ?? ""} variant="secondary" onClick={onRecord} />)
+        ? (primary === "tier" ? undefined : <Button label={primaryLabels.tier} variant="secondary" onClick={onRecord} />)
         : primary === "review" && !startsAtQuestionnaire
           ? undefined
           : <Button label="Record review" variant="secondary" onClick={onRecord} />;
@@ -426,7 +422,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
             <Text dir="auto">{certificate.name}, expires <DateText value={certificate.expiresOn} /></Text>
             {certificate.document
               ? examinedDocument(certificate.document)
-              : <Text type="supporting" color="secondary">No document</Text>}
+              : <Text type="supporting" color="secondary">{NO_DOCUMENT}</Text>}
           </TightStack>
         ),
       }]

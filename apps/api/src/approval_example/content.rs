@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tower::ServiceExt;
 
-use super::{WORKSPACE, connectors, program, program_content as text, roster, samples};
+use super::{WORKSPACE, connectors, privacy, program, program_content as text, roster, samples};
 use crate::{AppState, access, limits};
 
 /// The bundled approval snapshots were merged in December 2026.
@@ -40,6 +40,7 @@ pub(super) struct Pending {
     pub(super) document: bool,
     pub(super) connectors: bool,
     pub(super) samples: bool,
+    pub(super) privacy: bool,
 }
 
 impl Pending {
@@ -51,11 +52,17 @@ impl Pending {
                 && !program::document_seeded(&state.pool).await?,
             connectors: !connectors::seeded(&state.pool).await?,
             samples: !samples::seeded(&state.pool).await?,
+            privacy: !privacy::seeded(&state.pool).await?,
         })
     }
 
     fn is_empty(self) -> bool {
-        !(self.roles || self.program || self.document || self.connectors || self.samples)
+        !(self.roles
+            || self.program
+            || self.document
+            || self.connectors
+            || self.samples
+            || self.privacy)
     }
 }
 
@@ -93,6 +100,9 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         if pending.samples {
             samples::seed(&app, &state.pool, &operator, &reviewer).await?;
         }
+        if pending.privacy {
+            privacy::seed(&app, &operator).await?;
+        }
         Ok::<(), Box<dyn Error>>(())
     }
     .await;
@@ -101,6 +111,27 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         close(&mut connection, &state.access, &actor.cookie).await?;
     }
     result
+}
+
+/// Reads the public example's heavy reads once as the operator, whom a visitor enters as by
+/// default, so the first visitor finds them kept (`read_only_cache`) instead of waiting for them.
+/// `app` is the server's router, with every layer it serves with.
+pub(crate) async fn warm(state: &AppState, app: &Router) -> Result<(), Box<dyn Error>> {
+    let operator = open(state, roster::OPERATOR).await?;
+    // Only the failure's text is held across the session's close, so the reads can run as a task.
+    let mut failure = None;
+    for path in open_compliance_core::read_only_cache::CACHED_PATHS {
+        if let Err(error) = request(app, &operator, Method::GET, path, None).await {
+            failure = Some(format!("{path}: {error}"));
+            break;
+        }
+    }
+    let mut connection = state.pool.acquire().await?;
+    close(&mut connection, &state.access, &operator.cookie).await?;
+    match failure {
+        Some(failure) => Err(io::Error::other(failure).into()),
+        None => Ok(()),
+    }
 }
 
 async fn seeded(state: &AppState) -> Result<bool, sqlx::Error> {

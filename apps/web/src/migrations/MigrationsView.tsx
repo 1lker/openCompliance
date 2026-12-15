@@ -37,6 +37,7 @@ import MigrationReportView from "./MigrationReportView";
 import { migrationHref, migrationsSearch, parseMigrationsRoute } from "./route";
 import type { MigrationImportSummary } from "./transport";
 import { useMigrationList } from "./useMigrations";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 function ImportHistoryTable({
   imports,
@@ -225,13 +226,7 @@ export default function MigrationsView({
   if (list.status === "unavailable") {
     return (
       <Page type="settings" title="Import" description={MIGRATIONS_DESCRIPTION}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Import unavailable"
-          description="Could not confirm program management access for this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

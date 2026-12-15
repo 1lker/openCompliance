@@ -420,7 +420,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   // The register behind withdraws when its list is refused on a return to the tab; the drawer stays.
   listRefusal = 403;
   await returnToTab();
-  await expect(page.getByText("Changes unavailable", { exact: true })).toBeAttached();
+  await expect(page.getByText("View unavailable", { exact: true })).toBeAttached();
   await expect(drawer403.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Emergency firewall rule update");
 
   // A role change the background check finds waits for the drawer to close.
@@ -488,7 +488,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await expect(drawerDismiss401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Staging DNS adjustment");
   await expect(formAlert(drawerDismiss401)).toBeVisible();
   await returnToTab();
-  await expect(page.getByText("Changes unavailable", { exact: true })).toBeAttached();
+  await expect(page.getByText("View unavailable", { exact: true })).toBeAttached();
   await expect(drawerDismiss401.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Staging DNS adjustment");
 
   await drawerDismiss401.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -505,7 +505,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   sessionStatus = 401;
   await expect(formAlert(drawerBack)).toBeVisible();
   await returnToTab();
-  await expect(page.getByText("Changes unavailable", { exact: true })).toBeAttached();
+  await expect(page.getByText("View unavailable", { exact: true })).toBeAttached();
   sessionStatus = 200;
   await checkSessionInBackground();
   const viewport = page.viewportSize()!;
@@ -516,7 +516,7 @@ test("a 403 or 401 on save keeps the form drawer open with typed input until ret
   await drawerBack.getByRole("button", { name: "Save change", exact: true }).click();
   await expect(drawerBack).toBeHidden();
   // The saved change reads again by itself: the register leaves its refusal without a click on "Recheck access".
-  await expect(page.getByText("Changes unavailable", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("View unavailable", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Certificate rotation" })).toBeVisible();
 
   // 6. A role change the background check finds waits for a drawer that only holds typed text.

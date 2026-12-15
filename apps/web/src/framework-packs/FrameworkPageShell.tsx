@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,6 +39,7 @@ import { parseMissingPart } from "./Readiness";
 import { REQUIREMENT_FACETS } from "./requirementDetails";
 import { packKey, parsePackKey, setActivation, type PackKey, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export type IsoFrameworkSection = Iso27001Section | "requirements";
 
@@ -314,12 +314,7 @@ export default function FrameworkPageShell({
             </Breadcrumbs>
           )}
         >
-          <EmptyState
-            title="Frameworks unavailable"
-            headingLevel={2}
-            description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-            actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-          />
+          <PageUnavailable />
         </Page>
       </PageHostProvider>
     );

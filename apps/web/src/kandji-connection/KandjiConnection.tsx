@@ -53,6 +53,7 @@ import {
   type KandjiRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const KANDJI_MARK = { kind: "connector", id: "kandji" } as const;
 
@@ -504,13 +505,7 @@ export default function KandjiConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={KANDJI_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          headingLevel={2}
-          title="The Kandji (Iru) connection is not available"
-          description="Only an operator of this workspace can see the Kandji (Iru) connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }
