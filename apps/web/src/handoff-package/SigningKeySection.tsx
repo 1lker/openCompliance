@@ -8,7 +8,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
-import { ContentStack, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
@@ -64,7 +64,8 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
     focusHeadingAfterClose.current = false;
     document.getElementById(HEADING_ID)?.focus();
   }, [confirming]);
-  const coordinated = useWorkspaceRead("signingKeys", {
+  // A failed read is the Workspace page's one banner; the region says only that its list is not available.
+  useWorkspaceRead("signingKeys", {
     failed: Boolean(failure) && !unavailable,
     hasResult: Boolean(keys),
     loadedAt: loadedAt || undefined,
@@ -96,30 +97,7 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
       {loading && (
         <RegionSkeleton label="Loading signing keys" rows={2} />
       )}
-      {failure && !keys && (
-        coordinated ? (
-          <Text color="secondary">Not available</Text>
-        ) : (
-          <PageFailure
-            kind="load"
-            headingLevel={3}
-            title="Signing keys could not be loaded"
-            isRetrying={isFetching}
-            onRetry={retry}
-          />
-        )
-      )}
-      {failure && keys && !coordinated && (
-        <PageFailure
-          kind="refresh"
-          headingLevel={3}
-          title="Signing keys could not be loaded"
-          description={loadedAt ? undefined : "Showing the last loaded page."}
-          loadedAt={loadedAt || undefined}
-          isRetrying={isFetching}
-          onRetry={retry}
-        />
-      )}
+      {failure && !keys && <Text color="secondary">Not available</Text>}
       {keys?.configured && keys.keys.length === 0 && page === 1 && (
         <EmptyState
           isCompact

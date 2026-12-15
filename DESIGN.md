@@ -492,7 +492,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
 | Tests | none | |
 | Members | `Add member` | |
-| Notifications | `Save`, once settings can be changed here; none while the view is read-only | `Send test` secondary: per destination once destinations exist, in the header until then |
+| Notifications | None: each choice saves on change | `Send test` secondary for administrators: per destination once destinations exist, in the header until then |
 | Setup check | `Run again` | |
 | A connection | `Connect <provider>` until connected; then none | `Run again` secondary |
 | Participant: tasks / a policy | none / `Acknowledge revision` | |
@@ -524,7 +524,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
 | Email domains | Checks senders, signing and spoofing rules (SPF, DKIM, DMARC). |
 | Program scope | The systems, entities and environments the program covers. |
 | Activity | Who did what in this workspace, newest first. |
-| Notifications | Email and webhook messages about due, overdue and failed work. |
+| Notifications | Which events reach you, and how: as they happen, in your digest, or not at all. |
 | Workspace | Workspace name, sign-in method, and connection status. |
 
 ### 4.8 Breakpoints and sizes
@@ -635,11 +635,11 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 
 - **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
 - **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
-- **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `AI assistants`, which is the one section of an external member's Settings).
+- **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `Notifications` (their own choices) and `AI assistants`, the two sections of an external member's Settings).
 - **Non-operator rails (same groups and order):**
-  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`AI assistants` only).
-  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`) · **Foot:** `Settings` (`AI assistants` only).
-  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes` · **Foot:** `Settings` (`AI assistants` only).
+  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
+  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
+  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes` · **Foot:** `Settings` (`Notifications`, `AI assistants`).
   - **Public / unauthenticated shell:** `Overview`, `Evidence` (no `Settings`).
 
 ### Settings sections (`/settings`)
@@ -658,7 +658,7 @@ Opening `/settings` redirects (`replace: true`) to the first section the signed-
 | 8 | `import` | `Import` | `/settings/import` | page, from the list foot (`Settings / Import`) |
 | 9 | `activity` | `Activity log` | `/settings/activity` | page, from the list foot (`Settings / Activity log`) |
 
-Groups: 1–2, 3–4 and 5–7, split by short dividers; 8–9 at the foot. `AI assistants` opens to every member, internal or external (each connects their own assistant, which reads with that member's own access; an administrator turns the MCP server on), so a pure contributor's, a reviewer's, a tester's and a participant's rail shows `Settings` with that one section. A page's `Settings` breadcrumb opens the dialog over it.
+Groups: 1–2, 3–4 and 5–7, split by short dividers; 8–9 at the foot. `AI assistants` opens to every member, internal or external (each connects their own assistant, which reads with that member's own access; an administrator turns the MCP server on), and `Notifications` opens to every member too, for their own choices of which events reach them (the channels, defaults for members and delivery log below them are the administrator's), so a pure contributor's, a reviewer's, a tester's and a participant's rail shows `Settings` with those two sections. A page's `Settings` breadcrumb opens the dialog over it.
 
 ### Areas with section tabs
 
@@ -1182,28 +1182,30 @@ Use to show whether recurring evidence exists for each interval of an operating 
 
 ### 16. Notification settings
 
-Use for email and webhook notifications about due, overdue and failed work, per workspace and per person.
+Use for which events reach each member and how, the workspace's defaults for members, and the workspace's channels and delivery log.
 
-- Components: `Section`, `Heading`, `Table`, `Switch`, `Selector`, `FormLayout`, `Field`, `FieldStatus`, `TextInput`, `Button`, `Banner`, `Toast`.
-- Rows are events (`Evidence request overdue`, `Check failed`, `Access ends soon`); columns are channels (`Email`, `Webhook`) with a `Switch` each, labelled with event and channel. Webhook destinations are a separate section with `Send test` and their last delivery result as health text (pattern 7). Signing secrets follow pattern 12.
+- Components: `Region`, `SettingRows`, `SettingRow`, `Selector`, `Banner`, `Toast`, `RegisterTable`.
+- Each member sees one row per kind of event their role can receive (`Assigned to me`, `Approvals`, `Reminders`, `Auditor follow-ups`, `Failed checks`, `Connector health`, `Audit access`), with a one-line description and a `Selector` at the row's end: `As it happens`, `In the digest`, `Off`. The option that applies without the member's own choice carries `(default)`. A `Digest` region holds the digest's cadence (`Daily`, `Weekly`, `Off`), its schedule in the row's description. Kinds of events a role cannot receive are not listed.
+- Each change saves on its own and reports with a `Toast` (`Notification choice saved`); a failed save puts the previous value back and says so in a failure toast. There is no `Save` button.
+- Administrators also see `Defaults for members` (the same rows, choosing what members get until they choose), then the channels with their health text (pattern 7), the reminder settings and the delivery log, whose rows name the choice that caused each message to a member (`As it happens, member's choice`; a message the member turned off is listed as not sent, `Turned off by the member`).
 
 | Region | 1440 px | 360 px |
 | --- | --- | --- |
-| Header | `Notifications`, `Save` primary | Same |
-| My notifications | Events by channels table | One event per row, switches stacked under it |
-| Workspace webhooks (operators) | Destination list, `Add destination` | Same, `Add destination` on the heading row, or under the title when it does not fit |
+| Your notifications | One event per row, its `Selector` at the row's end | The `Selector` under the event's text |
+| Digest | One row, cadence `Selector` | Same, stacked |
+| Defaults for members (administrators) | As Your notifications | As Your notifications |
 
 ```text
-1440: Event                     | Email [x] | Webhook [ ]
-      Evidence request overdue  |   on      |   off
-360:  Evidence request overdue
-        Email   [on]   Webhook [off]
+1440: Assigned to me                                   [As it happens (default) v]
+      Evidence requests, tasks and policies given to you ...
+360:  Assigned to me
+      Evidence requests, tasks and policies given to you ...
+      [As it happens (default) v]
 ```
 
-- Until the settings can be written, the view is read-only: each channel with its health text (pattern 7), the reminder settings as a `MetadataList`, and the delivery log as a `Table`. It has no primary action.
-- States: skeleton rows; denied hides the workspace section for non-operators; a failed save keeps the switches as edited with an error `Banner`.
-- Focus: Space toggles; `Save` reports the result with a `Toast`; focus stays on `Save`.
-- Reference: none yet; first built by IAN-83.
+- States: skeleton line per region while loading; a region that fails to load shows its own failure with Retry and leaves the rest of the page working; denied hides the administrator's regions for everyone else.
+- Focus: each `Selector` is labelled with its event (`Failed checks: how it reaches you`); focus stays on the `Selector` after a save.
+- Reference: Linear's and GitHub's notification settings (one row per event kind, saved on change).
 
 ### 17. Activity log
 

@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tower::ServiceExt;
 
-use super::{WORKSPACE, connectors, privacy, program, program_content as text, roster, samples};
+use super::{
+    WORKSPACE, connectors, privacy, program, program_content as text, roster, samples, templates,
+};
 use crate::{AppState, access, limits};
 
 /// The bundled approval snapshots were merged in December 2026.
@@ -41,6 +43,7 @@ pub(super) struct Pending {
     pub(super) connectors: bool,
     pub(super) samples: bool,
     pub(super) privacy: bool,
+    pub(super) templates: bool,
 }
 
 impl Pending {
@@ -53,6 +56,7 @@ impl Pending {
             connectors: !connectors::seeded(&state.pool).await?,
             samples: !samples::seeded(&state.pool).await?,
             privacy: !privacy::seeded(&state.pool).await?,
+            templates: !templates::seeded(&state.pool).await?,
         })
     }
 
@@ -62,7 +66,8 @@ impl Pending {
             || self.document
             || self.connectors
             || self.samples
-            || self.privacy)
+            || self.privacy
+            || self.templates)
     }
 }
 
@@ -99,6 +104,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the connector results, so the pull request population reads the schedule's run.
         if pending.samples {
             samples::seed(&app, &state.pool, &operator, &reviewer).await?;
+        }
+        // After the program, so the policies link to the adopted starter controls.
+        if pending.templates {
+            templates::seed(&app, &operator).await?;
         }
         if pending.privacy {
             privacy::seed(&app, &operator).await?;

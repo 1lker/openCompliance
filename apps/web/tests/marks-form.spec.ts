@@ -15,6 +15,10 @@ const connectorProviders = (JSON.parse(readFileSync(join(webRoot, "openapi.json"
 const nonBrandConnectors = new Set(["email_domain", "people_joins"]);
 const ownedConnectors = connectorProviders.filter((provider) => !nonBrandConnectors.has(provider));
 const connectorRecords: Record<string, ConnectorMark> = connectorMarks;
+// Shipped frameworks whose owner offers its logo only to its own programmes and licensees: they keep our text tile,
+// and the manifest's rule says why.
+const textTileFrameworks = new Set(["pci-dss"]);
+const shippedFileFrameworks = shippedFrameworks.filter((framework) => !textTileFrameworks.has(framework));
 
 const provenance = {
   owner: "Example owner", sourceUrl: "https://example.test/files", guidelinesUrl: "https://example.test/rules", rule: "Black or white only.",
@@ -31,7 +35,7 @@ const urls = { "./assets/mark-black.svg": "/assets/mark-black.svg", "./assets/ma
 const manifestOf = (assets: MarkAsset[]): MarkManifest => ({ frameworkMarks, connectorMarks: { github: fileDecision }, vendorMarks, scannerMarks, markAssets: assets });
 const formOf = (assets: MarkAsset[], available: Record<string, string> = urls) => resolveMarkForm("connector", "github", available, manifestOf(assets));
 
-test("every owned connector and every shipped framework is decided as a file and ships a file for each appearance, and no more", () => {
+test("every owned connector and every shipped framework whose owner allows its logo is decided as a file and ships a file for each appearance, and no more", () => {
   const connectorFileIds = Object.entries(connectorMarks).filter(([, mark]) => mark.decision === "file").map(([provider]) => provider);
   expect(ownedConnectors.length).toBeGreaterThan(0);
   expect(connectorFileIds.sort()).toEqual([...ownedConnectors].sort());
@@ -40,7 +44,11 @@ test("every owned connector and every shipped framework is decided as a file and
   }
   const frameworkFileIds = Object.entries(frameworkMarks).filter(([, mark]) => mark.decision === "file").map(([framework]) => framework);
   expect(shippedFrameworks.length).toBeGreaterThan(0);
-  expect(frameworkFileIds).toEqual(expect.arrayContaining(shippedFrameworks));
+  expect(frameworkFileIds).toEqual(expect.arrayContaining(shippedFileFrameworks));
+  for (const framework of textTileFrameworks) {
+    expect(shippedFrameworks, framework).toContain(framework);
+    expect(frameworkMarks[framework]?.decision, framework).toBe("monogram");
+  }
   for (const framework of frameworkFileIds) {
     expect(drawableAssets(markAssets.filter((item) => item.kind === "framework" && item.id === framework)), framework).not.toBeNull();
   }
@@ -130,13 +138,13 @@ test("every connector has the glyph for what it reads, only non-brand connectors
   }
 });
 
-test("every shipped framework draws its owner's file, every unshipped text-tile framework draws its text tile, and none is ever a bare name", () => {
+test("every shipped framework draws its owner's file unless its owner keeps the logo to licensees, every other framework draws its text tile, and none is ever a bare name", () => {
   const shipped = new Set(shippedFrameworks);
   expect(shipped.size).toBeGreaterThan(0);
   const available = Object.fromEntries(markAssets.map((asset) => [`./assets/${asset.file}`, `/assets/${asset.file}`]));
   for (const framework of shipped) {
     expect(Object.hasOwn(frameworkMarks, framework), framework).toBe(true);
-    expect(frameworkMarks[framework]?.decision, framework).toBe("file");
+    expect(frameworkMarks[framework]?.decision, framework).toBe(textTileFrameworks.has(framework) ? "monogram" : "file");
   }
   let fileCount = 0;
   for (const [framework, mark] of Object.entries(frameworkMarks)) {
@@ -147,11 +155,11 @@ test("every shipped framework draws its owner's file, every unshipped text-tile 
       expect(form, framework).toEqual({ form: "fallback" });
       expect(resolveMarkForm("framework", framework, available), framework).toMatchObject({ form: "file" });
     } else {
-      expect(shipped.has(framework), framework).toBe(false);
+      expect(shipped.has(framework) && !textTileFrameworks.has(framework), framework).toBe(false);
       expect(form, framework).toEqual({ form: "monogram", text: mark.text });
     }
   }
-  expect(fileCount).toBeGreaterThanOrEqual(shipped.size);
+  expect(fileCount).toBeGreaterThanOrEqual(shippedFileFrameworks.length);
 });
 
 test("every owned connector draws its file once the build ships its files", () => {

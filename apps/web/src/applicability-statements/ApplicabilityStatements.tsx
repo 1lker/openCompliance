@@ -495,9 +495,10 @@ export default function ApplicabilityStatements({
       mark={host?.mark}
       description={resolvedDescription}
       breadcrumbs={host?.breadcrumbs}
-      primaryAction={register.data ? (
-        <Button label="New statement" variant="primary" isDisabled={register.loading} onClick={openForm} />
-      ) : undefined}
+      // A failed first read keeps the action in its place, disabled beside the error, so the header does not jump.
+      primaryAction={(
+        <Button label="New statement" variant="primary" isDisabled={!register.data || register.loading} onClick={openForm} />
+      )}
       notice={register.failure ? (
         <PageFailure
           kind={register.data ? "refresh" : "load"}
