@@ -16,7 +16,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
-import { Actions, ContentStack, Facts, FormRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -528,14 +528,14 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
   const scoreFields = (
     name: "Inherent" | "Residual", draft: ScoreDraft, set: (next: ScoreDraft) => void, description?: string,
   ) => (
-    <FormRow>
+    <>
       <Selector label={`${name} likelihood`} description={description} placeholder="Choose likelihood"
         options={likelihoodOptions} value={draft.likelihood} hasClear isOptional isDisabled={write.busy}
         onChange={(value) => set({ ...draft, likelihood: value })} />
       <Selector label={`${name} impact`} placeholder="Choose impact"
         options={impactOptions} value={draft.impact} hasClear isOptional isDisabled={write.busy}
         onChange={(value) => set({ ...draft, impact: value })} />
-    </FormRow>
+    </>
   );
   return (
     <Shell task="risk" subtitle={vendor.name} busy={write.busy} error={write.error}
