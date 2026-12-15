@@ -903,7 +903,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0273_fleet_connector.sql");
+        include_str!("../../../../migrations/0289_ai_drafting.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

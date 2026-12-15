@@ -10,13 +10,14 @@ use axum::{
     http::HeaderMap,
 };
 use open_compliance_core::{
-    AppError, AppState, ErrorCode,
+    ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, database_unavailable, invalid},
+    limits,
     secret_wipe::WipedString,
     server_secret::{self, EncryptionSecret, Purpose},
 };
-use provider::{ChatCompletions, Provider};
+use provider::ChatCompletions;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sources::DraftingSource;
@@ -25,7 +26,6 @@ use utoipa::ToSchema;
 
 #[derive(Default, sqlx::FromRow)]
 struct Settings {
-    allow_local: bool,
     enabled: bool,
     base_url: String,
     model: String,
@@ -37,7 +37,6 @@ struct Settings {
 #[serde(rename_all = "camelCase")]
 pub struct DraftingSettings {
     access: Member,
-    allow_local: bool,
     enabled: bool,
     base_url: String,
     model: String,
@@ -50,8 +49,6 @@ pub struct DraftingSettings {
 pub struct SaveDraftingSettings {
     workspace_id: String,
     member_id: String,
-    #[serde(default)]
-    allow_local: bool,
     enabled: bool,
     base_url: String,
     model: String,
@@ -87,14 +84,14 @@ fn secret() -> Result<EncryptionSecret, AppError> {
         .ok_or_else(|| errors::conflict(ErrorCode::EncryptionNotConfigured))
 }
 
-fn aad(workspace: &str, base: &str, allow_local: bool) -> Vec<u8> {
-    format!("ai-drafting/v1\0{allow_local}\0{workspace}\0{base}").into_bytes()
+fn aad(workspace: &str, base: &str) -> Vec<u8> {
+    format!("ai-drafting/v1\0{workspace}\0{base}").into_bytes()
 }
 
 impl Settings {
     async fn load(db: &mut PgConnection, workspace: &str) -> Result<Self, AppError> {
         let settings = sqlx::query_as::<_, Self>(
-            "SELECT allow_local, enabled, base_url, model, sealed_key, version
+            "SELECT enabled, base_url, model, sealed_key, version
              FROM ai_drafting_settings WHERE workspace_id = $1",
         )
         .bind(workspace)
@@ -107,7 +104,6 @@ impl Settings {
     fn view(self, access: Member) -> Json<DraftingSettings> {
         Json(DraftingSettings {
             access,
-            allow_local: self.allow_local,
             enabled: self.enabled,
             base_url: self.base_url,
             model: self.model,
@@ -123,7 +119,7 @@ impl Settings {
         secret()?
             .open_for(
                 Purpose::ConnectorSetting,
-                &aad(workspace, &self.base_url, self.allow_local),
+                &aad(workspace, &self.base_url),
                 sealed,
                 |plain| {
                     std::str::from_utf8(plain)
@@ -148,99 +144,94 @@ pub async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<DraftingSettings>, AppError> {
-    async {
-        let (mut tx, member) = access::guard(&state, &headers).await?;
-        let settings = Settings::load(&mut tx, &member.workspace_id).await?;
-        log(&mut tx, &member, "ai_drafting_settings_read").await?;
-        tx.commit().await.map_err(database_unavailable)?;
-        Ok(settings.view(member))
-    }
-    .await
-    .map_err(drafting_error)
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let settings = Settings::load(&mut tx, &member.workspace_id).await?;
+    log(&mut tx, &member, "ai_drafting_settings_read").await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(settings.view(member))
 }
 
 #[utoipa::path(put,path="/api/ai-drafting/settings",operation_id="saveDraftingSettings",
     request_body=SaveDraftingSettings,
     responses((status=200,description="Saved settings",body=DraftingSettings),
-    (status=409,description="Settings changed or server encryption unavailable")))]
+    (status=400,description="Invalid settings",body=ApiError),
+    (status=404,description="Unknown workspace or member",body=ApiError),
+    (status=409,description="Settings changed or server encryption unavailable",body=ApiError)))]
 pub async fn save(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<SaveDraftingSettings>, JsonRejection>,
 ) -> Result<Json<DraftingSettings>, AppError> {
-    async {
-        let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
-        if state.access.approval_example || state.access.read_only {
-            return Err(errors::conflict(ErrorCode::DraftingNotConfigured));
-        }
-        let Json(input) = payload.map_err(|_| invalid())?;
-        let key = input.api_key.map(WipedString::new);
-        let workspace = &member.workspace_id;
-        if &input.workspace_id != workspace || input.member_id != member.member_id {
-            return Err(errors::not_found());
-        }
-        let current = Settings::load(&mut tx, workspace).await?;
-        if current.version != input.version {
-            return Err(errors::conflict(ErrorCode::DraftUnavailable));
-        }
-        let base = input.base_url.trim().trim_end_matches('/');
-        let model = input.model.trim();
-        provider::endpoint(base, input.allow_local)?;
-        if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) {
-            return Err(invalid());
-        }
-        // Replacing or clearing a key must not copy the old credential into a public field.
-        if (current.model != model || current.base_url != base)
-            && current.key(workspace)?.is_some_and(|k| base.contains(k.as_str()) || model.contains(k.as_str()))
-        {
-            return Err(invalid());
-        }
-        let sealed = match key {
-            Some(k) if k.is_empty() => None,
-            Some(k) => {
-                if k.len() > 4096
-                    || !k.as_bytes().iter().all(u8::is_ascii_graphic)
-                    || base.contains(k.as_str())
-                    || model.contains(k.as_str())
-                {
-                    return Err(invalid());
-                }
-                Some(
-                    secret()?
-                        .seal_for(
-                            Purpose::ConnectorSetting,
-                            &aad(workspace, base, input.allow_local),
-                            k.as_bytes(),
-                        )
-                        .map_err(|_| AppError::internal(ErrorCode::DraftUnavailable))?,
-                )
-            }
-            None if current.base_url == base && current.allow_local == input.allow_local => {
-                current.sealed_key
-            },
-            None => None,
-        };
-        sqlx::query(
-            "INSERT INTO ai_drafting_settings(workspace_id,enabled,base_url,model,sealed_key,allow_local)
-        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(workspace_id) DO UPDATE SET
-        enabled=$2,base_url=$3,model=$4,sealed_key=$5,allow_local=$6,version=ai_drafting_settings.version+1",
-        )
-        .bind(workspace)
-        .bind(input.enabled)
-        .bind(base)
-        .bind(model)
-        .bind(sealed)
-        .bind(input.allow_local)
-        .execute(&mut *tx)
-        .await
-        .map_err(database_unavailable)?;
-        log(&mut tx, &member, "ai_drafting_settings_saved").await?;
-        let saved = Settings::load(&mut tx, workspace).await?;
-        tx.commit().await.map_err(database_unavailable)?;
-        Ok(saved.view(member))
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    if state.access.approval_example || state.access.read_only {
+        return Err(errors::conflict(ErrorCode::DraftingNotConfigured));
     }
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let key = input.api_key.map(WipedString::new);
+    let workspace = &member.workspace_id;
+    if &input.workspace_id != workspace || input.member_id != member.member_id {
+        return Err(errors::not_found());
+    }
+    let current = Settings::load(&mut tx, workspace).await?;
+    if current.version != input.version {
+        return Err(errors::conflict(ErrorCode::DraftUnavailable));
+    }
+    let base = input.base_url.trim().trim_end_matches('/');
+    let model = input.model.trim();
+    provider::endpoint(base, state.access.secure())?;
+    if model.is_empty()
+        || model.len() > limits::DRAFT_MODEL_BYTES
+        || model.chars().any(char::is_control)
+    {
+        return Err(invalid());
+    }
+    // Replacing or clearing a key must not copy the old credential into a public field.
+    if (current.model != model || current.base_url != base)
+        && let Ok(Some(previous)) = current.key(workspace)
+        && (base.contains(previous.as_str()) || model.contains(previous.as_str()))
+    {
+        return Err(invalid());
+    }
+    let sealed = match key {
+        Some(k) if k.is_empty() => None,
+        Some(k) => {
+            if k.len() > limits::DRAFT_KEY_BYTES
+                || !k.as_bytes().iter().all(u8::is_ascii_graphic)
+                || base.contains(k.as_str())
+                || model.contains(k.as_str())
+            {
+                return Err(invalid());
+            }
+            Some(
+                secret()?
+                    .seal_for(
+                        Purpose::ConnectorSetting,
+                        &aad(workspace, base),
+                        k.as_bytes(),
+                    )
+                    .map_err(|_| AppError::internal(ErrorCode::DraftUnavailable))?,
+            )
+        }
+        None if current.base_url == base => current.sealed_key,
+        None => None,
+    };
+    sqlx::query(
+        "INSERT INTO ai_drafting_settings(workspace_id,enabled,base_url,model,sealed_key)
+        VALUES($1,$2,$3,$4,$5) ON CONFLICT(workspace_id) DO UPDATE SET
+        enabled=$2,base_url=$3,model=$4,sealed_key=$5,version=ai_drafting_settings.version+1",
+    )
+    .bind(workspace)
+    .bind(input.enabled)
+    .bind(base)
+    .bind(model)
+    .bind(sealed)
+    .execute(&mut *tx)
     .await
-    .map_err(drafting_error)
+    .map_err(database_unavailable)?;
+    log(&mut tx, &member, "ai_drafting_settings_saved").await?;
+    let saved = Settings::load(&mut tx, workspace).await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(saved.view(member))
 }
 
 enum Call {
@@ -257,14 +248,6 @@ impl Call {
             Self::Answer(_) => "ai_answer_requested",
         }
     }
-}
-
-fn drafting_error(error: AppError) -> AppError {
-    AppError::with_payload(
-        error.status(),
-        error.code(),
-        json!({"error":error.code().as_str(),"sources":[]}),
-    )
 }
 
 async fn run(
@@ -296,7 +279,10 @@ async fn run(
         Call::Answer(payload) => {
             let Json(input) = payload.map_err(|_| invalid())?;
             let question = input.question.trim();
-            if question.is_empty() || question.len() > 4000 || question.contains('\0') {
+            if question.is_empty()
+                || question.len() > limits::DRAFT_QUESTION_BYTES
+                || question.contains('\0')
+            {
                 return Err(invalid());
             }
             (
@@ -309,6 +295,7 @@ async fn run(
     tx.commit().await.map_err(database_unavailable)?;
     let provider = ChatCompletions {
         settings: &settings,
+        secure: state.access.secure(),
         key: settings.key(&member.workspace_id)?,
     };
     let text = provider
@@ -333,46 +320,40 @@ async fn run(
 
 #[utoipa::path(post,path="/api/ai-drafting/test",operation_id="testDraftingConnection",
  responses((status=200,description="Result with source records",body=DraftingResult),
- (status=409,description="Drafting is off or settings changed"),
- (status=404,description="No matching source records"),
- (status=503,description="Model unavailable")))]
+ (status=409,description="Drafting is off or settings changed",body=ApiError),
+ (status=404,description="No matching source records",body=ApiError),
+ (status=503,description="Model unavailable",body=ApiError)))]
 pub async fn test_connection(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<DraftingResult>, AppError> {
-    run(state, headers, Call::Test)
-        .await
-        .map_err(drafting_error)
+    run(state, headers, Call::Test).await
 }
 
 #[utoipa::path(post,path="/api/ai-drafting/policy",operation_id="draftPolicyText",
  request_body=PolicyDraftRequest,
  responses((status=200,description="Result with source records",body=DraftingResult),
- (status=409,description="Drafting is off or settings changed"),
- (status=404,description="No matching source records"),
- (status=503,description="Model unavailable")))]
+ (status=409,description="Drafting is off or settings changed",body=ApiError),
+ (status=404,description="No matching source records",body=ApiError),
+ (status=503,description="Model unavailable",body=ApiError)))]
 pub async fn draft_policy(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<PolicyDraftRequest>, JsonRejection>,
 ) -> Result<Json<DraftingResult>, AppError> {
-    run(state, headers, Call::Policy(payload))
-        .await
-        .map_err(drafting_error)
+    run(state, headers, Call::Policy(payload)).await
 }
 
 #[utoipa::path(post,path="/api/ai-drafting/answer",operation_id="suggestSecurityAnswer",
  request_body=AnswerSuggestionRequest,
  responses((status=200,description="Result with source records",body=DraftingResult),
- (status=409,description="Drafting is off or settings changed"),
- (status=404,description="No matching source records"),
- (status=503,description="Model unavailable")))]
+ (status=409,description="Drafting is off or settings changed",body=ApiError),
+ (status=404,description="No matching source records",body=ApiError),
+ (status=503,description="Model unavailable",body=ApiError)))]
 pub async fn suggest_answer(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<AnswerSuggestionRequest>, JsonRejection>,
 ) -> Result<Json<DraftingResult>, AppError> {
-    run(state, headers, Call::Answer(payload))
-        .await
-        .map_err(drafting_error)
+    run(state, headers, Call::Answer(payload)).await
 }

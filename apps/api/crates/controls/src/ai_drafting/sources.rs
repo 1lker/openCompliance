@@ -2,6 +2,7 @@ use open_compliance_core::{
     AppError,
     access::Member,
     errors::{database_unavailable, not_found},
+    limits,
 };
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -72,9 +73,10 @@ pub(super) async fn policy(
          FROM program_scope_current_entries
          WHERE workspace_id=$1 AND program_scope_entry_in_scope(workspace_id,id,
            (now() AT TIME ZONE 'UTC')::date,(now() AT TIME ZONE 'UTC')::date)
-         ORDER BY kind='entity' DESC,id LIMIT 16",
+         ORDER BY kind='entity' DESC,id LIMIT $2",
     )
     .bind(&member.workspace_id)
+    .bind(limits::DRAFT_SCOPE_ENTRIES)
     .fetch_all(db)
     .await
     .map_err(database_unavailable)?;
@@ -105,11 +107,11 @@ pub(super) async fn answers(
         ), ranked AS (
             SELECT *,row_number() OVER (PARTITION BY policy ORDER BY
               ts_rank(to_tsvector('english',title || ' ' || content),
-                      plainto_tsquery('english',$2)) DESC,id) AS position
+                      plainto_tsquery('english',$2)) DESC,CASE WHEN policy THEN id::bigint END,id) AS position
             FROM candidates WHERE to_tsvector('english',title || ' ' || content) @@ plainto_tsquery('english',$2)
         )
-        SELECT policy,id,title,revision,content FROM ranked WHERE position <= 3 ORDER BY position,policy")
-        .bind(workspace).bind(question).fetch_all(db).await.map_err(database_unavailable)?;
+        SELECT policy,id,title,revision,content FROM ranked WHERE position <= $3 ORDER BY position,policy")
+        .bind(workspace).bind(question).bind(limits::DRAFT_MATCHES_PER_COLLECTION).fetch_all(db).await.map_err(database_unavailable)?;
     if rows.is_empty() {
         return Err(not_found());
     }

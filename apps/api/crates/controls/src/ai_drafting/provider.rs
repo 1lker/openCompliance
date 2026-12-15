@@ -1,152 +1,65 @@
-use std::{net::IpAddr, time::Duration};
-
-use open_compliance_core::{AppError, ErrorCode, errors, secret_wipe::WipedString};
-use serde_json::{Value, json};
-use url::Url;
-
 use super::Settings;
-
-pub(super) trait Provider {
-    async fn complete(&self, instructions: &str, input: Value) -> Result<String, AppError>;
-}
+use crate::check_drafts::provider::chat_body;
+use open_compliance_core::{
+    AppError, ErrorCode,
+    connector_response_limit::deployment_limit,
+    errors,
+    limits::{DRAFT_BASE_URL_BYTES, DRAFT_OUTPUT_CHARS},
+    net_guard::{self, HttpGuardPolicy},
+    oidc_provider::MAX_RESPONSE_BYTES,
+    secret_wipe::WipedString,
+};
+use serde_json::Value;
+use url::Url;
 
 pub(super) struct ChatCompletions<'a> {
     pub settings: &'a Settings,
     pub key: Option<WipedString>,
+    pub secure: bool,
 }
 
 fn unavailable() -> AppError {
     AppError::service_unavailable(ErrorCode::DraftUnavailable)
 }
 
-fn local(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v) => v.is_loopback() || v.is_private(),
-        IpAddr::V6(v) => {
-            v.is_loopback()
-                || (v.is_unique_local() && v.segments() != [0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254])
-        }
+fn policy(secure: bool) -> HttpGuardPolicy {
+    HttpGuardPolicy {
+        allow_loopback: !secure,
     }
 }
 
-// Local mode is a separate destination class. A change in DNS must never
-// switch a configured destination between the two classes.
-fn allowed(ip: IpAddr, allow_local: bool) -> bool {
-    let ip = ip.to_canonical();
-    if allow_local {
-        return local(ip);
-    }
-    match ip {
-        IpAddr::V4(v) => {
-            !local(ip)
-                && !v.is_link_local()
-                && !v.is_documentation()
-                && !matches!(
-                    v.octets(),
-                    [0 | 224..=255, ..]
-                        | [100, 64..=127, ..]
-                        | [192, 0, 0, _]
-                        | [192, 88, 99, _]
-                        | [198, 18..=19, ..]
-                        | [168, 63, 129, 16]
-                )
-        }
-        IpAddr::V6(v) => {
-            matches!(v.segments()[0], 0x2000..=0x3fff)
-                && !matches!(
-                    v.segments(),
-                    [0x2001, 0..=0x1ff | 0xdb8, ..] | [0x2002, ..] | [0x3fff, ..]
-                )
-        }
-    }
-}
-
-pub(super) fn endpoint(base: &str, allow_local: bool) -> Result<Url, AppError> {
-    let url = Url::parse(base).map_err(|_| errors::invalid())?;
-    if !matches!(url.scheme(), "http" | "https")
-        || (url.scheme() == "http" && !allow_local)
-        || match url.host() {
-            Some(url::Host::Ipv4(ip)) => !allowed(ip.into(), allow_local),
-            Some(url::Host::Ipv6(ip)) => !allowed(ip.into(), allow_local),
-            Some(url::Host::Domain(_)) => false,
-            None => true,
-        }
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-        || base.len() > 2048
-        || base.chars().any(char::is_control)
-    {
+pub(super) fn endpoint(base: &str, secure: bool) -> Result<Url, AppError> {
+    let url = net_guard::parse_and_validate_http_url(base, policy(secure))
+        .map_err(|_| errors::invalid())?;
+    if base.len() > DRAFT_BASE_URL_BYTES || url.query().is_some() {
         return Err(errors::invalid());
     }
     Ok(url)
 }
 
-// Resolve once and pin the result. Plain HTTP is only for local model servers,
-// including Docker service names. Never follow a redirect or use a system proxy.
-async fn client(url: &Url, allow_local: bool) -> Result<reqwest::Client, AppError> {
-    let mut builder = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(28));
-    let host = url.host_str().ok_or_else(errors::invalid)?;
-    let port = url.port_or_known_default().ok_or_else(errors::invalid)?;
-    let address = match url.host().ok_or_else(errors::invalid)? {
-        url::Host::Ipv4(ip) => (IpAddr::V4(ip), port).into(),
-        url::Host::Ipv6(ip) => (IpAddr::V6(ip), port).into(),
-        url::Host::Domain(_) => {
-            let address = tokio::time::timeout(
-                Duration::from_secs(3),
-                tokio::net::lookup_host((host, port)),
-            )
-            .await
-            .map_err(|_| unavailable())?
-            .map_err(|_| unavailable())?
-            .next()
-            .ok_or_else(unavailable)?;
-            builder = builder.resolve(host, address);
-            address
-        }
-    };
-    if !allowed(address.ip(), allow_local) {
-        return Err(errors::invalid());
-    }
-    builder.build().map_err(|_| unavailable())
-}
-
-impl Provider for ChatCompletions<'_> {
-    async fn complete(&self, instructions: &str, input: Value) -> Result<String, AppError> {
-        let mut url = endpoint(&self.settings.base_url, self.settings.allow_local)?;
+impl ChatCompletions<'_> {
+    pub(super) async fn complete(
+        &self,
+        instructions: &str,
+        input: Value,
+    ) -> Result<String, AppError> {
+        let mut url = endpoint(&self.settings.base_url, self.secure)?;
         url.path_segments_mut()
             .map_err(|_| errors::invalid())?
             .pop_if_empty()
             .extend(["chat", "completions"]);
-        let mut request = client(&url, self.settings.allow_local)
-            .await?
-            .post(url)
-            .json(&json!({
-                "model": self.settings.model,
-                "messages": [
-                    {"role":"system","content":instructions},
-                    {"role":"user","content":input.to_string()}
-                ], "stream":false
-            }));
-        if let Some(key) = &self.key {
-            request = request.bearer_auth(key.as_str());
-        }
-        let response = request.send().await.map_err(|_| unavailable())?;
-        if !response.status().is_success() {
-            return Err(unavailable());
-        }
-        use open_compliance_core::connector_response_limit::{
-            deployment_limit, read_response_body_with_limit,
-        };
-        let limit = 256 * 1024;
-        let bytes = read_response_body_with_limit(
-            response,
-            None,
-            Some(deployment_limit().unwrap_or(limit).min(limit)),
+        let target = net_guard::resolve_and_validate_http_url(url.as_str(), policy(self.secure))
+            .await
+            .map_err(|_| unavailable())?;
+        let client = target.build_client().map_err(|_| unavailable())?;
+        let bytes = chat_body(
+            &client,
+            target.into_url(),
+            &self.settings.model,
+            self.key.as_ref().map(WipedString::as_str),
+            instructions,
+            &input.to_string(),
+            deployment_limit().unwrap_or(MAX_RESPONSE_BYTES),
         )
         .await
         .map_err(|_| unavailable())?;
@@ -162,7 +75,7 @@ fn extract(bytes: &[u8], key: Option<&WipedString>) -> Result<String, AppError> 
         .ok_or_else(unavailable)?
         .trim();
     if text.is_empty()
-        || text.chars().count() > 16000
+        || text.chars().count() > DRAFT_OUTPUT_CHARS
         || key.is_some_and(|k| text.contains(k.as_str()))
     {
         return Err(unavailable());
@@ -173,6 +86,7 @@ fn extract(bytes: &[u8], key: Option<&WipedString>) -> Result<String, AppError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[tokio::test]
     async fn refuses_oversized_replies_even_when_the_completion_is_short() {
@@ -182,7 +96,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let settings = Settings {
             base_url: format!("http://{}", listener.local_addr().unwrap()),
-            allow_local: true,
+
             ..Default::default()
         };
         let server = std::thread::spawn(move || {
@@ -202,6 +116,7 @@ mod tests {
         });
         let provider = ChatCompletions {
             settings: &settings,
+            secure: false,
             key: None,
         };
         assert!(provider.complete("Check", json!({})).await.is_err());
@@ -225,32 +140,32 @@ mod tests {
     }
 
     #[test]
-    fn requires_explicit_local_mode_for_literals_and_resolved_addresses() {
-        for host in [
-            "127.0.0.1",
-            "10.0.0.1",
-            "[::1]",
-            "[::ffff:192.168.1.1]",
-            "[fd00::2]",
-        ] {
-            let base = format!("https://{host}");
-            assert!(endpoint(&base, false).is_err());
-            assert!(endpoint(&base, true).is_ok());
+    fn only_insecure_development_allows_loopback() {
+        for host in ["127.0.0.1", "[::1]", "localhost"] {
+            for scheme in ["https", "http"] {
+                let url = format!("{scheme}://{host}/v1");
+                assert!(endpoint(&url, true).is_err());
+                assert!(endpoint(&url, false).is_ok());
+            }
         }
         for host in [
+            "10.0.0.1",
+            "172.18.0.3",
+            "192.168.1.1",
+            "[::ffff:192.168.1.1]",
             "169.254.169.254",
-            "0.0.0.0",
             "100.100.100.200",
             "[fe80::1]",
             "[fd00:ec2::254]",
-            "[64:ff9b::1]",
+            "[64:ff9b::a9fe:a9fe]",
         ] {
-            for mode in [false, true] {
-                assert!(endpoint(&format!("https://{host}"), mode).is_err());
+            for secure in [false, true] {
+                for scheme in ["https", "http"] {
+                    assert!(endpoint(&format!("{scheme}://{host}"), secure).is_err());
+                }
             }
         }
-        assert!(endpoint("http://example.test", false).is_err());
-        assert!(endpoint("https://example.test", false).is_ok());
-        assert!(!allowed("8.8.8.8".parse().unwrap(), true));
+        assert!(endpoint("http://models.example.org", false).is_err());
+        assert!(endpoint("https://models.example.org", true).is_ok());
     }
 }

@@ -73,10 +73,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         assert_eq!(response.status(), StatusCode::CONFLICT);
         let value: Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
-        assert_eq!(
-            value,
-            json!({"error":"drafting_not_configured","sources":[]})
-        );
+        assert_eq!(value, json!({"error":"drafting_not_configured"}));
     }
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_events WHERE workspace_id=$1
@@ -141,23 +138,50 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         )
         .unwrap();
     });
-    let save = app
-        .clone()
-        .oneshot(
-            Request::put("/api/ai-drafting/settings")
-                .header(header::ORIGIN, ORIGIN)
-                .header(header::COOKIE, &cookie)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({"enabled":true,"baseUrl":base_url,"allowLocal":true,"model":"synthetic-model",
-            "version":0,"workspaceId":workspace,"memberId":"alex"})
-                    .to_string(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(save.status(), StatusCode::OK);
+    let save = |payload: Value| {
+        let app = app.clone();
+        let request = Request::put("/api/ai-drafting/settings")
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(payload.to_string()))
+            .unwrap();
+        async move {
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 8192).await.unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert!(body.get("apiKey").is_none() && body.get("sealedKey").is_none());
+            (status, body)
+        }
+    };
+    let mut config = json!({"enabled":true,"baseUrl":base_url,"model":"synthetic-model",
+        "version":0,"workspaceId":workspace,"memberId":"alex"});
+    let mut foreign = config.clone();
+    foreign["workspaceId"] = json!(other);
+    assert_eq!(save(foreign).await.0, StatusCode::NOT_FOUND);
+    let (status, body) = save(config.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["hasKey"], false);
+    assert_eq!(save(config.clone()).await.0, StatusCode::CONFLICT);
+    config["version"] = json!(1);
+    if open_compliance_core::server_secret::configure()
+        .unwrap()
+        .is_none()
+    {
+        let mut keyed = config.clone();
+        keyed["apiKey"] = json!(access::random_token().unwrap());
+        let (status, body) = save(keyed).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"], "encryption_not_configured");
+    }
+    // Simulate a restored credential even on installations without a server secret.
+    sqlx::query("UPDATE ai_drafting_settings SET sealed_key=$2,base_url='https://previous.example.org' WHERE workspace_id=$1")
+        .bind(&workspace).bind(vec![42u8;48]).execute(&pool).await.unwrap();
+    let (status, body) = save(config).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["hasKey"], false);
+    assert_eq!(body["version"], 2);
     let mut missing = None;
     for question in ["Private", "Absent"] {
         let response = app
