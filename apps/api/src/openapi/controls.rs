@@ -175,6 +175,8 @@ define_openapi! {
         control_register::evidence_items::link_check,
         control_register::evidence_items::read_library_changes,
         control_register::evidence_items::apply_library_changes,
+        framework_packs::editor::read,
+        framework_packs::editor::write,
         framework_packs::packs::list,
         framework_packs::packs::preview,
         framework_packs::packs::import,

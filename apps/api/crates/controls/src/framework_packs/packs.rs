@@ -794,7 +794,7 @@ pub async fn ensure_shipped_pack_active(
 
 /// Records a pack and its requirements. Returns false when the workspace already holds
 /// this origin, framework and edition.
-async fn insert_pack(
+pub(super) async fn insert_pack(
     connection: &mut PgConnection,
     member: &Member,
     path: &PackPath,
@@ -890,7 +890,7 @@ async fn insert_pack(
     Ok(true)
 }
 
-async fn record_activation(
+pub(super) async fn record_activation(
     connection: &mut PgConnection,
     member: &Member,
     pack_id: i64,

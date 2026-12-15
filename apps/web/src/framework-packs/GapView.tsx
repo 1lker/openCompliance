@@ -272,11 +272,11 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
   canOpenControls: boolean;
   narrow: boolean;
   peekedControlId?: string;
-  onMap: () => void;
+  onMap?: () => void;
   onOpenControl: (controlId: string) => void;
 }) {
   const rows = requirement.controls.map((control) => ({ ...control }));
-  const mapAction = (
+  const mapAction = onMap && (
     <Button label="Map control" variant="secondary" onClick={onMap} />
   );
   const controlLink = (control: MappedControl) => canOpenControls ? (
@@ -686,9 +686,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
         peekedControlId={!narrow ? peekedControlId : undefined}
         onClose={() => open(null)}
         onOpenControl={canOpenControls && !narrow ? openControlPeek : undefined}
-        onMapRequirement={(identifier) => startMapping({ requirement: identifier, controlId: null })}
+        onMapRequirement={view.superseded ? undefined : (identifier) => startMapping({ requirement: identifier, controlId: null })}
         onLinkPolicy={(controlId) => setLinkingPolicyControlId(controlId)}
-        onAddStarter={onAddStarter}
+        onAddStarter={view.superseded ? undefined : onAddStarter}
       />
     )
       : readiness.isPending || readiness.isPlaceholderData ? <MissingListSkeleton part={missing} />
@@ -696,11 +696,11 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   // Show Map control once per screen state: in the page header until a mappable requirement detail provides it beside Mapped controls.
   const showHeaderMapControl = !detailShown || selected?.state === "section";
-  const headerPrimary = showHeaderMapControl ? (
+  const headerPrimary = !view.superseded && showHeaderMapControl ? (
     <Button label="Map control" variant="primary"
       onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
   ) : undefined;
-  const headerSecondary = view.counts.noControl > 0 ? (
+  const headerSecondary = !view.superseded && view.counts.noControl > 0 ? (
     <Button label="Add starter controls" variant="secondary"
       onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
   ) : undefined;
@@ -805,7 +805,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </Region>
   );
 
-  const hasMappableCitation = view.unmappedCitations.some((citation) => Boolean(citation.requirementIdentifier));
+  const hasMappableCitation = !view.superseded && view.unmappedCitations.some((citation) => Boolean(citation.requirementIdentifier));
   const unmappedCitations = view.unmappedCitations.length > 0 ? (
     <Region title="Unmapped citations" level={2} headingId="framework-citations-heading"
       description="Free-text citations on controls not yet mapped to this framework.">
@@ -902,7 +902,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
               canOpenControls={canOpenControls}
               narrow={narrow}
               peekedControlId={peekedControlId}
-              onMap={() => startMapping({ requirement: selected.identifier, controlId: null })}
+              onMap={view.superseded ? undefined : () => startMapping({ requirement: selected.identifier, controlId: null })}
               onOpenControl={(controlId) => openControlPeek(controlId)}
             />
             <RequirementPolicies requirement={selected} />
@@ -1004,7 +1004,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     />
   );
 
-  const mappingsNotice = packUpdates.length > 0 ? (
+  const mappingsNotice = view.superseded ? (<Text color="secondary">This earlier version is read-only.</Text>) : packUpdates.length > 0 ? (
     <RowWithAction
       summary={(
         <Text color="secondary">

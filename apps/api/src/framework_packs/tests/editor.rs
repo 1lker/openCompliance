@@ -1,0 +1,111 @@
+use super::*;
+
+const EDITOR: &str = "/api/framework-packs/editor";
+const SOURCE: &str = "/api/framework-packs/editor?framework=sample";
+const FIRST: &str = "/api/framework-packs/custom/sample/v1/requirements";
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let foreign = sign_in(&pool, &app, &other, "operator", Role::Operator).await;
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"create-control",
+            "title":"Inspect sample logs","objective":"Review the sample log.","scope":"Sandbox",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = &created["control"]["id"];
+    let mut input = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"draft","revision":0,"publish":false,
+        "document":{"framework":"sample","name":"Sample checks","edition":"v1",
+            "sourceNote":"Workspace exercise","licenceNote":"Internal use",
+            "items":[{"identifier":"A","title":"Logs","section":true,"controlIds":[]},
+                     {"identifier":"A.1","title":"Daily check","description":"Read the sample log each day.",
+                      "parent":"A","section":false,"controlIds":[control]}]}
+    });
+    let missing = call(&app, SOURCE, Some(&foreign), None).await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    let mut cross = input.clone();
+    cross["workspaceId"] = json!(other);
+    assert_eq!(
+        call(&app, EDITOR, Some(&foreign), Some(cross)).await,
+        missing
+    );
+    let (status, saved) = call(&app, EDITOR, Some(&operator), Some(input.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(call(&app, SOURCE, Some(&foreign), None).await, missing);
+    assert_eq!(
+        call(&app, FIRST, Some(&operator), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, draft) = call(&app, SOURCE, Some(&operator), None).await;
+    assert_eq!(draft["document"]["items"][1]["controlIds"][0], *control);
+    input["publish"] = json!(true);
+    input["requestId"] = json!("publish");
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(input.clone()))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    input["revision"] = saved["revision"].clone();
+    let mut invalid = input.clone();
+    invalid["document"]["items"][0]["controlIds"] = json!([control]);
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(invalid)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let (status, published) = call(&app, EDITOR, Some(&operator), Some(input.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{published}");
+    let (_, copy) = call(&app, SOURCE, Some(&operator), None).await;
+    assert_eq!(copy["baseEdition"], "v1");
+    assert_eq!(copy["document"]["items"][1]["controlIds"][0], *control);
+    input["revision"] = copy["revision"].clone();
+    input["baseEdition"] = json!("v1");
+    input["requestId"] = json!("publish-next");
+    assert_eq!(
+        call(&app, EDITOR, Some(&operator), Some(input.clone()))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    input["document"]["edition"] = json!("v2");
+    input["document"]["items"][1]["title"] = json!("Weekly check");
+    input["document"]["items"][1]["controlIds"] = json!([]);
+    let (status, next) = call(&app, EDITOR, Some(&operator), Some(input)).await;
+    assert_eq!(status, StatusCode::OK, "{next}");
+    let (_, first) = call(&app, FIRST, Some(&operator), None).await;
+    assert_eq!(first["superseded"], true);
+    assert_eq!(requirement(&first, "A.1")["title"], "Daily check");
+    assert_eq!(first["counts"]["mapped"], 1);
+    let (_, second) = call(&app, &FIRST.replace("/v1/", "/v2/"), Some(&operator), None).await;
+    assert_eq!(second["counts"]["mapped"], 0);
+    assert_eq!(requirement(&second, "A.1")["title"], "Weekly check");
+    let (status,_)=call(&app,"/api/framework-packs/custom/sample/v1/mappings",Some(&operator),Some(json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"late-map","requirementIdentifier":"A.1","controlId":control
+    }))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}

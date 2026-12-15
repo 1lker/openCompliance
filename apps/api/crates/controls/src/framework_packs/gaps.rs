@@ -149,6 +149,7 @@ pub(crate) struct UnmappedCitation {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GapView {
+    superseded: bool,
     access: Member,
     pack: packs::PackSummary,
     /// Counts over the whole pack, independent of the filters.
@@ -340,6 +341,8 @@ pub async fn requirements(
     } else {
         HashMap::new()
     };
+    let superseded = path.origin == Origin::Custom
+        && super::editor::superseded(&mut tx, &member, pack.id).await?;
     tx.commit().await.map_err(database_unavailable)?;
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
@@ -428,6 +431,7 @@ pub async fn requirements(
         requirements.retain(|requirement| keep.contains(&requirement.identifier));
     }
     Ok(Json(GapView {
+        superseded,
         access: member,
         pack: summary,
         counts,
@@ -489,6 +493,7 @@ fn preview_response(
         requirements.retain(|requirement| keep.contains(&requirement.identifier));
     }
     Ok(Json(GapView {
+        superseded: false,
         access,
         pack: summary,
         counts,
@@ -644,6 +649,10 @@ pub async fn map(
     input.binding.authorize(&member)?;
     let control_id = positive_id(&input.control_id)?;
     let pack = active_pack(&mut tx, &member, &path, true).await?;
+    if path.origin == Origin::Custom && super::editor::superseded(&mut tx, &member, pack.id).await?
+    {
+        return Err(conflict(ErrorCode::StaleRevision));
+    }
 
     let replay = sqlx::query_as::<_, ReplayMapping>(sqlx::AssertSqlSafe(format!(
         "SELECT r.pack_id, {MAPPING_FIELDS}, m.unmapped_at IS NOT NULL AS ended
@@ -795,6 +804,11 @@ pub async fn unmap(
         edition: path.edition,
     };
     let pack = active_pack(&mut tx, &member, &pack_path, true).await?;
+    if pack_path.origin == Origin::Custom
+        && super::editor::superseded(&mut tx, &member, pack.id).await?
+    {
+        return Err(conflict(ErrorCode::StaleRevision));
+    }
     let requirement = sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"

@@ -6,7 +6,7 @@ import { isPositiveSafeInteger, isRecord, isStringArray } from "../shared/decode
 import { createRequestId } from "../shared/requestId";
 
 export type PackSummary = components["schemas"]["PackSummary"];
-export type GapView = components["schemas"]["GapView"];
+export type GapView = components["schemas"]["GapView"] & { superseded?: boolean };
 export type Requirement = components["schemas"]["Requirement"];
 export type RequirementState = components["schemas"]["RequirementState"];
 export type ImportPreview = components["schemas"]["ImportPreview"];

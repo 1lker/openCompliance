@@ -23,6 +23,7 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/cap
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
+import { FrameworkEditor } from "./FrameworkEditor";
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import FrameworkPageShell, { isIso27001Pack } from "./FrameworkPageShell";
 import { ActiveFrameworkPeek, FrameworkPreviewPeek } from "./FrameworkPreviewPeek";
@@ -187,6 +188,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const stateFilter = parseStateFilter(urlParams.get("state"));
   const rawPeek = urlParams.get("peek") ?? "";
   const peekedPackKey = rawPeek.startsWith(PEEK_PACK_PREFIX) ? rawPeek.slice(PEEK_PACK_PREFIX.length) : "";
+  const [editing, setEditing] = useState(false);
   const [activating, setActivating] = useState<PackSummary>();
   const [deactivating, setDeactivating] = useState<PackSummary>();
   const toast = useActionToast();
@@ -448,6 +450,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const filters = (
     <FilterBar
       label="Filter frameworks"
+      endContent={<Button variant="secondary" label="Custom frameworks" onClick={() => setEditing(true)} />}
       count={resultCount(rows.length, all.length, activeCount)}
     >
       <TextInput
@@ -477,6 +480,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
 
   const overlays = (
     <>
+      {editing && <FrameworkEditor access={access} onAccessChange={onAccessChange} onClose={() => setEditing(false)} />}
       <OverlayPresence value={peekedPack ?? null}>
         {(previewPack) => previewPack.active ? (
           <ActiveFrameworkPeek pack={previewPack} isIso={isIso27001Pack(previewPack)} isOpen onClose={closePreview} />

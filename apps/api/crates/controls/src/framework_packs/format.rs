@@ -1106,7 +1106,7 @@ pub(crate) fn text(value: &str, maximum: usize) -> Option<String> {
     crate::validation::text(value, maximum).ok()
 }
 
-fn slug(value: &str, maximum: usize) -> bool {
+pub(super) fn slug(value: &str, maximum: usize) -> bool {
     value.len() <= maximum
         && value.split(['.', '_', '-']).all(|part| {
             !part.is_empty()
