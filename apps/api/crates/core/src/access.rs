@@ -53,7 +53,7 @@ pub struct Member {
     pub member_id: String,
     pub role: Role,
     pub presets: Vec<Preset>,
-    #[sqlx(default)]
+    pub custom_role_name: Option<String>,
     custom_grants: Option<sqlx::types::Json<Vec<Grant>>>,
     /// What the member is called: their display name, else their contact email. `None` when the
     /// member has neither, and for a member read without a session.
@@ -77,6 +77,9 @@ struct MemberView<'a> {
     #[schema(required = false)]
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     presets: &'a [Preset],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    custom_role_name: Option<&'a str>,
     /// What the presets and optional custom role grant, each capability at its widest reach. Left out for an external
     /// member.
     #[schema(required = false)]
@@ -104,6 +107,7 @@ impl Member {
                 Vec::new()
             },
             custom_grants: None,
+            custom_role_name: None,
             display_name: None,
             workspace_name: None,
         }
@@ -115,6 +119,7 @@ impl Member {
             member_id: &self.member_id,
             role: self.role,
             presets: &self.presets,
+            custom_role_name: self.custom_role_name.as_deref(),
             capabilities: self.capabilities(),
             display_name: self.display_name.as_deref(),
             workspace_name: self.workspace_name.as_deref(),
@@ -381,11 +386,11 @@ async fn session_holder(
     }
     sqlx::query_as(
         concat!(
-            "SELECT m.workspace_id, m.member_id, m.role, m.presets, custom_role_grants(m.workspace_id, m.custom_role_id) AS custom_grants, ",
+            "SELECT m.*, ",
             crate::profile_display_name_sql!("p"),
             " AS display_name, w.display_name AS workspace_name
          FROM sessions s
-         JOIN workspace_members m USING (workspace_id, member_id)
+         JOIN effective_workspace_members m USING (workspace_id, member_id)
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
          JOIN workspaces w ON w.id = m.workspace_id

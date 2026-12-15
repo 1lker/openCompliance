@@ -139,8 +139,7 @@ pub async fn require_admitted_member(
     admits: &route_guard::Admits,
 ) -> Result<(), AppError> {
     let member = sqlx::query_as::<_, Member>(
-        "SELECT workspace_id, member_id, role, presets,
-                custom_role_grants(workspace_id, custom_role_id) AS custom_grants FROM workspace_members
+        "SELECT * FROM effective_workspace_members
          WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
     )
     .bind(workspace)

@@ -10,8 +10,8 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use crate::{
-    access::Role,
-    capabilities::{self, Capability, Preset},
+    access::{Member, Role},
+    capabilities::Capability,
     notification_events::NotificationCategory,
 };
 
@@ -112,25 +112,21 @@ pub fn is_choosable(category: NotificationCategory) -> bool {
     CHOOSABLE.contains(&category)
 }
 
-fn holds(presets: &[Preset], capability: Capability) -> bool {
-    capabilities::reach(presets, capability).is_some()
-}
-
-/// Whether events of `category` can reach a member of this role and these presets. Workspace-wide
-/// events go only to the members they concern, and a member is only asked about these.
-pub fn eligible(category: NotificationCategory, role: Role, presets: &[Preset]) -> bool {
+/// Only offer categories whose events can reach this member.
+pub fn eligible(category: NotificationCategory, member: &Member) -> bool {
     use NotificationCategory as C;
-    match role {
+    let holds = |capability| member.reach(capability).is_some();
+    match member.role {
         Role::Operator => match category {
             C::Assignments | C::DueReminders | C::WorkDigest => true,
             C::Approvals => {
-                holds(presets, Capability::Approval)
-                    || holds(presets, Capability::ProgramManagement)
+                holds(Capability::Approval)
+                    || holds(Capability::ProgramManagement)
             }
-            C::AuditorFollowUps => holds(presets, Capability::ProgramManagement),
+            C::AuditorFollowUps => holds(Capability::ProgramManagement),
             C::FailedChecks | C::ConnectorHealth => {
-                holds(presets, Capability::ProgramManagement)
-                    || holds(presets, Capability::WorkspaceAdministration)
+                holds(Capability::ProgramManagement)
+                    || holds(Capability::WorkspaceAdministration)
             }
             C::EngagementAccess => false,
         },
@@ -468,6 +464,7 @@ pub async fn save_workspace_default(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capabilities::Preset;
     use NotificationCategory as C;
 
     #[test]
@@ -502,7 +499,7 @@ mod tests {
     fn each_role_is_asked_only_about_events_that_reach_it() {
         let reviewer: Vec<_> = CHOOSABLE
             .into_iter()
-            .filter(|category| eligible(*category, Role::Reviewer, &[]))
+            .filter(|category| eligible(*category, &Member::new("w", "m", Role::Reviewer, &[])))
             .collect();
         assert_eq!(
             reviewer,
@@ -510,17 +507,17 @@ mod tests {
         );
         let participant: Vec<_> = CHOOSABLE
             .into_iter()
-            .filter(|category| eligible(*category, Role::Participant, &[]))
+            .filter(|category| eligible(*category, &Member::new("w", "m", Role::Participant, &[])))
             .collect();
         assert_eq!(participant, [C::Assignments, C::DueReminders]);
         let contributor: Vec<_> = CHOOSABLE
             .into_iter()
-            .filter(|category| eligible(*category, Role::Operator, &[Preset::Contributor]))
+            .filter(|category| eligible(*category, &Member::new("w", "m", Role::Operator, &[Preset::Contributor])))
             .collect();
         assert_eq!(contributor, [C::Assignments, C::DueReminders]);
         let manager: Vec<_> = CHOOSABLE
             .into_iter()
-            .filter(|category| eligible(*category, Role::Operator, &[Preset::ComplianceManager]))
+            .filter(|category| eligible(*category, &Member::new("w", "m", Role::Operator, &[Preset::ComplianceManager])))
             .collect();
         assert!(manager.contains(&C::FailedChecks));
         assert!(manager.contains(&C::AuditorFollowUps));

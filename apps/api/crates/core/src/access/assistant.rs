@@ -64,10 +64,10 @@ pub(super) async fn member(
     assistant: &Assistant,
 ) -> Result<Option<Member>, AppError> {
     sqlx::query_as::<_, Member>(concat!(
-        "SELECT m.workspace_id, m.member_id, m.role, m.presets, custom_role_grants(m.workspace_id, m.custom_role_id) AS custom_grants, ",
+        "SELECT m.*, ",
         crate::profile_display_name_sql!("p"),
         " AS display_name, w.display_name AS workspace_name
-         FROM workspace_members m
+         FROM effective_workspace_members m
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
          JOIN workspaces w ON w.id = m.workspace_id
