@@ -71,6 +71,8 @@ pub(crate) struct Report {
     snowflake: OptionalConfiguration,
     tenable_vm: OptionalConfiguration,
     qualys_vmdr: OptionalConfiguration,
+    /// The release this binary belongs to; it does not change whether the deployment is ready.
+    version: &'static str,
 }
 
 impl Report {
@@ -408,5 +410,6 @@ pub(crate) async fn inspect() -> Report {
         snowflake,
         tenable_vm,
         qualys_vmdr,
+        version: open_compliance_core::release::release(),
     }
 }
