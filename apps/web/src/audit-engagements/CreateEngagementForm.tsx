@@ -18,6 +18,7 @@ import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { utcTodayIso } from "../policies/dateHelpers";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, FormRow, InlineRow, PageFailure, TightStack } from "../ui/layout";
@@ -492,7 +493,10 @@ function CreateEngagementForm({
   const firm = assurance.firm.trim();
   const assuranceValid = assurance.type !== undefined && firm.length <= TITLE_MAX;
   const pack = parsePackKey(assurance.pack ?? null);
-  const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn;
+  // The server refuses an access window that already ended (UTC); say so before submit.
+  const accessEndsInPast = isValidIsoDate(accessEndsOn) && accessEndsOn < utcTodayIso();
+  const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn
+    && !accessEndsInPast;
   const reviewerOptions = reviewerDirectory.status === "ready"
     ? reviewerDirectory.reviewers.filter((member) => member.deactivatedAt === null && member.memberId !== access.memberId)
       .map((member): PickerPerson => ({
@@ -1095,51 +1099,61 @@ function CreateEngagementForm({
             )}
           />
 
-          <FormRow>
-            <DateField
-              label="Access starts"
-              description="UTC, first day of access."
-              value={asDate(accessStartsOn)}
-              onChange={(next) => setAccessStartsOn(next ?? "")}
-              isDisabled={submitting}
-            />
-            <DateField
-              label="Access ends"
-              description="UTC, last day included."
-              value={asDate(accessEndsOn)}
-              onChange={(next) => setAccessEndsOn(next ?? "")}
-              isDisabled={submitting}
-              status={
-                isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
-                  ? { type: "error", message: "Access must end on or after the day it starts." }
-                  : undefined
-              }
-            />
-          </FormRow>
+          <Divider />
 
-          <PersonPicker
-            label="Lead reviewer"
-            description={reviewerDirectory.status === "error"
-              ? "Reviewers could not be loaded. Invite the audit team after creating the engagement."
-              : "Can complete the engagement."}
-            placeholder={reviewerOptions.length > 0 ? "Search by name" : "No reviewers in this workspace yet"}
-            people={reviewerOptions}
-            value={leadMemberId ?? ""}
-            onChange={(value) => setLeadMemberId(value || undefined)}
-            isOptional
-            isDisabled={submitting || reviewerOptions.length === 0}
-          />
+          <ContentStack as="section" aria-labelledby="engagement-access-heading">
+            <TightStack>
+              <Heading id="engagement-access-heading" level={3} accessibilityLevel={2}>Audit team access</Heading>
+              <Text as="p" color="secondary">When the audit team can open this engagement, and what they can export.</Text>
+            </TightStack>
+            <FormRow>
+              <DateField
+                label="Access starts"
+                description="UTC, first day of access."
+                value={asDate(accessStartsOn)}
+                onChange={(next) => setAccessStartsOn(next ?? "")}
+                isDisabled={submitting}
+              />
+              <DateField
+                label="Access ends"
+                description="UTC, last day included. It cannot be in the past."
+                value={asDate(accessEndsOn)}
+                onChange={(next) => setAccessEndsOn(next ?? "")}
+                isDisabled={submitting}
+                status={
+                  accessEndsInPast
+                    ? { type: "error", message: "Access cannot end before today (UTC)." }
+                    : isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
+                      ? { type: "error", message: "Access must end on or after the day it starts." }
+                      : undefined
+                }
+              />
+            </FormRow>
 
-          <CheckboxList
-            label="Restrict export to redacted copies"
-            description="Optional. Reviewers and handoff packages receive redacted copies only."
-            value={restrictedExportClasses}
-            onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
-            isDisabled={submitting}
-          >
-            <CheckboxListItem value="document_versions" label="Uploaded documents" />
-            <CheckboxListItem value="check_receipts" label="Connector check receipts" />
-          </CheckboxList>
+            <PersonPicker
+              label="Lead reviewer"
+              description={reviewerDirectory.status === "error"
+                ? "Reviewers could not be loaded. Invite the audit team after creating the engagement."
+                : "Can complete the engagement."}
+              placeholder={reviewerOptions.length > 0 ? "Search by name" : "No reviewers in this workspace yet"}
+              people={reviewerOptions}
+              value={leadMemberId ?? ""}
+              onChange={(value) => setLeadMemberId(value || undefined)}
+              isOptional
+              isDisabled={submitting || reviewerOptions.length === 0}
+            />
+
+            <CheckboxList
+              label="Restrict export to redacted copies"
+              description="Optional. For the chosen record types, reviewers and handoff packages receive redacted copies only."
+              value={restrictedExportClasses}
+              onChange={(values) => setRestrictedExportClasses(values as RestrictedExportClass[])}
+              isDisabled={submitting}
+            >
+              <CheckboxListItem value="document_versions" label="Uploaded documents" />
+              <CheckboxListItem value="check_receipts" label="Connector check receipts" />
+            </CheckboxList>
+          </ContentStack>
 
           <Divider />
 
@@ -1150,7 +1164,7 @@ function CreateEngagementForm({
                   ISO 27001 Statement of Applicability and risk snapshots
                 </Heading>
                 <Text as="p" color="secondary">
-                  Optional. Approved SoA version and frozen risk snapshots.
+                  Optional. Reviewers see the versions you pick here, even if they change later.
                 </Text>
               </TightStack>
               <Actions stretchBelow="narrow">

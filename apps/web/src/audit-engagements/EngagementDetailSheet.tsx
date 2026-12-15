@@ -1121,7 +1121,7 @@ export function EngagementDetailSheet({
 
       {revoked && access.role === "operator" && (
         <Banner
-          status="warning"
+          status="info"
           title="Engagement revoked"
           description="Assigned reviewer access has been revoked. You retain read-only inspection of pinned evidence and feedback history."
         />
@@ -2540,7 +2540,13 @@ export function EngagementDetailSheet({
                 <MetadataListItem label="Closed">
                   <TightStack>
                     <DateText value={engagement.completedAt} withTime />
-                    {engagement.completedBy && <Person person={engagement.completedBy} inline />}
+                    {engagement.completedBy && (
+                      <Person
+                        person={engagement.completedBy}
+                        markers={engagement.completedBy.id === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined}
+                        inline
+                      />
+                    )}
                   </TightStack>
                 </MetadataListItem>
               )}

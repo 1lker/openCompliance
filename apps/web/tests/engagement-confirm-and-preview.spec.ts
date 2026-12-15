@@ -826,3 +826,20 @@ test("EngagementPeek loads fresh server preview without detail pass-through, enf
   await expectPackageRow(summaryList(reviewerContents), "Redacted", 0);
   await expectPackageRow(summaryList(reviewerContents), "Left out", 0);
 });
+
+test("a completed engagement names the operator who closed it as You, like Created by", async ({ page }) => {
+  await setupEngagementRoutes(page, [{
+    engagement: makeEngagement({
+      id: "eng-closed", title: "Closed Audit", state: "completed",
+      completedAt: "2026-12-01T12:00:00Z", completedByMemberId: operator.memberId, completedBy: ilker,
+    }),
+    reviewers: [makeReviewer("daniel-okafor", "Daniel Okafor")],
+  }]);
+  await page.goto("/audit-engagements?engagement=eng-closed");
+  await expect(page.getByRole("heading", { name: "Closed Audit", level: 1, exact: true })).toBeVisible();
+  await openEngagementDetails(page);
+  const details = page.getByRole("region", { name: "Engagement details" });
+  await expect(factValue(details, "Created by")).toContainText("You");
+  await expect(factValue(details, "Closed")).toContainText(ilker.displayName);
+  await expect(factValue(details, "Closed")).toContainText("You");
+});

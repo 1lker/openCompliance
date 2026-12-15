@@ -57,6 +57,7 @@ export const governanceKeys = {
       : [...governanceKeys.nonconformities(access), "revisions", id] as const,
   selectorControls: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "controls"] as const,
   selectorScopeEntries: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "scope"] as const,
+  historyScopeEntries: (access: WorkspaceAccess) => [...governanceKeys.all(access), "history", "scope"] as const,
   selectorAudits: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "audits"] as const,
   selectorNonconformities: (access: WorkspaceAccess) => [...governanceKeys.all(access), "selector", "nonconformities"] as const,
 };

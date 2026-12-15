@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { listControls } from "../controls/transport";
-import { listScopeEntries, scopeKinds } from "../program-scope/transport";
+import { listEveryScopeEntry, scopeKinds } from "../program-scope/transport";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -130,7 +130,7 @@ function InternalAuditHistory({
     [access],
   );
   const readScopeEntries = useCallback(
-    (before: string | null, signal: AbortSignal) => listScopeEntries(access, before, signal),
+    (before: string | null, signal: AbortSignal) => listEveryScopeEntry(access, before, signal),
     [access],
   );
   const controlsLookup = useEveryGovernanceRecord(
@@ -139,7 +139,7 @@ function InternalAuditHistory({
     needsControlLookup,
   );
   const scopeEntriesLookup = useEveryGovernanceRecord(
-    governanceKeys.selectorScopeEntries(access),
+    governanceKeys.historyScopeEntries(access),
     readScopeEntries,
     needsScopeLookup,
   );
