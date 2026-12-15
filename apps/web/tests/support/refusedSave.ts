@@ -78,5 +78,33 @@ export async function refusedSave(page: Page, access: WorkspaceAccess) {
       await expect(signIn).toHaveCount(0);
       await expect(viewUnavailable).toHaveCount(0);
     },
+    /**
+     * Refuses one save with 403, then closes the drawer without a retry: closing is the only way the refusal reaches
+     * the screen, which then says the view is unavailable.
+     */
+    async runClose({ drawer, submit, expectKept }: {
+      drawer: Locator;
+      submit: () => Promise<void>;
+      expectKept: () => Promise<void>;
+    }) {
+      const refusal = drawer.locator("form").locator('[role="alert"]:not([data-astryx-modal-live-region])').filter({ hasText: /\S/ });
+      const viewUnavailable = page.getByRole("heading", { name: "View unavailable", exact: true });
+      const start = bodies.length;
+      state.answer = 403;
+      await submit();
+      await expect.poll(() => bodies.length).toBe(start + 1);
+      await expect(refusal).toBeVisible();
+      await expectKept();
+      await expect(viewUnavailable).toHaveCount(0);
+
+      await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+      const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+      // A drawer whose input changed asks first; an untouched one just closes.
+      await discard.or(viewUnavailable).first().waitFor();
+      if (await discard.isVisible()) await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
+      await expect(drawer).toBeHidden();
+      await expect(viewUnavailable).toBeVisible();
+      expect(bodies).toHaveLength(start + 1);
+    },
   };
 }

@@ -525,6 +525,51 @@ test("a refused publish keeps the drawer with what was typed, and the retry afte
   await expect(page.getByRole("dialog", { name: publishedDoc.publicTitle })).toBeVisible();
 });
 
+test("a refused read behind a drawer that holds a refused publish withdraws the Trust Center", async ({ page }) => {
+  const overview = makeOverview();
+  let readsRefused = false;
+  const version: components["schemas"]["DocumentVersion"] = {
+    version: 2, fileName: "soc2-type-ii-2026.pdf", contentType: "application/pdf", sizeBytes: 245760,
+    digest: publishedDoc.digest, uploadedAt: "2026-12-04T09:00:00Z", uploadedByMemberId: operator.memberId, uploadedBy: priya,
+    retentionDueAt: null, tombstonedAt: null,
+  };
+  const document: components["schemas"]["Document"] = {
+    id: "42", title: "SOC 2 Type II Report", classification: "internal", ownerMemberId: operator.memberId, owner: priya,
+    createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId, createdBy: priya, versionCount: 2,
+    currentVersion: version,
+  };
+  const limits: components["schemas"]["DocumentLimits"] = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf"] };
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => readsRefused
+    ? route.fulfill({ status: 403, json: { error: "role_not_allowed" } })
+    : route.fulfill({ json: overview }));
+  await page.route(/\/api\/documents(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, limits, documents: [document], total: 1, nextBefore: null,
+  } satisfies components["schemas"]["DocumentPage"] }));
+  await page.route(/\/api\/documents\/42(?:\?|$)/, (route) => route.fulfill({ json: {
+    access: operator, limits, document, versions: [version], nextBefore: null,
+  } satisfies components["schemas"]["DocumentDetail"] }));
+  await page.route("**/api/trust-center/documents", (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 403, json: { error: "role_not_allowed" } })
+    : route.fallback());
+
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: "Publish document", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Publish document" });
+  await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
+  await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();
+  await drawer.getByLabel("Public title").fill(publishedDoc.publicTitle);
+  await drawer.getByRole("button", { name: "Publish document", exact: true }).click();
+  await page.getByRole("alertdialog", { name: /publicly\?$/ }).getByRole("button", { name: "Publish publicly", exact: true }).click();
+  await expect(drawer.getByRole("alert").filter({ hasText: "permission" })).toBeVisible();
+
+  // The Trust Center is read again (the tab came back) and that read is refused: only a save is held, so it goes.
+  readsRefused = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(drawer).toBeHidden();
+  await expect(page.getByText(publishedDoc.publicTitle)).toHaveCount(0);
+});
+
 test("requires disclosure confirmation before sending publish requests for internal and restricted documents", async ({ page }) => {
   const publishRequests: unknown[] = [];
   let overview = makeOverview();

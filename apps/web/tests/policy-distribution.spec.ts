@@ -577,6 +577,73 @@ test("a refused Assign policy keeps the drawer with the chosen person, and the r
   expect(refusal.bodies.at(-1)).toMatchObject({ personIds: ["504"] });
 });
 
+/** Routes the policy's distribution with round 1 open, as the reassign and directory journeys below need it. */
+async function routeOpenRound(page: Page) {
+  const round1Recipients = makeRound1Recipients();
+  const round1 = makeRoundSummary("801", 1, round1Recipients, "initial");
+  const detail: RoundDetail = {
+    access: operator, policyId: POLICY_ID, policyTitle: POLICY_TITLE, round: round1, counts: round1.counts,
+    recipients: round1Recipients, nextBefore: null, snapshotHistory: [], nextHistoryBefore: null, snapshotHistoryTotal: 0,
+  };
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution`, (route) => route.fulfill({ json: {
+    access: operator, policyId: POLICY_ID, inForceRevision: 2,
+    settings: { dueDays: 14, renewalIntervalMonths: null, updatedAt: null, updatedByMemberId: null, updatedBy: null },
+    audienceRules: { groups: [], people: [] }, rounds: [round1], nextBefore: null, latestOpenRoundId: round1.id,
+    latestOpenCounts: round1.counts, renewalDueOn: null, legacyAssignmentsCount: 0, legacyAcknowledgedCount: 0,
+  } satisfies DistributionOverview }));
+  await page.route(new RegExp(`/api/program/policies/${POLICY_ID}/distribution/rounds/801(?:\\?|$)`), (route) =>
+    route.fulfill({ json: detail }));
+  return detail;
+}
+
+test("a refused reassignment keeps the drawer with the chosen person, and the retry after signing in again saves it", async ({ page }) => {
+  await routePolicyBase(page);
+  const refusal = await refusedSave(page, operator);
+  const detail = await routeOpenRound(page);
+  await page.route(`**/api/program/policies/${POLICY_ID}/distribution/rounds/801/recipients/902/reassign`, (route) =>
+    refusal.answer(route, () => route.fulfill({ json: detail })));
+
+  await page.goto(`/policies?policy=${POLICY_ID}`);
+  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
+  const recipientsTable = page.getByRole("table", { name: "Policy acknowledgement recipients" });
+  await recipientsTable.getByRole("button", { name: "Actions for Elena Rostova", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reassign / change due date" }).click();
+  const drawer = page.getByRole("dialog", { name: "Reassign or change due date" });
+  await drawer.getByRole("button", { name: /^Reassign to another person/ }).click();
+  await page.getByRole("option", { name: /Nadia Patel/ }).click();
+  await expect(drawer).toContainText("Nadia Patel");
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Save changes", exact: true }).click(),
+    expectKept: () => expect(drawer).toContainText("Nadia Patel"),
+  });
+  expect(refusal.bodies.at(-1)).toMatchObject({ replacementPersonId: "504" });
+});
+
+test("a refused New audience group keeps what was typed, and closing it without a retry hands the refusal to the page", async ({ page }) => {
+  await routePolicyBase(page);
+  const refusal = await refusedSave(page, operator);
+  await routeOpenRound(page);
+  await page.route(/\/api\/program\/policy-audience\/groups(?:\?|$)/, (route) => route.request().method() === "POST"
+    ? refusal.answer(route, () => route.fulfill({ status: 500, json: { error: "unexpected" } }))
+    : route.fulfill({ json: { access: operator, groups: [engineeringGroup], nextBefore: null } }));
+
+  await page.goto(`/policies?policy=${POLICY_ID}`);
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Audience directory & exclusions" }).click();
+  await page.getByRole("dialog", { name: "Audience directory & exclusions" }).getByRole("button", { name: "New group", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "New audience group" });
+  const name = drawer.getByLabel("Group name");
+  await name.fill("Operations");
+
+  await refusal.runClose({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Create group", exact: true }).click(),
+    expectKept: () => expect(name).toHaveValue("Operations"),
+  });
+});
+
 test("operator reassigns a recipient, sends reminders, excludes with reason, and exports CSV and JSON", async ({
   page,
 }) => {

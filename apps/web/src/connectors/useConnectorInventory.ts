@@ -37,18 +37,27 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
   const [busy, setBusy] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
 
+  const withdraw = useCallback(() => {
+    lifetime.current?.abort();
+    setConnectors(undefined);
+    setStatus("unavailable");
+  }, []);
+
+  /** For a save: a refused save in an open connector drawer holds the refusal with what was typed, and the inventory stays. */
   const rejectScope = useCallback((failure: unknown) => {
     if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return false;
-    const withdraw = () => {
-      lifetime.current?.abort();
-      setConnectors(undefined);
-      setStatus("unavailable");
-    };
-    // A refused save in an open connector drawer: it holds the refusal with what was typed, and the inventory stays.
     if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, withdraw);
     else withdraw();
     return true;
-  }, [onAccessChange]);
+  }, [onAccessChange, withdraw]);
+
+  /** For a read: a refused read withdraws the inventory, also behind an open drawer, so it never stays on loading. */
+  const rejectRead = useCallback((failure: unknown) => {
+    if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return false;
+    if (isAuthError(failure)) onAccessChange(failure);
+    withdraw();
+    return true;
+  }, [onAccessChange, withdraw]);
 
   const load = useCallback(async () => {
     const signal = lifetime.current?.signal;
@@ -66,10 +75,10 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
       setConnectors(items);
       setStatus("ready");
     } catch (failure) {
-      if (signal.aborted || rejectScope(failure)) return;
+      if (signal.aborted || rejectRead(failure)) return;
       setStatus("error");
     }
-  }, [access, rejectScope]);
+  }, [access, rejectRead]);
 
   useEffect(() => {
     const controller = new AbortController();
