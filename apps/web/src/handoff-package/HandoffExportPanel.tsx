@@ -47,6 +47,8 @@ const PREVIEW_SECTION_LABELS: readonly { key: keyof HandoffPreviewSections; labe
   { key: "applicabilityStatement", label: "Applicability statement" },
   { key: "githubWindowSample", label: "GitHub collection window" },
   { key: "githubRepositories", label: "GitHub repositories" },
+  { key: "populations", label: "Populations" },
+  { key: "populationSamples", label: "Sampled rows" },
   { key: "internalAudits", label: "Internal audits" },
   { key: "managementReviews", label: "Management reviews" },
   { key: "nonconformities", label: "Corrective actions" },
