@@ -1921,6 +1921,8 @@ test("pins active and zero-setup connectors first, filters by status and categor
   const coversLink = githubRow.getByRole("link", { name: /^View tests for GitHub/ });
   await expect(coversLink).toHaveAttribute("href", "/connectors/coverage?peek=connector%3Agithub");
   await expect(githubRow).toContainText("1 test");
+  await expect(githubRow).toContainText("3 requirements");
+  await expect(connectorRow(page, "Email domains")).toContainText("No credentials required");
   // The active frameworks' requirement counts are named with the test count; the peek lists each one.
   await expect(coversLink).toHaveAccessibleName(/2 SOC 2/);
   await coversLink.click();

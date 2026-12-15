@@ -858,3 +858,68 @@ test("an administrator turns a connector off and on again", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Connect Slack" })).toBeVisible();
   expect(switches).toEqual([{ on: false }, { on: true }]);
 });
+
+test("server setup retries a failed lookup before offering installation commands", async ({ page }) => {
+  await mockOperatorBase(page);
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: true });
+  await page.route("**/api/connectors/server-setup", (route) => route.fulfill({ status: 500 }), { times: 1 });
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  await expect(steps.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(steps.getByRole("list")).toHaveCount(0);
+  await steps.getByRole("button", { name: "Retry" }).click();
+  await expect(steps).toContainText("sudo opencompliance update");
+});
+
+test("setup moves focus, resumes after a failed probe and clears only on verification", { tag: "@matrix" }, async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  const reply = {
+    access: operator, accountId: "123456789012", regions: ["us-east-1"], missing: [], notChecked: [],
+    permissions: [{ action: "iam:GetAccountSummary", granted: true }],
+  };
+  await page.route("**/api/connectors/aws/verify", (route) => route.fulfill({ json: { ...reply, health: "verified" } }));
+  await page.route("**/api/connectors/aws/verify", (route) => route.fulfill({ json: reply }), { times: 1 });
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  const next = steps.getByRole("button", { name: "Continue" });
+  const current = steps.locator('[aria-current="step"]');
+  await next.press("Enter");
+  await expect(current).toBeFocused();
+  await steps.getByRole("button", { name: "Back" }).click();
+  await expect(current).toContainText("Step 1 of 4");
+  for (let i = 0; i < 3; i++) await next.click();
+  const probe = steps.getByRole("button", { name: "Test connection" });
+  await probe.click();
+  await expect(steps.getByRole("alert")).toBeVisible();
+  await page.reload();
+  await openTurnOnSteps(page);
+  await probe.click();
+  await expect(steps).toContainText("Connection verified");
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(current).toContainText("Step 1 of 4");
+});
+
+test("server settings alone do not verify an account or reset its setup step", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  let configured = false;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: { ...slack.payload, configured } }));
+  await page.goto(slack.path);
+  const steps = await openTurnOnSteps(page);
+  for (let i = 0; i < 4; i++) await steps.getByRole("button", { name: "Continue" }).click();
+  configured = true;
+  await steps.getByRole("button", { name: "Test connection" }).click();
+  await expect(steps).toContainText("Server settings found");
+  await expect(steps.getByText("Connected", { exact: true })).toHaveCount(0);
+  configured = false;
+  await page.reload();
+  await openTurnOnSteps(page);
+  await expect(steps.getByRole("button", { name: "Test connection" })).toBeVisible();
+});
