@@ -14,7 +14,8 @@ use super::{
     format::{
         ALGORITHM, CONTROLS_FOLDER, DOCUMENTS_FOLDER, FALLBACK_DOCUMENT_NAME, FORMAT,
         FORMAT_VERSION, HANDOFF_FILE, MANIFEST_FILE, NOT_AVAILABLE, POLICIES_FOLDER,
-        POLICY_ROSTERS_FOLDER, REDACTION_INCLUDED_NOTE, SECTIONS, SIGNATURE_FILE, STATEMENT,
+        POLICY_ROSTERS_FOLDER, POPULATIONS_FOLDER, REDACTION_INCLUDED_NOTE, SECTIONS,
+        SIGNATURE_FILE, STATEMENT,
     },
     manifest::{
         EngagementHeader, Exporter, FileEntry, Manifest, Section, SectionStatus, SigningKeyHeader,
@@ -48,6 +49,11 @@ pub fn policy_path(policy_id: &str, revision: i32) -> String {
 /// The package path of a pinned control revision JSON record.
 pub fn control_path(control_id: &str, revision: i32) -> String {
     format!("{CONTROLS_FOLDER}/{control_id}/r{revision}/control.json")
+}
+
+/// The package path of a released population version (`json` or `csv`).
+pub fn population_path(population_id: &str, version: i32, extension: &str) -> String {
+    format!("{POPULATIONS_FOLDER}/{population_id}/v{version}/population.{extension}")
 }
 
 /// The package path of a frozen dated policy acknowledgement roster (`csv` or `json`).
@@ -121,6 +127,8 @@ pub struct Selected {
     pub statement_of_applicability: bool,
     pub redacted: bool,
     pub policy_rosters: bool,
+    /// Populations released to the audit team, with their draws.
+    pub populations: bool,
     pub withheld_feedback_attachments: u32,
 }
 
@@ -174,6 +182,9 @@ fn sections(selected: &Selected) -> Vec<Section> {
                 ),
                 ("redaction", None) => (SectionStatus::NotSelected, None),
                 ("policyRosters", None) if !selected.policy_rosters => {
+                    (SectionStatus::NotSelected, None)
+                }
+                ("populationsAndSampling", None) if !selected.populations => {
                     (SectionStatus::NotSelected, None)
                 }
                 ("dispositionsAndFollowUps", None)

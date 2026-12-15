@@ -106867,6 +106867,13 @@
             },
             "description": "Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package."
           },
+          "populations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffPopulation"
+            },
+            "description": "Populations the operator released to the audit team, oldest first, each with its draws\nand the package paths of its rows as canonical JSON (whose SHA-256 is `digest`) and CSV.\nUnreleased populations are left out."
+          },
           "prowlerEvidence": {
             "type": "array",
             "items": {
@@ -107141,6 +107148,39 @@
           }
         }
       },
+      "HandoffPopulation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PopulationSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "draws",
+              "jsonFile",
+              "csvFile"
+            ],
+            "properties": {
+              "csvFile": {
+                "type": "string",
+                "description": "Package path of the same rows as CSV, each with the draw that sampled it."
+              },
+              "draws": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PopulationDraw"
+                },
+                "description": "Every draw on this population, oldest first."
+              },
+              "jsonFile": {
+                "type": "string",
+                "description": "Package path of the population's canonical JSON. Its SHA-256 is `digest`."
+              }
+            }
+          }
+        ],
+        "description": "A population the operator released to the audit team, as the handoff package carries it."
+      },
       "HandoffPreview": {
         "type": "object",
         "description": "Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on.",
@@ -107242,7 +107282,9 @@
           "nonconformities",
           "scopeEntries",
           "feedback",
-          "auditTeam"
+          "auditTeam",
+          "populations",
+          "populationSamples"
         ],
         "properties": {
           "applicabilityStatement": {
@@ -107318,6 +107360,18 @@
           "policyRosters": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "populationSamples": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows the audit team sampled from those populations.",
+            "minimum": 0
+          },
+          "populations": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Populations released to the audit team.",
             "minimum": 0
           },
           "prowlerEvidence": {
