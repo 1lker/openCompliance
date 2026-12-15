@@ -82,7 +82,7 @@ export default function MapRequirementDrawer({
   }, [packsFailure]);
 
   const activePacks = useMemo(
-    () => (packs.data ?? []).filter((pack) => pack.active),
+    () => (packs.data ?? []).filter((pack) => pack.active && !pack.superseded),
     [packs.data],
   );
   const duplicateNames = useMemo(() => {

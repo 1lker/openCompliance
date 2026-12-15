@@ -109,7 +109,7 @@ function RequirementRow({
       metaTitle={metaText}
       href={packActive ? href : undefined}
       onActivate={packActive ? () => onInspect(requirement) : undefined}
-      menu={canUnmap && packActive ? (
+      menu={canUnmap && packActive && !requirement.superseded ? (
         <Button
           label="Unmap"
           variant="ghost"
