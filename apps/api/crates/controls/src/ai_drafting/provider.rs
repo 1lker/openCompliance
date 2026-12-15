@@ -102,12 +102,12 @@ mod tests {
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             stream
-                .set_read_timeout(Some(Duration::from_secs(5)))
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
                 .unwrap();
             let mut request = [0; 4096];
             assert!(stream.read(&mut request).unwrap() > 0);
             let reply =
-                json!({"choices":[{"message":{"content":"OK"}}],"padding":"x".repeat(256*1024)})
+                json!({"choices":[{"message":{"content":"OK"}}],"padding":"x".repeat(MAX_RESPONSE_BYTES)})
                     .to_string();
             let _ = write!(
                 stream,
