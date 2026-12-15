@@ -183,7 +183,7 @@ export function PeopleRecordField({
           isDisabled={isDisabled}
         >
           <RadioListItem value="member" label="Workspace member" />
-          <RadioListItem value="other" label="Directory, HR, or code-host account" />
+          <RadioListItem value="other" label="Other people record" />
         </RadioList>
       )}
 
@@ -198,7 +198,7 @@ export function PeopleRecordField({
                 role="operator"
                 onAuthFailure={(failure) => onAccessChange?.(failure)}
                 label="Workspace member"
-                description="Switch to Directory, HR, or code-host account for deactivated members or external accounts."
+                description="Choose Other people record for a vendor contact, deactivated member or external account."
                 value={memberDraft}
                 onChange={selectMember}
                 status={status}
@@ -208,7 +208,7 @@ export function PeopleRecordField({
               <PageFailure
                 kind="load"
                 title="Workspace members could not be loaded"
-                description="Try loading members again, or switch to Directory, HR, or code-host account."
+                description="Try loading members again, or switch to Other people record."
                 action={(
                   <Button
                     label="Retry"
@@ -235,7 +235,7 @@ export function PeopleRecordField({
             role="operator"
             onAuthFailure={(failure) => onAccessChange?.(failure)}
             label="Workspace member"
-            description="Switch to Directory, HR, or code-host account for deactivated members or external accounts."
+            description="Choose Other people record for a vendor contact, deactivated member or external account."
             value={memberDraft}
             onChange={selectMember}
             status={status}

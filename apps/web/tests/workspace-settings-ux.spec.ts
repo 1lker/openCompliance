@@ -261,7 +261,7 @@ test("operator places a record-level legal hold via the searchable picker and se
   await drawer.getByLabel("Title").fill("Priya Preservation");
   await drawer.getByLabel("Reason").fill("Retain workspace member record during inquiry");
 
-  await drawer.getByRole("radio", { name: "Directory, HR, or code-host account", exact: true }).click();
+  await drawer.getByRole("radio", { name: "Other people record", exact: true }).click();
   await drawer.getByRole("button", { name: "Place legal hold", exact: true }).click();
   expect(placedPayloads).toHaveLength(1);
   await expect(drawer).toBeVisible();
@@ -400,7 +400,7 @@ test("people record picker covers all server prefixes, GitLab numeric project ID
     if (waitForMemberFallback) {
       await expect(drawer.getByRole("combobox", { name: /^Workspace member/ })).toBeVisible();
     }
-    await drawer.getByRole("radio", { name: "Directory, HR, or code-host account", exact: true }).click();
+    await drawer.getByRole("radio", { name: "Other people record", exact: true }).click();
     await drawer.getByRole("combobox", { name: /^Identity source/ }).click();
     await page.getByRole("option", { name: sourceLabel, exact: true }).click();
     for (const field of fields) {
@@ -415,6 +415,7 @@ test("people record picker covers all server prefixes, GitLab numeric project ID
   // Non-admin operator can fall back to manual Workspace member entry for deactivated members,
   // and can reach all newly added prefixes plus GitLab numeric project IDs.
   await placeExternalPeopleHold("Workspace member", [{ label: "Member ID", value: "deactivated-42" }], "Deactivated member hold");
+  await placeExternalPeopleHold("Vendor contact", [{ label: "Contact ID", value: "42" }], "Vendor contact hold");
   await placeExternalPeopleHold("Training snapshot", [{ label: "Provider", value: "knowbe4" }], "Training snapshot hold");
   await placeExternalPeopleHold("Pre-employment screening import", [{ label: "Import ID", value: "12" }], "Screening import hold");
   await placeExternalPeopleHold("Training completion import", [{ label: "Import ID", value: "15" }], "Training import hold");
@@ -426,6 +427,7 @@ test("people record picker covers all server prefixes, GitLab numeric project ID
 
   expect(placedPayloads.map((item) => item.recordId)).toEqual([
     "member:deactivated-42",
+    "vendor_contact:42",
     "training_snapshot:knowbe4",
     "people_joins_screening_import:12",
     "people_joins_training_import:15",
@@ -438,7 +440,7 @@ test("people record picker covers all server prefixes, GitLab numeric project ID
   await overflowDrawer.getByRole("combobox", { name: /^Evidence class/ }).click();
   await page.getByRole("option", { name: "People records", exact: true }).click();
   await overflowDrawer.getByRole("radio", { name: "Specific record", exact: true }).click();
-  await overflowDrawer.getByRole("radio", { name: "Directory, HR, or code-host account", exact: true }).click();
+  await overflowDrawer.getByRole("radio", { name: "Other people record", exact: true }).click();
   await overflowDrawer.getByRole("combobox", { name: /^Identity source/ }).click();
   await page.getByRole("option", { name: "GitLab user", exact: true }).click();
   await overflowDrawer.getByLabel("Project ID", { exact: true }).fill("42");
@@ -447,7 +449,7 @@ test("people record picker covers all server prefixes, GitLab numeric project ID
   await overflowDrawer.getByLabel("Title").fill("Too long");
   await overflowDrawer.getByLabel("Reason").fill("Check max length validation");
   await overflowDrawer.getByRole("button", { name: "Place legal hold", exact: true }).click();
-  expect(placedPayloads).toHaveLength(5);
+  expect(placedPayloads).toHaveLength(6);
   await expect(userInput).toHaveAttribute("aria-invalid", "true");
   await expect(userInput).toBeFocused();
   await overflowDrawer.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -458,7 +460,7 @@ test("people record picker covers all server prefixes, GitLab numeric project ID
   activeAccess = fullOperator;
   await page.goto("/settings/evidence-retention?tab=holds");
   await placeExternalPeopleHold("Workspace member", [{ label: "Member ID", value: "deactivated-99" }], "Error fallback hold", true);
-  expect(placedPayloads[5]?.recordId).toBe("member:deactivated-99");
+  expect(placedPayloads[6]?.recordId).toBe("member:deactivated-99");
 });
 
 test("RecordRestoreDrillDrawer preserves draft on 401/403, retries idempotently, and revalidates scope mismatch (IAN-844)", async ({ page }) => {
