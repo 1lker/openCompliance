@@ -733,13 +733,17 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
     assert_eq!(page["links"].as_array().unwrap().len(), 1, "{page}");
     assert_eq!(page["links"][0], restored["link"]);
 
-    // Activity keeps the unlink and the restore, each naming the control.
+    // Activity keeps the link, the unlink and the restore, each naming the control; the restore
+    // reads as a restore, not as a second link.
     assert_eq!(setup.events("policy_control_unlinked").await, 1);
     let linked_events = setup.activity("policy_control_linked").await;
-    assert_eq!(linked_events.len(), 2, "{linked_events:?}");
+    assert_eq!(linked_events.len(), 1, "{linked_events:?}");
+    let restored_events = setup.activity("policy_control_link_restored").await;
+    assert_eq!(restored_events.len(), 1, "{restored_events:?}");
     assert!(
         linked_events
             .iter()
+            .chain(&restored_events)
             .all(|event| event["controlId"] == rules.as_str()
                 && event["policyId"] == policy.as_str())
     );
@@ -750,7 +754,8 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
         (status, &again["link"]),
         (StatusCode::OK, &restored["link"])
     );
-    assert_eq!(setup.events("policy_control_linked").await, 2);
+    assert_eq!(setup.events("policy_control_linked").await, 1);
+    assert_eq!(setup.events("policy_control_link_restored").await, 1);
 
     // Ended again by a later unlink, the first undo no longer applies.
     let (status, ended) = setup.unlink(&policy, &link, "unlink-2").await;
