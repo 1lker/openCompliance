@@ -1264,7 +1264,9 @@ test("Home and My work show the same count of open work, a row of many reviews c
   await expect(queue(page).getByText(/open · most urgent first$/)).toHaveText("5 open · most urgent first");
 
   await page.goto("/my-work");
-  await expect(page.getByText(/^\d+ items · As of /)).toContainText("5 items");
+  await expect(page.getByRole("button", { name: "Overdue 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Waiting 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Later 3" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Upcoming" }).getByText("3 items", { exact: true })).toBeVisible();
 });
 
@@ -1275,5 +1277,7 @@ test("Home and My work count rows alike when the queue does not report records",
   await expect(queue(page).getByText(/open · most urgent first$/)).toHaveText("3 open · most urgent first");
 
   await page.goto("/my-work");
-  await expect(page.getByText(/^\d+ items · As of /)).toContainText("3 items");
+  await expect(page.getByRole("button", { name: "Overdue 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Waiting 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Later 1" })).toBeVisible();
 });
