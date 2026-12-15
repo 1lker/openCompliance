@@ -16,6 +16,7 @@ import {
   StatTile,
   TightStack,
   TileGrid,
+  WideTile,
 } from "../ui/layout";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -67,6 +68,14 @@ export default function OverviewSection({
       facts={readinessFigureFacts(readinessFigure)}
     />
   );
+
+  const countTiles = [
+    { label: "Due soon", count: readinessFigure?.dueSoon ?? 0 },
+    { label: "Evidence not defined", count: activeReadiness?.evidenceNotDefinedCount ?? 0 },
+  ].filter(({ count }) => count > 0);
+  // Six tiles fill two rows of three. One more would sit alone beside empty cells, so it takes the whole row as Home's
+  // "Next audit" does. A pack that is not active shows four tiles, two by two, so the last row is never one tile.
+  const countsLoneTile = countTiles.length === 1;
 
   const approvedSoa = soaSummary.latestApproved;
   const soaTile = approvedSoa ? (
@@ -158,7 +167,7 @@ export default function OverviewSection({
 
   return (
     <>
-      <TileGrid maxColumns={3} aria-label="ISO 27001 ISMS summary">
+      <TileGrid maxColumns={packActivated ? 3 : 2} aria-label="ISO 27001 ISMS summary">
         {readinessTile}
         {activeReadiness && <SubsetTile label="Clauses 4–10" summary={activeReadiness.clausesSummary} />}
         {activeReadiness && <SubsetTile label="Annex A" summary={activeReadiness.annexASummary} />}
@@ -181,15 +190,10 @@ export default function OverviewSection({
             facts={[<Text key="kinds" type="supporting" color="secondary">Annex A, policies and risks</Text>]}
           />
         )}
-        {readinessFigure && readinessFigure.dueSoon > 0 && (
-          <StatTile label={<TileLabel>Due soon</TileLabel>} value={<Text hasTabularNumbers>{readinessFigure.dueSoon}</Text>} />
-        )}
-        {activeReadiness && activeReadiness.evidenceNotDefinedCount > 0 && (
-          <StatTile
-            label={<TileLabel>Evidence not defined</TileLabel>}
-            value={<Text hasTabularNumbers>{activeReadiness.evidenceNotDefinedCount}</Text>}
-          />
-        )}
+        {countTiles.map(({ label, count }) => {
+          const tile = { label: <TileLabel>{label}</TileLabel>, value: <Text hasTabularNumbers>{count}</Text> };
+          return countsLoneTile ? <WideTile key={label} {...tile} /> : <StatTile key={label} {...tile} />;
+        })}
       </TileGrid>
 
       {!packActivated && (
