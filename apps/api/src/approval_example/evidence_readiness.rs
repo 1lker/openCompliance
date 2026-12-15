@@ -1,7 +1,7 @@
 //! Evidence behind the example's starter controls, so the SOC 2 starter request list shows every
 //! kind of readiness: some requests fully evidenced, one whose monthly evidence went stale, one
-//! with an item marked not applicable, one half done (the access review register only) and the
-//! rest still missing. Each document is a short synthetic text file uploaded and linked through
+//! that is not applicable as a whole, one with a single item marked not applicable, one half done
+//! (the access review register only) and the rest still missing. Each document is a short synthetic text file uploaded and linked through
 //! the product's own routes. Needs private document storage.
 
 use std::{collections::HashMap, error::Error};
@@ -13,6 +13,7 @@ use sqlx::PgPool;
 
 use super::{
     WORKSPACE,
+    roster,
     content::{Actor, request, send, string, upload},
     program::first_day,
 };
@@ -111,19 +112,44 @@ const EVIDENCE: [Evidence; 8] = [
 /// Collected monthly; its last results are older than a month, so the request reads stale.
 const MONTHLY_ITEM: &str = "vulnerability-management/scan-results";
 const STALE_DAYS: u64 = 75;
-/// No offices or hardware of its own: the provider's report covers physical access.
-const NOT_APPLICABLE_ITEM: &str = "physical-access/physical-access-review";
-const NOT_APPLICABLE_REASON: &str = "The project has no offices or hardware of its own; the hosting \
-                                     provider's assurance report covers physical access.";
+/// Items marked not applicable, with the request ID suffix of each change and its reason. The
+/// emergency-change item is the only item of its request, so that request reads not applicable;
+/// the physical access review shares its request with the provider's report, which is linked.
+const NOT_APPLICABLE: [(&str, &str, &str); 2] = [
+    (
+        "physical-access/physical-access-review",
+        "physical-access",
+        "The project has no offices or hardware of its own; the hosting provider's assurance \
+         report covers physical access.",
+    ),
+    (
+        "change-approval/emergency-changes",
+        "emergency-changes",
+        "There is no separate emergency path: urgent changes merge through the same reviewed pull \
+         request as every other change.",
+    ),
+];
 
-/// The evidence is complete once its last document is linked.
+/// The request ID of the link between a document and its `index`th item.
+fn link_request_id(evidence: &Evidence, index: usize) -> String {
+    format!("{REQUEST_PREFIX}-link-{}-{index}", evidence.key)
+}
+
+/// The evidence is complete once its last document's links are written: the marker is the pin of
+/// its last link, the final write of the seed.
 pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    let last = &EVIDENCE[EVIDENCE.len() - 1];
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM evidence_documents
-                        WHERE workspace_id = $1 AND request_id = $2)",
+                        WHERE workspace_id = $1 AND request_id = $2)
+             AND EXISTS (SELECT 1 FROM control_document_pins
+                         WHERE workspace_id = $1 AND pinned_by_member_id = $3
+                           AND request_id = $4)",
     )
     .bind(WORKSPACE)
-    .bind(format!("{REQUEST_PREFIX}-document-vulnerability-scans"))
+    .bind(format!("{REQUEST_PREFIX}-document-{}", last.key))
+    .bind(roster::OPERATOR)
+    .bind(link_request_id(last, last.items.len() - 1))
     .fetch_one(pool)
     .await
 }
@@ -238,16 +264,18 @@ pub(super) async fn seed(
     // one it already changed, is left as it is.
     let find = |id: &str| items.get(id).filter(|(_, item)| item["status"] == "active");
 
-    if let Some((control, item)) = find(NOT_APPLICABLE_ITEM) {
-        revise(
-            app,
-            operator,
-            control,
-            item,
-            &format!("{REQUEST_PREFIX}-not-applicable"),
-            json!({"status": "not_applicable", "notApplicableReason": NOT_APPLICABLE_REASON}),
-        )
-        .await?;
+    for (library_id, suffix, reason) in NOT_APPLICABLE {
+        if let Some((control, item)) = find(library_id) {
+            revise(
+                app,
+                operator,
+                control,
+                item,
+                &format!("{REQUEST_PREFIX}-not-applicable-{suffix}"),
+                json!({"status": "not_applicable", "notApplicableReason": reason}),
+            )
+            .await?;
+        }
     }
     if let Some((control, item)) = find(MONTHLY_ITEM).filter(|(_, item)| item["interval"].is_null())
     {
@@ -272,7 +300,7 @@ pub(super) async fn seed(
         } else {
             first_day
         };
-        for library_id in evidence.items {
+        for (index, library_id) in evidence.items.iter().enumerate() {
             let Some((control, item)) = find(library_id) else {
                 continue;
             };
@@ -285,7 +313,7 @@ pub(super) async fn seed(
                 ),
                 json!({
                     "workspaceId": WORKSPACE, "memberId": operator.member_id,
-                    "requestId": format!("{REQUEST_PREFIX}-link-{library_id}"),
+                    "requestId": link_request_id(evidence, index),
                     "documentId": document,
                     "version": uploaded["version"]["version"],
                     "evidenceOn": evidence_on,

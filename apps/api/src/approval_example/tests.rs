@@ -340,6 +340,44 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_request_list_shows_ready_stale_and_not_applicable_requests() {
+    let (pool, _turn) = shared_example_pool().await;
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+    let operator = session_cookie(&switch_to(&app, None, roster::OPERATOR).await);
+    let list = json_body(
+        send(
+            &app,
+            "GET",
+            "/api/audit-request-lists/soc2-security",
+            Some(&operator),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let readiness = |id: &str| {
+        list["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|request| request["id"] == id)
+            .unwrap()["readiness"]
+            .clone()
+    };
+    // Evidence ages only forward, so these hold whatever the clock says.
+    assert_eq!(readiness("emergency-changes"), "not_applicable");
+    assert_eq!(readiness("vulnerability-scans"), "stale");
+    assert_ne!(readiness("physical-security"), "missing");
+    assert!(list["counts"]["notApplicable"].as_u64().unwrap() >= 1);
+    assert!(list["counts"]["stale"].as_u64().unwrap() >= 1);
+    assert!(
+        list["counts"]["ready"].as_u64().unwrap() + list["counts"]["dueSoon"].as_u64().unwrap()
+            >= 1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_example_role_starts_with_assigned_content() {
     let (pool, _turn) = shared_example_pool().await;
     let state = state(&pool, true);
