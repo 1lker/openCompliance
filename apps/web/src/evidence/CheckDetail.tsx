@@ -447,6 +447,7 @@ export function CheckDetail({
             factsPlacement="peek"
             revalidateSession={review.revalidateSession}
             onCheckUnavailable={onAccessChange}
+            onSaveRefused={onAccessChange}
             reloadEvidence={() => review.reloadReview(false)}
           />
         )}

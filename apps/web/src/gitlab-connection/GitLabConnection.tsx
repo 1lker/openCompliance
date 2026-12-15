@@ -60,6 +60,7 @@ import {
 } from "./transport";
 import { useGitlabConnection, type GitlabSettingEntry } from "./useGitlabConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 const GITLAB_MARK = { kind: "connector", id: "gitlab" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs collect GitLab merge requests and project approval settings at this UTC interval until turned off.";
@@ -279,7 +280,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setConnectMode(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setConnectMode(null));
           return;
         }
         setConnectError(describeConnectError(error));
@@ -296,7 +298,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setConfirmingDisconnect(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setConfirmingDisconnect(false));
           return;
         }
         if (error instanceof ApiError && error.status === 404) {
@@ -346,7 +349,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setEditingSchedule(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setEditingSchedule(false));
           return;
         }
         const message = describeScheduleError(error);
@@ -377,7 +381,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setEditingWarning(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setEditingWarning(false));
           return;
         }
         setWarningError(describeScheduleError(error));
@@ -409,7 +414,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setDecidingProject(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setDecidingProject(null));
           return;
         }
         setDecisionError(describeProjectDecisionError(error));
@@ -435,7 +441,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setRetroOpen(false);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setRetroOpen(false));
           return;
         }
         const approverFailure = extractRetroApproverError(error);
@@ -458,7 +465,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
-          setEditingSetting(null);
+          // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+          stopUnlessDeferred(() => setEditingSetting(null));
           return;
         }
         const message = describeSettingSaveError(error);

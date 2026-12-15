@@ -22,6 +22,7 @@ import { AssignFindingRemediationDrawer } from "./AssignFindingRemediationDrawer
 import { findingStatus } from "./helpers";
 import { RecordFixDrawer } from "./RecordFixDrawer";
 import type { FindingDetails, Report } from "./transport";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** Query keys of external findings' remediation tasks, all scoped to the signed-in session. */
 export const findingRemediationKeys = {
@@ -211,8 +212,8 @@ export function useFindingRemediation({
     } catch (failure) {
       if (mountedSignal.aborted) return;
       if (isAuthError(failure)) {
-        setSendBackOpen(false);
-        onAccessChange(failure);
+        // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+        refuseUnlessDeferred(onAccessChange, failure, () => setSendBackOpen(false));
         return;
       }
       if (failure instanceof ApiError && failure.status === 409) {
@@ -247,8 +248,8 @@ export function useFindingRemediation({
     } catch (failure) {
       if (mountedSignal.aborted) return;
       if (isAuthError(failure)) {
-        setFixOpen(false);
-        onAccessChange(failure);
+        // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+        refuseUnlessDeferred(onAccessChange, failure, () => setFixOpen(false));
         return;
       }
       if (failure instanceof ApiError && failure.status === 409) {
