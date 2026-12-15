@@ -207,6 +207,7 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
         [
             "auditor_invited",
             "frameworks_active",
+            "responsibilities_assigned",
             "risks_assessed",
             "scope_recorded",
             "vendors_tiered",
@@ -233,6 +234,7 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
             "auditor_invited",
             "connectors_working",
             "frameworks_active",
+            "responsibilities_assigned",
             "risks_assessed",
             "scope_recorded",
             "vendors_tiered",

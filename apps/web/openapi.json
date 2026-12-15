@@ -55179,6 +55179,250 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/responsibilities": {
+      "get": {
+        "tags": [
+          "control_register::responsibilities"
+        ],
+        "operationId": "listProgramResponsibilities",
+        "responses": {
+          "200": {
+            "description": "The program responsibilities, each with its holder, and every change newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramResponsibilities"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The responsibilities could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/responsibilities/{key}": {
+      "put": {
+        "tags": [
+          "control_register::responsibilities"
+        ],
+        "operationId": "updateProgramResponsibility",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The responsibility",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResponsibilityKey"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProgramResponsibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The responsibility after the change, or the change already recorded for this request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramResponsibilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, description, holder or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Responsibility or holder unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The responsibility changed since it was read, or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The change could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/responsibilities/{key}/open-items": {
+      "get": {
+        "tags": [
+          "control_register::responsibilities"
+        ],
+        "operationId": "listProgramResponsibilityOpenItems",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The responsibility",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResponsibilityKey"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "description": "The member whose open items to list",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The controls the member owns that carry this responsibility, and those controls' evidence requests waiting for the member's submission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsibilityOpenItems"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid member ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Responsibility unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The open items could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/risks": {
       "get": {
         "tags": [
@@ -126613,6 +126857,17 @@
                 "$ref": "#/components/schemas/EvidenceSchedule",
                 "description": "How a control adopted from this entry is evidenced."
               },
+              "responsibility": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResponsibilityKey",
+                    "description": "The program responsibility the entry carries; its holder owns a control adopted from it."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "status": {
                 "$ref": "#/components/schemas/EntryStatus"
               }
@@ -136366,6 +136621,114 @@
           "subprocessor"
         ]
       },
+      "ProgramResponsibilities": {
+        "type": "object",
+        "required": [
+          "access",
+          "responsibilities",
+          "history"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponsibilityChange"
+            },
+            "description": "Every change, newest first (at most 500)."
+          },
+          "responsibilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProgramResponsibility"
+            }
+          }
+        }
+      },
+      "ProgramResponsibility": {
+        "type": "object",
+        "description": "One responsibility as it stands.",
+        "required": [
+          "key",
+          "name",
+          "description",
+          "revision",
+          "holderMemberId",
+          "holder",
+          "heldSince",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Controls in the workspace adopted from starter entries that carry this responsibility."
+          },
+          "description": {
+            "type": "string"
+          },
+          "heldSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the current holder took it."
+          },
+          "holder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holderMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "$ref": "#/components/schemas/ResponsibilityKey"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The number of changes; 0 while it was never changed."
+          }
+        }
+      },
+      "ProgramResponsibilityResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "responsibility",
+          "history"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponsibilityChange"
+            },
+            "description": "This responsibility's changes, newest first."
+          },
+          "responsibility": {
+            "$ref": "#/components/schemas/ProgramResponsibility"
+          }
+        }
+      },
       "ProgramRisk": {
         "type": "object",
         "required": [
@@ -145312,6 +145675,148 @@
           }
         ]
       },
+      "ResponsibilityChange": {
+        "type": "object",
+        "description": "One change of a responsibility: a new holder, a new name or description, or both.",
+        "required": [
+          "key",
+          "revision",
+          "name",
+          "holderMemberId",
+          "holder",
+          "previousHolderMemberId",
+          "previousHolder",
+          "holderChanged",
+          "changedAt",
+          "changedByMemberId",
+          "changedBy"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "changedByMemberId": {
+            "type": "string"
+          },
+          "holder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "holderChanged": {
+            "type": "boolean",
+            "description": "The holder changed in this revision."
+          },
+          "holderMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "$ref": "#/components/schemas/ResponsibilityKey"
+          },
+          "name": {
+            "type": "string"
+          },
+          "previousHolder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previousHolderMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ResponsibilityKey": {
+        "type": "string",
+        "description": "A standing part of the security program someone is accountable for.",
+        "enum": [
+          "program",
+          "information_security",
+          "infrastructure",
+          "people_operations",
+          "privacy"
+        ]
+      },
+      "ResponsibilityOpenItem": {
+        "type": "object",
+        "description": "An open item a member holds in a responsibility, named the way the member handover names it.",
+        "required": [
+          "kind",
+          "id",
+          "parentId",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`control` or `evidence_request`, the handover's kinds."
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control an evidence request belongs to."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ResponsibilityOpenItems": {
+        "type": "object",
+        "description": "The open items a member holds in a responsibility: the controls they own that carry it, and\nthe evidence requests of those controls waiting for their submission.",
+        "required": [
+          "access",
+          "key",
+          "memberId",
+          "items"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponsibilityOpenItem"
+            }
+          },
+          "key": {
+            "$ref": "#/components/schemas/ResponsibilityKey"
+          },
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
       "RestoreDrill": {
         "type": "object",
         "description": "A recorded workspace restore drill.",
@@ -151461,6 +151966,7 @@
           "scope_recorded",
           "applicability_recorded",
           "requirements_mapped",
+          "responsibilities_assigned",
           "owners_assigned",
           "reviews_scheduled",
           "policies_in_force",
@@ -160093,6 +160599,57 @@
             ],
             "format": "int32",
             "description": "Months between reviews; null clears the interval. Used by the server to compute the next\nreview date for an in-force revision."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateProgramResponsibility": {
+        "type": "object",
+        "description": "Changes a responsibility's holder, name or description.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "name",
+          "description",
+          "holderMemberId"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision the change was made on; 0 for a responsibility never changed.",
+            "minimum": 0
+          },
+          "holderMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member who holds it from now on; null leaves it without a holder."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
