@@ -47,10 +47,12 @@ pub fn parse(body: &str) -> Parsed {
             continue;
         }
         match field.trim().to_ascii_lowercase().as_str() {
-            "contact" if parsed.contacts.len() < MAX_CONTACTS && contact_valid(value) => {
-                if !parsed.contacts.iter().any(|known| known == value) {
-                    parsed.contacts.push(value.to_owned());
-                }
+            "contact"
+                if parsed.contacts.len() < MAX_CONTACTS
+                    && contact_valid(value)
+                    && !parsed.contacts.iter().any(|known| known == value) =>
+            {
+                parsed.contacts.push(value.to_owned());
             }
             "policy" if parsed.policy.is_none() && value.starts_with("https://") => {
                 parsed.policy = Some(value.to_owned());
