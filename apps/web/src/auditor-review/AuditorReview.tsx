@@ -13,7 +13,6 @@ import { Actions, ContentStack, InlineRow, PageFailure } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { reachesSection } from "../workspace-session/capabilities";
-import { AddTemplate } from "./MessageTemplates";
 import { DispositionSection } from "./DispositionSection";
 import { FollowUpComposer } from "./FollowUpComposer";
 import { FollowUpThreadList } from "./FollowUpThreadList";
@@ -293,7 +292,6 @@ export default function AuditorReview({
               />
             )}
 
-            <AddTemplate access={access} />
             {showFollowUps && (
               <FollowUpComposer
                 followUps={state.review.followUps}

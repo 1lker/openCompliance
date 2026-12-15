@@ -1632,6 +1632,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     }],
   ];
   for (const [path, body] of pages) ok(path, { access: operator, ...body });
+  ok("/api/external-findings/message-templates", []);
   ok("/api/workspace/setup-check", {
     access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, probes, nextStep: "open_github_connection",
   });

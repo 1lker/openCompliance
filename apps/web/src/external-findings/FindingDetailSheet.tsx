@@ -8,7 +8,7 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
-import { AddTemplate } from "../auditor-review/MessageTemplates";
+import { meets } from "../workspace-session/capabilities";
 import { hrefForViewSearch } from "../routes/paths";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
@@ -272,7 +272,7 @@ export function FindingDetailSheet({
   const effectiveTab: FindingsTab = activeTab === "remediation" && !showRemediationTab ? "reports" : activeTab;
   const status = findingStatus(details, latestReport ? [latestReport] : details.reports);
   const verifiedAt = remediation.task?.verifiedAt;
-  const canRecordRegression = Boolean(onEdit && !detailState.stale && (status === "resolved"
+  const canRecordRegression = Boolean(onEdit && meets(access, "program_management:workspace") && !detailState.stale && (status === "resolved"
     || (remediation.isVerified && verifiedAt && (!latestReport || Date.parse(verifiedAt) >= Date.parse(latestReport.recordedAt)))));
   const hasMultipleReportPages = reportPage > 1 || details.nextBeforeRevision != null;
   const reportHistoryMeta = hasMultipleReportPages
@@ -351,17 +351,6 @@ export function FindingDetailSheet({
             meta={reportHistoryMeta}
             actions={canRecordRegression ? <RecordRegression key={details.id} access={access} previous={details} /> : undefined}
           >
-            {details.recurrences?.map((link) => (
-              <TimelineEntry
-                key={link.id}
-                title={link.earlier ? "Regression of earlier finding" : "Recurred in a later finding"}
-                meta={[<DateText key="date" value={link.recordedAt} withTime />]}
-              >
-                <Link href={hrefForViewSearch(buildFindingsRouteSearch({ findingId: link.id }))}>
-                  <bdi>{link.title}</bdi>
-                </Link>
-              </TimelineEntry>
-            ))}
             {details.reports.length === 0 ? (
               <EmptyState
                 isCompact
@@ -403,7 +392,23 @@ export function FindingDetailSheet({
             )}
           </Region>
 
-          <AddTemplate access={access} />
+          {details.recurrences && details.recurrences.length > 0 && (
+            <Region title="Related findings" headingId="related-findings-heading" level={2}>
+              <DividerRows kind="log" aria-labelledby="related-findings-heading">
+                {details.recurrences.map((link) => (
+                  <TimelineEntry
+                    key={link.id}
+                    title={link.earlier ? "Regression of earlier finding" : "Recurred in a later finding"}
+                    meta={[<DateText key="date" value={link.recordedAt} withTime />]}
+                  >
+                    <Link hasUnderline href={hrefForViewSearch(buildFindingsRouteSearch({ findingId: link.id }))}>
+                      <bdi>{link.title}</bdi>
+                    </Link>
+                  </TimelineEntry>
+                ))}
+              </DividerRows>
+            </Region>
+          )}
           <Region title="Scope" headingId="finding-scope-heading" level={2}>
             <WrittenText as="p">{details.scope}</WrittenText>
           </Region>
