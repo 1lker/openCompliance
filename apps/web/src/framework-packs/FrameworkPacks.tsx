@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
-import { hrefForViewSearch, workspaceHref } from "../routes/paths";
+import { workspaceHref } from "../routes/paths";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -517,10 +517,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             onCategory={updateCategory}
             onClear={clearFilters}
             filtered={filtered}
-            previewHref={(pack) => hrefForViewSearch(catalogueSearch(searchField.draft, category, packKey(pack)))}
             onPreview={openPreview}
-            onActivate={startActivation}
-            busy={busyKey !== undefined}
           />
         </ContentStack>
       </Page>

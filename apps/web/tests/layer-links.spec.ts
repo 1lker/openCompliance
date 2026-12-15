@@ -710,7 +710,8 @@ test("toast View link navigates inside the app and dismisses the toast promptly"
     }));
 
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Activate GDPR", exact: true }).click();
+  await page.getByRole("button", { name: "View GDPR", exact: true }).click();
+  await page.getByRole("dialog", { name: "GDPR", exact: true }).getByRole("button", { name: "Activate GDPR", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
   await confirm.getByRole("button", { name: "Activate GDPR", exact: true }).click();
 

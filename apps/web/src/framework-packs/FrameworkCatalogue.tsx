@@ -1,12 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import type { ReactNode } from "react";
-import { CatalogueCard, ContentStack, InlineFacts, InlineRow, NavigationRoot, Region, TileGrid } from "../ui/layout";
-import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "../ui/layout/rowClick";
+import { CatalogueCard, InlineFacts, InlineRow, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { formatPackEdition, OriginLabel } from "./pack-display";
 import { packKey, type PackSummary } from "./transport";
 
@@ -67,14 +64,11 @@ type Props = {
   onCategory: (category?: Category) => void;
   onClear: () => void;
   filtered: boolean;
-  previewHref: (pack: PackSummary) => string;
   onPreview: (pack: PackSummary) => void;
-  onActivate: (pack: PackSummary) => void;
-  busy: boolean;
 };
 
 export function FrameworkCatalogue({
-  packs, search, category, onCategory, onClear, filtered, previewHref, onPreview, onActivate, busy,
+  packs, search, category, onCategory, onClear, filtered, onPreview,
 }: Props) {
   return (
     <Region title="Available" actions={search}>
@@ -87,43 +81,24 @@ export function FrameworkCatalogue({
       {packs.length ? (
         <TileGrid maxColumns={2} aria-label="Available frameworks">
           {packs.map((pack) => (
-            <NavigationRoot key={packKey(pack)} onClick={(event) => {
-              // Delegate the card surface to the preview link, leaving Activate and text selection alone.
-              if (!isPlainLinkClick(event) || hasActiveTextSelection() || !(event.target instanceof Element)
-                || event.target.closest(INTERACTIVE_ROW_TARGET)) return;
-              const link = event.currentTarget.querySelector("a");
-              link?.focus({ preventScroll: true });
-              link?.click();
-            }}>
-              <ContentStack role="group" aria-label={pack.name}>
-                <CatalogueCard
-                  mark={<Mark kind="framework" id={pack.framework} />}
-                  name={pack.name}
-                  meta={(
-                    <Link label={pack.name} href={previewHref(pack)} color="inherit" onClick={(event) => {
-                      if (!isPlainLinkClick(event)) return;
-                      event.preventDefault();
-                      onPreview(pack);
-                    }}>
-                      {formatPackEdition(pack)}
-                    </Link>
-                  )}
-                  description={(
-                    <InlineFacts items={[
-                      listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements"),
-                      pack.mappedRequirementCount > 0
-                        ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control`
-                        : `${pack.requirementCount} ${pack.requirementCount === 1 ? "requirement" : "requirements"}`,
-                      (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
-                    ]} />
-                  )}
-                  action={(
-                    <Button label={`Activate ${pack.name}`} variant="secondary"
-                      isDisabled={busy} onClick={() => onActivate(pack)}>Activate</Button>
-                  )}
-                />
-              </ContentStack>
-            </NavigationRoot>
+            <CatalogueCard
+              key={packKey(pack)}
+              mark={<Mark kind="framework" id={pack.framework} />}
+              name={pack.name}
+              meta={formatPackEdition(pack)}
+              description={(
+                <InlineFacts items={[
+                  listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements"),
+                  pack.mappedRequirementCount > 0
+                    ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control`
+                    : `${pack.requirementCount} ${pack.requirementCount === 1 ? "requirement" : "requirements"}`,
+                  (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
+                ]} />
+              )}
+              action={(
+                <Button label={`View ${pack.name}`} variant="secondary" onClick={() => onPreview(pack)}>View</Button>
+              )}
+            />
           ))}
         </TileGrid>
       ) : filtered ? (

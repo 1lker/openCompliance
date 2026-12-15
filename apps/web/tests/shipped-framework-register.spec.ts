@@ -117,21 +117,23 @@ test("framework register identifies official vs Open Compliance identifiers and 
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("status").filter({ hasText: `${files.length} frameworks` })).toBeVisible();
 
+  const catalogue = page.getByRole("group", { name: "Available frameworks" });
+  await expect(catalogue.getByText("Official identifiers", { exact: true })).toHaveCount(0);
   for (const file of files) {
-    const card = page.getByRole("link", { name: file.name, exact: true });
-    await expect(card).toBeAttached();
-    const row = page.getByRole("group", { name: file.name, exact: true });
-    const own = file.framework === assigned;
-    await expect(row.getByText("Open Compliance identifiers", { exact: true }), file.framework).toHaveCount(own ? 1 : 0);
-    await expect(row.getByText("Official identifiers", { exact: true }), file.framework).toHaveCount(0);
+    await expect(catalogue.getByRole("button", { name: `View ${file.name}`, exact: true })).toBeVisible();
   }
+  await expect(catalogue.getByText("Open Compliance identifiers", { exact: true })).toHaveCount(1);
+  const assignedPack = files.find((file) => file.framework === assigned)!;
+  await page.getByRole("textbox", { name: "Search frameworks" }).fill(assignedPack.name);
+  await expect(catalogue.getByRole("button")).toHaveCount(1);
+  await expect(catalogue.getByText("Open Compliance identifiers", { exact: true })).toBeVisible();
 
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("UK");
   const wanted = files.filter((file) => file.framework.startsWith("uk-"));
   expect(wanted.length).toBe(2);
   await expect(page.getByRole("status").filter({ hasText: `${wanted.length} of ${files.length} frameworks` })).toBeVisible();
   for (const file of files) {
-    await expect(page.getByRole("link", { name: file.name, exact: true })).toHaveCount(wanted.includes(file) ? 1 : 0);
+    await expect(page.getByRole("button", { name: `View ${file.name}`, exact: true })).toHaveCount(wanted.includes(file) ? 1 : 0);
   }
 });
 
@@ -177,7 +179,8 @@ test("activates shipped packs with mappable parents and assigned identifiers and
     const parents = mappable.filter((item) => file.requirements.some((other) => other.parent === item.identifier));
 
     await page.goto("/?view=frameworks");
-    await page.getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
+    await page.getByRole("button", { name: `View ${file.name}`, exact: true }).click();
+    await page.getByRole("dialog", { name: `${file.name}`, exact: true }).getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
     await page.getByRole("alertdialog", { name: `Activate ${file.name}?` }).getByRole("button", { name: `Activate ${file.name}` }).click();
     await notifications(page).getByRole("link", { name: "View" }).click();
     await expect(page).toHaveURL(new RegExp(`pack=shipped%2F${file.framework}%2F${escape(file.edition)}(&|$)`));

@@ -341,7 +341,8 @@ test("live operator rail renders 16 items with Settings pinned above the account
   await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
 
   const gdprRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: "GDPR", exact: true }) });
-  await page.getByRole("button", { name: "Activate GDPR", exact: true }).click();
+  await page.getByRole("button", { name: "View GDPR", exact: true }).click();
+  await page.getByRole("dialog", { name: "GDPR", exact: true }).getByRole("button", { name: "Activate GDPR", exact: true }).click();
   const activateDialog = page.getByRole("alertdialog");
   await expect(activateDialog).toBeVisible();
   await activateDialog.getByRole("button", { name: /^Activate/ }).click();
@@ -358,7 +359,7 @@ test("live operator rail renders 16 items with Settings pinned above the account
   await expect(deactivateDialog).toBeVisible();
   await deactivateDialog.getByRole("button", { name: /^Deactivate/ }).click();
 
-  await expect(page.getByRole("button", { name: "Activate GDPR", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View GDPR", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
   expect(await readRailLinkLabels(page)).toEqual([...EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY, "Settings"]);
 
