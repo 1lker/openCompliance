@@ -1,0 +1,298 @@
+//! Evidence behind the example's starter controls, so the SOC 2 starter request list shows every
+//! kind of readiness: some requests fully evidenced, one whose monthly evidence went stale, one
+//! with an item marked not applicable, one half done (the access review register only) and the
+//! rest still missing. Each document is a short synthetic text file uploaded and linked through
+//! the product's own routes. Needs private document storage.
+
+use std::{collections::HashMap, error::Error};
+
+use axum::{Router, http::Method};
+use chrono::{Days, NaiveDate};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use super::{
+    WORKSPACE,
+    content::{Actor, request, send, string, upload},
+    program::first_day,
+};
+use crate::evidence_store;
+
+const REQUEST_PREFIX: &str = "example-readiness";
+
+/// One synthetic document and the shipped evidence items it answers.
+struct Evidence {
+    key: &'static str,
+    title: &'static str,
+    content: &'static str,
+    items: &'static [&'static str],
+}
+
+/// How many documents the evidence adds.
+#[cfg(test)]
+pub(super) const DOCUMENTS: usize = EVIDENCE.len();
+
+const EVIDENCE: [Evidence; 8] = [
+    Evidence {
+        key: "org-chart",
+        title: "Organisation chart and security roles",
+        content: "Open Compliance organisation chart (synthetic example)\n\
+                  Security owner: maintainer lead. Release owner: core maintainers.\n",
+        items: &[
+            "leadership-oversight/organisation-chart",
+            "roles-and-responsibilities/roles-matrix",
+        ],
+    },
+    Evidence {
+        key: "security-policies",
+        title: "Information security policy set, approved",
+        content: "Information security policy and topic policies (synthetic example)\n\
+                  Approved by the maintainers; approval history attached below.\n",
+        items: &[
+            "security-policy/information-security-policy",
+            "security-policy/topic-policies",
+            "security-policy/policy-approval-history",
+        ],
+    },
+    Evidence {
+        key: "repository-access",
+        title: "Repository access list and organisation settings",
+        content: "GitHub organisation members, teams and repository roles (synthetic example)\n\
+                  Two-factor required for members; reviewed this quarter.\n",
+        items: &[
+            "source-code-access/repository-access-list",
+            "source-code-access/repository-access-review",
+            "source-code-access/repository-org-settings",
+        ],
+    },
+    Evidence {
+        key: "change-procedure",
+        title: "Change management procedure and policy",
+        content: "Changes merge by pull request with review and passing checks (synthetic example)\n",
+        items: &[
+            "change-approval/change-management-procedure",
+            "change-management-policy/change-management-policy",
+        ],
+    },
+    Evidence {
+        key: "incident-response",
+        title: "Incident response plan and tabletop exercise",
+        content: "Incident response plan with roles, severities and contacts (synthetic example)\n\
+                  Tabletop exercise held and recorded.\n",
+        items: &[
+            "incident-response/incident-response-plan",
+            "incident-response/incident-exercises",
+        ],
+    },
+    Evidence {
+        key: "penetration-test",
+        title: "Penetration test report",
+        content: "External penetration test summary (synthetic example)\nNo high findings open.\n",
+        items: &["security-testing/penetration-test-report"],
+    },
+    Evidence {
+        key: "provider-assurance",
+        title: "Hosting provider assurance report",
+        content: "Cloud provider assurance report covering its data centres (synthetic example)\n",
+        items: &["physical-access/provider-physical-assurance"],
+    },
+    Evidence {
+        key: "vulnerability-scans",
+        title: "Dependency and image scan results",
+        content: "Scan results, remediation tracking and accepted exceptions (synthetic example)\n",
+        items: &[
+            "vulnerability-management/scan-results",
+            "vulnerability-management/remediation-tracking",
+            "vulnerability-management/vulnerability-exceptions",
+        ],
+    },
+];
+
+/// Collected monthly; its last results are older than a month, so the request reads stale.
+const MONTHLY_ITEM: &str = "vulnerability-management/scan-results";
+const STALE_DAYS: u64 = 75;
+/// No offices or hardware of its own: the provider's report covers physical access.
+const NOT_APPLICABLE_ITEM: &str = "physical-access/physical-access-review";
+const NOT_APPLICABLE_REASON: &str = "The project has no offices or hardware of its own; the hosting \
+                                     provider's assurance report covers physical access.";
+
+/// The evidence is complete once its last document is linked.
+pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM evidence_documents
+                        WHERE workspace_id = $1 AND request_id = $2)",
+    )
+    .bind(WORKSPACE)
+    .bind(format!("{REQUEST_PREFIX}-document-vulnerability-scans"))
+    .fetch_one(pool)
+    .await
+}
+
+/// Every adopted item from the shipped set, by its shipped ID: the control and the item.
+async fn adopted_items(
+    app: &Router,
+    operator: &Actor,
+) -> Result<HashMap<String, (String, Value)>, Box<dyn Error>> {
+    let library = request(app, operator, Method::GET, "/api/starter-controls", None).await?;
+    let mut items = HashMap::new();
+    for control in library["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry["controlId"].as_str())
+    {
+        let listed = request(
+            app,
+            operator,
+            Method::GET,
+            &format!("/api/controls/{control}/evidence-items"),
+            None,
+        )
+        .await?;
+        for item in listed["items"].as_array().into_iter().flatten() {
+            if let Some(library_id) = item["libraryItemId"].as_str() {
+                items.insert(library_id.to_owned(), (control.to_owned(), item.clone()));
+            }
+        }
+    }
+    Ok(items)
+}
+
+/// A new revision of the item with `change` applied to its current fields.
+async fn revise(
+    app: &Router,
+    operator: &Actor,
+    control: &str,
+    item: &Value,
+    request_id: &str,
+    change: Value,
+) -> Result<(), Box<dyn Error>> {
+    let mut body = json!({
+        "workspaceId": WORKSPACE, "memberId": operator.member_id, "requestId": request_id,
+        "expectedRevision": item["revision"], "status": item["status"],
+        "notApplicableReason": item["notApplicableReason"],
+        "name": item["name"], "description": item["description"], "type": item["type"],
+        "cadence": item["cadence"], "interval": item["interval"],
+        "providingRole": item["providingRole"], "need": item["need"],
+        "requiredWhen": item["requiredWhen"], "rule": item["rule"],
+    });
+    if let (Some(body), Value::Object(change)) = (body.as_object_mut(), change) {
+        body.extend(change);
+    }
+    send(
+        app,
+        operator,
+        &format!(
+            "/api/controls/{control}/evidence-items/{}/revisions",
+            string(item, "id")?
+        ),
+        body,
+    )
+    .await?;
+    Ok(())
+}
+
+async fn upload_document(
+    app: &Router,
+    operator: &Actor,
+    evidence: &Evidence,
+) -> Result<Value, Box<dyn Error>> {
+    let bytes = evidence.content.as_bytes();
+    let digest = format!("sha256:{}", evidence_store::sha256(bytes));
+    let mut location = url::Url::parse("http://localhost/api/documents")?;
+    location
+        .query_pairs_mut()
+        .append_pair("workspaceId", WORKSPACE)
+        .append_pair("memberId", operator.member_id)
+        .append_pair(
+            "requestId",
+            &format!("{REQUEST_PREFIX}-document-{}", evidence.key),
+        )
+        .append_pair("title", evidence.title)
+        .append_pair("classification", "internal")
+        .append_pair("ownerMemberId", operator.member_id)
+        .append_pair("fileName", &format!("{}.txt", evidence.key))
+        .append_pair("sha256", &digest);
+    upload(
+        app,
+        operator,
+        &format!(
+            "{}?{}",
+            location.path(),
+            location.query().unwrap_or_default()
+        ),
+        "text/plain",
+        bytes.to_vec(),
+    )
+    .await
+}
+
+pub(super) async fn seed(
+    app: &Router,
+    pool: &PgPool,
+    operator: &Actor,
+) -> Result<(), Box<dyn Error>> {
+    let first_day: NaiveDate = first_day(pool).await?;
+    let items = adopted_items(app, operator).await?;
+    // Work done before the example started is kept: an item the workspace no longer lists, or
+    // one it already changed, is left as it is.
+    let find = |id: &str| items.get(id).filter(|(_, item)| item["status"] == "active");
+
+    if let Some((control, item)) = find(NOT_APPLICABLE_ITEM) {
+        revise(
+            app,
+            operator,
+            control,
+            item,
+            &format!("{REQUEST_PREFIX}-not-applicable"),
+            json!({"status": "not_applicable", "notApplicableReason": NOT_APPLICABLE_REASON}),
+        )
+        .await?;
+    }
+    if let Some((control, item)) = find(MONTHLY_ITEM).filter(|(_, item)| item["interval"].is_null())
+    {
+        revise(
+            app,
+            operator,
+            control,
+            item,
+            &format!("{REQUEST_PREFIX}-monthly"),
+            json!({"interval": "monthly"}),
+        )
+        .await?;
+    }
+
+    for evidence in &EVIDENCE {
+        let uploaded = upload_document(app, operator, evidence).await?;
+        let document = string(&uploaded["document"], "id")?;
+        let evidence_on = if evidence.items.contains(&MONTHLY_ITEM) {
+            first_day
+                .checked_sub_days(Days::new(STALE_DAYS))
+                .unwrap_or(first_day)
+        } else {
+            first_day
+        };
+        for library_id in evidence.items {
+            let Some((control, item)) = find(library_id) else {
+                continue;
+            };
+            send(
+                app,
+                operator,
+                &format!(
+                    "/api/controls/{control}/evidence-items/{}/documents",
+                    string(item, "id")?
+                ),
+                json!({
+                    "workspaceId": WORKSPACE, "memberId": operator.member_id,
+                    "requestId": format!("{REQUEST_PREFIX}-link-{library_id}"),
+                    "documentId": document,
+                    "version": uploaded["version"]["version"],
+                    "evidenceOn": evidence_on,
+                }),
+            )
+            .await?;
+        }
+    }
+    Ok(())
+}
