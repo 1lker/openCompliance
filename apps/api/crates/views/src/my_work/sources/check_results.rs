@@ -68,7 +68,10 @@ fn items(status: &str) -> String {
                 NULL::text AS evidence_revision_digest,recorded.title AS title,recorded.repository AS detail,
                 NULL::date AS due_on,(recorded.checked_at AT TIME ZONE 'UTC')::date AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
-                FALSE AS can_move_due_date
+                FALSE AS can_move_due_date,
+                CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
+                    'provider',record.provider,'targetId',record.target_id,'targetName',record.target_name
+                ) END AS check_account
          FROM checks recorded
          LEFT JOIN connector_check_records record
            ON (record.workspace_id,record.check_id)=(recorded.workspace_id,recorded.id)
