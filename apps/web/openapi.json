@@ -36719,6 +36719,87 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/gdpr/profile": {
+      "put": {
+        "tags": [
+          "gdpr_profile"
+        ],
+        "operationId": "updateGdprProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateGdprProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The workspace's GDPR role was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GdprProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid role or text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The GDPR role could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/gdpr/readiness": {
       "get": {
         "tags": [
@@ -104324,6 +104405,65 @@
           }
         }
       },
+      "GdprProfile": {
+        "type": "object",
+        "required": [
+          "role",
+          "dpoContact",
+          "representativeContact",
+          "leadSupervisoryAuthority",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "dpoContact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The data protection officer's name and contact, when one is designated (Article 37)."
+          },
+          "leadSupervisoryAuthority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lead supervisory authority (Article 56), when known."
+          },
+          "representativeContact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The representative in the Union, when one is designated (Article 27)."
+          },
+          "role": {
+            "$ref": "#/components/schemas/GdprWorkspaceRole"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "GdprProfileResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "profile"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/GdprProfile"
+          }
+        }
+      },
       "GdprReadinessResponse": {
         "type": "object",
         "required": [
@@ -104331,13 +104471,16 @@
           "framework",
           "edition",
           "packActivated",
+          "profile",
+          "controllerObligationsApply",
           "readiness",
           "processing",
           "recordsOfProcessingKept",
           "requests",
           "requestRetentionDays",
           "breaches",
-          "processors"
+          "processors",
+          "reviews"
         ],
         "properties": {
           "access": {
@@ -104345,6 +104488,10 @@
           },
           "breaches": {
             "$ref": "#/components/schemas/GdprBreachSummary"
+          },
+          "controllerObligationsApply": {
+            "type": "boolean",
+            "description": "False only for a processor-only workspace: the overview then hides the obligations only a\ncontroller has (the lawful basis of processing and answering data subject requests)."
           },
           "edition": {
             "type": "string"
@@ -104361,6 +104508,17 @@
           },
           "processors": {
             "$ref": "#/components/schemas/GdprProcessorSummary"
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GdprProfile",
+                "description": "The workspace's GDPR role, or `null` while nothing is recorded."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "readiness": {
             "oneOf": [
@@ -104388,6 +104546,9 @@
           },
           "requests": {
             "$ref": "#/components/schemas/GdprRequestSummary"
+          },
+          "reviews": {
+            "$ref": "#/components/schemas/GdprReviewSummary"
           }
         }
       },
@@ -104424,6 +104585,61 @@
             "format": "int64"
           }
         }
+      },
+      "GdprReviewRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "GdprReviewSummary": {
+        "type": "object",
+        "description": "GDPR review engagements, where a reviewer or data protection officer inspects selected records.",
+        "required": [
+          "open",
+          "closed",
+          "latestOpen"
+        ],
+        "properties": {
+          "closed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "latestOpen": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GdprReviewRef",
+                "description": "The open review created last, or `null` when none is open."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Reviews in every state but completed and access ended."
+          }
+        }
+      },
+      "GdprWorkspaceRole": {
+        "type": "string",
+        "description": "Whether the organisation acts as a controller, a processor, or both (GDPR Articles 4(7), 4(8)).",
+        "enum": [
+          "controller",
+          "processor",
+          "controller_and_processor"
+        ]
       },
       "GenerateCheckDraft": {
         "allOf": [
@@ -159396,6 +159612,44 @@
           }
         ],
         "description": "The fields of a finding that change; a field left out keeps its value, and no field is null. Title and scope\nchange only until the first report is recorded, because that report was written against them. The tester and\nthe remediation owner change at any time. A recorded report revision never changes."
+      },
+      "UpdateGdprProfile": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "role"
+        ],
+        "properties": {
+          "dpoContact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "leadSupervisoryAuthority": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "representativeContact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/GdprWorkspaceRole"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateGovernanceCadence": {
         "type": "object",

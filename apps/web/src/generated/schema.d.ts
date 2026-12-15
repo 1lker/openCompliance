@@ -5893,6 +5893,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gdpr/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateGdprProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gdpr/readiness": {
         parameters: {
             query?: never;
@@ -19937,15 +19953,37 @@ export interface components {
              */
             withoutAgreement: number;
         };
+        GdprProfile: {
+            /** @description The data protection officer's name and contact, when one is designated (Article 37). */
+            dpoContact: string | null;
+            /** @description The lead supervisory authority (Article 56), when known. */
+            leadSupervisoryAuthority: string | null;
+            /** @description The representative in the Union, when one is designated (Article 27). */
+            representativeContact: string | null;
+            role: components["schemas"]["GdprWorkspaceRole"];
+            /** Format: date-time */
+            updatedAt: string;
+            updatedBy: components["schemas"]["PersonRef"];
+        };
+        GdprProfileResponse: {
+            access: components["schemas"]["Member"];
+            profile: components["schemas"]["GdprProfile"];
+        };
         GdprReadinessResponse: {
             access: components["schemas"]["Member"];
             breaches: components["schemas"]["GdprBreachSummary"];
+            /**
+             * @description False only for a processor-only workspace: the overview then hides the obligations only a
+             *     controller has (the lawful basis of processing and answering data subject requests).
+             */
+            controllerObligationsApply: boolean;
             edition: string;
             /** @description The pack this overview is for, as `framework` and `edition` of a shipped pack. */
             framework: string;
             packActivated: boolean;
             processing: components["schemas"]["ProcessingRegisterSummary"];
             processors: components["schemas"]["GdprProcessorSummary"];
+            profile: components["schemas"]["GdprProfile"] | null;
             readiness: components["schemas"]["GdprPackReadiness"] | null;
             /**
              * @description Records of processing (Article 30) count as kept only when at least one activity is active
@@ -19958,6 +19996,7 @@ export interface components {
              */
             requestRetentionDays: number | null;
             requests: components["schemas"]["GdprRequestSummary"];
+            reviews: components["schemas"]["GdprReviewSummary"];
         };
         /** @description Data subject requests by deadline, from the register's own queue counts. */
         GdprRequestSummary: {
@@ -19975,6 +20014,26 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        GdprReviewRef: {
+            id: string;
+            title: string;
+        };
+        /** @description GDPR review engagements, where a reviewer or data protection officer inspects selected records. */
+        GdprReviewSummary: {
+            /** Format: int64 */
+            closed: number;
+            latestOpen: components["schemas"]["GdprReviewRef"] | null;
+            /**
+             * Format: int64
+             * @description Reviews in every state but completed and access ended.
+             */
+            open: number;
+        };
+        /**
+         * @description Whether the organisation acts as a controller, a processor, or both (GDPR Articles 4(7), 4(8)).
+         * @enum {string}
+         */
+        GdprWorkspaceRole: "controller" | "processor" | "controller_and_processor";
         GenerateCheckDraft: components["schemas"]["DraftBinding"] & {
             /** @description The check revision the operator is reading. */
             evidenceRevisionDigest: string;
@@ -35467,6 +35526,14 @@ export interface components {
             /** @description A member with the tester role. The finding leaves the previous tester's assignments. */
             testerMemberId?: string;
             title?: string;
+        };
+        UpdateGdprProfile: {
+            dpoContact?: string | null;
+            leadSupervisoryAuthority?: string | null;
+            memberId: string;
+            representativeContact?: string | null;
+            role: components["schemas"]["GdprWorkspaceRole"];
+            workspaceId: string;
         };
         UpdateGovernanceCadence: {
             /** Format: int32 */
@@ -66598,6 +66665,75 @@ export interface operations {
                 };
             };
             /** @description The tests could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateGdprProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGdprProfile"];
+            };
+        };
+        responses: {
+            /** @description The workspace's GDPR role was recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GdprProfileResponse"];
+                };
+            };
+            /** @description Invalid role or text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The GDPR role could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
