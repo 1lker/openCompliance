@@ -57,7 +57,7 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
   if (tab === "unanswered") {
     return {
       title: "Every question has an answer",
-      description: open ? "Review the answers, approve them, then mark the questionnaire complete." : "",
+      description: open ? "Review the answers, approve them, then mark the questionnaire complete." : "Every answer was approved before it was completed.",
     };
   }
   return { title: "No approved answers yet", description: "Open a question to write or check its answer, then approve it." };

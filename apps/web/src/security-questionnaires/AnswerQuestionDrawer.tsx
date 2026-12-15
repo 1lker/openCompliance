@@ -62,7 +62,7 @@ export default function AnswerQuestionDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [problem, setProblem] = useState("");
-  const serverError = useServerError(error, problem || undefined);
+  const serverError = useServerError(error, problem ? { field: "answer", message: problem } : undefined);
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
   const searchBox = useDebouncedSearch("", setSearchText);

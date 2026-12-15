@@ -32,7 +32,7 @@ export default function LibraryAnswerDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [problems, setProblems] = useState<Partial<Record<Field, string>>>({});
-  const serverError = useServerError(error, problems.question ?? problems.answer);
+  const serverError = useServerError(error, problems);
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);

@@ -127,7 +127,7 @@ test("uploads a questionnaire, takes a suggestion from the library, answers the 
 
   await page.getByRole("button", { name: "Upload questionnaire" }).first().click();
   const upload = page.getByRole("dialog", { name: "Upload questionnaire" });
-  await upload.getByLabel("File", { exact: true }).setInputFiles({
+  await upload.locator("input[type=file]").setInputFiles({
     name: "Acme vendor review.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("Section,Question\nAccess control,Do you encrypt customer data at rest?\n"),
