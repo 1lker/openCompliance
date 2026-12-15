@@ -1,8 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { useIsNarrow } from "../ui/breakpoints";
+import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { formatDateTime } from "../ui/format";
-import { FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
+import { Actions, FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
 import {
   allWorkKinds,
   groupRecords,
@@ -166,6 +166,7 @@ export function MyWorkFilterBar({
   hasFilters: boolean;
 }) {
   const narrow = useIsNarrow();
+  const compact = useIsCompact();
   const urgencyOptions = workGroupKeys
     .filter((key) => (groups ? groups[key].total > 0 : false) || selectedUrgencies.includes(key))
     .map((key) => ({ value: key, label: groupTitle(key, scope) }));
@@ -229,8 +230,10 @@ export function MyWorkFilterBar({
   ) : null;
 
   const hasFilterControls = hasSecondaryControls || hasFilters;
+  // Leave room for both selectors beside the scope tabs, including long kind names.
+  const separateCounts = canManageTeam && !narrow && (compact || selectedKinds.length > 0);
   const filterBar = hasFilterControls ? (
-    <FilterBar label="Filter work queue" count={countNode}>
+    <FilterBar label="Filter work queue" count={separateCounts ? undefined : countNode}>
       {hasSecondaryControls && (narrow ? (
         <NarrowFilters activeCount={secondaryCount}>
 {secondaryControls}
@@ -245,12 +248,15 @@ export function MyWorkFilterBar({
   }
 
   return (
-    <ViewTabs
-      label="Queue scope"
-      tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
-      currentId={scope}
-      onSelect={(id) => onScopeChange(id as WorkScope)}
-      end={filterBar}
-    />
+    <>
+      <ViewTabs
+        label="Queue scope"
+        tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
+        currentId={scope}
+        onSelect={(id) => onScopeChange(id as WorkScope)}
+        end={filterBar}
+      />
+      {separateCounts && countNode && <Actions isFlush aria-label="Filter by urgency">{countNode}</Actions>}
+    </>
   );
 }
