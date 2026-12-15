@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
+import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
 import { emptyReadiness, TODAY_READING } from "./support/readiness";
@@ -258,6 +259,31 @@ test("keeps program issues visible alongside a large overdue backlog and links p
   await expect(page).toHaveURL("/my-work?urgency=waiting");
   await expect(page.getByRole("region", { name: "Waiting for you" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Overdue" })).toHaveCount(0);
+});
+
+test("links the waiting audit count to the open requests, excluding sent and closed answers", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const engagement = {
+    ...releasedTeam, workspaceId: operator.workspaceId, id: "eng-1", title: "Annual review",
+    periodFrom: "2026-01-01", periodUntil: "2026-12-31", periodState: "in_progress",
+    createdByMemberId: operator.memberId, createdAt: "2026-01-01T12:00:00Z",
+  };
+  await page.route("**/api/audit-engagements?list=open", (route) => route.fulfill({
+    json: { access: operator, engagements: [engagement], nextAfter: null },
+  }));
+  const requests = ["open", "returned", "in_review", "submitted", "accepted", "withdrawn"].map((state, index) => ({
+    id: String(index + 1), number: index + 1, title: `Sample ${index}`, detail: "", state,
+    controlId: null, controlTitle: null, populationId: null, sampleOrdinal: null, sampleLabel: null,
+    auditorDueOn: null, dueState: "none", internalDueOn: index ? null : "2026-01-08",
+    internalDueState: index ? "none" : "overdue", owner: null, importKey: null,
+    requestedBy: person("reviewer", "Example reviewer"), requestedByRole: "reviewer",
+    requestedAt: engagement.createdAt, stateChangedAt: engagement.createdAt, messageCount: 0, sentAnswers: 0,
+  }));
+  await page.route("**/api/audit-engagements/eng-1/requests", (route) => route.fulfill({ json: { access: operator, requests } }));
+  await page.goto("/");
+  await expect(queue(page).getByRole("link", { name: "3 audit requests waiting" }))
+    .toHaveAttribute("href", "/audit-engagements?engagement=eng-1&section=requests");
+  await expect(queueRows(page).filter({ hasText: "Annual review" })).toContainText("1 overdue");
 });
 
 test("counts every open item when a group holds more than its first page", async ({ page }) => {

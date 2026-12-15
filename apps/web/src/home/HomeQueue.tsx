@@ -3,17 +3,19 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { isAuthError } from "../shared/apiError";
+import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { groupRecords, workGroupKeys, workRecordTotal, type MyWork, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
 import { myWorkQuery } from "../my-work/queries";
 import { queueRows, WorkRows, type QueueRow } from "../my-work/WorkTable";
 import WorkItemPeek, { opensTaskInPlace, workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { withRequestTimeout } from "../shared/timeouts";
+import { waitingAudit } from "./waitingAudit";
 import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { EmptyState, InlineFacts, InlineRow, Region } from "../ui/layout";
+import { EmptyState, InlineFacts, InlineRow, ListRow, Region, Rows } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets, reachesSection } from "../workspace-session/capabilities";
@@ -101,7 +103,7 @@ function queueMeta(shown: number, shownRecords: number, total: number, exact: bo
 
 /** Reserve a place for each program concern before filling the preview in server urgency order.
  * Keep the same order within the preview and retain the other rows for direct peek links. */
-function programPreview(rows: QueueRow[]) {
+function programPreview(rows: QueueRow[], limit: number) {
   const selected = new Set([
     rows.find((row) => row.group === "overdue"),
     rows.find((row) => row.kind === "connector_attention"),
@@ -110,7 +112,7 @@ function programPreview(rows: QueueRow[]) {
       && (row.kind === "vendor_certificate" || row.kind === "evidence_request")),
   ].filter((row) => row !== undefined));
   for (const row of rows) {
-    if (selected.size >= HOME_PREVIEW_LIMIT) break;
+    if (selected.size >= limit) break;
     selected.add(row);
   }
   return rows.filter((row) => selected.has(row));
@@ -118,13 +120,14 @@ function programPreview(rows: QueueRow[]) {
 
 function YourWork({ work }: { work: MyWork }) {
   const { overdue, dueToday, dueSoon, waiting } = work.groups;
+  const todayOnly = work.dueSoonDays === null && dueSoon.total === 0;
   return (
     <InlineRow>
       <Text weight="medium">Your work</Text>
       <InlineFacts>
         <Link href={workspaceHref("my-work", { urgency: "overdue" })} hasUnderline>Overdue {groupRecords(overdue)}</Link>
-        <Link href={workspaceHref("my-work", { urgency: "due_soon,due_today" })} hasUnderline>
-          Due soon {groupRecords(dueToday) + groupRecords(dueSoon)}
+        <Link href={workspaceHref("my-work", { urgency: todayOnly ? "due_today" : "due_soon,due_today" })} hasUnderline>
+          {todayOnly ? "Due today" : "Due soon"} {groupRecords(dueToday) + groupRecords(dueSoon)}
         </Link>
         <Link href={workspaceHref("my-work", { urgency: "waiting" })} hasUnderline>Waiting {groupRecords(waiting)}</Link>
       </InlineFacts>
@@ -148,6 +151,12 @@ export default function HomeQueue({
     enabled: program && status !== "unavailable",
     refetchOnWindowFocus: false,
   });
+  const audit = useQuery({
+    queryKey: ["home-waiting-audit", ...sessionScopeKey(access)],
+    enabled: program && status !== "unavailable",
+    queryFn: ({ signal }) => waitingAudit(access, withRequestTimeout(signal)),
+  });
+  const waiting = program && !audit.isError ? audit.data : null;
   const [actionItem, setActionItem] = useState<WorkItem>();
   const toast = useActionToast();
   const peekKey = new URLSearchParams(search).get("peek") || null;
@@ -178,21 +187,24 @@ export default function HomeQueue({
   // A failed read is the page's one banner; this section keeps its earlier rows with the time they were loaded, or says it has none.
   const failed = status === "error";
   const summaryFailed = program && mine.isError;
+  const auditFailed = program && audit.isError && !isNotFoundError(audit.error);
   useHomeRead("queue", {
-    failed: failed || summaryFailed,
+    failed: failed || summaryFailed || auditFailed,
     hasResult: Boolean(data),
     retry: () => {
       if (failed) void retry();
       if (summaryFailed) void mine.refetch();
+      if (auditFailed) void audit.refetch();
     },
   });
   const omitSetup = reachesSection(access, "setupChecklist");
   const firstRows = data ? firstPage(data, omitSetup) : [];
-  const rows = program ? programPreview(firstRows) : firstRows.slice(0, HOME_PREVIEW_LIMIT);
+  const rows = program ? programPreview(firstRows, HOME_PREVIEW_LIMIT - (waiting ? 1 : 0)) : firstRows.slice(0, HOME_PREVIEW_LIMIT);
   const shown = rows.length;
+  const previewSize = shown + (waiting ? 1 : 0);
   useEffect(() => {
-    if (data) rememberQueueRows(access, shown);
-  }, [access, data, shown]);
+    if (data) rememberQueueRows(access, previewSize);
+  }, [access, data, previewSize]);
   const peek = (
     <WorkItemPeek
       access={access}
@@ -222,7 +234,10 @@ export default function HomeQueue({
       title="Needs attention"
       headingId={HEADING_ID}
       meta={data && metaLine([
-        shown > 0 && queueMeta(shown, rows.reduce((sum, row) => sum + row.count, 0), summary.total, summary.exact),
+        program && "Everyone",
+        shown > 0 && <Text as="span" type="supporting" color="secondary">
+          {queueMeta(shown, rows.reduce((sum, row) => sum + row.count, 0), summary.total, summary.exact)}
+        </Text>,
         failed && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={<ActionLink href={workspaceHref("my-work", program ? { scope } : {})} label="View all" />}
@@ -234,7 +249,7 @@ export default function HomeQueue({
           <QueueSkeleton rowCount={rememberedQueueRows(access)} />
         )
       ) : (
-        shown === 0 ? (
+        shown === 0 ? !waiting && !auditFailed && !audit.isLoading && (
           <EmptyState variant="first-use" placement="region">Nothing is waiting for you.</EmptyState>
         ) : (
           <WorkRows
@@ -242,10 +257,20 @@ export default function HomeQueue({
             headingId={HEADING_ID}
             asOf={data.asOf}
             access={access}
+            showOwner={program}
             onOpen={open}
             activePeekKey={actionItem ? null : peekKey}
           />
         )
+      )}
+      {waiting && (
+        <Rows aria-label="Audit requests">
+          <ListRow
+            title={`${waiting.waiting} audit ${waiting.waiting === 1 ? "request" : "requests"} waiting`}
+            href={workspaceHref("engagements", { engagement: waiting.id, section: "requests" })}
+            meta={<InlineFacts items={[waiting.title, waiting.overdue > 0 && `${waiting.overdue} overdue`]} />}
+          />
+        </Rows>
       )}
       {program && (summaryFailed
         ? <Link href={workspaceHref("my-work")} hasUnderline>Your work</Link>

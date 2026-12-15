@@ -312,7 +312,7 @@ test("My work and Home's Needs attention say a failed check was self-reported, a
       latestCheckedAt: null, recentChecks: [],
     },
   }));
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: work }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: work }));
 
   for (const [path, where] of [
     ["/", page.getByRole("region", { name: "Needs attention", exact: true })],
