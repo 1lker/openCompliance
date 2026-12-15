@@ -117,6 +117,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "tests"
     || requestedView === "prowler-scans"
     || requestedView === "connector-coverage"
+    || requestedView === "assets"
     || requestedView === "processing-activities"
     || requestedView === "data-subject-requests"
     || requestedView === "vulnerabilities"
@@ -141,7 +142,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
     || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins"
     || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
+    || view === "connector-coverage" || view === "assets" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
     || view === "settings" || view === "privacy" || view === "audits";
 }
 
