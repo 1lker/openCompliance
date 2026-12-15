@@ -775,6 +775,38 @@ mod tests {
         ids.iter().copied().collect()
     }
 
+    /// SOC 2 Availability follows the NIS2 backup rule: backup coverage, protection and
+    /// resilience (NIS2 `CIR-4.2.2`) carry `A1.2`, restore testing (`CIR-4.2.6`) carries `A1.3`,
+    /// and no shipped test carries anything else of the four added SOC 2 categories.
+    #[test]
+    fn soc2_availability_follows_the_nis2_backup_rule_and_the_other_categories_carry_no_test() {
+        let availability = "aicpa-soc2-availability";
+        assert_eq!(
+            rules_with(availability, "A1.2"),
+            rules_with("eu-nis2", "CIR-4.2.2")
+        );
+        assert_eq!(
+            rules_with(availability, "A1.3"),
+            rules_with("eu-nis2", "CIR-4.2.6")
+        );
+        assert_eq!(rules_with(availability, "A1.2").len(), 28);
+        assert_eq!(rules_with(availability, "A1.3").len(), 5);
+        for rule in SHIPPED {
+            let id = rule.rule.id;
+            assert!(
+                codes_in(id, availability)
+                    .is_subset(&BTreeSet::from(["A1.2".to_owned(), "A1.3".to_owned()]))
+            );
+            for framework in [
+                "aicpa-soc2-confidentiality",
+                "aicpa-soc2-processing-integrity",
+                "aicpa-soc2-privacy",
+            ] {
+                assert!(codes_in(id, framework).is_empty(), "{id} {framework}");
+            }
+        }
+    }
+
     #[test]
     fn uk_gdpr_article_32_follows_eu_gdpr_article_32_across_shipped_tests() {
         let eu_art_32 = ("eu-gdpr".to_owned(), "ART-32".to_owned());

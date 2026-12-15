@@ -58,6 +58,10 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         .collect();
     let shipped_packs = [
         ("aicpa-soc2-security", "2017"),
+        ("aicpa-soc2-availability", "2017"),
+        ("aicpa-soc2-confidentiality", "2017"),
+        ("aicpa-soc2-processing-integrity", "2017"),
+        ("aicpa-soc2-privacy", "2017"),
         ("iso-iec-27001", "2022"),
         ("eu-gdpr", "2016-679"),
         ("tr-kvkk", "6698-2024"),
@@ -79,6 +83,7 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
         ("ccpa-cpra", "2026"),
         ("nydfs-500", "23nycrr500-2023"),
         ("ftc-safeguards", "16cfr314-2024"),
+        ("pci-dss", "4.0.1"),
     ];
     let listed = || {
         shipped_packs.into_iter().flat_map(|(framework, edition)| {

@@ -1,6 +1,6 @@
 {
  "formatVersion": 1,
- "version": 5,
+ "version": 6,
  "name": "Open Compliance starter evidence items",
  "note": "Written by the Open Compliance project in its own words from its audited evidence research. No standard text is reproduced. No item sets a collection interval; the team sets one where evidence should go stale.",
  "items": [
@@ -5298,6 +5298,87 @@
    "providingRole": "Security",
    "need": "required",
    "requiredWhen": "the organisation operates critical infrastructure in the electronic communications sector"
+  },
+  {
+   "id": "processing-specifications/service-specifications",
+   "entry": "processing-specifications",
+   "name": "Processing specifications for each in-scope service",
+   "description": "What each service processes, its data definitions, and the completeness, accuracy and timeliness its output must meet.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "required"
+  },
+  {
+   "id": "processing-specifications/specifications-shared",
+   "entry": "processing-specifications",
+   "name": "Record of specifications shared with users",
+   "description": "Where customers and internal users find the specifications, and when they were last updated.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Product",
+   "need": "suggested"
+  },
+  {
+   "id": "processing-integrity-checks/input-and-processing-validations",
+   "entry": "processing-integrity-checks",
+   "name": "Input and processing validations",
+   "description": "The validations, rejections and error queues that catch incomplete or inaccurate inputs and processing errors.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Engineering",
+   "need": "required"
+  },
+  {
+   "id": "processing-integrity-checks/reconciliations",
+   "entry": "processing-integrity-checks",
+   "name": "Reconciliations and exception reviews",
+   "description": "Dated reconciliations of outputs and stored data against their source, with each exception and how it was resolved.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Operations",
+   "need": "required"
+  },
+  {
+   "id": "personal-data-disclosure-log/disclosure-log",
+   "entry": "personal-data-disclosure-log",
+   "name": "Log of personal data disclosed to third parties",
+   "description": "Each disclosure with the data shared, the recipient, the date and the purpose or legal basis.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "required",
+   "requiredWhen": "personal information is disclosed to a third party"
+  },
+  {
+   "id": "personal-data-disclosure-log/accounting-responses",
+   "entry": "personal-data-disclosure-log",
+   "name": "Responses to requests for an accounting of disclosures",
+   "description": "Each request from a data subject for the information held and disclosed, with the answer sent and its date.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
+  },
+  {
+   "id": "personal-data-accuracy/accuracy-procedure",
+   "entry": "personal-data-accuracy",
+   "name": "Procedure for keeping personal information accurate",
+   "description": "How information is checked at collection, how often it is reviewed, and how corrections are made and passed on.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Legal and privacy",
+   "need": "required"
+  },
+  {
+   "id": "personal-data-accuracy/accuracy-reviews",
+   "entry": "personal-data-accuracy",
+   "name": "Accuracy reviews and corrections",
+   "description": "Dated reviews of personal information quality with the records corrected or removed.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Legal and privacy",
+   "need": "suggested"
   }
  ]
 }
