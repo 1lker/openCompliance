@@ -18,7 +18,7 @@ use super::{
     worker::{self, BeforeSetup},
 };
 use crate::{
-    access::{DEMO_WORKSPACE, Role},
+    access::{DEMO_WORKSPACE, Member, Role},
     capabilities::{self, Preset},
     notification_events::{NotificationCategory, NotificationEventKind, RecipientScope},
 };
@@ -276,9 +276,15 @@ async fn recipients(
             RecipientScope::Members { .. } | RecipientScope::EngagementReviewers { .. } => named
                 .as_ref()
                 .is_some_and(|named| named.contains(&member.member_id)),
+            // External members hold no presets, so a capability never reaches them.
             RecipientScope::Capability { name } => {
-                member.role == Role::Operator
-                    && capabilities::reach(&member.presets, *name).is_some()
+                let held = Member::new(
+                    &event.workspace_id,
+                    &member.member_id,
+                    member.role,
+                    &member.presets,
+                );
+                capabilities::reach(&held.presets, *name).is_some()
             }
             RecipientScope::Workspace => choices::eligible(category, member.role, &member.presets),
         })
