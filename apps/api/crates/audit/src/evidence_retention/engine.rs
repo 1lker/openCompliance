@@ -56,6 +56,7 @@
 //!   - `PR.10`: `training_completion_snapshots` — `(provider COLLATE "C" ASC)`
 //!   - `PR.11`: `people_joins_screening_imports` — `(id ASC)`
 //!   - `PR.12`: `people_joins_training_imports` — `(id ASC)`
+//!   - `PR.13`: `vendor_contacts` — `(id ASC)`
 //!   - `AL.0`: `access_events` — `(id ASC)` (numeric integer order)
 //! - **L5(digest)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-object:' || digest, 0))`
 //!   in ascending `digest COLLATE "C" ASC` order. `L5(X)` runs only in standalone post-commit blob
@@ -711,6 +712,30 @@ async fn due_candidates(
                         recorded_at: row.recorded_at,
                         retention_due_at: row.retention_due_at,
                         lock_key: CanonicalLockKey::PeopleJoinsTrainingImport(row.pk_int),
+                    });
+                }
+                let contacts: Vec<IntPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_int,
+                            ('Vendor contact #' || id::text) AS label,
+                            recorded_at AS recorded_at,
+                            retention_due_at
+                     FROM vendor_contacts
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, id ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in contacts {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("vendor_contact:{}", row.pk_int),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::VendorContact(row.pk_int),
                     });
                 }
             }
@@ -1417,6 +1442,25 @@ pub async fn compute_original_digest(
                     "importedAt": row.imported_at,
                 }));
                 Ok(Some((digest, row.imported_at, row.retention_due_at)))
+            }
+            Some(PeopleRecordRef::VendorContact(id)) => {
+                let row = sqlx::query_as::<_, (Value, DateTime<Utc>, Option<DateTime<Utc>>)>(
+                    "SELECT to_jsonb(c) - 'retention_due_at', recorded_at, retention_due_at
+                     FROM vendor_contacts c WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(workspace_id)
+                .bind(id)
+                .fetch_optional(connection)
+                .await?;
+                Ok(row.map(|(contact, recorded, due)| {
+                    (
+                        canonical_sha256_prefixed(
+                            &json!({"table":"vendor_contacts","contact":contact}),
+                        ),
+                        recorded,
+                        due,
+                    )
+                }))
             }
             None => Ok(None),
         },
@@ -2840,15 +2884,25 @@ pub async fn delete_record_to_tombstone(
                     },
                 )))
             }
-            Some(PeopleRecordRef::PeopleJoinsTrainingImport(import_id)) => {
-                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+            Some(
+                record @ (PeopleRecordRef::PeopleJoinsTrainingImport(_)
+                | PeopleRecordRef::VendorContact(_)),
+            ) => {
+                let (table, id) = match record {
+                    PeopleRecordRef::VendorContact(id) => ("vendor_contacts", id),
+                    PeopleRecordRef::PeopleJoinsTrainingImport(id) => {
+                        ("people_joins_training_imports", id)
+                    }
+                    _ => unreachable!(),
+                };
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(sqlx::AssertSqlSafe(format!(
                     "SELECT retention_due_at, statement_timestamp() AS now_ts
-                     FROM people_joins_training_imports
+                     FROM {table}
                      WHERE workspace_id = $1 AND id = $2
-                     FOR UPDATE",
-                )
+                     FOR UPDATE"
+                )))
                 .bind(params.workspace_id)
-                .bind(import_id)
+                .bind(id)
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(database_unavailable)?
@@ -2887,12 +2941,12 @@ pub async fn delete_record_to_tombstone(
                     insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
                         .await
                         .map_err(database_unavailable)?;
-                sqlx::query(
-                    "DELETE FROM people_joins_training_imports
-                     WHERE workspace_id = $1 AND id = $2",
-                )
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "DELETE FROM {table}
+                     WHERE workspace_id = $1 AND id = $2"
+                )))
                 .bind(params.workspace_id)
-                .bind(import_id)
+                .bind(id)
                 .execute(&mut *tx)
                 .await
                 .map_err(database_unavailable)?;
