@@ -213,6 +213,38 @@ async fn policy_templates_route_serves_plain_text_templates_and_creates_matching
     let policy_id = created["revision"]["policyId"].as_str().unwrap();
     let (_, detail) = call(&app, &format!("{POLICIES}/{policy_id}"), Some(&operator), None).await;
     assert_eq!(detail["policy"]["template"], Value::Null);
+    let (status, _) = call(
+        &app,
+        &format!("{POLICIES}/{policy_id}/template-comparison"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "a policy without a template has nothing to compare");
+
+    // The policy's text beside the template text this release ships: unchanged until edited.
+    let (_, list) = call(&app, &format!("{POLICIES}?q=Access%20Control"), Some(&operator), None).await;
+    let from_template = list["policies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|policy| policy["template"]["id"] == "access-control-policy")
+        .expect("the register lists the template a policy came from");
+    assert_eq!(from_template["template"]["latestVersion"], 1);
+    let compared_id = from_template["id"].as_str().unwrap();
+    let (status, compared) = call(
+        &app,
+        &format!("{POLICIES}/{compared_id}/template-comparison"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compared}");
+    assert_eq!(compared["template"]["id"], "access-control-policy");
+    assert_eq!(compared["revision"]["revision"], 1);
+    let changes = compared["changes"].as_array().unwrap();
+    assert!(!changes.is_empty());
+    assert!(changes.iter().all(|change| change["kind"] == "unchanged"), "{compared}");
 
     let password_template = templates
         .iter()

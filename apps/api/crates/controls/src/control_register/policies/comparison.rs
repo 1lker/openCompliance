@@ -9,13 +9,13 @@ use similar::{ChangeTag, TextDiff};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{
-    PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, require_policy, revision,
-    revision_number,
+    PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyTemplateOrigin,
+    require_policy, revision, revision_number, summary,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    control_register::{invalid, positive_id},
+    control_register::{invalid, not_found, policy_templates, positive_id},
     errors,
 };
 
@@ -85,6 +85,53 @@ pub async fn compare(
         access: member,
         from,
         to,
+        changes,
+    }))
+}
+
+/// The policy's current text beside the text of the starter template it was started from, as this
+/// release ships it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyTemplateComparison {
+    access: Member,
+    /// The policy's current revision.
+    revision: PolicyRevision,
+    template: PolicyTemplateOrigin,
+    /// Line changes from the current revision's text to the template text this release ships. Nothing
+    /// is applied to the policy.
+    changes: Vec<PolicyTextChange>,
+}
+
+#[utoipa::path(
+    get, path="/api/program/policies/{id}/template-comparison", operation_id="compareProgramPolicyWithTemplate",
+    params(("id"=String,Path,description="Policy ID")),
+    responses(
+        (status=200,description="Line changes from the policy's current text to the starter template text this release ships",body=PolicyTemplateComparison),
+        (status=400,description="Invalid policy ID",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=404,description="Policy unavailable in this scope, not started from a template, or its template is no longer shipped",body=ApiError),
+        (status=500,description="Policy could not be read",body=ApiError)
+    )
+)]
+pub async fn compare_with_template(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<PolicyTemplateComparison>, AppError> {
+    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    require_policy(&mut tx, &member, id, false).await?;
+    let policy = summary(&mut tx, &member, id).await?;
+    let template = policy.template.ok_or_else(not_found)?;
+    let shipped = policy_templates::find(&template.id)?.ok_or_else(not_found)?;
+    let current = revision(&mut tx, &member, id, policy.current_revision).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let changes = line_changes(&current.content, &shipped.content);
+    Ok(Json(PolicyTemplateComparison {
+        access: member,
+        revision: current,
+        template,
         changes,
     }))
 }
