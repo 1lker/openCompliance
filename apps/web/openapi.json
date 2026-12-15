@@ -112397,6 +112397,7 @@
         "type": "object",
         "required": [
           "formatVersion",
+          "opinionNotice",
           "engagement",
           "auditTeam",
           "checks",
@@ -112513,6 +112514,10 @@
               "$ref": "#/components/schemas/SelectedNonconformity"
             },
             "description": "Selected nonconformities and corrective actions at their pinned revisions."
+          },
+          "opinionNotice": {
+            "type": "string",
+            "description": "What the package is and is not: evidence and reviewer dispositions, never the audit opinion\nor certification decision, which the independent auditor or certification body makes."
           },
           "policies": {
             "type": "array",
