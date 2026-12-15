@@ -119,6 +119,32 @@ impl TryFrom<String> for RequestThread {
     }
 }
 
+/// A due date against the server's UTC date, while the request waits on the organization.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DueState {
+    /// No date, or the request does not wait on the organization.
+    None,
+    /// Due within seven days.
+    DueSoon,
+    DueToday,
+    Overdue,
+}
+
+impl TryFrom<String> for DueState {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "none" => Ok(Self::None),
+            "due_soon" => Ok(Self::DueSoon),
+            "due_today" => Ok(Self::DueToday),
+            "overdue" => Ok(Self::Overdue),
+            _ => Err(value),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AnswerDecision {
@@ -148,6 +174,9 @@ pub struct AuditRequest {
     /// When the audit team needs it.
     #[schema(required = true)]
     auditor_due_on: Option<NaiveDate>,
+    /// `auditorDueOn` against the server's UTC date while the request waits on the organization.
+    #[sqlx(try_from = "String")]
+    due_state: DueState,
     /// Who prepares the answer (organization only).
     #[sqlx(json(nullable))]
     #[schema(required = true)]
@@ -155,6 +184,9 @@ pub struct AuditRequest {
     /// The organization's own due date (organization only).
     #[schema(required = true)]
     internal_due_on: Option<NaiveDate>,
+    /// `internalDueOn` against the server's UTC date (organization only; `none` for the audit team).
+    #[sqlx(try_from = "String")]
+    internal_due_state: DueState,
     #[sqlx(try_from = "String")]
     state: RequestState,
     /// The key of the row in an imported list (organization only).
@@ -423,6 +455,17 @@ fn message(value: &str) -> Result<String, AppError> {
 fn request_sql(where_clause: &str) -> String {
     let owner = person_sql!("r.workspace_id", "r.owner_member_id");
     let requested_by = person_sql!("r.workspace_id", "r.requested_by_member_id");
+    let due = |date: &str| {
+        format!(
+            "CASE WHEN {date} IS NULL OR r.state NOT IN ('open', 'in_review', 'returned') THEN 'none'
+                  WHEN {date} < (statement_timestamp() AT TIME ZONE 'UTC')::date THEN 'overdue'
+                  WHEN {date} = (statement_timestamp() AT TIME ZONE 'UTC')::date THEN 'due_today'
+                  WHEN {date} <= (statement_timestamp() AT TIME ZONE 'UTC')::date + 7 THEN 'due_soon'
+                  ELSE 'none' END"
+        )
+    };
+    let due_state = due("r.auditor_due_on");
+    let internal_due_state = due("r.internal_due_on");
     format!(
         "SELECT r.id::text AS id, r.number, r.title, r.detail,
                 r.control_id::text AS control_id,
@@ -438,9 +481,10 @@ fn request_sql(where_clause: &str) -> String {
                 (SELECT row.label FROM audit_engagement_population_rows row
                  WHERE (row.workspace_id, row.population_id, row.ordinal)
                      = (r.workspace_id, r.population_id, r.sample_ordinal)) AS sample_label,
-                r.auditor_due_on,
+                r.auditor_due_on, {due_state} AS due_state,
                 CASE WHEN $2 THEN {owner} END AS owner,
                 CASE WHEN $2 THEN r.internal_due_on END AS internal_due_on,
+                CASE WHEN $2 THEN {internal_due_state} ELSE 'none' END AS internal_due_state,
                 CASE WHEN $2 OR r.state <> 'in_review' THEN r.state ELSE 'open' END AS state,
                 CASE WHEN $2 THEN r.import_key END AS import_key,
                 {requested_by} AS requested_by, r.requested_by_role, r.requested_at,
@@ -678,7 +722,9 @@ pub async fn create(
     let request_detail = optional_detail(input.detail.as_deref())?;
     let control_id = input.control_id.as_deref().map(positive_id).transpose()?;
     let sample = match (input.population_id.as_deref(), input.sample_ordinal) {
-        (Some(population), Some(ordinal)) if ordinal > 0 => Some((positive_id(population)?, ordinal)),
+        (Some(population), Some(ordinal)) if ordinal > 0 => {
+            Some((positive_id(population)?, ordinal))
+        }
         (None, None) => None,
         _ => return Err(invalid()),
     };
@@ -1009,9 +1055,10 @@ pub async fn prepare_answer(
     let note = message(&input.note)?;
     let reference = match input.source_reference.as_deref().map(str::trim) {
         None | Some("") => None,
-        Some(reference) => Some(single_line_text(reference, REFERENCE_MAX).ok_or_else(|| {
-            errors::invalid_code(ErrorCode::InvalidSourceReference)
-        })?),
+        Some(reference) => Some(
+            single_line_text(reference, REFERENCE_MAX)
+                .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidSourceReference))?,
+        ),
     };
     let attachment = match input.attachment {
         Some(attachment) if attachment.version > 0 => {

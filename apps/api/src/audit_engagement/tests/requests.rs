@@ -63,6 +63,9 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(made["request"]["state"], "open");
     assert_eq!(made["request"]["requestedByRole"], "reviewer");
     assert_eq!(made["request"]["owner"], Value::Null);
+    // 1 February 2026 has passed: the request waits on the organization and is overdue.
+    assert_eq!(made["request"]["dueState"], "overdue");
+    assert_eq!(made["request"]["internalDueState"], "none");
     let request = made["request"]["id"].as_str().unwrap().to_owned();
     let one = format!("{requests}/{request}");
 
@@ -135,6 +138,7 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     .await;
     assert_eq!(status, StatusCode::OK, "{assigned}");
     assert_eq!(assigned["request"]["owner"]["id"], "second");
+    assert_eq!(assigned["request"]["internalDueState"], "overdue");
     let (status, _) = call(
         &app,
         &format!("{one}/assign"),
@@ -192,6 +196,8 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(seen["request"]["state"], "open");
     assert_eq!(seen["request"]["owner"], Value::Null);
     assert_eq!(seen["request"]["internalDueOn"], Value::Null);
+    assert_eq!(seen["request"]["internalDueState"], "none");
+    assert_eq!(seen["request"]["dueState"], "overdue");
     assert_eq!(seen["answers"], json!([]));
     assert_eq!(seen["messages"].as_array().unwrap().len(), 1);
     assert_eq!(seen["messages"][0]["thread"], "shared");
