@@ -234,3 +234,31 @@ test("at 1440 px /tests keeps one column of rows while active frameworks load an
     return { columns, sideways };
   }).toEqual({ columns: 1, sideways: false });
 });
+
+test("at 1024 px a stacked Activity log register whose rows changed while focus was in it goes wide once focus leaves", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockOperatorWorkspace(page);
+  // One day whose long token stacks the register beside the full rail.
+  let oneDay = [events[0], { ...events[2], recordedAt: "2026-12-06T12:00:00Z" }];
+  await page.route(activityPath, (route) =>
+    route.fulfill({ json: { access: operator, events: oneDay, nextBefore: null } }));
+
+  await page.goto("/settings/activity");
+  const table = page.getByRole("table", { name: "Activity events", exact: true });
+  await expect(table.locator("tbody tr")).toHaveCount(2);
+  await expect.poll(() => readLayout(table)).toEqual(stacked);
+
+  // The rows are read again while focus is on a link in them, and the token now fits the wide Record column. The
+  // register keeps its rows while it holds focus, so the focused link stays where it is.
+  const link = table.getByRole("link").first();
+  await link.focus();
+  oneDay = [events[0], activityEvent("48", "api_token_created", "2026-12-06T12:00:00Z", omar, { apiTokenName: "audit-export" })];
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(table).toContainText("audit-export");
+  await expect(link).toBeFocused();
+  expect(await readLayout(table)).toEqual(stacked);
+
+  // Focus leaving the register is enough for it to try the wide table again, with nothing else rendering.
+  await page.getByRole("searchbox", { name: "Search activity" }).focus();
+  await expect.poll(() => readLayout(table)).toEqual(wide);
+});

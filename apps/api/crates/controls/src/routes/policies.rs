@@ -63,6 +63,13 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/program/policies/{id}/template-comparison",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::comparison::compare_with_template,
+            ),
+        )
+        .route(
             "/program/policies/{id}/revisions/{revision}/submit",
             route_guard::post(
                 Members(MANAGE_PROGRAM),

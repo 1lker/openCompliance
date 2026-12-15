@@ -155,7 +155,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     // Inactive pack: listed, gap view refused.
     let (status, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(list["packs"].as_array().unwrap().len(), 22);
+    assert_eq!(list["packs"].as_array().unwrap().len(), 27);
     assert!(
         list["packs"]
             .as_array()
@@ -1284,6 +1284,10 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
     assert_eq!(
         frameworks,
         [
+            "aicpa-soc2-availability",
+            "aicpa-soc2-confidentiality",
+            "aicpa-soc2-privacy",
+            "aicpa-soc2-processing-integrity",
             "aicpa-soc2-security",
             "au-essential-eight",
             "ccpa-cpra",
@@ -1302,6 +1306,7 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "nist-sp-800-171",
             "nist-sp-800-53",
             "nydfs-500",
+            "pci-dss",
             "tr-big-rehberi",
             "tr-kvkk",
             "uk-cyber-essentials",
@@ -1398,9 +1403,9 @@ async fn every_shipped_pack_activates_and_lists_the_requirements_it_ships() {
             "Business continuity policy",
             "Change management policy",
             "Cryptography and key management policy",
-            "Data classification policy",
             "Data protection policy",
             "Incident response policy",
+            "Information classification and handling policy",
             "Information security policy",
             "Logging and monitoring policy",
             "Physical and environmental security policy",

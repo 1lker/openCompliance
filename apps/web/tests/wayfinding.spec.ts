@@ -781,7 +781,7 @@ test("arrival back link stays on the arrival page only and clears on the next in
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("Home · Needs attention");
 
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByRole("tab", { name: "Details", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe("details");
   await expect(arrivalNav).toBeVisible();
   await expect(arrivalNav).toContainText("Home · Needs attention");

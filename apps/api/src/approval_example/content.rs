@@ -103,6 +103,27 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
     result
 }
 
+/// Reads the public example's heavy reads once as the operator, whom a visitor enters as by
+/// default, so the first visitor finds them kept (`read_only_cache`) instead of waiting for them.
+/// `app` is the server's router, with every layer it serves with.
+pub(crate) async fn warm(state: &AppState, app: &Router) -> Result<(), Box<dyn Error>> {
+    let operator = open(state, roster::OPERATOR).await?;
+    // Only the failure's text is held across the session's close, so the reads can run as a task.
+    let mut failure = None;
+    for path in open_compliance_core::read_only_cache::CACHED_PATHS {
+        if let Err(error) = request(app, &operator, Method::GET, path, None).await {
+            failure = Some(format!("{path}: {error}"));
+            break;
+        }
+    }
+    let mut connection = state.pool.acquire().await?;
+    close(&mut connection, &state.access, &operator.cookie).await?;
+    match failure {
+        Some(failure) => Err(io::Error::other(failure).into()),
+        None => Ok(()),
+    }
+}
+
 async fn seeded(state: &AppState) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM policy_acknowledgement_assignments

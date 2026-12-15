@@ -255,25 +255,33 @@ function rowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: Re
       date: item.waitingSince ? <>Checked <DateText value={item.waitingSince} /></> : undefined,
     };
   }
-  if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} /> };
+  if (hasReason(item, showOwner)) {
+    // A row whose state names a person (no owner, or an owner who may not act) still shows the date its group sorts by.
+    const status = <Why item={item} asOf={asOf} showOwner={showOwner} />;
+    return item.kind === "connector_attention" ? { status } : { status, date: groupDate(item, asOf) };
+  }
+  if (item.group === "overdue") {
+    return { status: <StatusMark form="attention" label="Overdue" />, date: groupDate(item, asOf) };
+  }
+  return { date: groupDate(item, asOf) };
+}
+
+/** The date a row's group is sorted by, as the row's meta line shows it. */
+function groupDate(item: QueueRow, asOf: string): ReactNode {
   switch (item.group) {
-    case "overdue": {
-      if (!item.dueOn) return { status: <StatusMark form="attention" label="Overdue" /> };
-      const lateness = formatLateness(item.dueOn, asOf);
-      return {
-        status: <StatusMark form="attention" label="Overdue" />,
-        date: <InlineFacts items={[<>Due <DateText value={item.dueOn} /></>, lateness]} />,
-      };
-    }
+    case "overdue":
+      return item.dueOn
+        ? <InlineFacts items={[<>Due <DateText value={item.dueOn} /></>, formatLateness(item.dueOn, asOf)]} />
+        : undefined;
     case "dueToday":
-      return { date: <DueText date={item.dueOn} state="due_today" /> };
+      return <DueText date={item.dueOn} state="due_today" />;
     case "dueSoon":
     case "upcoming":
-      return { date: item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined };
+      return item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined;
     case "waiting":
-      return { date: item.waitingSince ? <>Waiting since <DateText value={item.waitingSince} /></> : undefined };
+      return item.waitingSince ? <>Waiting since <DateText value={item.waitingSince} /></> : undefined;
     case "noDate":
-      return {};
+      return undefined;
   }
 }
 

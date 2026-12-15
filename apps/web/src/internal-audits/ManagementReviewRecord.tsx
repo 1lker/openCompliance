@@ -27,6 +27,7 @@ import {
   PageFailure,
   Rows,
   TightStack,
+  useTabPanelIds,
 } from "../ui/layout";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
@@ -296,6 +297,7 @@ export default function ManagementReviewRecord({
   const detail = detailQuery.data;
   const review = detail?.review;
   useRecordTitle(review?.title);
+  const { tabId, panelId } = useTabPanelIds<ReviewRecordTab>();
 
   useEffect(() => {
     if (review?.id) headingRef.current?.focus();
@@ -481,21 +483,26 @@ export default function ManagementReviewRecord({
 
   const tabs = (
     <TabList
+      role="tablist"
       value={tab}
       onChange={(value) => onTab(value as ReviewRecordTab)}
       aria-label="Management review sections"
     >
       <Tab
+        id={tabId("inputs")}
+        panelId={panelId("inputs")}
         value="inputs"
         label="Inputs"
         endContent={<Text type="supporting">{coveredCount}/{MANAGEMENT_REVIEW_INPUTS.length}</Text>}
       />
       <Tab
+        id={tabId("decisions")}
+        panelId={panelId("decisions")}
         value="decisions"
         label="Decisions & actions"
         endContent={<Text type="supporting">{review.decisions.length + detail.actions.length}</Text>}
       />
-      <Tab value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
     </TabList>
   );
 
@@ -566,6 +573,7 @@ export default function ManagementReviewRecord({
         </>
       ) : undefined}
       tabs={tabs}
+      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
       facts={tab === "inputs" ? facts : undefined}
       factsOnTab

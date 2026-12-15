@@ -1,0 +1,46 @@
+{
+  "formatVersion": 2,
+  "framework": "aicpa-soc2-processing-integrity",
+  "name": "SOC 2 Processing Integrity",
+  "edition": "2017",
+  "sourceEdition": "2017 Trust Services Criteria (with revised points of focus, 2022)",
+  "sourceNote": "Identifiers follow the Processing Integrity criteria PI1.1 to PI1.5 of the AICPA 2017 Trust Services Criteria (with revised points of focus, 2022). Section headings follow the official category headings; each criterion title and description is a short plain-language summary written for this project to help people find their way; it is not the text of the criteria and does not replace it. Consult the official source for the requirement wording.",
+  "licenceNote": "The Trust Services Criteria are copyrighted by the AICPA. This pack reproduces none of their text: the titles and descriptions of the criteria are this project's own words.",
+  "requirements": [
+    {
+      "identifier": "PI1",
+      "title": "Additional criteria for processing integrity",
+      "description": "Processing data completely, accurately, on time and as authorised, from the inputs through processing to the outputs and stored data."
+    },
+    {
+      "identifier": "PI1.1",
+      "title": "Processing specifications",
+      "parent": "PI1",
+      "description": "Define and share what the system processes and how: data definitions, product and service specifications, and what good output looks like."
+    },
+    {
+      "identifier": "PI1.2",
+      "title": "Input completeness and accuracy",
+      "parent": "PI1",
+      "description": "Check inputs as they enter the system, so incomplete, inaccurate or unauthorised data is caught, rejected or corrected."
+    },
+    {
+      "identifier": "PI1.3",
+      "title": "Processing completeness and accuracy",
+      "parent": "PI1",
+      "description": "Make sure processing runs completely and accurately, for example with validations, reconciliations and a way to handle processing errors."
+    },
+    {
+      "identifier": "PI1.4",
+      "title": "Output completeness, accuracy and delivery",
+      "parent": "PI1",
+      "description": "Check outputs are complete and accurate and reach only the intended recipients, on time and as specified."
+    },
+    {
+      "identifier": "PI1.5",
+      "title": "Stored data completeness and accuracy",
+      "parent": "PI1",
+      "description": "Keep inputs, items in processing and outputs stored completely and accurately, and protect them from unauthorised change or loss."
+    }
+  ]
+}
