@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -11,7 +10,7 @@ import { observationDetail } from "../evidence/observationDetail";
 import { observationIdentifierItems } from "../evidence/observationIdentifiers";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { Identifier } from "../ui/Identifier";
-import { ContentStack, Facts, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineRow, PageFailure, Region, TimelineEntry } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
@@ -60,26 +59,20 @@ export function HistoricalSnapshotBody({
 
       <Region title="Observations in snapshot" level={headingLevel} meta={String(evidence.observations.length)}>
         {evidence.observations.length > 0 ? (
-          <Rows listStyle="decimal">
-            {evidence.observations.map((observation) => (
-              <ListItem
+          <DividerRows kind="log" aria-label="Observations in snapshot">
+            {evidence.observations.map((observation, index) => (
+              <TimelineEntry
                 key={observation.id}
-                align="start"
-                label={<Text as="span" type="label" weight="semibold">{observation.label}</Text>}
-                description={
-                  <TightStack as="span">
-                    <Text type="supporting" color="secondary"><bdi>{observation.source}</bdi></Text>
-                    <Text type="supporting" color="secondary" hasTabularNumbers>
-                      <CheckTimestamp value={observation.recordedAt} />
-                    </Text>
-                    <WrittenText as="span">
-                      {observationDetail(observation.detail)}
-                    </WrittenText>
-                  </TightStack>
-                }
-              />
+                title={`${index + 1}. ${observation.label}`}
+                meta={[
+                  <bdi key="source">{observation.source}</bdi>,
+                  <CheckTimestamp key="at" value={observation.recordedAt} />,
+                ]}
+              >
+                <WrittenText as="p">{observationDetail(observation.detail)}</WrittenText>
+              </TimelineEntry>
             ))}
-          </Rows>
+          </DividerRows>
         ) : (
           <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
         )}
@@ -178,23 +171,13 @@ export function RevisionHistorySection({
             </Text>
           }
         >
-          <Rows kind="log">
+          <DividerRows kind="log" aria-label="Disposition history">
             {history.map((revision) => (
-              <ListItem
+              <TimelineEntry
                 key={revision.id}
-                align="start"
-                label={
-                  <InlineRow>
-                    <Text as="span" type="label" weight="semibold" hasTabularNumbers>
-                      Revision {revision.revisionNumber}
-                    </Text>
-                    <DispositionText disposition={revision.disposition} />
-                    <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                      <CheckTimestamp value={revision.recordedAt} />
-                    </Text>
-                  </InlineRow>
-                }
-                endContent={
+                title={`Revision ${revision.revisionNumber}`}
+                status={<DispositionText disposition={revision.disposition} />}
+                actions={
                   <Button
                     label={
                       inspectedDigest === revision.evidenceRevisionDigest
@@ -211,20 +194,18 @@ export function RevisionHistorySection({
                     }
                   />
                 }
-                description={
-                  <TightStack as="span">
-                    <WrittenText as="span" color="primary">
-                      {revision.rationale}
-                    </WrittenText>
-                    <InlineRow as="span">
-                      <Text as="span" type="supporting" color="secondary">Reviewer</Text>
-                      {people(revision.reviewer)}
-                    </InlineRow>
-                  </TightStack>
-                }
-              />
+                meta={[
+                  <InlineRow key="by" as="span">
+                    <Text as="span" type="supporting" color="secondary">Reviewer</Text>
+                    {people(revision.reviewer)}
+                  </InlineRow>,
+                  <CheckTimestamp key="at" value={revision.recordedAt} />,
+                ]}
+              >
+                <WrittenText as="p">{revision.rationale}</WrittenText>
+              </TimelineEntry>
             ))}
-          </Rows>
+          </DividerRows>
         </Collapsible>
       )}
 

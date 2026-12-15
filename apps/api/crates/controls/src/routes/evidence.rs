@@ -273,6 +273,10 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::control_tests::read),
         )
         .route(
+            "/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/crosswalks",
+            route_guard::get(Members(MANAGE_PROGRAM), framework_packs::crosswalks::read),
+        )
+        .route(
             "/framework-packs/{origin}/{framework}/{edition}/readiness",
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::readiness::read),
         )

@@ -37882,6 +37882,115 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/crosswalks": {
+      "get": {
+        "tags": [
+          "framework_packs::crosswalks"
+        ],
+        "operationId": "listRequirementCrosswalks",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "path",
+            "description": "Requirement identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requirements of other shipped packs that the publishers' crosswalks link to this one, for information only: none of them counts as met on that account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementCrosswalks"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack or requirement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The crosswalks could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/gdpr/profile": {
       "put": {
         "tags": [
@@ -92326,6 +92435,103 @@
               "null"
             ],
             "description": "One-time `whsec_`-prefixed HMAC-SHA256 signing secret for custom `webhook` destinations\n(`null` for Slack and Microsoft Teams). Returned once on creation and never again.\nReceivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over\n`<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a\nreceiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with\n`X-Open-Compliance-Event`)."
+          }
+        }
+      },
+      "CrosswalkControl": {
+        "type": "object",
+        "description": "A control mapped to a linked requirement.",
+        "required": [
+          "controlId",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CrosswalkRequirement": {
+        "type": "object",
+        "description": "A requirement of another shipped pack that a publisher's crosswalk links to this one.",
+        "required": [
+          "framework",
+          "edition",
+          "name",
+          "identifier",
+          "title",
+          "active",
+          "controls",
+          "sources"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Whether the pack is active in this workspace. Only an active pack's requirement can be\nopened, and only it has mapped controls."
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrosswalkControl"
+            },
+            "description": "Controls mapped to it in this workspace, in mapping order. They are not mapped to this\nrequirement on that account."
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The pack's name."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Indexes into `sources` of the crosswalks that link it."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CrosswalkSource": {
+        "type": "object",
+        "description": "Where a crosswalk comes from, as its file states it.",
+        "required": [
+          "publisher",
+          "title",
+          "sourceUrl",
+          "licence",
+          "note"
+        ],
+        "properties": {
+          "licence": {
+            "type": "string",
+            "description": "The licence or legal basis the publication is reused under, with its credit."
+          },
+          "note": {
+            "type": "string",
+            "description": "What the publisher says the mapping is and is not, and what this project left out."
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -148250,6 +148456,33 @@
               "$ref": "#/components/schemas/RequirementControlTest"
             },
             "description": "In catalog order. A test that maps to the requirement directly is not listed here."
+          }
+        }
+      },
+      "RequirementCrosswalks": {
+        "type": "object",
+        "required": [
+          "access",
+          "linked",
+          "sources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrosswalkRequirement"
+            },
+            "description": "Empty for a custom pack, and for a requirement no crosswalk names."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrosswalkSource"
+            },
+            "description": "The crosswalks `linked` cites, in the order its indexes count."
           }
         }
       },

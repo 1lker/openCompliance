@@ -6069,6 +6069,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/crosswalks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRequirementCrosswalks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gdpr/profile": {
         parameters: {
             query?: never;
@@ -16429,6 +16445,42 @@ export interface components {
              *     `X-Open-Compliance-Event`).
              */
             signingSecret: string | null;
+        };
+        /** @description A control mapped to a linked requirement. */
+        CrosswalkControl: {
+            controlId: string;
+            title: string;
+        };
+        /** @description A requirement of another shipped pack that a publisher's crosswalk links to this one. */
+        CrosswalkRequirement: {
+            /**
+             * @description Whether the pack is active in this workspace. Only an active pack's requirement can be
+             *     opened, and only it has mapped controls.
+             */
+            active: boolean;
+            /**
+             * @description Controls mapped to it in this workspace, in mapping order. They are not mapped to this
+             *     requirement on that account.
+             */
+            controls: components["schemas"]["CrosswalkControl"][];
+            edition: string;
+            framework: string;
+            identifier: string;
+            /** @description The pack's name. */
+            name: string;
+            /** @description Indexes into `sources` of the crosswalks that link it. */
+            sources: number[];
+            title: string;
+        };
+        /** @description Where a crosswalk comes from, as its file states it. */
+        CrosswalkSource: {
+            /** @description The licence or legal basis the publication is reused under, with its credit. */
+            licence: string;
+            /** @description What the publisher says the mapping is and is not, and what this project left out. */
+            note: string;
+            publisher: string;
+            sourceUrl: string;
+            title: string;
         };
         /** @description Full assessment stored in the receipt and returned on the connection view. */
         CrowdstrikeFalconAssessment: {
@@ -31980,6 +32032,13 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description In catalog order. A test that maps to the requirement directly is not listed here. */
             tests: components["schemas"]["RequirementControlTest"][];
+        };
+        RequirementCrosswalks: {
+            access: components["schemas"]["Member"];
+            /** @description Empty for a custom pack, and for a requirement no crosswalk names. */
+            linked: components["schemas"]["CrosswalkRequirement"][];
+            /** @description The crosswalks `linked` cites, in the order its indexes count. */
+            sources: components["schemas"]["CrosswalkSource"][];
         };
         /**
          * @description What a pack's source says about a requirement: from when and to whom it applies, how the
@@ -68304,6 +68363,80 @@ export interface operations {
                 };
             };
             /** @description The tests could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRequirementCrosswalks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+                /** @description Requirement identifier */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requirements of other shipped packs that the publishers' crosswalks link to this one, for information only: none of them counts as met on that account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementCrosswalks"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack or requirement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pack is not active in this workspace */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The crosswalks could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
