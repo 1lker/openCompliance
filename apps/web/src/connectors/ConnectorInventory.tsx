@@ -6,6 +6,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ConnectorCatalogue } from "../connector-coverage/ConnectorCatalogue";
 import ConnectorPeek from "../connector-coverage/ConnectorPeek";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { summarizeConnectorCoverage, type ConnectorCoverageSummary } from "../connector-coverage/summary";
@@ -13,6 +14,7 @@ import { readConnectorCoverage, type ConnectorCoverage, type CoverageConnector }
 import type { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import {
+  Actions,
   ContentStack,
   DividerRows,
   EmptyState,
@@ -193,6 +195,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [task, setTask] = useState<Task>();
+  const [showCatalogue, setShowCatalogue] = useState(false);
   const [connecting, setConnecting] = useState<ScreenlessConnectorProvider | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
@@ -257,7 +260,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     if (query || statusFilter !== "all") onNavigateSearch?.(connectorsSearch("", "all"), { replace: true, settled: true });
   }
 
-  // The page's one header action validates the first connector the inventory lets an operator validate.
+  const adding = showCatalogue && access.workspaceId !== "demo";
   const validatable = vm.connectors?.find((connector) => connector.actions.validate);
 
   async function validate(connector: Connector) {
@@ -454,17 +457,26 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   );
 
   return (
-    <PageHostProvider areaTabs={connectorsViewTabs(access, "connectors", filterBar)}>
+    <PageHostProvider areaTabs={connectorsViewTabs(access, "connectors", adding ? null : filterBar)}>
       <Page
         type="register"
-        actions={validatable ? (
-          <Button label={`Validate ${providerDisplay[validatable.provider].label}`} variant="primary"
-            onClick={() => void validate(validatable)} />
+        actions={access.workspaceId !== "demo" ? (
+          <Actions align="end" stretchBelow="narrow">
+            {!adding && validatable && (
+              <Button label={`Validate ${providerDisplay[validatable.provider].label}`} variant="secondary"
+                onClick={() => void validate(validatable)} />
+            )}
+            <Button label={adding ? "Back to list" : "Add connector"} variant={adding ? "secondary" : "primary"}
+              onClick={() => setShowCatalogue(!adding)} />
+          </Actions>
         ) : undefined}
         notice={notice}
         overlays={overlays}
       >
-        <ContentStack>
+        {adding ? (
+          <ConnectorCatalogue access={access} rows={rows} onConnect={setConnecting}
+            onReconnect={(connector) => void reconnect(connector)} />
+        ) : (
           <ConnectorTable
             rows={filteredRows}
             coverageByProvider={coverageSummaryByProvider}
@@ -493,8 +505,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
               </EmptyState>
             )}
           />
-        </ContentStack>
-        {result && <ValidationResult result={result} />}
+        )}
+        {!adding && result && <ValidationResult result={result} />}
       </Page>
     </PageHostProvider>
   );
