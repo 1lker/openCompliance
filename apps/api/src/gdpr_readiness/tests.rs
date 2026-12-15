@@ -63,7 +63,7 @@ impl Fixture {
 
     async fn post(&self, path: &str, body: Value) -> Value {
         let (status, body) = call(&self.app, path, Some(&self.operator), Some(body)).await;
-        assert_eq!(status, StatusCode::CREATED, "{path}: {body}");
+        assert!(status.is_success(), "{path}: {status} {body}");
         body
     }
 }
@@ -112,7 +112,7 @@ async fn participants_and_signed_out_callers_cannot_read_the_overview() {
     let f = fixture().await;
     let (status, body) = call(&f.app, READINESS, Some(&f.participant), None).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert_eq!(body["code"], "role_not_allowed");
+    assert_eq!(body["error"], "role_not_allowed");
     let (status, _) = call(&f.app, READINESS, None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

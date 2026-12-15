@@ -75,16 +75,20 @@ async function openGdpr(page: Page, overview: () => Overview, url = GDPR_PAGE) {
 
 const summary = (page: Page) => page.getByRole("group", { name: "GDPR summary" });
 
-test("a GDPR page opens on its overview, and a register with nothing in it reads as nothing recorded", async ({ page }) => {
-  const reads = await openGdpr(page, emptyOverview);
-  await expect(page.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(summary(page).getByRole("link", { name: /^Records of processing, nothing recorded/ })).toBeVisible();
-  await expect(summary(page).getByRole("link", { name: "Data subject requests, nothing recorded" })).toBeVisible();
-  await expect(summary(page).getByRole("link", { name: "Personal data breaches, nothing recorded" })).toBeVisible();
-  await expect(summary(page).getByRole("link", { name: "Processors and transfers, nothing recorded" })).toBeVisible();
-  await expect(summary(page).getByText("Article 30 not addressed")).toBeVisible();
-  expect(reads).toEqual(["?framework=eu-gdpr"]);
-});
+test(
+  "a GDPR page opens on its overview, and a register with nothing in it reads as nothing recorded",
+  { tag: "@narrow" },
+  async ({ page }) => {
+    const reads = await openGdpr(page, emptyOverview);
+    await expect(page.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(summary(page).getByRole("link", { name: /^Records of processing, nothing recorded/ })).toBeVisible();
+    await expect(summary(page).getByRole("link", { name: "Data subject requests, nothing recorded" })).toBeVisible();
+    await expect(summary(page).getByRole("link", { name: "Personal data breaches, nothing recorded" })).toBeVisible();
+    await expect(summary(page).getByRole("link", { name: "Processors and transfers, nothing recorded" })).toBeVisible();
+    await expect(summary(page).getByText("Article 30 not addressed")).toBeVisible();
+    expect(reads).toEqual(["?framework=eu-gdpr"]);
+  },
+);
 
 test("each GDPR tile opens the register it counts", async ({ page }) => {
   await openGdpr(page, recordedOverview);
