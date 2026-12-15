@@ -209,21 +209,41 @@ async fn emit_attention_if_transitioned(
 /// latest `connector_health_events` row and inserting a new state transition, serializing
 /// concurrent health writers so one transition emits at most one `connector_attention` event.
 ///
-/// Lock order: this lock comes last. A caller takes every other lock its transaction needs
-/// (the `oidc_session_policy` row, the `connector-disconnect` advisory lock, the
-/// `connector_inventory` row, the provider's schedule, claim or run row) before it calls
-/// [`record`] or [`record_change`] in the same transaction.
+/// Lock order: this lock comes after the four connector-control locks. A caller takes each of
+/// them that its transaction needs (the `oidc_session_policy` row, the `connector-disconnect`
+/// advisory lock, the `connector_inventory` row, and the provider's schedule, claim or run
+/// lock) before it calls [`record`] or [`record_change`] in the same transaction.
 ///
-/// The code keeps no single order among those other locks. In particular the
+/// It is not the last lock of every transaction. Some run transactions take other locks after
+/// [`record_change`]:
+/// - Snyk, Tenable VM and Qualys VMDR call `vulnerability_feed::sync_scanner_findings`, which
+///   locks `vulnerabilities` rows `FOR UPDATE` and updates them.
+/// - Writes to `hr_rosters` and `training_completion_snapshots` (BambooHR, Deel, Rippling,
+///   KnowBe4) and inserts into `access_events` fire triggers that take the shared
+///   `evidence-retention-rule:` advisory lock.
+/// - Bitbucket, GitLab and Okta delete or upsert child rows they do not lock first.
+///
+/// A transaction that already holds a `vulnerabilities` row or an `evidence-retention-rule:`
+/// lock must not call [`record`] or [`record_change`].
+///
+/// The code keeps no single order among the four connector-control locks. In particular the
 /// `connector_inventory` row and the provider's schedule, claim or run lock are taken in
 /// either order. Most claims and run writes hold the inventory row first, but these paths take
 /// the provider's lock first:
 /// - `github_schedule::run_once`: its last transaction locks the job's claim
-///   (`schedules::lock_claim`), then `github_inventory::finish_job` updates the inventory row.
+///   (`github_schedule_store::lock_claim`), then `github_inventory::finish_job` updates the
+///   inventory row.
 /// - Azure's and Entra's `schedule::claim_due` and `schedule::claim_requested`: they take the
 ///   workspace's run advisory lock, then read the inventory row `FOR SHARE` (`changed_at`).
+/// - The `run` of AWS (through `record_claimed`), Cloudflare, CrowdStrike Falcon, Datadog,
+///   Jira, Linear, Microsoft Defender for Endpoint, Netlify, Okta, 1Password, PagerDuty,
+///   Supabase and Vercel: it locks the provider's `*_check_schedules` row `FOR UPDATE`
+///   (`lock_claim`), then `store_run` reads the inventory row `FOR SHARE`
+///   (`connector_inventory::disconnected_held`).
 ///
-/// A new lock must not assume an order between the inventory row and a schedule lock.
+/// Azure, Entra and those 13 providers cannot deadlock today: they read the inventory row only
+/// `FOR SHARE`, and a disconnect never takes their run or schedule locks. A new lock must not
+/// assume an order between the inventory row and a schedule lock.
 async fn lock_health(
     connection: &mut PgConnection,
     workspace: &str,
