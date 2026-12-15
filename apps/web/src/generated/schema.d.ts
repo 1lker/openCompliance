@@ -6549,6 +6549,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/inbox/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["markMyInboxRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/inbox/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyInboxUnread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/notifications/preferences": {
         parameters: {
             query?: never;
@@ -7078,6 +7126,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["sendTestNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getNotificationUnsubscribe"];
+        put?: never;
+        post: operations["postNotificationUnsubscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21448,6 +21512,42 @@ export interface components {
              */
             retiredOn: string | null;
         };
+        /** @description A page of the member's inbox, newest first. */
+        Inbox: {
+            access: components["schemas"]["Member"];
+            items: components["schemas"]["InboxItem"][];
+            /**
+             * Format: int64
+             * @description Pass as `before` for the next page; absent on the last.
+             */
+            nextBefore?: number | null;
+            /**
+             * Format: int64
+             * @description Items the member has not opened, across all pages.
+             */
+            unread: number;
+        };
+        /** @description One event in the inbox. */
+        InboxItem: {
+            category: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The kind of event, as the delivery log names it. */
+            event: string;
+            /** Format: int64 */
+            id: number;
+            /** @description The signed-in page the event is about. */
+            linkPath: string;
+            /** Format: date-time */
+            readAt?: string | null;
+            title: string;
+        };
+        /** @description How many inbox items the member has not opened. */
+        InboxUnread: {
+            access: components["schemas"]["Member"];
+            /** Format: int64 */
+            unread: number;
+        };
         IncidentActivityEvent: {
             auditEngagementId: string | null;
             auditEngagementTitle: string | null;
@@ -24182,6 +24282,11 @@ export interface components {
             /** @description The control's current title. */
             title: string;
         };
+        /** @description Which items to mark as read: some by id, or every one. */
+        MarkInboxReadRequest: {
+            all?: boolean;
+            ids?: number[];
+        };
         MarkPolicyPersonLeft: {
             /** Format: date */
             leftOn?: string | null;
@@ -25346,13 +25451,18 @@ export interface components {
             notAfter?: string | null;
             subject?: string | null;
         };
-        /** @description How one kind of event reaches the member. */
+        /** @description How one kind of event reaches the member: in their inbox, and by email. */
         MyNotificationChoice: {
             category: components["schemas"]["NotificationCategory"];
+            /** @description How it reaches the member by email. */
             choice: components["schemas"]["Choice"];
-            /** @description What applies when the member has no choice of their own. */
+            /** @description The email choice that applies when the member has none of their own. */
             defaultChoice: components["schemas"]["Choice"];
-            /** @description `member` when the member chose it; otherwise whose default applies. */
+            /** @description Whether it shows in the inbox when the member has no choice of their own. */
+            defaultInApp: boolean;
+            /** @description Whether it shows in the member's in-app inbox. */
+            inApp: boolean;
+            /** @description `member` when the member chose the email choice; otherwise whose default applies. */
             source: components["schemas"]["ChoiceSource"];
         };
         /** @description The member's notification choices: only the kinds of events that can reach their role. */
@@ -25673,7 +25783,10 @@ export interface components {
         NotificationCategory: "auditor_follow_ups" | "assignments" | "approvals" | "due_reminders" | "failed_checks" | "connector_health" | "engagement_access" | "work_digest";
         NotificationChoiceInput: {
             category: components["schemas"]["NotificationCategory"];
+            /** @description How it reaches the member by email. */
             choice: components["schemas"]["Choice"];
+            /** @description Whether it shows in the in-app inbox. */
+            inApp: boolean;
         };
         /** @enum {string} */
         NotificationDecision: "pending" | "notify" | "not_required";
@@ -35378,6 +35491,12 @@ export interface components {
             /** @description The pack requirement whose identifier matches the citation, if any. */
             requirementIdentifier: string | null;
         };
+        /** @description The kind of email an unsubscribe link turns off. */
+        Unsubscribe: {
+            category: components["schemas"]["NotificationCategory"];
+            /** @description True when that kind of email is already off for the member. */
+            off: boolean;
+        };
         UpdateChangeRecord: {
             category: components["schemas"]["ChangeCategory"];
             changeType: components["schemas"]["ChangeType"];
@@ -36715,8 +36834,11 @@ export interface components {
         /** @description The workspace default for one kind of event. */
         WorkspaceNotificationDefault: {
             category: components["schemas"]["NotificationCategory"];
+            /** @description How it reaches members by email. */
             choice: components["schemas"]["Choice"];
-            /** @description The product's default, which applies when the workspace sets none. */
+            /** @description Whether it shows in members' in-app inbox. */
+            inApp: boolean;
+            /** @description The product's email default, which applies when the workspace sets none. */
             productDefault: components["schemas"]["Choice"];
         };
         /** @description What members get for each kind of event until they choose for themselves. */
@@ -70648,6 +70770,199 @@ export interface operations {
             };
         };
     };
+    getMyInbox: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in member's inbox, newest first, and how many items they have not opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The inbox could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    markMyInboxRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkInboxReadRequest"];
+            };
+        };
+        responses: {
+            /** @description The items are marked as read; the unread count that remains */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxUnread"];
+                };
+            };
+            /** @description Neither ids nor all, both, or too many ids */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The items could not be marked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getMyInboxUnread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many inbox items the signed-in member has not opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxUnread"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The inbox could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getMyNotificationPreferences: {
         parameters: {
             query?: never;
@@ -73717,6 +74032,106 @@ export interface operations {
                 };
             };
             /** @description The test message could not be queued */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getNotificationUnsubscribe: {
+        parameters: {
+            query: {
+                /** @description The token from the email's unsubscribe link */
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kind of email the link turns off; nothing is changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unsubscribe"];
+                };
+            };
+            /** @description No token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link is not valid, no longer current, or the member left */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link could not be checked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    postNotificationUnsubscribe: {
+        parameters: {
+            query: {
+                /** @description The token from the email's unsubscribe link */
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description That kind of email is off for the member; their in-app inbox is unchanged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unsubscribe"];
+                };
+            };
+            /** @description No token */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The link is not valid, no longer current, or the member left */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The email could not be turned off */
             500: {
                 headers: {
                     [name: string]: unknown;
