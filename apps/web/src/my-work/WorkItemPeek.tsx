@@ -15,6 +15,9 @@ import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
 import MyTrainingPeek from "../people-register/MyTrainingPeek";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { Person } from "../ui/Person";
+import { DueText } from "../ui/status/DueText";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -229,9 +232,10 @@ export default function WorkItemPeek({
   onAccessError,
   onMutated,
 }: WorkItemPeekProps) {
+  const inMyWork = useWorkspaceRoute().view === "my-work";
   const steppableRows = useMemo(
-    () => rows.filter((row) => isPeekableWorkItem(row, access)),
-    [rows, access],
+    () => rows.filter((row) => isPeekableWorkItem(row, access, inMyWork)),
+    [rows, access, inMyWork],
   );
 
   const peekRemediationTaskId = !actionItem && peekKey?.startsWith("remediation_task:")
@@ -255,7 +259,7 @@ export default function WorkItemPeek({
     if (actionItem || peekRemediationTaskId || !peekKey || !ready) return null;
     const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey)
       ?? unlistedRows?.find((row) => workItemPeekKey(row) === peekKey);
-    if (!peekItem || !isPeekableWorkItem(peekItem, access)) {
+    if (!peekItem || !isPeekableWorkItem(peekItem, access, inMyWork)) {
       return { kind: "unavailable" as const, hasItem: Boolean(peekItem) };
     }
     const focusKey = workItemPeekKey(peekItem);
@@ -273,7 +277,7 @@ export default function WorkItemPeek({
       hasNavigation,
       openHref,
     };
-  }, [access, actionItem, peekKey, peekRemediationTaskId, ready, rows, steppableRows, unlistedRows]);
+  }, [access, actionItem, inMyWork, peekKey, peekRemediationTaskId, ready, rows, steppableRows, unlistedRows]);
 
   return (
     <>
@@ -345,6 +349,49 @@ export default function WorkItemPeek({
           const { peekItem, focusKey, previousKey, nextKey, hasNavigation, openHref } = active;
           const onPrevious = previousKey ? () => onStepPeek(previousKey) : undefined;
           const onNext = nextKey ? () => onStepPeek(nextKey) : undefined;
+
+          if (peekItem.kind === "data_subject_request" || peekItem.kind === "management_review") {
+            const request = peekItem.kind === "data_subject_request";
+            const scheduled = !request && peekItem.id === "cadence";
+            const state = peekItem.group === "overdue" ? "overdue"
+              : peekItem.group === "dueToday" ? "due_today" : "none";
+            return (
+              <PeekPanel
+                title={peekItem.title}
+                subtitle={kindLabels[peekItem.kind]}
+                size="default"
+                isOpen
+                focusKey={focusKey}
+                onPrevious={onPrevious}
+                onNext={onNext}
+                hasNavigation={hasNavigation}
+                onClose={onClosePeek}
+                footer={(
+                  <OriginScope origin={originLabel}>
+                    <Button label="Open full record" variant="secondary" href={openHref} />
+                  </OriginScope>
+                )}
+              >
+                <Facts placement="peek">
+                  <MetadataListItem label={request || scheduled ? "Deadline" : "Meeting date"}>
+                    <DueText state={state} date={peekItem.dueOn} />
+                  </MetadataListItem>
+                  {request && (
+                    <MetadataListItem label="Owner">
+                      <Person person={peekItem.owner ?? null} operator={peekItem.ownerActive ?? undefined} />
+                    </MetadataListItem>
+                  )}
+                  {peekItem.revision !== null && (
+                    <MetadataListItem label="Revision">{peekItem.revision}</MetadataListItem>
+                  )}
+                </Facts>
+                <PeekBlock title="Next step">
+                  <WrittenText>{peekItem.detail || (request ? "Review the request and record the response."
+                    : scheduled ? "Schedule the next management review." : "Complete the draft review and record decisions.")}</WrittenText>
+                </PeekBlock>
+              </PeekPanel>
+            );
+          }
 
           if (
             peekItem.kind === "control_review"

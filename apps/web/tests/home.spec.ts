@@ -325,7 +325,8 @@ test("shows every count with its total, each link named for what it counts", asy
   await routeWorkspace(page, operator);
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  const results = coverage.getByLabel("Check results");
+  const results = readinessTiles(page).getByRole("group", { name: "Check results" });
+  await expect(results.getByRole("img", { name: "Checks passing: 2 of 3" })).toBeVisible();
   await expect(results.getByText(/^\d+ of 3 checks$/)).toHaveText(["1 of 3 checks", "0 of 3 checks", "2 of 3 checks"]);
   await expect(results.getByRole("link", { name: "Failed: 1 of 3 checks", exact: true }))
     .toHaveAttribute("href", "/evidence?result=failed");
