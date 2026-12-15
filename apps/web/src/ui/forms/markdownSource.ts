@@ -21,9 +21,10 @@ export type MarkdownSection = {
 };
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
-/** `1. Purpose`, `2.3 Access reviews`: a number, then a short title that is not a sentence. */
-const NUMBERED_TITLE = /^(\d{1,2}(?:\.\d{1,2}){0,4})\.?[ \t]+(\S.*)$/;
+const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
+/** `1. Purpose`, `2.3 Access reviews`: a number with a dot, then a short title that is not a sentence. */
+const NUMBERED_TITLE = /^(\d{1,2}(?:\.\d{1,2}){0,4})\.?[ \t]+\S/;
+const NUMBERED_LINE = /^\s*\d{1,2}(?:\.\d{1,2}){0,4}\.?[ \t]/;
 const NUMBERED_TITLE_MAX = 80;
 
 function blank(line: string | undefined): boolean {
@@ -53,12 +54,35 @@ function fencedLines(lines: readonly string[]): boolean[] {
   return inside;
 }
 
+/** A heading's title without its optional closing `#` marks. */
+function headingLabel(raw: string): string {
+  const trimmed = raw.trimEnd();
+  const closing = trimmed.replace(/#+$/, "");
+  return (closing === trimmed || /[ \t]$/.test(closing) ? closing : trimmed).trim() || trimmed;
+}
+
+/** The nearest line before or after `index` with text on it. */
+function nearestText(lines: readonly string[], index: number, step: 1 | -1): string | undefined {
+  for (let at = index + step; at >= 0 && at < lines.length; at += step) {
+    if (!blank(lines[at])) return lines[at];
+  }
+  return undefined;
+}
+
+/**
+ * A numbered line is a section title when it stands alone between empty lines, has a dot in its number (`1.`, `2.3`,
+ * not `7 years`), is short, does not end like a sentence, and is not one item of a numbered list: the text next to it
+ * on either side is not another numbered line.
+ */
 function numberedTitle(lines: readonly string[], index: number): { level: number; label: string } | undefined {
   const line = lines[index]!.trim();
   if (!blank(lines[index - 1]) || !blank(lines[index + 1])) return undefined;
   if (line.length > NUMBERED_TITLE_MAX || /[.;:,]$/.test(line)) return undefined;
   const match = NUMBERED_TITLE.exec(line);
-  if (!match) return undefined;
+  if (!match || !line.slice(0, match[1]!.length + 1).includes(".")) return undefined;
+  const before = nearestText(lines, index, -1);
+  const after = nearestText(lines, index, 1);
+  if ((before && NUMBERED_LINE.test(before)) || (after && NUMBERED_LINE.test(after))) return undefined;
   return { level: match[1]!.split(".").length, label: line };
 }
 
@@ -71,7 +95,7 @@ export function markdownSections(text: string): MarkdownSection[] {
     if (fenced[index]) return;
     const heading = ATX_HEADING.exec(line);
     if (heading) {
-      sections.push({ line: index + 1, level: clampLevel(heading[1]!.length), label: heading[2]!.trim() });
+      sections.push({ line: index + 1, level: clampLevel(heading[1]!.length), label: headingLabel(heading[2]!) });
       return;
     }
     const numbered = numberedTitle(lines, index);
@@ -80,8 +104,49 @@ export function markdownSections(text: string): MarkdownSection[] {
   return sections;
 }
 
+const ALNUM = /[\p{L}\p{N}]/u;
+/** Emphasis as people write it: `*word*`, `**words**`, `***words***`, opening after a space or punctuation and closing before one. */
+const EMPHASIS = /(?<![\p{L}\p{N}*\\])(\*{1,3})(?=[^\s*])([^*\n]*?[^\s*\\])\1(?![\p{L}\p{N}*])/gu;
+/** A list item's `*` marker and a `***` rule, which are Markdown as written. */
+const STAR_MARKER = /^(\s*)\*(?=[ \t])/;
+const RULE = /^\s*(?:\*\s*){3,}$/;
+
 /**
- * The Markdown to render for `text`: numbered section titles become headings and single line breaks stay line breaks.
+ * `line` with every `*` and `_` that is not deliberate Markdown escaped, so it shows as typed: `wildcard *:* policies`,
+ * `5*3`, `__init__` and `snake_case` keep their characters. Deliberate Markdown is a `*` list marker, a `***` rule and
+ * `*emphasis*` or `**strong**` around words; underscores are always shown as typed. Code spans and `<…>` links are left
+ * alone.
+ */
+function escapeStrayMarkers(line: string): string {
+  if (RULE.test(line)) return line;
+  const kept = new Set<number>();
+  const marker = STAR_MARKER.exec(line);
+  if (marker) kept.add(marker[1]!.length);
+  const protectedRanges: [number, number][] = [];
+  for (const match of line.matchAll(/(`+)[^`]*?\1|<[^<>\s]+>/g)) protectedRanges.push([match.index, match.index + match[0].length]);
+  const isProtected = (at: number) => protectedRanges.some(([start, end]) => at >= start && at < end);
+  for (const match of line.matchAll(EMPHASIS)) {
+    if (isProtected(match.index) || !ALNUM.test(match[2]!)) continue;
+    const run = match[1]!.length;
+    const close = match.index + match[0].length - run;
+    for (let offset = 0; offset < run; offset += 1) {
+      kept.add(match.index + offset);
+      kept.add(close + offset);
+    }
+  }
+  let out = "";
+  for (let at = 0; at < line.length; at += 1) {
+    const char = line[at]!;
+    const escaped = at > 0 && line[at - 1] === "\\";
+    if ((char === "*" || char === "_") && !kept.has(at) && !escaped && !isProtected(at)) out += "\\";
+    out += char;
+  }
+  return out;
+}
+
+/**
+ * The Markdown to render for `text`: numbered section titles become headings, single line breaks stay line breaks, and
+ * a `*` or `_` that is not deliberate Markdown shows as typed.
  * Every source line keeps its line number, so a rendered block's source line is the line in `text`.
  */
 export function renderableMarkdown(text: string): string {
@@ -90,10 +155,11 @@ export function renderableMarkdown(text: string): string {
   const titles = new Map(markdownSections(text).map((section) => [section.line - 1, section]));
   return lines.map((line, index) => {
     if (fenced[index]) return line;
+    const shown = escapeStrayMarkers(line);
     const title = titles.get(index);
-    if (title) return ATX_HEADING.test(line) ? line : `${"#".repeat(title.level)} ${line.trim()}`;
-    if (blank(line) || blank(lines[index + 1]) || fenced[index + 1]) return line;
-    return line.endsWith("  ") || line.endsWith("\\") ? line : `${line}  `;
+    if (title) return ATX_HEADING.test(line) ? shown : `${"#".repeat(title.level)} ${shown.trim()}`;
+    if (blank(line) || blank(lines[index + 1]) || fenced[index + 1]) return shown;
+    return shown.endsWith("  ") || shown.endsWith("\\") ? shown : `${shown}  `;
   }).join("\n");
 }
 

@@ -12,8 +12,10 @@
 }
 
 /* Long words and URLs wrap instead of widening the column. */
+/* Spaces and indentation show as typed. */
 .oc-markdown-text {
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 /*
@@ -62,9 +64,4 @@
   .oc-markdown-editor-tools {
     justify-content: start;
   }
-}
-
-/* Long text takes the whole width of its form, like the bar above it, instead of the single-line field measure. */
-.oc-markdown-editor-field {
-  max-inline-size: none;
 }

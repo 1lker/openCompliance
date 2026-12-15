@@ -29,7 +29,7 @@ export default function PolicyDraftForm({
   onSave: (draft: PolicyDraft, change?: PolicyChange) => void;
   onCancel: () => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
-  /** The placeholders of the template this policy was started from, marked and counted in the text. */
+  /** Every placeholder the shipped templates declare; the ones still in the text are marked and counted. */
   placeholders?: readonly string[];
 }) {
   const initialChangeClass = mode === "edit" ? initial?.change?.class : undefined;

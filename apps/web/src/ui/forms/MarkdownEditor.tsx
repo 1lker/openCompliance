@@ -1,11 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import { Field } from "@astryxdesign/core/Field";
 import { HStack } from "@astryxdesign/core/HStack";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { MarkdownText } from "./MarkdownEditorPreview";
 import { lineOffset, markdownSections, tokenRanges, type MarkdownSection } from "./markdownSource";
 import "./fields.css";
@@ -45,6 +46,7 @@ export function MarkdownEditor({
   isDisabled,
   status,
   placeholders = [],
+  hasPlaceholderCount = true,
 }: {
   label: string;
   value: string;
@@ -55,11 +57,14 @@ export function MarkdownEditor({
   status?: { type: "error" | "warning"; message?: string };
   /** Exact template placeholder strings; the ones still in the text are counted, found and marked. */
   placeholders?: readonly string[];
+  /** False where the form already counts the placeholders and has a field for each (Start from a template). */
+  hasPlaceholderCount?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>("write");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const writeHeight = useRef(0);
+  const fieldId = useId();
 
   const sections = useMemo(() => markdownSections(value), [value]);
   const ranges = useMemo(() => tokenRanges(value, placeholders), [value, placeholders]);
@@ -137,45 +142,48 @@ export function MarkdownEditor({
 
   const placeholderCount = remaining.size;
 
+  // The editor sits in a field of its own, so it keeps the same width as the other fields of the form.
   return (
-    <VStack gap={3}>
-      <div className="oc-markdown-editor-bar">
-        <Text as="span" type="label" weight="semibold" aria-hidden="true" className="oc-markdown-editor-label">{label}</Text>
-        <HStack gap={1} vAlign="center" wrap="wrap" className="oc-markdown-editor-tools">
-          {placeholderCount > 0 && (
-            <Button variant="ghost" size="sm" isDisabled={isDisabled}
-              label={placeholderCount === 1 ? "1 placeholder left" : `${placeholderCount} placeholders left`}
-              tooltip="Select the next placeholder to replace it"
-              onClick={selectNextPlaceholder} />
-          )}
-          {sections.length > 1 && (
-            <DropdownMenu button={{ label: "Sections", variant: "ghost", size: "sm", isDisabled }} alignment="end">
-              {sections.map((section) => (
-                <DropdownMenuItem key={section.line} label={section.label} onClick={() => goToSection(section)} />
-              ))}
-            </DropdownMenu>
-          )}
-        </HStack>
-        <div className="oc-markdown-editor-view">
-          <SegmentedControl label="Write or preview" size="sm" value={mode} isDisabled={isDisabled}
-            onChange={(next) => changeMode(next === "preview" ? "preview" : "write")}>
-            <SegmentedControlItem value="write" label="Write" />
-            <SegmentedControlItem value="preview" label="Preview" />
-          </SegmentedControl>
+    <Field label={label} isLabelHidden isGroupLabel labelID={`${fieldId}-group`} inputID={`${fieldId}-text`}>
+      <VStack gap={3}>
+        <div className="oc-markdown-editor-bar">
+          <Text as="span" type="label" weight="semibold" aria-hidden="true" className="oc-markdown-editor-label">{label}</Text>
+          <HStack gap={1} vAlign="center" wrap="wrap" className="oc-markdown-editor-tools">
+            {hasPlaceholderCount && placeholderCount > 0 && (
+              <Button variant="ghost" size="sm" isDisabled={isDisabled}
+                label={placeholderCount === 1 ? "1 placeholder left" : `${placeholderCount} placeholders left`}
+                tooltip="Select the next placeholder to replace it"
+                onClick={selectNextPlaceholder} />
+            )}
+            {sections.length > 1 && (
+              <DropdownMenu button={{ label: "Sections", variant: "ghost", size: "sm", isDisabled }} alignment="end">
+                {sections.map((section) => (
+                  <DropdownMenuItem key={section.line} label={section.label} onClick={() => goToSection(section)} />
+                ))}
+              </DropdownMenu>
+            )}
+          </HStack>
+          <div className="oc-markdown-editor-view">
+            <SegmentedControl label="Write or preview" size="sm" value={mode} isDisabled={isDisabled}
+              onChange={(next) => changeMode(next === "preview" ? "preview" : "write")}>
+              <SegmentedControlItem value="write" label="Write" />
+              <SegmentedControlItem value="preview" label="Preview" />
+            </SegmentedControl>
+          </div>
         </div>
-      </div>
-      {mode === "write" ? (
-        <TextArea ref={textareaRef} label={label} isLabelHidden containerClassName="oc-markdown-editor-field" value={value} rows={rows} isDisabled={isDisabled}
-          onChange={(next) => onChange(next)} onBlur={() => onBlur?.()} status={status} />
-      ) : (
-        <div ref={previewRef} className="oc-markdown-preview" role="region" aria-label="Preview">
-          {value.trim() ? (
-            <MarkdownText text={value} placeholders={placeholders} />
-          ) : (
-            <Text as="p" color="secondary">Nothing to preview yet.</Text>
-          )}
-        </div>
-      )}
-    </VStack>
+        {mode === "write" ? (
+          <TextArea ref={textareaRef} label={label} isLabelHidden value={value} rows={rows} isDisabled={isDisabled}
+            onChange={(next) => onChange(next)} onBlur={() => onBlur?.()} status={status} />
+        ) : (
+          <div ref={previewRef} className="oc-markdown-preview" role="region" aria-label="Preview">
+            {value.trim() ? (
+              <MarkdownText text={value} placeholders={placeholders} />
+            ) : (
+              <Text as="p" color="secondary">Nothing to preview yet.</Text>
+            )}
+          </div>
+        )}
+      </VStack>
+    </Field>
   );
 }

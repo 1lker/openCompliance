@@ -361,6 +361,7 @@ function TemplateSummary({
             rows={10}
             isDisabled={busy}
             placeholders={template.placeholders}
+            hasPlaceholderCount={false}
             onChange={onContentChange}
           />
         </ContentStack>

@@ -19,7 +19,7 @@ const marcus = person(actor.memberId, "Marcus Lee");
 const soc2 = (identifier: string): Requirement =>
   ({ framework: "aicpa-soc2-security", edition: "2017", packName: "SOC 2", identifier, title: "" });
 
-const incidentText = "Incident Response Policy\n\nOwner: [Policy Owner]\nEffective: [Effective Date]\n\nReport every incident to [Security Contact].";
+const incidentText = "Incident Response Policy\n\nOwner: [Policy Owner]\nEffective: [Effective Date]\n\nReport every incident to [Security Contact].\n\nDeny wildcard *:* policies.";
 const template = (id: string, title: string, purpose: string, starterControls: string[], placeholders: string[], content: string): Template => ({
   id, title, version: 1, purpose, content, placeholders, starterControls, shippedPrimaryStarterControl: starterControls[0] ?? null,
   guidance: [`Adapt the ${title} to how your team works.`, "Name real roles, not job titles you do not have."],
@@ -683,6 +683,8 @@ test("the policy text editor finds each placeholder left, marks them in the prev
   // The record shows the draft as it reads, with the placeholders still in it marked.
   const revision = page.getByRole("region", { name: "Current revision" });
   await expect(revision.locator("mark")).toHaveText(["[Policy Owner]", "[Effective Date]", "[Security Contact]"]);
+  // Characters that are not deliberate Markdown show as typed.
+  await expect(revision.getByText("Deny wildcard *:* policies.", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "More policy actions" }).click();
   await page.getByRole("menuitem", { name: "Edit draft" }).click();
