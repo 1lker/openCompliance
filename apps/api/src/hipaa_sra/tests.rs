@@ -136,10 +136,9 @@ async fn a_manager_assesses_through_the_router_and_another_workspace_sees_nothin
 
     let (status, list) = call(&app, Method::GET, ASSESSMENTS, &priya, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        list["assessments"][0]["currentVersion"]["safeguardsAnswered"],
-        1
-    );
+    let current = &list["assessments"][0]["currentVersion"];
+    assert_eq!(current["safeguardsAnswered"], 1);
+    assert_eq!(current["threatsTotal"], 31);
 
     let (status, content_type, csv) = send(
         &app,

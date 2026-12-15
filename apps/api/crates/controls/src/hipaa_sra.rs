@@ -63,6 +63,7 @@ pub struct VersionSummary {
     completed_by: Option<PersonRef>,
     safeguards_answered: i64,
     safeguards_total: i64,
+    threats_total: i64,
     threats_rated: i64,
     threats_applicable: i64,
     /// Applicable threats whose likelihood times impact is 15 or more.

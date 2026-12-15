@@ -138,6 +138,7 @@ async fn one_request_creates_one_assessment_and_replays_it() {
     assert_eq!(first.version.version, 1);
     assert_eq!(first.version.state, AssessmentVersionState::Open);
     assert_eq!(first.version.safeguards_total, 65);
+    assert_eq!(first.version.threats_total, 31);
     assert_eq!(first.versions.len(), 1);
 
     let (created, again) = call!(pool, |db| store::create(

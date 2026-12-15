@@ -41,6 +41,7 @@ macro_rules! version_fields {
                   = (v.workspace_id, v.assessment_id, v.version)
                 AND answer.safeguard_id = ANY($2)) AS safeguards_answered,
              cardinality($2::text[])::bigint AS safeguards_total,
+             cardinality($3::text[])::bigint AS threats_total,
              ratings.rated AS threats_rated, ratings.applicable AS threats_applicable,
              ratings.high AS high_risks, ratings.linked AS linked_risks"
         )
