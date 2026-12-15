@@ -787,6 +787,29 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-inline-size: 0;
 }
 
+/* A heading that keeps the surrounding text's face (a notice title at outline level 4). */
+.oc-inherit-heading {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+/*
+ * The split skeleton (Evidence) stands where SplitView will: list and detail side by side from 1024 px, the detail
+ * taking the larger share (PANE_DEFAULT_SHARE), stacked below.
+ */
+.oc-skeleton-split {
+  display: grid;
+  gap: var(--spacing-6);
+}
+
+@media (min-width: 1024px) {
+  .oc-skeleton-split {
+    grid-template-columns: minmax(20rem, 42fr) minmax(20rem, 58fr);
+    gap: var(--spacing-8);
+  }
+}
+
 .oc-sign-in-content {
   min-inline-size: 0;
 }

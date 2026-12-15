@@ -1,6 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import "./notice.css";
 
@@ -30,7 +30,7 @@ export type NoticeProps = {
 };
 
 /**
- * A lasting condition of this page or record, as one inline message in the content column (notices.md). It is the
+ * A lasting condition of this page or record, as one inline message in the content column (DESIGN.md 4.5). It is the
  * only way a screen shows a `Banner`: it never collapses, never dismisses, never spans past the column, and a screen
  * shows at most one, in the `Page` notice slot above the regions (or inside the form or picker it belongs to). Under 640
  * px its action moves under the text.
@@ -38,6 +38,13 @@ export type NoticeProps = {
 export function Notice({ status, title, description, action, children, announcement }: NoticeProps) {
   const narrow = useIsNarrow();
   const role = announcement ?? (status === "error" ? "alert" : "status");
+  // A polite live region that arrives together with its text is not read by every screen reader. The region mounts
+  // with its text hidden from assistive technology and shows it a moment later, so the text is announced as it appears.
+  const [isAnnounced, setIsAnnounced] = useState(role !== "status");
+  useEffect(() => {
+    if (!isAnnounced) setIsAnnounced(true);
+  }, [isAnnounced]);
+  const live = (node: ReactNode) => (isAnnounced || node === undefined || node === null ? node : <span aria-hidden="true">{node}</span>);
   // Below 640 the action sits under the text, so the sentence keeps the full column width.
   const stacksAction = narrow && action !== undefined && action !== null && action !== false;
   return (
@@ -46,13 +53,13 @@ export function Notice({ status, title, description, action, children, announcem
       role={role === "none" ? undefined : role}
       container="card"
       collapsible={false}
-      title={title}
+      title={live(title)}
       description={stacksAction ? (
         <VStack gap={2} hAlign="start">
-          <span>{description}</span>
+          <span>{live(description)}</span>
           {action}
         </VStack>
-      ) : description}
+      ) : live(description)}
       endContent={stacksAction ? undefined : action}
       data-oc-notice={status}
     >
