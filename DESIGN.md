@@ -474,7 +474,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | View | Primary | Notes |
 | --- | --- | --- |
 | Home, My work / queue, Activity | none | Rows carry their own action |
-| Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` and `Place legal hold` in the `MoreMenu`, or as one secondary button when only one of them applies |
+| Evidence (checks) | none | `Download evidence` secondary; `Download verification bundle` and `Place legal hold` in the `MoreMenu`, also when only one applies: a second text button beside `Download evidence` wraps the header in the check pane |
 | Evidence, an open check | `Assign failed run` when the check failed; otherwise none | Never two primaries |
 | Evidence (documents) | `Upload document` | Not drawn while private storage is not set up: `NotSetUp` says so in its place |
 | Controls / a control | `New control` / `Edit control` | The empty register also offers `Add starter controls`, secondary |

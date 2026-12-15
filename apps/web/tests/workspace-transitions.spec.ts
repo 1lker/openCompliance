@@ -961,7 +961,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await page.goto("/?view=evidence");
     await expect(page.getByText("Revoked confidential detail.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "More check actions", exact: true })).toBeVisible();
 
     sessionBehavior = "503";
     const staleSession = page.waitForResponse("**/api/session");
@@ -990,7 +990,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
 
     // 2) Newer /api/session Probe #2 returns 200 OK (sameAccess) -> supersedes #1 and starts fresh held GET /api/check-summaries #2!
     await startLeakWatch();
@@ -1012,7 +1012,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
     await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);
 
     // 4) Release fresh post-session GET /api/check-summaries #2 (200 returning [retainedCheck]) -> only retainedCheck renders!
@@ -1023,7 +1023,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     expect((await freshChecks2Done).status()).toBe(200);
     await expect(page.getByRole("link", { name: `${retainedCheck.title} ${retainedCheck.repository}`, exact: true })).toBeVisible();
     await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);
 
     // --- Subcase B: Post-session GET /api/check-summaries #2 fails with 503 -> transitions to error + Retry (never exposes cached evidence) ---
@@ -1031,7 +1031,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     sessionBehavior = "200";
     await page.reload();
     await expect(page.getByText("Revoked confidential detail.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "More check actions", exact: true })).toBeVisible();
 
     sessionBehavior = "503";
     const staleSessionB = page.waitForResponse("**/api/session");
@@ -1074,7 +1074,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await expect(page.getByRole("list", { name: "Checks", exact: true })).toHaveCount(0);
     await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);
 
     // Scoped workspace error Retry succeeds with narrower grants -> only retainedCheck renders!
@@ -1083,7 +1083,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await evidenceLoadErrorRetry(page).click();
     await expect(page.getByRole("link", { name: `${retainedCheck.title} ${retainedCheck.repository}`, exact: true })).toBeVisible();
     await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "More check actions", exact: true })).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);
   } finally {
     while (sessionGates.length) sessionGates.shift()?.();

@@ -103,7 +103,15 @@ pub(crate) fn configure_from(lookup: Lookup<'_>) -> io::Result<MigrationUploadCo
             ensure_private_directory(&path)?;
             path
         }
-        None => default_upload_directory(),
+        None => {
+            // The default folder is checked at startup too, so a folder another local user owns
+            // is reported once in the log with the setting that fixes it, not only as a failed upload.
+            let directory = default_upload_directory();
+            if let Err(error) = ensure_private_directory(&directory) {
+                log_unusable_directory(&directory, &error);
+            }
+            directory
+        }
     };
 
     Ok(MigrationUploadConfig {
@@ -147,6 +155,16 @@ pub(crate) fn staged_file_path(config: &MigrationUploadConfig, upload_id: &str) 
 fn is_private_owned(metadata: &Metadata) -> bool {
     let current_uid = rustix::process::getuid().as_raw();
     metadata.uid() == current_uid && (metadata.permissions().mode() & 0o077 == 0)
+}
+
+/// Logs that `directory` cannot stage migration uploads, naming the setting that moves them.
+pub(crate) fn log_unusable_directory(directory: &Path, error: &io::Error) {
+    tracing::error!(
+        directory = %directory.display(),
+        %error,
+        setting = UPLOAD_DIRECTORY_SETTING,
+        "Migration uploads cannot be staged in this folder: it must be a folder only this server's user owns and can read. Set {UPLOAD_DIRECTORY_SETTING} to such a folder."
+    );
 }
 
 pub(crate) fn ensure_private_directory(path: &Path) -> io::Result<()> {
@@ -266,6 +284,50 @@ pub(crate) fn open_staged_file_for_read(
         ));
     }
     Ok(file)
+}
+
+/// Best-effort deletion of the staged `.part` files no upload session names (`live` holds every
+/// session ID there is) that were last written more than the session lifetime ago: a file left by
+/// a server stopped between creating it and recording its session, which the expiry sweep, going
+/// by session rows, never reaches.
+pub(crate) fn remove_orphan_staged_files(
+    config: &MigrationUploadConfig,
+    live: &std::collections::HashSet<String>,
+) {
+    let Ok(entries) = fs::read_dir(&config.directory) else {
+        return;
+    };
+    let lifetime = std::time::Duration::from_secs(UPLOAD_SESSION_TTL_SECONDS);
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(upload_id) = name.to_str().and_then(|name| name.strip_suffix(".part")) else {
+            continue;
+        };
+        if !is_valid_upload_id(upload_id) || live.contains(upload_id) {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .ok()
+            .filter(|metadata| metadata.is_file())
+            .and_then(|metadata| metadata.modified().ok())
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age > lifetime);
+        if stale {
+            remove_staged_file(config, upload_id);
+        }
+    }
+}
+
+/// Every upload session ID there is, in any workspace: the staged files the orphan sweep keeps.
+pub(crate) async fn live_session_ids(
+    connection: &mut PgConnection,
+) -> Result<std::collections::HashSet<String>, AppError> {
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM migration_upload_sessions")
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(ids.into_iter().collect())
 }
 
 /// Best-effort deletion of a staged upload file on disk.

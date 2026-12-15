@@ -31,9 +31,9 @@ const bundleResponse = {
   body: archive,
 };
 
-/** The bundle is the check's only action beside Download evidence here, so it is a plain button, not a menu. */
 async function openAndClickBundle(page: Page) {
-  await page.getByRole("button", { name: bundleName, exact: true }).click();
+  await page.getByRole("button", { name: menuName, exact: true }).click();
+  await page.getByRole("menuitem", { name: bundleName, exact: true }).click();
 }
 
 function mockReviews(page: Page, checksById: Record<string, Check>, isAuthorized = () => true) {
@@ -91,10 +91,12 @@ test("downloads the exact scoped verification bundle and preserves the JSON acti
 
   await page.getByRole("link", { name: `${bundledCheck.title} ${bundledCheck.repository}`, exact: true }).click();
   await expect(json).toBeVisible();
-  // The bundle is the only other action, so it sits beside Download evidence as a button, not in a menu.
-  await expect(menu).toHaveCount(0);
-  await expect(bundleButton).toBeVisible();
-  const [tarDownload] = await Promise.all([page.waitForEvent("download"), bundleButton.click()]);
+  await expect(bundleButton).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  await menu.click();
+  const bundleItem = page.getByRole("menuitem", { name: bundleName, exact: true });
+  await expect(bundleItem).toBeVisible();
+  const [tarDownload] = await Promise.all([page.waitForEvent("download"), bundleItem.click()]);
   expect(tarDownload.suggestedFilename()).toBe("evidence-bundle.tar");
   expect(await readFile(await tarDownload.path())).toEqual(archive);
 });
@@ -171,7 +173,7 @@ test("cancels a pending bundle when session revalidation reports expiry", async 
     await openAndClickBundle(page);
     await started;
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: bundleName, exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: menuName, exact: true })).toBeDisabled();
     const canceled = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/bundle"));
     authorized = false;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

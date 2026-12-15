@@ -316,7 +316,7 @@ export function CheckDetail({
     && access.role !== "tester"
     && (access.role !== "operator" || reachesSection(access, "exportCheck")),
   );
-  const checkMenuItems: Array<{ label: string; isDisabled?: boolean; onClick: () => void }> = [
+  const checkMenuItems = [
     ...(canExport && check.bundleAvailable === true ? [{
       label: "Download verification bundle",
       isDisabled: exporting !== undefined,
@@ -327,8 +327,6 @@ export function CheckDetail({
       onClick: openPlaceHold,
     }] : []),
   ];
-
-  const onlyCheckAction = checkMenuItems.length === 1 ? checkMenuItems[0] : undefined;
 
   const needsAttention = check.status === "failed" || check.status === "insufficient_evidence";
   const showPromotedException = Boolean(
@@ -379,17 +377,7 @@ export function CheckDetail({
                     onClick={() => void downloadEvidence("export")}
                   />
                 )}
-                {/* One more action is a plain button beside Download evidence; a menu is for two or more. */}
-                {checkMenuItems.length === 1 && onlyCheckAction && (
-                  <Button
-                    ref={holdMenuRef}
-                    label={onlyCheckAction.label}
-                    variant="secondary"
-                    isDisabled={exporting !== undefined || onlyCheckAction.isDisabled}
-                    onClick={onlyCheckAction.onClick}
-                  />
-                )}
-                {checkMenuItems.length > 1 && (
+                {checkMenuItems.length > 0 && (
                   <MoreMenu
                     ref={holdMenuRef}
                     label="More check actions"
