@@ -1088,4 +1088,99 @@ mod tests {
             "PR #10 repeat must be suppressed, PR #11 and sched-fail-2 must emit under the scheduled batch_key, and pre-existing rows must never be rewritten"
         );
     }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+    async fn a_finishing_job_waits_for_a_new_claim_instead_of_deadlocking_with_it() {
+        let pool = open_compliance_core::test_support::connect_and_migrate_env(
+            "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+            &open_compliance_migrations::MIGRATOR,
+        )
+        .await;
+        let workspace = crate::access::random_token().unwrap();
+        let scope = Scope {
+            installation_id: NonZeroU64::new(u64::MAX).unwrap(),
+            repository_id: NonZeroU64::new(u64::MAX - 1).unwrap(),
+        };
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1)")
+            .bind(&workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO connector_inventory (workspace_id, provider, resources, updated_by_member_id)
+             VALUES ($1, 'github', ARRAY[]::text[], 'operator')",
+        )
+        .bind(&workspace)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        configure(&mut tx, &workspace, Some(scope), 24, true)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        force_due(&pool, &workspace).await;
+        let finishing_job = std::sync::Arc::new(
+            claim_committed(&pool, &workspace, scope.installation_id)
+                .await
+                .unwrap()
+                .unwrap(),
+        );
+
+        // A new claim holds the inventory row as `gate` does.
+        let mut claiming = pool.begin().await.unwrap();
+        sqlx::query(
+            "SELECT 1 FROM connector_inventory WHERE workspace_id = $1 AND provider = 'github' FOR SHARE",
+        )
+        .bind(&workspace)
+        .execute(&mut *claiming)
+        .await
+        .unwrap();
+
+        // The finishing job takes the inventory row before its claim, so it waits here and holds
+        // no schedule row the claim needs.
+        let finishing = tokio::spawn({
+            let pool = pool.clone();
+            let workspace = workspace.clone();
+            let job = std::sync::Arc::clone(&finishing_job);
+            async move {
+                let mut tx = pool.begin().await.unwrap();
+                crate::github_inventory::lock_for_finish(&mut tx, &workspace)
+                    .await
+                    .unwrap();
+                let still_claimed = lock_claim(&mut tx, &job).await.unwrap();
+                tx.rollback().await.unwrap();
+                still_claimed
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(
+            !finishing.is_finished(),
+            "the finishing job waits for the claim"
+        );
+
+        // Its lease runs out meanwhile; the claim takes the job over without waiting.
+        sqlx::query(
+            "UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 second'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let taken = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            claim(&mut claiming, &workspace, scope.installation_id),
+        )
+        .await
+        .expect("the claim never waits on the finishing job")
+        .unwrap()
+        .expect("the expired job is claimed again");
+        assert!(taken.fence > finishing_job.fence);
+        claiming.commit().await.unwrap();
+
+        // The finishing job then finds its claim gone and records nothing.
+        assert!(!finishing.await.unwrap());
+    }
 }

@@ -8,7 +8,7 @@ import {
 } from "@astryxdesign/core/Chat";
 import { Text } from "@astryxdesign/core/Text";
 import { createStaticSource } from "@astryxdesign/core/Typeahead";
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson, SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
@@ -33,6 +33,9 @@ import {
   type RecordComment,
   type RecordKind,
 } from "./transport";
+
+/** A comment that was not sent: the composer it goes back into (`reply`, the thread replied to, or null for a new thread) and its draft. */
+type Unsent = { reply: string | null; value: string };
 
 /** What a record of each kind is called in a sentence. */
 const recordNouns: Record<RecordKind, string> = {
@@ -201,8 +204,12 @@ export default function RecordComments({
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [replyError, setReplyError] = useState("");
-  // The text of a comment that was not sent, waiting to go back into its composer, which emptied itself on submit.
-  const [unsent, setUnsent] = useState<{ reply: string | null; value: string } | null>(null);
+  // The text of each comment that was not sent, waiting to go back into its composer, which emptied itself on submit:
+  // one per composer (the new-thread box, or a thread's reply box), so a later failure never drops an earlier one.
+  const [unsent, setUnsent] = useState<readonly Unsent[]>([]);
+  const holdUnsent = useCallback((entry: Unsent) => {
+    setUnsent((held) => [...held.filter((other) => other.reply !== entry.reply), entry]);
+  }, []);
   const requestId = useRef<{ draft: string; replyTo: string | null; id: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
 
@@ -231,20 +238,24 @@ export default function RecordComments({
   // unsent: a box takes text only through its input, where a mention is a chip, never as the stored `<@member-id>`.
   useEffect(() => {
     if (replyTo === null || replyOpen || replyDraft === "") return;
-    setUnsent({ reply: replyTo, value: replyDraft });
+    holdUnsent({ reply: replyTo, value: replyDraft });
     setReplyDraft("");
-  }, [replyTo, replyOpen, replyDraft]);
+  }, [replyTo, replyOpen, replyDraft, holdUnsent]);
 
   // Puts the unsent text back once its composer can be edited again, each mention as the chip it was. A reply box that
   // is not on the screen takes it when it returns, so this runs again when it does (`replyOpen`).
   useEffect(() => {
-    if (unsent === null || add.isPending) return;
-    const input = unsent.reply === null ? composer.current : replyInput.current;
-    if (!input) return;
-    setUnsent(null);
+    if (add.isPending) return;
+    const inputFor = (entry: Unsent) => entry.reply === null
+      ? composer.current
+      : replyOpen && replyTo === entry.reply ? replyInput.current : null;
+    const entry = unsent.find((held) => inputFor(held) !== null);
+    const input = entry ? inputFor(entry) : null;
+    if (!entry || !input) return;
+    setUnsent((held) => held.filter((other) => other !== entry));
     input.focus();
     let afterMention = false;
-    for (const part of draftParts(unsent.value, mentionable)) {
+    for (const part of draftParts(entry.value, mentionable)) {
       if ("mention" in part) {
         input.insertToken(mentionChip(part.mention.id, mentionName(part.mention)));
         afterMention = true;
@@ -255,7 +266,7 @@ export default function RecordComments({
       afterMention = false;
       if (text) input.insertText(text);
     }
-  }, [unsent, add.isPending, mentionable, replyOpen]);
+  }, [unsent, add.isPending, mentionable, replyOpen, replyTo]);
 
   const triggers: ChatComposerTrigger[] = useMemo(() => [{
     character: "@",
@@ -276,10 +287,17 @@ export default function RecordComments({
 
   async function submit(value: string, reply: string | null) {
     const showError = reply === null ? setError : setReplyError;
-    const { body, mentionMemberIds } = draftToComment(value, mentionable);
-    if (!body || add.isPending) return;
+    if (add.isPending) return;
+    const { body, mentionMemberIds, droppedMentions } = draftToComment(value, mentionable);
     // The composer empties itself as it submits, so a comment that is not sent puts its text back.
-    const keep = () => setUnsent({ reply, value });
+    const keep = () => holdUnsent({ reply, value });
+    // A mention of someone who can no longer read the record is never sent as a blank: the text stays and says so.
+    if (droppedMentions > 0) {
+      keep();
+      showError(`Someone you mentioned can no longer read this ${noun}. Remove the mention and try again.`);
+      return;
+    }
+    if (!body) return;
     if (codePointLength(body) > COMMENT_MAX) {
       keep();
       showError(`A comment can be at most ${COMMENT_MAX.toLocaleString("en")} characters.`);
@@ -357,7 +375,8 @@ export default function RecordComments({
   }
 
   function openReply(target: CommentThread) {
-    setUnsent(null);
+    // Another thread's reply box closes, so text it held back is dropped; the new-thread box keeps its own.
+    setUnsent((held) => held.filter((entry) => entry.reply === null || entry.reply === target.comment.id));
     setReplyTo(target.comment.id);
     setReplyDraft("");
     setReplyError("");
@@ -415,7 +434,10 @@ export default function RecordComments({
         status={replyError ? { type: "error", message: replyError } : undefined}
       />
       <Actions isFlush>
-        <Button label="Cancel reply" variant="ghost" isDisabled={add.isPending} onClick={() => { setUnsent(null); setReplyTo(null); }} />
+        <Button label="Cancel reply" variant="ghost" isDisabled={add.isPending} onClick={() => {
+          setUnsent((held) => held.filter((entry) => entry.reply === null));
+          setReplyTo(null);
+        }} />
       </Actions>
     </TightStack>
   );

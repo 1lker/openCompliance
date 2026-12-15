@@ -113,10 +113,9 @@ export function validGitHubAppUrl(raw: string): string | null {
   return `https://github.com${path}`;
 }
 
-/** Returns the validated GitHub App installation URL, or `undefined` if `htmlUrl` fails origin validation. */
-export function githubAppInstallUrl(htmlUrl: string): string | undefined {
-  const safe = validGitHubAppUrl(htmlUrl);
-  return safe ? `${safe}/installations/new` : undefined;
+/** The installation URL of a created App. `htmlUrl` is the one `convertManifest` already checked and normalized. */
+export function githubAppInstallUrl(htmlUrl: string): string {
+  return `${htmlUrl}/installations/new`;
 }
 
 /** Exchanges GitHub's code for the App ID and private key. The server keeps neither. */

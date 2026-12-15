@@ -31,6 +31,7 @@ const eventLabels = new Map([
   ["control_scope_unlinked", "Scope assignment removed"],
   ["policy_control_linked", "Policy linked"],
   ["policy_control_unlinked", "Policy unlinked"],
+  ["policy_control_link_restored", "Policy link restored"],
 ]);
 
 type LoadedActivity = {

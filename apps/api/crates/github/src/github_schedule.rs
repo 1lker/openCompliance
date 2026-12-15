@@ -430,9 +430,16 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
     tx.commit().await?;
 
     let mut tx = state.pool.begin().await?;
-    if !oidc_store::require_current_policy(&mut tx, generation).await?
-        || !schedules::lock_claim(&mut tx, &job).await?
-    {
+    if !oidc_store::require_current_policy(&mut tx, generation).await? {
+        return Ok(false);
+    }
+    // The inventory row before the claim, the order a new claim takes them in (`gate`, then
+    // `claim`): a finishing job whose lease ran out waits for that claim, then finds its own
+    // claim gone, instead of deadlocking with it.
+    if !finished.is_empty() {
+        github_inventory::lock_for_finish(&mut tx, &job.workspace).await?;
+    }
+    if !schedules::lock_claim(&mut tx, &job).await? {
         return Ok(false);
     }
     if !finished.is_empty() {
