@@ -9,20 +9,14 @@ export type Finding = OptionalPeople<components["schemas"]["Finding"], "createdB
   /** Latest recorded report outcome; null/absent while awaiting the original report. */
   latestOutcome?: ReportOutcome | null;
 };
-interface FindingRecurrence {
-  id: string;
-  title: string;
-  earlier: boolean;
-  recordedAt: string;
-}
 
 export type FindingDetails = Finding & Omit<components["schemas"]["FindingDetails"], keyof components["schemas"]["Finding"] | "reports">
-  & { reports: Report[]; recurrences?: FindingRecurrence[] };
+  & { reports: Report[] };
 export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings" | "total"> & {
   findings: Finding[];
   total?: number;
 };
-export type CreateFinding = components["schemas"]["CreateFinding"] & { regressionOf?: string };
+export type CreateFinding = components["schemas"]["CreateFinding"];
 export type UpdateFinding = components["schemas"]["UpdateFinding"];
 export type RecordReport = components["schemas"]["RecordReport"];
 /** `recordedBy` is absent from older releases, which send only the member ID. */

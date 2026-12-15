@@ -8,6 +8,7 @@ export const API_LIMITS = {
   idMax: 64,
   titleMax: 160,
   textMax: 2000,
+  reviewMessageMax: 1000,
   externalCodeMax: 64,
   emailMax: 254,
   bodyLimit1k: 1024,

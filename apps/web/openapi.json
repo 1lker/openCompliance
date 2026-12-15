@@ -36576,6 +36576,292 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/external-findings/message-templates": {
+      "get": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "listFindingMessageTemplates",
+        "responses": {
+          "200": {
+            "description": "Workspace reply templates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MessageTemplate"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "createFindingMessageTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Previously saved reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Saved workspace reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid template or duplicate title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/external-findings/message-templates/{id}": {
+      "put": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "updateFindingMessageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid template or duplicate title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "deleteFindingMessageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted workspace reply"
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/external-findings/{id}": {
       "get": {
         "tags": [
@@ -77253,6 +77539,7 @@
           "idMax",
           "titleMax",
           "textMax",
+          "reviewMessageMax",
           "externalCodeMax",
           "emailMax",
           "bodyLimit1k",
@@ -77349,6 +77636,12 @@
             "default": 64,
             "maximum": 64,
             "minimum": 64
+          },
+          "reviewMessageMax": {
+            "type": "integer",
+            "default": 1000,
+            "maximum": 1000,
+            "minimum": 1000
           },
           "textMax": {
             "type": "integer",
@@ -91622,6 +91915,13 @@
               "remediationOwnerMemberId"
             ],
             "properties": {
+              "regressionOf": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Start a new occurrence of a resolved or verified finding."
+              },
               "remediationOwnerMemberId": {
                 "type": "string"
               },
@@ -92185,6 +92485,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreateMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "CreateMigrationUploadRequest": {
         "type": "object",
@@ -96487,6 +96809,25 @@
             "type": "string"
           }
         }
+      },
+      "DeleteMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
       },
       "DeletionTrigger": {
         "type": "string",
@@ -107192,6 +107533,12 @@
                 ],
                 "format": "int32"
               },
+              "recurrences": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FindingRecurrence"
+                }
+              },
               "reportFileLimits": {
                 "oneOf": [
                   {
@@ -107261,6 +107608,30 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "FindingRecurrence": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "earlier",
+          "recordedAt"
+        ],
+        "properties": {
+          "earlier": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -124999,6 +125370,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "MessageTemplate": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "MicrosoftDefenderEndpointAssessment": {
         "type": "object",
@@ -165342,6 +165737,25 @@
         },
         "additionalProperties": false
       },
+      "UpdateMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CreateMessageTemplate"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
       "UpdateMyNotificationPreferencesRequest": {
         "type": "object",
         "required": [
@@ -169914,6 +170328,7 @@
     "emailMax": 254,
     "externalCodeMax": 64,
     "idMax": 64,
+    "reviewMessageMax": 1000,
     "textMax": 2000,
     "titleMax": 160
   },

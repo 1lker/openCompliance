@@ -5925,6 +5925,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/external-findings/message-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFindingMessageTemplates"];
+        put?: never;
+        post: operations["createFindingMessageTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-findings/message-templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateFindingMessageTemplate"];
+        post?: never;
+        delete: operations["deleteFindingMessageTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/external-findings/{id}": {
         parameters: {
             query?: never;
@@ -11958,6 +11990,8 @@ export interface components {
              * @default 64
              */
             idMax: number;
+            /** @default 1000 */
+            reviewMessageMax: number;
             /**
              * @description Maximum length in characters of narrative text, rationale, or follow-up text (`2000`).
              * @default 2000
@@ -16216,6 +16250,8 @@ export interface components {
             workspaceId: string;
         };
         CreateFinding: components["schemas"]["FindingRequestBinding"] & {
+            /** @description Start a new occurrence of a resolved or verified finding. */
+            regressionOf?: string | null;
             remediationOwnerMemberId: string;
             scope: string;
             testerMemberId: string;
@@ -16342,6 +16378,10 @@ export interface components {
             requestId: string;
             title: string;
             workspaceId: string;
+        };
+        CreateMessageTemplate: components["schemas"]["FindingRequestBinding"] & {
+            message: string;
+            title: string;
         };
         /** @description Request body to open a staged chunked upload session (`POST /api/migrations/uploads`). */
         CreateMigrationUploadRequest: {
@@ -17570,6 +17610,10 @@ export interface components {
             granted: boolean | null;
             purpose: string;
             scope: string;
+        };
+        DeleteMessageTemplate: components["schemas"]["FindingRequestBinding"] & {
+            /** Format: int32 */
+            revision: number;
         };
         /**
          * @description What triggered a deletion tombstone or retention run.
@@ -20398,6 +20442,7 @@ export interface components {
         FindingDetails: components["schemas"]["Finding"] & {
             /** Format: int32 */
             nextBeforeRevision?: number | null;
+            recurrences?: components["schemas"]["FindingRecurrence"][];
             reportFileLimits: components["schemas"]["DocumentLimits"] | null;
             reports: components["schemas"]["Report"][];
         };
@@ -20413,6 +20458,13 @@ export interface components {
             nextAfter?: string | null;
             /** Format: int64 */
             total: number;
+        };
+        FindingRecurrence: {
+            earlier: boolean;
+            id: string;
+            /** Format: date-time */
+            recordedAt: string;
+            title: string;
         };
         /** @description The task a vendor finding or DSR affected system opened, as the parent record shows it. */
         FindingRemediation: {
@@ -25405,6 +25457,13 @@ export interface components {
         MentionDone: {
             memberId: string;
             workspaceId: string;
+        };
+        MessageTemplate: {
+            id: string;
+            message: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
         };
         /** @description Full assessment produced by [`assess`] and persisted inside the run's receipt. */
         MicrosoftDefenderEndpointAssessment: {
@@ -36864,6 +36923,10 @@ export interface components {
             memberId: string;
             title?: string | null;
             workspaceId: string;
+        };
+        UpdateMessageTemplate: components["schemas"]["CreateMessageTemplate"] & {
+            /** Format: int32 */
+            revision: number;
         };
         UpdateMyNotificationPreferencesRequest: {
             /** @description Choices for some or all of the member's categories; a category left out keeps its choice. */
@@ -67909,6 +67972,244 @@ export interface operations {
                 };
             };
             /** @description Request ID already used for different inputs */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listFindingMessageTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace reply templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageTemplate"][];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createFindingMessageTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMessageTemplate"];
+            };
+        };
+        responses: {
+            /** @description Previously saved reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageTemplate"];
+                };
+            };
+            /** @description Saved workspace reply */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageTemplate"];
+                };
+            };
+            /** @description Invalid template or duplicate title */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused or template changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateFindingMessageTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMessageTemplate"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageTemplate"];
+                };
+            };
+            /** @description Invalid template or duplicate title */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Template not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Template changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteFindingMessageTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteMessageTemplate"];
+            };
+        };
+        responses: {
+            /** @description Deleted workspace reply */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Template not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Template changed */
             409: {
                 headers: {
                     [name: string]: unknown;
