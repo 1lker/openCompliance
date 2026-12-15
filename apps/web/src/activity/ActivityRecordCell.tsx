@@ -1,4 +1,3 @@
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
@@ -9,7 +8,7 @@ import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { isOpenEnded, NO_END_DATE } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
+import { FoldedRows, InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
@@ -346,7 +345,7 @@ function SettingChange({ event, omitLinkHref }: { event: ActivityEvent; omitLink
   );
 }
 
-/** Expandable structured details shown behind `Collapsible` for events with rich change metadata. */
+/** Expandable structured details folded behind `FoldedRows` for events with rich change metadata. */
 function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
   const lines: Array<{ key: string; label: string; value: ReactNode }> = [];
   if (event.testSettingBefore !== null && event.testSettingAfter !== null) {
@@ -393,7 +392,7 @@ function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
   }
   if (lines.length === 0) return null;
   return (
-    <Collapsible defaultIsOpen={false} trigger={<Text as="span" type="supporting">Details</Text>}>
+    <FoldedRows label="Details">
       <TightStack>
         {lines.map(({ key, label, value }) => (
           <WrittenText key={key} color="secondary">
@@ -401,7 +400,7 @@ function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
           </WrittenText>
         ))}
       </TightStack>
-    </Collapsible>
+    </FoldedRows>
   );
 }
 
