@@ -6,7 +6,10 @@ use std::{
 
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
-    message::{Mailbox, header::ContentType},
+    message::{
+        Mailbox,
+        header::{ContentType, HeaderName, HeaderValue},
+    },
     transport::smtp::{
         authentication::Credentials,
         client::{Tls, TlsParameters},
@@ -149,6 +152,7 @@ pub(crate) async fn send_email(
     to: &str,
     subject: String,
     body: String,
+    one_click_unsubscribe: Option<&str>,
 ) -> AttemptOutcome {
     let Some(from) = parse_single_mailbox(&smtp.from) else {
         return AttemptOutcome::err(Failure::NotConfigured, None);
@@ -157,13 +161,24 @@ pub(crate) async fn send_email(
         return AttemptOutcome::err(Failure::NoContactAddress, None);
     };
     let subject = sanitize_email_header(&subject);
-    let Ok(email) = lettre::Message::builder()
+    let mut builder = lettre::Message::builder()
         .from(from)
         .to(to)
         .subject(subject)
-        .header(ContentType::TEXT_PLAIN)
-        .body(body)
-    else {
+        .header(ContentType::TEXT_PLAIN);
+    // RFC 2369 and RFC 8058: mail clients offer their own one-click unsubscribe button.
+    if let Some(url) = one_click_unsubscribe.filter(|url| !url.contains(['<', '>', '\r', '\n'])) {
+        builder = builder
+            .raw_header(HeaderValue::new(
+                HeaderName::new_from_ascii_str("List-Unsubscribe"),
+                format!("<{url}>"),
+            ))
+            .raw_header(HeaderValue::new(
+                HeaderName::new_from_ascii_str("List-Unsubscribe-Post"),
+                "List-Unsubscribe=One-Click".to_owned(),
+            ));
+    }
+    let Ok(email) = builder.body(body) else {
         return AttemptOutcome::err(Failure::Rejected, None);
     };
     let tls = match smtp.security {
