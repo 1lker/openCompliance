@@ -2012,6 +2012,7 @@ export function EngagementDetailSheet({
             engagement={engagement}
             reviewers={detail.reviewers}
             currentMemberId={access.memberId}
+            hasContentAbove={hasReviewSummary}
             canManage={operator && !locked}
             busy={team.busy}
             inviteButtonRef={inviteButton}
@@ -2033,7 +2034,7 @@ export function EngagementDetailSheet({
             title={`Selected evidence (${selectedEvidenceCount})`}
             headingId="selected-evidence-heading"
             level={2}
-            isTitleHidden
+            isTitleHidden={!hasReviewSummary || Boolean(addEvidence)}
             isFocusTarget
             actions={addEvidence}
           >
@@ -2469,7 +2470,7 @@ export function EngagementDetailSheet({
         {showFeedback && hasFeedbackTargets && (
           <EngagementFeedbackSection
             engagementId={engagement.id}
-            isTitleHidden={!requestedFollowUpId}
+            isTitleHidden={!requestedFollowUpId && !hasReviewSummary}
             titles={titles}
             entries={feedbackEntries}
             followUpStates={feedbackFollowUpStates}

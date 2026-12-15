@@ -36,6 +36,7 @@ export function EngagementTeamSection({
   inviteButtonRef,
   onInvite,
   onRemove,
+  hasContentAbove = false,
 }: {
   engagement: AuditEngagement;
   reviewers: readonly EngagementReviewer[];
@@ -45,6 +46,8 @@ export function EngagementTeamSection({
   inviteButtonRef?: Ref<HTMLButtonElement>;
   onInvite?: () => void;
   onRemove: (reviewer: EngagementReviewer) => Promise<boolean>;
+  /** Something sits right above the region (the review summary): keep the title drawn unless an action row separates it. */
+  hasContentAbove?: boolean;
 }) {
   const [removing, setRemoving] = useState<EngagementReviewer>();
   const ordered = [...reviewers].sort((left, right) =>
@@ -66,7 +69,7 @@ export function EngagementTeamSection({
       title="Audit team"
       headingId="audit-team-heading"
       level={2}
-      isTitleHidden
+      isTitleHidden={!hasContentAbove || Boolean(inviteAction)}
       actions={inviteAction}
     >
       {ordered.length === 0 ? (
