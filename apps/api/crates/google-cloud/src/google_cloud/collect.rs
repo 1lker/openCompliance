@@ -15,9 +15,9 @@ use super::{
     source::{
         APP_ENGINE, BACKUP_DR, BIGQUERY, CLOUD_FUNCTIONS, CLOUD_FUNCTIONS_V1, CLOUD_KMS,
         CLOUD_RUN_V1, CLOUD_RUN_V2, COMPUTE, CONTAINER, ESSENTIAL_CONTACTS, Fetch, IAM, LOGGING,
-        Listing, OS_CONFIG, RESOURCE_MANAGER, Request, SECURITY_CENTER, SECURITY_CENTER_MANAGEMENT,
-        SERVICE_USAGE, SQL_ADMIN, STORAGE, SourceError, TokenScope, WEB_SECURITY_SCANNER,
-        list_aggregated, list_all, list_post_until,
+        Listing, MONITORING, OS_CONFIG, RESOURCE_MANAGER, Request, SECURITY_CENTER,
+        SECURITY_CENTER_MANAGEMENT, SERVICE_USAGE, SQL_ADMIN, STORAGE, SourceError, TokenScope,
+        WEB_SECURITY_SCANNER, list_aggregated, list_all, list_post_until,
     },
 };
 
@@ -339,6 +339,10 @@ pub struct Snapshot {
     pub(crate) scc_services: Listing,
     /// Active, unmuted Security Command Center v2 `THREAT` findings.
     pub(crate) scc_threat_findings: Listing,
+    /// Cloud Logging sinks of the project's folders and organization (organization scope only).
+    pub(crate) ancestor_sinks: Listing,
+    /// The project's Cloud Monitoring alert policies.
+    pub(crate) alert_policies: Listing,
 }
 
 impl Snapshot {
@@ -397,6 +401,8 @@ impl Snapshot {
             essential_contacts: Listing::default(),
             scc_services: Listing::default(),
             scc_threat_findings: Listing::default(),
+            ancestor_sinks: Listing::default(),
+            alert_policies: Listing::default(),
         }
     }
 
@@ -1682,6 +1688,35 @@ pub async fn snapshot(
     )
     .await;
 
+    // Aggregated sinks of the folders and organization above the project:
+    // https://docs.cloud.google.com/logging/docs/reference/v2/rest/v2/organizations.sinks/list
+    let mut ancestor_sinks = Listing::default();
+    for ancestor in project.ancestors.iter().flatten() {
+        let listing = list_all(
+            fetch,
+            &format!("{LOGGING}/{ancestor}/sinks"),
+            "sinks",
+            TokenScope::Platform,
+        )
+        .await;
+        ancestor_sinks.items.extend(listing.items);
+        for gap in listing.gaps {
+            if !ancestor_sinks.gaps.contains(&gap) {
+                ancestor_sinks.gaps.push(gap);
+            }
+        }
+    }
+
+    // Cloud Monitoring alert policies:
+    // https://docs.cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.alertPolicies/list
+    let alert_policies = list_all(
+        fetch,
+        &format!("{MONITORING}/projects/{id}/alertPolicies"),
+        "alertPolicies",
+        TokenScope::Platform,
+    )
+    .await;
+
     Snapshot {
         project,
         iam_policy,
@@ -1734,6 +1769,8 @@ pub async fn snapshot(
         essential_contacts,
         scc_services,
         scc_threat_findings,
+        ancestor_sinks,
+        alert_policies,
     }
 }
 

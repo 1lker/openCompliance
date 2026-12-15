@@ -2134,6 +2134,10 @@ mod tests {
                 &["ISM-1905"],
             ),
             ("google-cloud.scc-threat-findings-triaged", &["ISM-1228"]),
+            (
+                "google-cloud.logging-sinks-and-alerts",
+                &["ISM-1906", "ISM-1907"],
+            ),
         ];
 
         let mut aws_gcp_e8 = BTreeSet::new();

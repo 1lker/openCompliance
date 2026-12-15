@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 70,
+  "version": 71,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -5596,6 +5596,7 @@
         "aws-cloudwatch-app-control-event-logging@2",
         "aws-cloudwatch-log-group-protection@1",
         "aws-cloudwatch-server-log-forwarding-and-alerts@1",
+        "google-cloud.logging-sinks-and-alerts@1",
         "azure-monitor-dcr-windows-event-logging@1",
         "azure-monitor-server-log-collection-and-alerts@1",
         "google-cloud.audit-logs-data-access@1",

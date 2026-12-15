@@ -1,4 +1,4 @@
-//! Essential Eight tests on Google Cloud (15 rules, ranked by ISM controls covered).
+//! Essential Eight tests on Google Cloud (16 rules, ranked by ISM controls covered).
 //!
 //! Each rule evaluates a project's [`Snapshot`] against ISM-sourced constants from
 //! [`super::essential_eight_constants`], per-workspace [`test_settings::Settings`], and (for OS
@@ -52,7 +52,13 @@ use crate::{
     },
 };
 
+mod log_sinks_and_alerts;
 mod threat_triage;
+
+pub use log_sinks_and_alerts::{
+    CATALOG_LOGGING_SINKS_AND_ALERTS, LOG_ALERT_POLICIES, LOGGING_SINKS_AND_ALERTS,
+    SIEM_SINK_DESTINATIONS,
+};
 
 pub use threat_triage::{
     CATALOG_SCC_THREAT_FINDINGS_TRIAGED, CRITICAL_TRIAGE_SLA_HOURS, HIGH_TRIAGE_SLA_HOURS,
@@ -686,6 +692,7 @@ pub const ESSENTIAL_EIGHT_RULES: &[RuleIdentity] = &[
     STORAGE_BUCKET_LOCK_IMMUTABILITY,
     UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     SCC_THREAT_FINDINGS_TRIAGED,
+    LOGGING_SINKS_AND_ALERTS,
 ];
 
 pub const ESSENTIAL_EIGHT_CATALOG: &[CatalogRule] = &[
@@ -705,6 +712,7 @@ pub const ESSENTIAL_EIGHT_CATALOG: &[CatalogRule] = &[
     CATALOG_STORAGE_BUCKET_LOCK_IMMUTABILITY,
     CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
     CATALOG_SCC_THREAT_FINDINGS_TRIAGED,
+    CATALOG_LOGGING_SINKS_AND_ALERTS,
 ];
 
 // =========================================================================
@@ -873,7 +881,7 @@ pub const RUNTIME_SUPPORT_DATE_OVERRIDES: Parameter = Parameter {
 /// The position of `google-cloud.scc-threat-findings-triaged` in [`PARAMETERS`].
 const SCC_THREAT_TRIAGE_PARAMETERS_INDEX: usize = 11;
 
-pub const PARAMETERS: [RuleParameters; 12] = [
+pub const PARAMETERS: [RuleParameters; 13] = [
     RuleParameters {
         rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
         parameters: &[APPROVED_BACKUP_ADMIN_PRINCIPALS],
@@ -927,6 +935,10 @@ pub const PARAMETERS: [RuleParameters; 12] = [
             MEDIUM_TRIAGE_SLA_HOURS,
             LOW_TRIAGE_SLA_HOURS,
         ],
+    },
+    RuleParameters {
+        rule_id: LOGGING_SINKS_AND_ALERTS.id,
+        parameters: &[SIEM_SINK_DESTINATIONS, LOG_ALERT_POLICIES],
     },
 ];
 
@@ -1073,7 +1085,7 @@ pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     },
 ];
 
-pub const JUDGES: [Judge; 12] = [
+pub const JUDGES: [Judge; 13] = [
     Judge {
         rule_id: BACKUPDR_VAULT_IAM_CONTROLS.id,
         rule_version: BACKUPDR_VAULT_IAM_CONTROLS.version,
@@ -1134,9 +1146,14 @@ pub const JUDGES: [Judge; 12] = [
         rule_version: SCC_THREAT_FINDINGS_TRIAGED.version,
         judge: threat_triage::judge_scc_threat_findings_triaged,
     },
+    Judge {
+        rule_id: LOGGING_SINKS_AND_ALERTS.id,
+        rule_version: LOGGING_SINKS_AND_ALERTS.version,
+        judge: log_sinks_and_alerts::judge_logging_sinks_and_alerts,
+    },
 ];
 
-/// Resolved per-workspace operator settings for the 12 parameterized Google Cloud Essential Eight
+/// Resolved per-workspace operator settings for the 13 parameterized Google Cloud Essential Eight
 /// rules during one run.
 #[derive(Clone, Debug)]
 pub struct EssentialEightSettings {
@@ -1152,6 +1169,7 @@ pub struct EssentialEightSettings {
     pub storage_bucket_lock: Settings,
     pub unsupported_online_service_runtimes: Settings,
     pub scc_threat_triage: Settings,
+    pub logging_sinks_and_alerts: Settings,
 }
 
 impl EssentialEightSettings {
@@ -1172,10 +1190,13 @@ impl EssentialEightSettings {
             scc_threat_triage: Settings::defaults(
                 PARAMETERS[SCC_THREAT_TRIAGE_PARAMETERS_INDEX].parameters,
             ),
+            logging_sinks_and_alerts: Settings::defaults(
+                PARAMETERS[log_sinks_and_alerts::PARAMETERS_INDEX].parameters,
+            ),
         }
     }
 
-    /// Loads current stored test settings for all 12 parameterized Google Cloud Essential Eight
+    /// Loads current stored test settings for all 13 parameterized Google Cloud Essential Eight
     /// rules once at the start of a run.
     pub async fn resolve(
         connection: &mut PgConnection,
@@ -1250,6 +1271,12 @@ impl EssentialEightSettings {
                 &PARAMETERS[SCC_THREAT_TRIAGE_PARAMETERS_INDEX],
             )
             .await?,
+            logging_sinks_and_alerts: test_settings::resolve(
+                &mut *connection,
+                workspace,
+                &PARAMETERS[log_sinks_and_alerts::PARAMETERS_INDEX],
+            )
+            .await?,
         })
     }
 
@@ -1294,6 +1321,7 @@ impl EssentialEightSettings {
                 Some(&self.unsupported_online_service_runtimes)
             }
             id if id == SCC_THREAT_FINDINGS_TRIAGED.id => Some(&self.scc_threat_triage),
+            id if id == LOGGING_SINKS_AND_ALERTS.id => Some(&self.logging_sinks_and_alerts),
             _ => None,
         }
     }
@@ -1506,6 +1534,27 @@ impl EssentialEightSettings {
     pub fn with_low_triage_sla_hours(self, hours: u32) -> Self {
         self.with_scc_threat_triage_label(LOW_TRIAGE_SLA_HOURS.key, hours.to_string())
     }
+
+    fn with_log_analysis_names(mut self, key: &str, names: &[&str]) -> Self {
+        self.logging_sinks_and_alerts = self.logging_sinks_and_alerts.with_for(
+            PARAMETERS[log_sinks_and_alerts::PARAMETERS_INDEX].parameters,
+            key,
+            SettingValue::Names {
+                names: names.iter().map(|name| (*name).to_owned()).collect(),
+            },
+        );
+        self
+    }
+
+    /// Central log sink destinations; an empty list confirms none.
+    pub fn with_siem_sink_destinations(self, destinations: &[&str]) -> Self {
+        self.with_log_analysis_names(SIEM_SINK_DESTINATIONS.key, destinations)
+    }
+
+    /// Required log-based alert policies; an empty list confirms none.
+    pub fn with_log_alert_policies(self, policies: &[&str]) -> Self {
+        self.with_log_analysis_names(LOG_ALERT_POLICIES.key, policies)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -1609,6 +1658,7 @@ fn unread_source(rule_id: &str) -> &'static str {
         id if id == STORAGE_BUCKET_LOCK_IMMUTABILITY.id => STORAGE_LOCK_SOURCE,
         id if id == UNSUPPORTED_ONLINE_SERVICE_RUNTIMES.id => RUNTIMES_SOURCE,
         id if id == SCC_THREAT_FINDINGS_TRIAGED.id => threat_triage::SCC_THREAT_SOURCE,
+        id if id == LOGGING_SINKS_AND_ALERTS.id => log_sinks_and_alerts::LOG_ANALYSIS_SOURCE,
         _ => "Google Cloud",
     }
 }
@@ -5779,11 +5829,9 @@ fn sink_display_name(sink: &Value) -> String {
         .to_owned()
 }
 
-fn evaluate_sink_app_control(sink: &Value, project_id: &str) -> SinkAppControlStatus {
-    if sink["disabled"] == Value::Bool(true) || is_required_sink(sink) {
-        return SinkAppControlStatus::DoesNotRoute;
-    }
-    let inclusion = match sink.get("filter") {
+/// The sink's inclusion filter: an absent or empty filter matches every log entry.
+fn parse_sink_inclusion(sink: &Value) -> ParsedSinkFilter {
+    match sink.get("filter") {
         None | Some(Value::Null) => ParsedSinkFilter::MatchAll,
         Some(Value::String(raw)) => {
             let trimmed = raw.trim();
@@ -5797,8 +5845,14 @@ fn evaluate_sink_app_control(sink: &Value, project_id: &str) -> SinkAppControlSt
             }
         }
         Some(_) => ParsedSinkFilter::Unparseable,
-    };
+    }
+}
 
+fn evaluate_sink_app_control(sink: &Value, project_id: &str) -> SinkAppControlStatus {
+    if sink["disabled"] == Value::Bool(true) || is_required_sink(sink) {
+        return SinkAppControlStatus::DoesNotRoute;
+    }
+    let inclusion = parse_sink_inclusion(sink);
     let exclusions = parse_active_sink_exclusions(sink);
     let mut saw_undecidable = false;
     for probe in APP_CONTROL_PROBES {
@@ -6950,6 +7004,10 @@ pub(crate) fn evaluate(
         id if id == SCC_THREAT_FINDINGS_TRIAGED.id => {
             threat_triage::scc_threat_findings_triaged(snapshot, &settings.scc_threat_triage, now)
         }
+        id if id == LOGGING_SINKS_AND_ALERTS.id => log_sinks_and_alerts::logging_sinks_and_alerts(
+            snapshot,
+            &settings.logging_sinks_and_alerts,
+        ),
         _ => return None,
     })
 }
