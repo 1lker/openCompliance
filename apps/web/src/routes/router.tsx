@@ -260,6 +260,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("show", "entry"),
     ...screenOptions("program-scope", () => import("./screens/ProgramScopeScreen")),
   });
+  const responsibilitiesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.responsibilities,
+    validateSearch: searchParams(),
+    ...screenOptions("responsibilities", () => import("./screens/ResponsibilitiesScreen")),
+  });
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.people,
@@ -840,6 +846,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       controlsRoute,
       controlRecordRoute,
       programScopeRoute,
+      responsibilitiesRoute,
       riskRegisterRoute,
       peopleRoute,
       incidentsRoute,

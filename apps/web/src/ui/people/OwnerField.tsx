@@ -29,12 +29,18 @@ export type OwnerFieldProps = {
   onReload: () => void;
   /** The role an owner must hold. */
   role?: AssignmentRole;
+  /** The roles an owner may hold, when more than one may: it replaces `role`. */
+  roles?: readonly AssignmentRole[];
+  /** What the field names: `Owner` unless the record calls it something else, such as `Holder`. */
+  label?: string;
+  /** What the field reads with nobody chosen. */
+  emptyLabel?: string;
   /** The owner's text step: `"supporting"` where the field leads a stacked row's supporting line. */
   size?: "body" | "supporting";
   onAuthFailure?: (error?: ApiError) => void;
 };
 
-const CURRENT_OWNER_REASON = "Current owner";
+
 
 /** The record changed, or was closed, since it was loaded: sending the same choice again cannot succeed. */
 function isConflict(failure: unknown): boolean {
@@ -56,6 +62,9 @@ export function OwnerField({
   onSave,
   onReload,
   role = "operator",
+  roles,
+  label = "Owner",
+  emptyLabel = NO_OWNER_LABEL,
   size = "body",
   onAuthFailure,
 }: OwnerFieldProps) {
@@ -69,7 +78,7 @@ export function OwnerField({
     ownerChanges.current += 1;
   }, [owner?.id]);
 
-  if (!canChange) return <Person person={owner} operator={operator} size={size} inline />;
+  if (!canChange) return <Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />;
 
   async function save(memberId: string, requestId: string) {
     if (pending.current) return;
@@ -78,13 +87,13 @@ export function OwnerField({
     const changes = ownerChanges.current;
     try {
       await onSave(memberId, requestId);
-      toast.done("Owner updated.");
+      toast.done(`${label} updated.`);
     } catch (failure: unknown) {
       if (isAuthError(failure)) onAuthFailure?.(failure);
       if (isConflict(failure)) {
         toast.failed("The record changed since you opened it.", { reload: onReload });
       } else {
-        toast.failed("The owner could not be changed.", {
+        toast.failed(`The ${label.toLowerCase()} could not be changed.`, {
           retry: () => {
             if (ownerChanges.current === changes) void save(memberId, requestId);
           },
@@ -96,20 +105,20 @@ export function OwnerField({
     }
   }
 
-  const name = owner ? personName(owner) : NO_OWNER_LABEL;
+  const name = owner ? personName(owner) : emptyLabel;
 
   return (
     <ComplexSelector<string>
-      label="Owner"
+      label={label}
       isLabelHidden
-      aria-label={`Owner: ${name}`}
+      aria-label={`${label}: ${name}`}
       variant="ghost"
       // The trigger is as wide as the owner's name, so its chevron sits beside the name, not at the cell's far edge.
       width="fit-content"
       value={owner?.id ?? ""}
       isLoading={busy}
       isDisabled={busy}
-      triggerLabel={<Person person={owner} operator={operator} size={size} inline />}
+      triggerLabel={<Person person={owner} operator={operator} size={size} emptyLabel={emptyLabel} inline />}
       controlClassName="oc-owner-field"
     >
       {(_value, _commit, close) => (
@@ -123,14 +132,14 @@ export function OwnerField({
         >
           <PersonPicker
             access={access}
-            role={role}
-            label="Owner"
+            {...(roles ? { roles } : { role })}
+            label={label}
             value=""
             onAuthFailure={(error) => {
               close();
               onAuthFailure?.(error);
             }}
-            disabledMemberReason={(memberId) => (memberId === owner?.id ? CURRENT_OWNER_REASON : undefined)}
+            disabledMemberReason={(memberId) => (memberId === owner?.id ? `Current ${label.toLowerCase()}` : undefined)}
             onChange={(memberId) => {
               if (memberId === "" || memberId === owner?.id) return;
               close();

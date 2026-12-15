@@ -877,6 +877,7 @@ mod tests {
             assessed: 1,
             engagements: 1,
             with_auditor: 1,
+            responsibilities_held: RESPONSIBILITIES,
             packs: vec![JudgedPack {
                 pack: custom(4),
                 policies: (0, 0),

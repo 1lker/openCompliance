@@ -63,9 +63,21 @@ const HISTORY_MAX: i64 = 500;
 
 /// A standing part of the security program someone is accountable for.
 #[derive(
-    Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema,
+    Clone,
+    Copy,
+    Debug,
+    Deserialize,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
+    ToSchema,
+    sqlx::Type,
 )]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum ResponsibilityKey {
     /// Running the compliance program: scope, risk, audits, legal and regulatory duties.
     Program,
@@ -289,8 +301,7 @@ pub struct ProgramResponsibility {
 #[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ResponsibilityChange {
-    #[sqlx(try_from = "String")]
-    key: ResponsibilityKeyText,
+    key: ResponsibilityKey,
     revision: i32,
     name: String,
     #[schema(required = true)]
@@ -309,21 +320,6 @@ pub struct ResponsibilityChange {
     changed_by_member_id: String,
     #[sqlx(json)]
     changed_by: PersonRef,
-}
-
-/// A responsibility key read back from the database.
-#[derive(Clone, Copy, Debug, Serialize, ToSchema)]
-#[serde(transparent)]
-#[schema(as = ResponsibilityKey)]
-pub struct ResponsibilityKeyText(ResponsibilityKey);
-
-impl TryFrom<String> for ResponsibilityKeyText {
-    type Error = String;
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        ResponsibilityKey::parse(&value)
-            .map(Self)
-            .ok_or_else(|| format!("unknown responsibility {value}"))
-    }
 }
 
 impl NamesPeople for ProgramResponsibility {
@@ -548,7 +544,7 @@ fn held_since(
     holder?;
     history
         .iter()
-        .filter(|change| change.key.0 == key && change.holder_changed)
+        .filter(|change| change.key == key && change.holder_changed)
         .find(|change| change.holder_member_id.as_deref() == holder)
         .map(|change| change.changed_at)
 }

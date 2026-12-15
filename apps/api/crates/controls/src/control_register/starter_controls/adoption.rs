@@ -44,7 +44,8 @@ pub(crate) struct OfferedEntry {
     #[serde(flatten)]
     entry: library::LibraryEntry,
     /// The program responsibility the entry carries; its holder owns a control adopted from it.
-    #[schema(required = true)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
     responsibility: Option<responsibilities::ResponsibilityKey>,
     /// How a control adopted from this entry is evidenced.
     evidence: EvidenceSchedule,
