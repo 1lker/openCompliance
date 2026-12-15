@@ -776,7 +776,8 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
             .await,
         (StatusCode::CONFLICT, json!({"error":"link_changed"}))
     );
-    assert_eq!(setup.events("policy_control_linked").await, 2);
+    assert_eq!(setup.events("policy_control_linked").await, 1);
+    assert_eq!(setup.events("policy_control_link_restored").await, 1);
 
     // Once the control is linked again, the old link is not brought back beside it.
     let (status, relinked) = setup.link(&policy, "link-2", &[&rules]).await;
@@ -788,7 +789,7 @@ async fn undoing_an_unlink_restores_the_same_link_and_is_refused_once_the_link_c
             json!({"error":"control_already_linked"})
         )
     );
-    assert_eq!(setup.events("policy_control_linked").await, 3);
+    assert_eq!(setup.events("policy_control_linked").await, 2);
 
     // Another workspace's link answers exactly like a missing one and changes nothing.
     let elsewhere = access::random_token().unwrap();
