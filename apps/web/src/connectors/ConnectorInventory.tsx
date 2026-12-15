@@ -14,7 +14,6 @@ import { readConnectorCoverage, type ConnectorCoverage, type CoverageConnector }
 import type { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import {
-  Actions,
   ContentStack,
   DividerRows,
   EmptyState,
@@ -461,14 +460,14 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
       <Page
         type="register"
         actions={access.workspaceId !== "demo" ? (
-          <Actions align="end" stretchBelow="narrow">
+          <>
             {!adding && validatable && (
               <Button label={`Validate ${providerDisplay[validatable.provider].label}`} variant="secondary"
                 onClick={() => void validate(validatable)} />
             )}
             <Button label={adding ? "Back to list" : "Add connector"} variant={adding ? "secondary" : "primary"}
               onClick={() => setShowCatalogue(!adding)} />
-          </Actions>
+          </>
         ) : undefined}
         notice={notice}
         overlays={overlays}

@@ -63,40 +63,34 @@ type Props = {
   onReconnect: (connector: Connector) => void;
 };
 
-function connectAction(row: ConnectorRow, { access, onConnect, onReconnect }: Props) {
+function connectAction(row: ConnectorRow, { onConnect, onReconnect }: Props) {
   const { provider } = row;
   const { label, setup } = providerDisplay[provider];
   if (row.kind === "inventory" && row.connector.collection === "disconnected" && !reconnectsOnOwnScreen(provider)) {
-    return <Button variant="secondary" label={`Reconnect ${label}`} onClick={() => onReconnect(row.connector)}>Reconnect</Button>;
+    return <Button variant="secondary" label="Reconnect" aria-label={`Reconnect ${label}`} onClick={() => onReconnect(row.connector)} />;
   }
   if (isScreenless(provider)) {
-    return <Button variant="secondary" label={`Connect ${label}`} onClick={() => onConnect(provider)}>Connect</Button>;
+    return <Button variant="secondary" label="Connect" aria-label={`Connect ${label}`} onClick={() => onConnect(provider)} />;
   }
-  if (!setup.href || !canOpenProviderSetup(access, provider)) return null;
-  return <Button variant="secondary" label={`Connect ${label}`} href={setup.href}>Connect</Button>;
+  if (!setup.href) return null;
+  return <Button variant="secondary" label="Connect" aria-label={`Connect ${label}`} href={setup.href} />;
 }
 
 export function ConnectorCatalogue(props: Props) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ConnectorCategory>();
   const needle = query.trim().toLowerCase();
-  const available = props.rows.filter((row) => connectorRowHealth(row) === "not_configured")
-    .sort((a, b) => providerDisplay[a.provider].label.localeCompare(providerDisplay[b.provider].label, "en"));
-  const cards = available.flatMap((row) => {
+  const matches = props.rows.filter((row) => {
+    if (connectorRowHealth(row) !== "not_configured") return false;
     const { provider } = row;
+    if (!isScreenless(provider) && !canOpenProviderSetup(props.access, provider)) return false;
     const display = providerDisplay[provider];
-    if (category && display.category !== category) return [];
-    const meta = CONNECTOR_CATEGORY_LABELS[display.category];
-    const description = collections[provider] ?? display.resources;
-    if (![display.label, display.resources, meta, description, provider.replaceAll("_", " ")]
-      .some((value) => value.toLowerCase().includes(needle))) return [];
-    const action = connectAction(row, props);
-    return action ? [(
-      <CatalogueCard key={provider}
-        mark={<Mark kind="connector" id={provider} size="lg">{null}</Mark>}
-        name={display.label} meta={meta} description={description} action={action} />
-    )] : [];
-  });
+    if (category && display.category !== category) return false;
+    return !needle || [
+      display.label, display.resources, CONNECTOR_CATEGORY_LABELS[display.category], collections[provider],
+      provider.replaceAll("_", " "),
+    ].some((value) => value?.toLowerCase().includes(needle));
+  }).sort((a, b) => providerDisplay[a.provider].label.localeCompare(providerDisplay[b.provider].label, "en"));
 
   return (
     <Region title="Available connectors" actions={(
@@ -109,8 +103,23 @@ export function ConnectorCatalogue(props: Props) {
             onPressedChange={(pressed) => setCategory(pressed ? key : undefined)} />
         ))}
       </InlineRow>
-      {cards.length ? (
-        <TileGrid maxColumns={2} aria-label="Available connectors">{cards}</TileGrid>
+      {matches.length ? (
+        <TileGrid maxColumns={2} aria-label="Available connectors">
+          {matches.map((row) => {
+            const { provider } = row;
+            const display = providerDisplay[provider];
+            return (
+              <CatalogueCard
+                key={provider}
+                mark={<Mark kind="connector" id={provider} size="lg">{null}</Mark>}
+                name={display.label}
+                meta={CONNECTOR_CATEGORY_LABELS[display.category]}
+                description={collections[provider] ?? display.resources}
+                action={connectAction(row, props)}
+              />
+            );
+          })}
+        </TileGrid>
       ) : needle || category ? (
         <EmptyState title="No connectors match" headingLevel={3} isCompact
           description="Change or clear the filters to see more connectors."
