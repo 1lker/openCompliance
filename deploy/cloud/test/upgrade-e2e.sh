@@ -153,6 +153,10 @@ restore_into_server() {
 
 host() { (cd "$OC_SRC" && docker compose "$@"); }
 
+count_backups() {
+    if [ -d "$OC_DATA/backups" ]; then find "$OC_DATA/backups" -mindepth 1 -maxdepth 1 -type d | wc -l; else echo 0; fi
+}
+
 # --- Pull every version and keep a bare copy of the repository as the servers' origin.
 log "pulling ${versions[*]}"
 for version in "${versions[@]}"; do
@@ -209,10 +213,10 @@ previous=$first
 for target in "${versions[@]:1}"; do
     log "3. update $previous -> $target"
     update_started=$SECONDS
-    backups_before=$(find "$OC_DATA/backups" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+    backups_before=$(count_backups)
     check "the $previous tools take a backup before the update" "$cli" backup
     check "the backup is kept on the server" \
-        test "$(find "$OC_DATA/backups" -mindepth 1 -maxdepth 1 -type d | wc -l)" -gt "$backups_before"
+        test "$(count_backups)" -gt "$backups_before"
     sed -i "s/^OC_VERSION=.*/OC_VERSION='$target'/" "$OC_CONFIG"
     # The old host script pulls and moves the checkout, then the new one runs.
     # shellcheck source=deploy/cloud/host/install.sh
