@@ -16,8 +16,6 @@ const OPERATOR_ADVICE = "Your server administrator sets this up. Workspace setti
 const OPERATOR_ON_SETUP_CHECK_ADVICE = "Your server administrator sets this up.";
 const MEMBER_ADVICE = "Ask an operator of this workspace to have the server administrator set it up.";
 const DEMO_ADVICE = "Your server administrator sets this up in a private workspace.";
-/** What an operator does about a connector the server is not set up for: its setup guide, not Setup check. */
-const OPERATOR_GUIDE_ADVICE = "Your server administrator connects it by following the setup guide.";
 
 /** The line under a settings group whose values the viewer cannot edit because the server sets them. */
 export const SET_BY_SERVER_NOTE = "Set by your server administrator.";
@@ -56,15 +54,19 @@ export type NotSetUpProps = {
    * listed on Setup check, naming where the server administrator sets it up.
    */
   operatorAdvice?: string;
-  /**
-   * The capability's own section of the setup guide (a connector). An operator is sent there, the one
-   * place that says what to set up, in place of Setup check, which lists a connector the server is not
-   * set up for without saying how.
-   */
-  setupGuideHref?: string;
-  /** What an operator is told beside the setup guide, in place of the default sentence (a connector's own advice). */
-  guideAdvice?: string;
 } & (
+  | { setupGuideHref?: undefined; guideAdvice?: undefined }
+  | {
+    /**
+     * The capability's own section of the setup guide (a connector). An operator is sent there, the one
+     * place that says what to set up, in place of Setup check, which lists a connector the server is not
+     * set up for without saying how.
+     */
+    setupGuideHref: string;
+    /** What an operator is told beside the setup guide, in place of the Setup check sentence. */
+    guideAdvice: string;
+  }
+) & (
   | {
     /** The capability as a person names it: `Document storage`, `Follow-up drafting`. */
     capability: string;
@@ -112,7 +114,7 @@ export function NotSetUp({
     : !canOpenSetupCheck
       ? MEMBER_ADVICE
       : offerGuide
-        ? (guideAdvice ?? OPERATOR_GUIDE_ADVICE)
+        ? guideAdvice
         : operatorAdvice !== undefined
           ? operatorAdvice
           : !inSetupCheck || onSetupCheck

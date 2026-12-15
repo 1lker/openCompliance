@@ -10,10 +10,10 @@ use open_compliance_core::route_guard::{
 };
 
 use crate::{
-    api_status, check_routes, connector_coverage, connector_inventory_routes, custom_rule_view,
-    invitation_email, iso27001_isms, member_handover, my_work, needs_attention, notifications,
-    policy_reminders, record_comments, setup_checklist, test_catalog_routes, test_settings,
-    test_settings_routes, workspace_activity,
+    api_status, check_routes, connector_coverage, connector_inventory_routes,
+    connector_settings_routes, custom_rule_view, invitation_email, iso27001_isms, member_handover,
+    my_work, needs_attention, notifications, policy_reminders, record_comments, setup_checklist,
+    test_catalog_routes, test_settings, test_settings_routes, workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -34,6 +34,22 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/connectors/inventory",
             route_guard::get(Members(ADMINISTER), connector_inventory_routes::list),
+        )
+        .route(
+            "/connectors/server-setup",
+            route_guard::get(
+                Members(ADMINISTER),
+                connector_inventory_routes::server_setup,
+            ),
+        )
+        .route(
+            "/connectors/{provider}/settings",
+            route_guard::get(Members(ADMINISTER), connector_settings_routes::read)
+                .put(Members(ADMINISTER), connector_settings_routes::save),
+        )
+        .route(
+            "/connectors/{provider}/switch",
+            route_guard::put(Members(ADMINISTER), connector_settings_routes::switch),
         )
         .route(
             "/connectors/inventory/{provider}/validate",

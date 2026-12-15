@@ -9,6 +9,7 @@ pub mod api_status;
 pub mod check_routes;
 pub mod connector_coverage;
 pub mod connector_inventory_routes;
+pub mod connector_settings_routes;
 pub mod custom_rule_view;
 pub mod invitation_email;
 pub mod iso27001_isms;

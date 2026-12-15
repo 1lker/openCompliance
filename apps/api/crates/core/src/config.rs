@@ -2,8 +2,10 @@
 //! due-soon window the work views share.
 
 use std::{
+    collections::{HashMap, HashSet},
     env, fs,
     io::{self, Read},
+    sync::{LazyLock, RwLock},
 };
 
 use crate::{
@@ -11,8 +13,50 @@ use crate::{
     secret_wipe::{VecWipeGuard, WipedString, wipe_bytes, wipe_vec},
 };
 
+/// Reads one server setting: the environment first, then a connector setting an administrator
+/// saved in the app (`install_saved_settings`). A setting of a connector an administrator turned
+/// off reads as unset from both. Empty values count as unset.
 pub fn setting(key: &str) -> Option<String> {
-    env::var(key).ok().filter(|value| !value.is_empty())
+    let saved = SAVED
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if saved.masked.contains(key) {
+        return None;
+    }
+    env::var(key)
+        .ok()
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            saved
+                .values
+                .get(key)
+                .filter(|value| !value.is_empty())
+                .cloned()
+        })
+}
+
+/// Connector settings saved in the app, which `setting` reads after the environment.
+#[derive(Default)]
+struct SavedSettings {
+    values: HashMap<String, String>,
+    masked: HashSet<String>,
+}
+
+static SAVED: LazyLock<RwLock<SavedSettings>> = LazyLock::new(Default::default);
+
+/// Replaces the connector settings saved in the app: `values` are read after the environment, and
+/// every name in `masked` (the settings of the connectors an administrator turned off) reads as
+/// unset. The server calls this before it loads the connectors, and again before each reload.
+pub fn install_saved_settings(values: HashMap<String, String>, masked: HashSet<String>) {
+    let mut saved = SAVED
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *saved = SavedSettings { values, masked };
+}
+
+/// Whether the environment itself sets `key` (not a setting saved in the app).
+pub fn set_in_environment(key: &str) -> bool {
+    env::var(key).is_ok_and(|value| !value.is_empty())
 }
 
 /// Reads one setting; empty values count as unset.

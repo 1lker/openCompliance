@@ -5,6 +5,8 @@ services:
     environment:
       # Sign-in with invitation links and access codes. Switch to oidc in settings.env.
       OPEN_COMPLIANCE_AUTH_MODE: "${OPEN_COMPLIANCE_AUTH_MODE:-preview}"
+      # Connector pages show the steps for this server: OC_CONNECTORS and `sudo opencompliance update`.
+      OPEN_COMPLIANCE_HOST_INSTALL: "true"
   db:
     restart: unless-stopped
   proxy:
