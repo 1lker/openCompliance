@@ -530,6 +530,16 @@ test("a policy shows the controls it supports with their requirements and keeps 
   await expect(linked).toContainText("A.8.32");
   const earlier = page.getByRole("region", { name: "Earlier links" });
   await expect(earlier).toContainText("Access control rules");
+  // A region inside a region is one step under its parent: a smaller, secondary title.
+  const parentTitle = page.getByRole("heading", { name: "Controls this policy supports", level: 2 });
+  const nestedTitle = earlier.getByRole("heading", { name: "Earlier links", level: 3 });
+  const titleStyle = (heading: typeof parentTitle) => heading.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { size: parseFloat(style.fontSize), color: style.color };
+  });
+  const [parentStyle, nestedStyle] = [await titleStyle(parentTitle), await titleStyle(nestedTitle)];
+  expect(nestedStyle.size).toBeLessThan(parentStyle.size);
+  expect(nestedStyle.color).not.toBe(parentStyle.color);
   await linked.getByRole("button", { name: "More actions for Independent approval of production changes" }).click();
   await page.getByRole("menuitem", { name: "Unlink" }).click();
   await expect.poll(() => unlinks.length).toBe(1);
