@@ -80,7 +80,7 @@ async function routeHome(page: Page, access: WorkspaceAccess, nextAuditMilestone
 }
 
 function homeHeader(page: Page) {
-  return page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Home", exact: true }) });
+  return page.locator(".oc-layout-header").filter({ has: page.getByRole("heading", { level: 1, name: "Home", exact: true }) });
 }
 
 test("names the nearest open audit engagement milestone on Home", async ({ page }) => {
@@ -115,6 +115,7 @@ test("formats a point-in-time audit milestone and updates when access end is nea
   await page.goto("/");
   const main = page.getByRole("main");
   await expect(main).toContainText("SOC 2 Type 1 readiness");
+  await expect(homeHeader(page)).toContainText("Audit as of 15 Jan 2027");
   await expect(main).toContainText("15 Jan 2027");
   await expect(main).not.toContainText("2027-01-15");
 
@@ -126,6 +127,7 @@ test("formats a point-in-time audit milestone and updates when access end is nea
   };
   await page.reload();
   await expect(main).toContainText("Q1 ISO 27001 audit");
+  await expect(homeHeader(page)).toContainText("Audit access ends 10 Feb 2027");
   await expect(main).toContainText("10 Feb 2027");
   await expect(main).not.toContainText("SOC 2 Type 1 readiness");
 });

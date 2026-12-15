@@ -284,6 +284,29 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(coverage.getByText("%")).toHaveCount(1);
 });
 
+test("Home pairs only active frameworks with the next audit date", { tag: "@matrix" }, async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const packs = [
+    soc2,
+    { ...soc2, framework: "iso-27001", name: "ISO 27001" },
+    { ...soc2, framework: "gdpr", name: "GDPR", active: false },
+  ];
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs } }));
+  await page.route("**/api/overview", (route) => route.fulfill({ json: {
+    ...overviewFor(operator),
+    nextAuditMilestone: {
+      engagementId: "eng-soc2",
+      engagementTitle: "SOC 2 review",
+      kind: "period_starts",
+      date: "2027-01-01",
+    },
+  } }));
+  await page.goto("/");
+  const header = page.locator(".oc-layout-header").filter({ has: page.locator("h1") });
+  await expect(header).toContainText("2 active frameworks");
+  await expect(header.locator("time")).toHaveText("1 Jan 2027");
+});
+
 test("Home, the frameworks list and the framework page show the same readiness figure", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements", (route) => route.fulfill({
@@ -293,7 +316,7 @@ test("Home, the frameworks list and the framework page show the same readiness f
     json: { access: operator, pack: soc2, readiness: { ...emptyReadiness(), figure: soc2.readiness }, ...TODAY_READING },
   }));
   await page.goto("/");
-  await expect(page.locator("header").filter({ has: page.locator("h1") })).toContainText("1 active framework");
+  await expect(page.locator(".oc-layout-header").filter({ has: page.locator("h1") })).toContainText("1 active framework");
   const onHome = frameworkTile(page, SOC2_TILE);
   const shown = (await onHome.innerText()).trim();
   const percent = /\b(\d+%)/.exec(shown)?.[1];
@@ -634,7 +657,7 @@ test("keeps the answer that no framework is active under a refresh warning when 
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByText("No active framework")).toBeVisible();
-  const header = page.locator("header").filter({ has: page.locator("h1") });
+  const header = page.locator(".oc-layout-header").filter({ has: page.locator("h1") });
   await expect(header).toContainText("No active frameworks");
 
   fail = true;
