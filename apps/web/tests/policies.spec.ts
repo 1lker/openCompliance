@@ -903,3 +903,57 @@ test("with text at 200%, a policy record keeps its header actions, facts and sta
   await expect.poll(() => clippedStatuses(facts)).toEqual([]);
   await expect.poll(() => splitWords(facts)).toEqual([]);
 });
+
+test("the policy text editor previews Markdown and moves to a chosen section in either view", { tag: ["@webkit", "@narrow"] }, async ({ page }) => {
+  const { revisions } = await fixture(page);
+  await page.goto("/policies/49");
+  await expect(page.getByRole("heading", { name: draft.title, level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "More policy actions" }).press("Enter");
+  await page.getByRole("menuitem", { name: "New draft revision" }).press("Enter");
+  const drawer = page.getByRole("dialog", { name: "New draft revision" });
+  const text = drawer.getByRole("textbox", { name: "Policy text", exact: true });
+  const body = [
+    "# Access policy",
+    "",
+    "Owner: Security lead",
+    "Approver: Chief executive",
+    "",
+    "1. Purpose",
+    "",
+    ...Array.from({ length: 30 }, (_, index) => `Line ${index + 1} of the purpose.`),
+    "",
+    "2. Scope",
+    "",
+    "- Every employee",
+    "- Every **contractor**",
+  ].join("\n");
+  await text.fill(body);
+  const sections = drawer.getByRole("button", { name: "Sections", exact: true });
+  await sections.click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Access policy", "1. Purpose", "2. Scope"]);
+  await page.getByRole("menuitem", { name: "2. Scope", exact: true }).click();
+  await expect(text).toBeFocused();
+  await expect.poll(() => text.evaluate((field: HTMLTextAreaElement) => field.value.slice(field.selectionStart, field.selectionEnd)))
+    .toBe("2. Scope");
+  await expect.poll(() => text.evaluate((field: HTMLTextAreaElement) => field.scrollTop)).toBeGreaterThan(0);
+
+  await drawer.getByRole("radio", { name: "Preview", exact: true }).click();
+  const preview = drawer.getByRole("region", { name: "Preview", exact: true });
+  await expect(preview.getByRole("heading", { name: "Access policy" })).toBeVisible();
+  await expect(preview.getByRole("heading", { name: "2. Scope" })).toBeAttached();
+  await expect(preview.getByRole("listitem")).toHaveText(["Every employee", "Every contractor"]);
+  await expect(preview.locator("strong")).toHaveText("contractor");
+  // A single line break stays a line break, as in the text field.
+  await expect(preview.getByText(/Owner: Security lead/)).toHaveJSProperty("innerText", "Owner: Security lead\nApprover: Chief executive");
+  await sections.click();
+  await page.getByRole("menuitem", { name: "2. Scope", exact: true }).click();
+  await expect(preview.getByRole("heading", { name: "2. Scope" })).toBeFocused();
+  await expect(preview.getByRole("heading", { name: "2. Scope" })).toBeInViewport();
+
+  await drawer.getByRole("radio", { name: "Write", exact: true }).click();
+  await expect(text).toHaveValue(body);
+  await drawer.getByRole("radio", { name: /^Material/ }).check();
+  await drawer.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect.poll(() => revisions.length).toBe(1);
+  expect(revisions[0]).toMatchObject({ content: body });
+});
