@@ -49,7 +49,8 @@ function decodeAnswers(value: unknown): ProgramAnswers {
 
 function decodeProfile(value: unknown): ProgramProfile | null {
   if (value === null) return null;
-  if (!isRecord(value) || !isTimestamp(value.updatedAt) || !Array.isArray(value.completedSteps)
+  if (!isRecord(value) || !isTimestamp(value.updatedAt) || !Number.isSafeInteger(value.revision)
+    || (value.revision as number) < 1 || !Array.isArray(value.completedSteps)
     || !value.completedSteps.every((step) => (PROFILE_STEPS as readonly unknown[]).includes(step))) {
     throw new ControlScopeError("Invalid program profile");
   }
@@ -57,6 +58,7 @@ function decodeProfile(value: unknown): ProgramProfile | null {
   const updatedBy = isRecord(author) && typeof author.id === "string" ? personOf(author, author.id) : undefined;
   if (!updatedBy) throw new ControlScopeError("Invalid program profile");
   return {
+    revision: value.revision as number,
     answers: decodeAnswers(value.answers),
     completedSteps: value.completedSteps as ProfileStep[],
     updatedBy,
@@ -71,14 +73,17 @@ export async function readProgramProfile(access: WorkspaceAccess, signal: AbortS
   return decodeProfile(payload.profile);
 }
 
-/** Saves every answer and marks `step` done. */
+/**
+ * Saves the answers `step` asks and marks it done. `expectedRevision` is the revision the page last read (0 before
+ * the first save); a save over a newer one is refused with `409 revision_changed`.
+ */
 export async function saveProgramProfile(
-  access: WorkspaceAccess, step: ProfileStep, answers: ProgramAnswers, signal: AbortSignal,
+  access: WorkspaceAccess, expectedRevision: number, step: ProfileStep, answers: ProgramAnswers, signal: AbortSignal,
 ): Promise<ProgramProfile> {
   const { payload, status } = await requestControlResponse(profilePath, access, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, step, answers }),
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, expectedRevision, step, answers }),
     signal,
   });
   const profile = status === 200 ? decodeProfile(payload.profile) : null;

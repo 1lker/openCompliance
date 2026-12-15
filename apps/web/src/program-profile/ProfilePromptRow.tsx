@@ -21,16 +21,7 @@ export function ProfilePromptRow({ access }: { access: WorkspaceAccess }) {
     <DividerRows as="ul" aria-label="Company profile">
       <DividerRow aria-labelledby={HEADING_ID}>
         <RowWithAction
-          summary={(
-            <ItemLines
-              lead={<Text as="span" type="label" id={HEADING_ID}>Company profile</Text>}
-              supporting={(
-                <Text type="supporting" color="secondary">
-                  A few questions about the company, so setup suggests the frameworks and connectors that fit.
-                </Text>
-              )}
-            />
-          )}
+          summary={<ItemLines lead={<Text as="span" type="label" id={HEADING_ID}>Company profile</Text>} />}
           action={<ActionLink href={workspaceHref("program-profile")} label={started ? "Continue profile" : "Start profile"} />}
         />
       </DividerRow>

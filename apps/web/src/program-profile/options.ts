@@ -1,5 +1,6 @@
 import type { components } from "../generated/schema";
-import type { WorkspaceView } from "../workspace-session/types";
+import { providerDisplay } from "../connectors/providerDisplay";
+import type { ConnectorProvider } from "../connectors/transport";
 
 type Schemas = components["schemas"];
 type Answers = Schemas["ProgramAnswers"];
@@ -35,52 +36,29 @@ export const DATA_KIND_LABELS: Record<Schemas["DataKind"], string> = {
   health: "Health information",
 };
 
-export const IDENTITY_PROVIDER_LABELS: Record<Schemas["IdentityProvider"], string> = {
-  google_workspace: "Google Workspace",
-  entra: "Microsoft Entra ID",
-  okta: "Okta",
-  jumpcloud: "JumpCloud",
-  other: "Something else",
-};
+/** A provider's name as the Connectors page says it, or "Something else". */
+function providerLabels<K extends string>(keys: readonly K[]): Record<K, string> {
+  return Object.fromEntries(keys.map((key) => [
+    key, key === "other" ? "Something else" : providerDisplay[key as ConnectorProvider].label,
+  ])) as Record<K, string>;
+}
 
-export const CLOUD_PROVIDER_LABELS: Record<Schemas["CloudProvider"], string> = {
-  aws: "AWS",
-  azure: "Microsoft Azure",
-  google_cloud: "Google Cloud",
-  digitalocean: "DigitalOcean",
-  heroku: "Heroku",
-  render: "Render",
-  vercel: "Vercel",
-  netlify: "Netlify",
-  cloudflare: "Cloudflare",
-  supabase: "Supabase",
-  mongodb_atlas: "MongoDB Atlas",
-  other: "Something else",
-};
+export const IDENTITY_PROVIDER_LABELS = providerLabels<Schemas["IdentityProvider"]>(
+  ["google_workspace", "entra", "okta", "jumpcloud", "other"],
+);
 
-export const CODE_HOST_LABELS: Record<Schemas["CodeHost"], string> = {
-  github: "GitHub",
-  gitlab: "GitLab",
-  bitbucket: "Bitbucket",
-  azure_devops: "Azure DevOps",
-  other: "Something else",
-};
+export const CLOUD_PROVIDER_LABELS = providerLabels<Schemas["CloudProvider"]>([
+  "aws", "azure", "google_cloud", "digitalocean", "heroku", "render", "vercel", "netlify", "cloudflare", "supabase",
+  "mongodb_atlas", "other",
+]);
 
-export const HR_SYSTEM_LABELS: Record<Schemas["HrSystem"], string> = {
-  rippling: "Rippling",
-  bamboohr: "BambooHR",
-  deel: "Deel",
-  other: "Something else",
-};
+export const CODE_HOST_LABELS = providerLabels<Schemas["CodeHost"]>(["github", "gitlab", "bitbucket", "azure_devops", "other"]);
 
-export const DEVICE_MANAGEMENT_LABELS: Record<Schemas["DeviceManagement"], string> = {
-  jamf_pro: "Jamf Pro",
-  kandji: "Kandji (Iru)",
-  intune: "Microsoft Intune",
-  fleet: "Fleet",
-  jumpcloud: "JumpCloud",
-  other: "Something else",
-};
+export const HR_SYSTEM_LABELS = providerLabels<Schemas["HrSystem"]>(["rippling", "bamboohr", "deel", "other"]);
+
+export const DEVICE_MANAGEMENT_LABELS = providerLabels<Schemas["DeviceManagement"]>(
+  ["jamf_pro", "kandji", "intune", "fleet", "jumpcloud", "other"],
+);
 
 /** Every list answer with the labels of the values it may hold. */
 export const ANSWER_LISTS = {
@@ -127,62 +105,16 @@ export function suggestedFrameworks(answers: Answers): FrameworkSuggestion[] {
     suggestions.push({ framework: "uk-cyber-essentials", reason: "UK public sector buyers ask for Cyber Essentials." });
   }
   if (markets.has("eu") && LARGER.has(answers.headcount)) {
-    suggestions.push({ framework: "eu-nis2", reason: "Companies of 50 people or more in covered EU sectors fall under NIS2." });
+    suggestions.push({ framework: "eu-nis2", reason: "Companies of more than 50 people in covered EU sectors fall under NIS2." });
   }
   return suggestions;
 }
 
-/** A connector the systems answers point to: its name and the screen where it is turned on. */
-export type ConnectorSuggestion = { key: string; name: string; view: WorkspaceView };
-
-const CONNECTOR_VIEWS: Record<string, WorkspaceView> = {
-  google_workspace: "google-workspace",
-  entra: "entra",
-  okta: "okta",
-  jumpcloud: "jumpcloud",
-  aws: "aws",
-  azure: "azure",
-  google_cloud: "google-cloud",
-  digitalocean: "digitalocean",
-  heroku: "heroku",
-  render: "render",
-  vercel: "vercel",
-  netlify: "netlify",
-  cloudflare: "cloudflare",
-  supabase: "supabase",
-  mongodb_atlas: "mongodb-atlas",
-  github: "github",
-  gitlab: "gitlab",
-  bitbucket: "bitbucket",
-  azure_devops: "azure-devops",
-  rippling: "rippling",
-  bamboohr: "bamboohr",
-  deel: "deel",
-  jamf_pro: "jamf-pro",
-  kandji: "kandji",
-  intune: "intune",
-  // Fleet has no screen of its own; it is turned on from Connectors.
-  fleet: "connectors",
-};
-
 /** The connectors that match the systems named, each once, in the order the questions ask. */
-export function suggestedConnectors(answers: Answers): ConnectorSuggestion[] {
-  const seen = new Set<string>();
-  const out: ConnectorSuggestion[] = [];
-  const lists: [readonly string[], Record<string, string>][] = [
-    [answers.identityProviders, IDENTITY_PROVIDER_LABELS],
-    [answers.cloudProviders, CLOUD_PROVIDER_LABELS],
-    [answers.codeHosts, CODE_HOST_LABELS],
-    [answers.hrSystems, HR_SYSTEM_LABELS],
-    [answers.deviceManagement, DEVICE_MANAGEMENT_LABELS],
+export function suggestedConnectors(answers: Answers): ConnectorProvider[] {
+  const named = [
+    ...answers.identityProviders, ...answers.cloudProviders, ...answers.codeHosts, ...answers.hrSystems,
+    ...answers.deviceManagement,
   ];
-  for (const [values, labels] of lists) {
-    for (const value of values) {
-      const view = CONNECTOR_VIEWS[value];
-      if (!view || seen.has(value)) continue;
-      seen.add(value);
-      out.push({ key: value, name: labels[value] ?? value, view });
-    }
-  }
-  return out;
+  return [...new Set(named)].filter((key): key is ConnectorProvider & typeof key => Object.hasOwn(providerDisplay, key));
 }

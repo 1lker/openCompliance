@@ -3,9 +3,12 @@
 //!
 //! The answers only suggest: the setup page offers the frameworks the markets and data kinds call
 //! for and the connectors that match the systems named. Nothing here is evidence, no check reads it
-//! and no count on the setup checklist depends on it. Each `PUT` replaces every answer and adds the
-//! step it saves to `completedSteps`, so a reload resumes at the first step not saved yet. No row
-//! means the profile was never started.
+//! and no count on the setup checklist depends on it. Each `PUT` saves one step: it replaces only
+//! the answers that step asks (the company step its four, the systems step its five, the frameworks
+//! step none) and adds the step to `completedSteps`, so a reload resumes at the first step not
+//! saved yet. It names the `revision` it was read at and is refused with 409 `revision_changed`
+//! when someone saved in between, so a stale page never overwrites newer answers. No row means
+//! the profile was never started (revision 0).
 
 use axum::{
     Json,
@@ -20,7 +23,8 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors::{self, forbidden, invalid, not_found},
+    errors::{self, conflict, forbidden, invalid, not_found},
+    limits,
     people::{PersonRef, person_sql},
 };
 
@@ -209,6 +213,8 @@ impl ProgramAnswers {
 #[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgramProfile {
+    /// Counts saves from 1; a `PUT` names it as `expectedRevision`.
+    pub revision: i32,
     #[sqlx(json)]
     pub answers: ProgramAnswers,
     /// The setup steps already saved, in the order the setup shows them.
@@ -233,13 +239,15 @@ pub struct ProgramProfileResponse {
 pub struct UpdateProgramProfile {
     pub workspace_id: String,
     pub member_id: String,
-    /// The step this save completes.
+    /// The profile's `revision` when it was read, `0` before the first save.
+    pub expected_revision: i32,
+    /// The step this save completes. Only the answers this step asks are saved.
     pub step: ProfileStep,
     pub answers: ProgramAnswers,
 }
 
 /// Body limit for the profile: nine short answer lists, with room.
-pub const PROFILE_BODY_LIMIT: usize = 16 * 1024;
+pub const PROFILE_BODY_LIMIT: usize = limits::BODY_LIMIT_16K;
 
 const STEP_ORDER: [&str; 3] = ["company", "frameworks", "systems"];
 
@@ -249,7 +257,7 @@ pub async fn read(
     workspace_id: &str,
 ) -> Result<Option<ProgramProfile>, AppError> {
     sqlx::query_as::<_, ProgramProfile>(concat!(
-        "SELECT jsonb_build_object(
+        "SELECT p.revision, jsonb_build_object(
                 'headcount', p.headcount,
                 'workModel', p.work_model,
                 'markets', to_jsonb(p.markets),
@@ -311,6 +319,7 @@ pub async fn show(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Another workspace", body = ApiError),
+        (status = 409, description = "Someone saved the profile since it was read", body = ApiError),
         (status = 500, description = "The program profile could not be saved", body = ApiError)
     )
 )]
@@ -327,41 +336,65 @@ pub async fn update(
     if input.member_id != member.member_id {
         return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
-    if !input.answers.well_formed() {
+    if !input.answers.well_formed() || input.expected_revision < 0 {
         return Err(invalid());
     }
     let answers = serde_json::to_value(&input.answers)
         .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
 
+    // One save at a time per workspace, without blocking the `FOR KEY SHARE` locks other writers
+    // take on `workspaces`.
+    sqlx::query("SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(&member.workspace_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    let current: i32 =
+        sqlx::query_scalar("SELECT revision FROM program_profiles WHERE workspace_id = $1")
+            .bind(&member.workspace_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .unwrap_or(0);
+    if input.expected_revision != current {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
+
+    // The company step sets its four answers and the systems step its five; every other column
+    // keeps what the row holds (or its default on the first save).
     sqlx::query(
         "WITH answers AS (SELECT $2::jsonb AS a)
-         INSERT INTO program_profiles
-             (workspace_id, headcount, work_model, markets, data_kinds, identity_providers,
-              cloud_providers, code_hosts, hr_systems, device_management, completed_steps,
-              updated_by_member_id)
-         SELECT $1, a->>'headcount', a->>'workModel',
-                ARRAY(SELECT jsonb_array_elements_text(a->'markets')),
-                ARRAY(SELECT jsonb_array_elements_text(a->'dataKinds')),
-                ARRAY(SELECT jsonb_array_elements_text(a->'identityProviders')),
-                ARRAY(SELECT jsonb_array_elements_text(a->'cloudProviders')),
-                ARRAY(SELECT jsonb_array_elements_text(a->'codeHosts')),
-                ARRAY(SELECT jsonb_array_elements_text(a->'hrSystems')),
-                ARRAY(SELECT jsonb_array_elements_text(a->'deviceManagement')),
+         INSERT INTO program_profiles AS p
+             (workspace_id, revision, headcount, work_model, markets, data_kinds,
+              identity_providers, cloud_providers, code_hosts, hr_systems, device_management,
+              completed_steps, updated_by_member_id)
+         SELECT $1, 1,
+                CASE WHEN $3 = 'company' THEN a->>'headcount' END,
+                CASE WHEN $3 = 'company' THEN a->>'workModel' END,
+                CASE WHEN $3 = 'company' THEN ARRAY(SELECT jsonb_array_elements_text(a->'markets')) ELSE '{}' END,
+                CASE WHEN $3 = 'company' THEN ARRAY(SELECT jsonb_array_elements_text(a->'dataKinds')) ELSE '{}' END,
+                CASE WHEN $3 = 'systems' THEN ARRAY(SELECT jsonb_array_elements_text(a->'identityProviders')) ELSE '{}' END,
+                CASE WHEN $3 = 'systems' THEN ARRAY(SELECT jsonb_array_elements_text(a->'cloudProviders')) ELSE '{}' END,
+                CASE WHEN $3 = 'systems' THEN ARRAY(SELECT jsonb_array_elements_text(a->'codeHosts')) ELSE '{}' END,
+                CASE WHEN $3 = 'systems' THEN ARRAY(SELECT jsonb_array_elements_text(a->'hrSystems')) ELSE '{}' END,
+                CASE WHEN $3 = 'systems' THEN ARRAY(SELECT jsonb_array_elements_text(a->'deviceManagement')) ELSE '{}' END,
                 ARRAY[$3::text], $4
          FROM answers
          ON CONFLICT (workspace_id) DO UPDATE
-         SET headcount = EXCLUDED.headcount,
-             work_model = EXCLUDED.work_model,
-             markets = EXCLUDED.markets,
-             data_kinds = EXCLUDED.data_kinds,
-             identity_providers = EXCLUDED.identity_providers,
-             cloud_providers = EXCLUDED.cloud_providers,
-             code_hosts = EXCLUDED.code_hosts,
-             hr_systems = EXCLUDED.hr_systems,
-             device_management = EXCLUDED.device_management,
+         SET revision = p.revision + 1,
+             headcount = CASE WHEN $3 = 'company' THEN EXCLUDED.headcount ELSE p.headcount END,
+             work_model = CASE WHEN $3 = 'company' THEN EXCLUDED.work_model ELSE p.work_model END,
+             markets = CASE WHEN $3 = 'company' THEN EXCLUDED.markets ELSE p.markets END,
+             data_kinds = CASE WHEN $3 = 'company' THEN EXCLUDED.data_kinds ELSE p.data_kinds END,
+             identity_providers = CASE WHEN $3 = 'systems' THEN EXCLUDED.identity_providers ELSE p.identity_providers END,
+             cloud_providers = CASE WHEN $3 = 'systems' THEN EXCLUDED.cloud_providers ELSE p.cloud_providers END,
+             code_hosts = CASE WHEN $3 = 'systems' THEN EXCLUDED.code_hosts ELSE p.code_hosts END,
+             hr_systems = CASE WHEN $3 = 'systems' THEN EXCLUDED.hr_systems ELSE p.hr_systems END,
+             device_management = CASE WHEN $3 = 'systems' THEN EXCLUDED.device_management ELSE p.device_management END,
              completed_steps = CASE
-                 WHEN $3 = ANY (program_profiles.completed_steps) THEN program_profiles.completed_steps
-                 ELSE program_profiles.completed_steps || $3::text
+                 WHEN $3 = ANY (p.completed_steps) THEN p.completed_steps
+                 ELSE p.completed_steps || $3::text
              END,
              updated_by_member_id = EXCLUDED.updated_by_member_id,
              updated_at = statement_timestamp()",
@@ -420,7 +453,7 @@ mod tests {
     }
 
     #[test]
-    fn stored_names_match_the_database_lists() {
+    fn answers_serialize_to_the_names_the_migration_checks() {
         let answers = ProgramAnswers {
             headcount: Some(Headcount::Over1000),
             work_model: Some(WorkModel::Hybrid),

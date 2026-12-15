@@ -29980,6 +29980,11 @@ export interface components {
             answers: components["schemas"]["ProgramAnswers"];
             /** @description The setup steps already saved, in the order the setup shows them. */
             completedSteps: components["schemas"]["ProfileStep"][];
+            /**
+             * Format: int32
+             * @description Counts saves from 1; a `PUT` names it as `expectedRevision`.
+             */
+            revision: number;
             /** Format: date-time */
             updatedAt: string;
             updatedBy: components["schemas"]["PersonRef"];
@@ -37011,8 +37016,13 @@ export interface components {
         };
         UpdateProgramProfile: {
             answers: components["schemas"]["ProgramAnswers"];
+            /**
+             * Format: int32
+             * @description The profile's `revision` when it was read, `0` before the first save.
+             */
+            expectedRevision: number;
             memberId: string;
-            /** @description The step this save completes. */
+            /** @description The step this save completes. Only the answers this step asks are saved. */
             step: components["schemas"]["ProfileStep"];
             workspaceId: string;
         };
@@ -84167,6 +84177,15 @@ export interface operations {
             };
             /** @description Another workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Someone saved the profile since it was read */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

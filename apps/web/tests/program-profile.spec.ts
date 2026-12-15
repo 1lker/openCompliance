@@ -14,7 +14,7 @@ const pack = (framework: string, name: string): Pack => ({
 const packs = [pack("iso-iec-27001", "ISO/IEC 27001"), pack("aicpa-soc2-security", "SOC 2 Security"), pack("eu-gdpr", "GDPR"), pack("pci-dss", "PCI DSS")];
 
 async function mockProfile(page: Page, start: Profile | null = null) {
-  const state = { profile: start, saves: [] as Array<{ step: string; answers: Answers }>, activated: [] as string[] };
+  const state = { profile: start, saves: [] as Array<{ expectedRevision: number; step: string; answers: Answers }>, stale: false, activated: [] as string[] };
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
@@ -27,10 +27,14 @@ async function mockProfile(page: Page, start: Profile | null = null) {
   });
   await page.route("**/api/program/profile", (route) => {
     if (route.request().method() === "PUT") {
-      const body = route.request().postDataJSON() as { step: Profile["completedSteps"][number]; answers: Answers };
+      const body = route.request().postDataJSON() as { expectedRevision: number; step: Profile["completedSteps"][number]; answers: Answers };
       state.saves.push(body);
+      if (body.expectedRevision !== (state.profile?.revision ?? 0)) {
+        return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+      }
       const steps = new Set([...(state.profile?.completedSteps ?? []), body.step]);
       state.profile = {
+        revision: (state.profile?.revision ?? 0) + 1,
         answers: body.answers,
         completedSteps: (["company", "frameworks", "systems"] as const).filter((step) => steps.has(step)),
         updatedBy: { id: operator.memberId, displayName: "Priya Shah" },
@@ -42,7 +46,7 @@ async function mockProfile(page: Page, start: Profile | null = null) {
   return state;
 }
 
-test("the company profile saves each step, activates the suggested frameworks after a confirmation, and lists the matching connectors", async ({ page }) => {
+test("the company profile saves each step, activates the suggested frameworks after a confirmation, and lists the matching connectors", { tag: "@matrix" }, async ({ page }) => {
   const state = await mockProfile(page);
   await page.goto("/settings/company");
 
@@ -52,7 +56,7 @@ test("the company profile saves each step, activates the suggested frameworks af
   await page.getByRole("checkbox", { name: "Personal data of customers or their users" }).check();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect.poll(() => state.saves.length).toBe(1);
-  expect(state.saves[0]).toMatchObject({ step: "company", answers: { headcount: "up_to_50", markets: ["eu", "us"], dataKinds: ["personal"] } });
+  expect(state.saves[0]).toMatchObject({ expectedRevision: 0, step: "company", answers: { headcount: "up_to_50", markets: ["eu", "us"], dataKinds: ["personal"] } });
 
   // The answers suggest SOC 2, ISO/IEC 27001 and GDPR; PCI DSS is offered but not chosen.
   await expect(page.getByRole("checkbox", { name: "SOC 2 Security" })).toBeChecked();
@@ -64,7 +68,7 @@ test("the company profile saves each step, activates the suggested frameworks af
   await page.getByRole("alertdialog").getByRole("button", { name: "Activate 2 frameworks" }).click();
   await expect.poll(() => state.saves.length).toBe(2);
   expect([...state.activated].sort()).toEqual(["aicpa-soc2-security", "iso-iec-27001"]);
-  expect(state.saves[1]?.step).toBe("frameworks");
+  expect(state.saves[1]).toMatchObject({ expectedRevision: 1, step: "frameworks" });
 
   await page.getByRole("checkbox", { name: "AWS" }).check();
   await page.getByRole("checkbox", { name: "GitHub" }).check();
@@ -73,12 +77,14 @@ test("the company profile saves each step, activates the suggested frameworks af
   expect(state.saves[2]).toMatchObject({ step: "systems", answers: { cloudProviders: ["aws"], codeHosts: ["github"] } });
 
   await expect(page.getByRole("link", { name: "Set up AWS" })).toHaveAttribute("href", "/aws");
+  await expect(page.getByRole("list").getByText("Ask an administrator to set this up")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Set up GitHub" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Add starter controls" })).toBeVisible();
 });
 
 test("a reload resumes the company profile at the first step not saved", async ({ page }) => {
   await mockProfile(page, {
+    revision: 2,
     answers: {
       headcount: "up_to_10", workModel: null, markets: ["tr"], dataKinds: [], identityProviders: [], cloudProviders: [],
       codeHosts: [], hrSystems: [], deviceManagement: [],
@@ -91,4 +97,29 @@ test("a reload resumes the company profile at the first step not saved", async (
   await expect(page.getByRole("heading", { level: 2, name: "Systems" })).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Frameworks" })).toBeVisible();
+});
+
+test("a save over someone else's newer answers is refused, and the page shows the saved answers to continue from", async ({ page }) => {
+  const state = await mockProfile(page, {
+    revision: 1,
+    answers: {
+      headcount: "up_to_10", workModel: null, markets: [], dataKinds: [], identityProviders: [], cloudProviders: [],
+      codeHosts: [], hrSystems: [], deviceManagement: [],
+    },
+    completedSteps: [],
+    updatedBy: { id: operator.memberId, displayName: "Priya Shah" },
+    updatedAt: "2026-12-15T18:00:00Z",
+  });
+  await page.goto("/settings/company");
+  await expect(page.getByRole("radio", { name: "1–10" })).toBeChecked();
+  // Someone else saves the company step while this page is open.
+  state.profile = { ...state.profile!, revision: 2, answers: { ...state.profile!.answers, headcount: "up_to_200" } };
+  await page.getByRole("radio", { name: "11–50" }).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("alert")).toContainText("Someone else saved the profile while you were answering");
+  await expect(page.getByRole("radio", { name: "51–200" })).toBeChecked();
+  expect(state.saves).toHaveLength(1);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect.poll(() => state.saves.length).toBe(2);
+  expect(state.saves[1]).toMatchObject({ expectedRevision: 2, step: "company", answers: { headcount: "up_to_200" } });
 });

@@ -2,25 +2,29 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { setupGuideHref } from "../connector-coverage/display";
+import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
+import type { ConnectorProvider } from "../connectors/transport";
 import { ActivateFrameworksDialog } from "../framework-packs/ActivateFrameworksDialog";
 import { packKeys, packsQuery } from "../framework-packs/queries";
 import { activatePacks, packKey, type PackSummary } from "../framework-packs/transport";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { workspaceHref } from "../routes/paths";
-import { isAuthError } from "../shared/apiError";
+import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useIsCompact } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, Actions, ContentStack, DividerRow, DividerRows, ItemLines, Page, PageFailure, ProseMeasure, Region, RowWithAction,
+  ActionLink, Actions, ContentStack, DividerRow, DividerRows, ItemLines, Page, PageFailure, Region, RowWithAction,
 } from "../ui/layout";
+import { Mark } from "../ui/marks/Mark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
@@ -68,6 +72,7 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const query = useQuery(programProfileQuery(access));
+  const [reloads, setReloads] = useState(0);
   const packs = useQuery(packsQuery(access));
   const refused = [query.error, packs.error].find((error): error is ApiError => isAuthError(error));
   useEffect(() => {
@@ -75,9 +80,9 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   }, [refused, onAccessChange]);
 
   if (query.isPending) return <WorkspacePending view="program-profile" />;
-  if (query.isError) {
+  if (query.isError && query.data === undefined) {
     return (
-      <Page type="settings">
+      <Page type="form">
         <PageFailure kind="load" headingLevel={2} title="Could not load the company profile"
           isRetrying={query.isFetching} onRetry={() => void query.refetch()} />
       </Page>
@@ -85,9 +90,14 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   }
   return (
     <ProfileSteps
-      key={query.dataUpdatedAt === 0 ? "new" : "loaded"}
+      key={reloads}
       access={access}
-      profile={query.data}
+      profile={query.data ?? null}
+      reloaded={reloads > 0}
+      onStale={async () => {
+        await query.refetch();
+        setReloads((count) => count + 1);
+      }}
       packs={packs.data}
       packsFailed={packs.isError}
       onRetryPacks={() => void packs.refetch()}
@@ -95,9 +105,12 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   );
 }
 
-function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
+function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, onRetryPacks }: {
   access: WorkspaceAccess;
   profile: ProgramProfile | null;
+  /** The answers were read again because someone else saved the profile first. */
+  reloaded: boolean;
+  onStale: () => Promise<void>;
   packs: PackSummary[] | undefined;
   packsFailed: boolean;
   onRetryPacks: () => void;
@@ -110,11 +123,16 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
   const [answers, setAnswers] = useState<ProgramAnswers>(profile?.answers ?? EMPTY_ANSWERS);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [failure, setFailure] = useState<string>();
+  const [failure, setFailure] = useState<string | undefined>(
+    reloaded ? "Someone else saved the profile while you were answering. These are the saved answers now." : undefined,
+  );
   const requestIds = useRef(new Map<string, string>());
   const reached = Math.max(active, stepIndex(profile));
 
+  const shownStep = useRef(active);
   useEffect(() => {
+    if (shownStep.current === active) return;
+    shownStep.current = active;
     headingRef.current?.focus();
   }, [active]);
 
@@ -127,7 +145,7 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
 
   const save = useMutation({
     mutationFn: ({ step, signal }: { step: ProfileStep; signal: AbortSignal }) =>
-      saveProgramProfile(access, step, answers, signal),
+      saveProgramProfile(access, profile?.revision ?? 0, step, answers, signal),
     onSuccess: (saved) => {
       queryClient.setQueryData(programProfileKeys.read(access), saved);
     },
@@ -142,6 +160,7 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
   });
 
   const busy = save.isPending || activate.isPending;
+  const packsReady = active !== 1 || (packs !== undefined && !packsFailed);
 
   async function saveStep(step: ProfileStep) {
     setFailure(undefined);
@@ -149,7 +168,12 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
       await save.mutateAsync({ step, signal: withRequestTimeout(new AbortController().signal) });
       setActive(PROFILE_STEPS.indexOf(step) + 1);
     } catch (error) {
-      if (!isAuthError(error)) setFailure("Could not save this step. Your answers are still here; try again.");
+      if (isAuthError(error)) return;
+      if (apiErrorCode(error) === "revision_changed") {
+        await onStale();
+        return;
+      }
+      setFailure("Could not save this step. Your answers are still here; try again.");
     }
   }
 
@@ -168,7 +192,7 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !packsReady) return;
     if (active === 1 && selectedPacks.length > 0) {
       setConfirming(true);
       return;
@@ -199,7 +223,7 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
       {active > 0 && (
         <Button label="Back" variant="ghost" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
       )}
-      <Button type="submit" variant="primary" label="Continue" isLoading={busy} />
+      <Button type="submit" variant="primary" label="Continue" isLoading={busy} isDisabled={!packsReady} />
     </Actions>
   );
 
@@ -218,8 +242,7 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
         </RadioList>
         <ListAnswer label="Where are your customers or the people whose data you hold?" labels={MARKET_LABELS}
           value={answers.markets} isDisabled={busy} onChange={(markets) => change({ markets })} />
-        <ListAnswer label="Which of these do you handle?" description="Each brings frameworks of its own."
-          labels={DATA_KIND_LABELS} value={answers.dataKinds} isDisabled={busy} onChange={(dataKinds) => change({ dataKinds })} />
+        <ListAnswer label="Which of these do you handle?" labels={DATA_KIND_LABELS} value={answers.dataKinds} isDisabled={busy} onChange={(dataKinds) => change({ dataKinds })} />
       </FormLayout>
     );
   } else if (active === 1) {
@@ -232,15 +255,13 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
         {activeNames.length > 0 && (
           <Text color="secondary">Already active: {activeNames.join(", ")}.</Text>
         )}
-        <CheckboxList label="Frameworks to activate" isDisabled={busy} hasDividers value={selected}
-          description="Suggested from your answers. Activating lists a framework's requirements; it creates no controls."
-          onChange={setChosen}>
+        <CheckboxList label="Frameworks to activate" isDisabled={busy} hasDividers value={selected} onChange={setChosen}>
           {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))
             .map((pack) => {
               const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
               return (
-                <CheckboxListItem key={packKey(pack)} value={packKey(pack)} label={pack.name}
-                  description={reason ? `Suggested: ${reason}` : undefined} />
+                <CheckboxListItem key={packKey(pack)} value={packKey(pack)}
+                  label={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>} description={reason} />
               );
             })}
         </CheckboxList>
@@ -264,15 +285,7 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
   }
 
   const connectors = suggestedConnectors(profile?.answers ?? answers);
-  const nextRows: { key: string; lead: string; supporting: string; href: string; label: string; view: Parameters<typeof lacksViewCapability>[1] }[] = [
-    ...connectors.map((connector) => ({
-      key: `connector-${connector.key}`,
-      lead: connector.name,
-      supporting: "Turn on its connector so its tests collect evidence.",
-      href: workspaceHref(connector.view),
-      label: `Set up ${connector.name}`,
-      view: connector.view,
-    })),
+  const starterRows: { key: string; lead: string; supporting: string; href: string; label: string; view: Parameters<typeof lacksViewCapability>[1] }[] = [
     {
       key: "starter-controls",
       lead: "Starter controls",
@@ -298,32 +311,31 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
       view: "policies",
     },
   ];
+  const askAdministrator = <Text type="supporting" color="secondary">Ask an administrator to set this up</Text>;
 
   return (
-    <Page type="settings" headingRef={headingRef} notice={banner}
-      description="Tell us what the company is and runs. Your answers suggest the frameworks and connectors that fit; you can change them any time.">
+    <Page type="form" notice={banner} description="Your answers suggest the frameworks and connectors that fit.">
       {stepper}
       {active < NEXT_STEPS_INDEX ? (
-        <ProseMeasure>
-          <form noValidate onSubmit={submit}>
-            <ContentStack>
-              <Heading level={2}>{STEP_LABELS[active]}</Heading>
-              {body}
-              {footer}
-            </ContentStack>
-          </form>
-        </ProseMeasure>
+        <form noValidate onSubmit={submit}>
+          <ContentStack>
+            <VisuallyHidden as="h2" ref={headingRef} tabIndex={-1}>{STEP_LABELS[active]}</VisuallyHidden>
+            {body}
+            {footer}
+          </ContentStack>
+        </form>
       ) : (
         <Region title="Next steps" headingId="program-profile-next">
           <ContentStack>
             <DividerRows as="ol" aria-labelledby="program-profile-next">
-              {nextRows.map((row) => (
+              {connectors.map((provider) => (
+                <ConnectorRow key={provider} access={access} provider={provider} fallback={askAdministrator} />
+              ))}
+              {starterRows.map((row) => (
                 <DividerRow key={row.key}>
                   <RowWithAction
                     summary={<ItemLines lead={<Text as="span" type="label">{row.lead}</Text>} supporting={<Text type="supporting" color="secondary">{row.supporting}</Text>} />}
-                    action={lacksViewCapability(access, row.view)
-                      ? <Text type="supporting" color="secondary">An operator with access to it does this.</Text>
-                      : <ActionLink href={row.href} label={row.label} />}
+                    action={lacksViewCapability(access, row.view) ? askAdministrator : <ActionLink href={row.href} label={row.label} />}
                   />
                 </DividerRow>
               ))}
@@ -347,5 +359,28 @@ function ProfileSteps({ access, profile, packs, packsFailed, onRetryPacks }: {
         />
       )}
     </Page>
+  );
+}
+
+/**
+ * A connector the systems step named: its mark and name, and where to set it up. A connector with no screen of its
+ * own links to its section of the setup guide.
+ */
+function ConnectorRow({ access, provider, fallback }: { access: WorkspaceAccess; provider: ConnectorProvider; fallback: ReactNode }) {
+  const display = providerDisplay[provider];
+  const href = display.setup.href;
+  let action = fallback;
+  if (href && canOpenProviderSetup(access, provider)) {
+    action = <ActionLink href={href} label={`Set up ${display.label}`} />;
+  } else if (!href && access.role === "operator") {
+    action = <ActionLink href={setupGuideHref(provider)} label={`${display.label} setup guide`} />;
+  }
+  return (
+    <DividerRow>
+      <RowWithAction
+        summary={<Mark kind="connector" id={provider}><Text as="span" type="label">{display.label}</Text></Mark>}
+        action={action}
+      />
+    </DividerRow>
   );
 }

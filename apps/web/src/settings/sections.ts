@@ -102,7 +102,7 @@ const SECTION_BY_VIEW: ReadonlyMap<string, SettingsSection> = new Map(
   SETTINGS_SECTIONS.map((section) => [section.view, section]),
 );
 
-/** True when `view` is one of the 10 sections hosted inside Settings. */
+/** True when `view` is one of the sections hosted inside Settings. */
 export function isSettingsView(view: string | undefined): view is SettingsSectionView {
   return view !== undefined && SECTION_BY_VIEW.has(view);
 }

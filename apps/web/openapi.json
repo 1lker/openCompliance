@@ -57370,6 +57370,16 @@
               }
             }
           },
+          "409": {
+            "description": "Someone saved the profile since it was read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The program profile could not be saved",
             "content": {
@@ -141463,6 +141473,7 @@
       "ProgramProfile": {
         "type": "object",
         "required": [
+          "revision",
           "answers",
           "completedSteps",
           "updatedBy",
@@ -141478,6 +141489,11 @@
               "$ref": "#/components/schemas/ProfileStep"
             },
             "description": "The setup steps already saved, in the order the setup shows them."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts saves from 1; a `PUT` names it as `expectedRevision`."
           },
           "updatedAt": {
             "type": "string",
@@ -165888,6 +165904,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "expectedRevision",
           "step",
           "answers"
         ],
@@ -165895,12 +165912,17 @@
           "answers": {
             "$ref": "#/components/schemas/ProgramAnswers"
           },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The profile's `revision` when it was read, `0` before the first save."
+          },
           "memberId": {
             "type": "string"
           },
           "step": {
             "$ref": "#/components/schemas/ProfileStep",
-            "description": "The step this save completes."
+            "description": "The step this save completes. Only the answers this step asks are saved."
           },
           "workspaceId": {
             "type": "string"

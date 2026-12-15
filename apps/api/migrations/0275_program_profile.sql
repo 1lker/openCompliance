@@ -3,9 +3,10 @@
 -- connectors to turn on; nothing here is evidence and no check reads it. One row per workspace;
 -- no row means the profile was never started. Every answer list holds only the values the API
 -- offers, and `completed_steps` lists the setup steps already saved, so a reload resumes at the
--- first step not in it.
+-- first step not in it. `revision` counts saves; a save names the revision it read.
 CREATE TABLE program_profiles (
     workspace_id text PRIMARY KEY REFERENCES workspaces (id),
+    revision integer NOT NULL CHECK (revision >= 1),
     headcount text CHECK (headcount IN ('up_to_10', 'up_to_50', 'up_to_200', 'up_to_1000', 'over_1000')),
     work_model text CHECK (work_model IN ('remote', 'hybrid', 'office')),
     markets text[] NOT NULL DEFAULT '{}'
