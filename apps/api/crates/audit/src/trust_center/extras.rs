@@ -187,15 +187,18 @@ pub(crate) async fn store_links(
     Ok(())
 }
 
-/// Every active framework, with what the public page says about it.
+/// Every active framework, with what the public page says about it. A proof shows only while
+/// its document is published, as on the public page, so a withdrawn one reads as no proof.
 pub(crate) async fn load_frameworks(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<Vec<TrustCenterFramework>, AppError> {
     let statement = format!(
-        "SELECT p.id::text AS pack_id, p.name, f.status,
-                f.certificate_publication_id AS certificate_id
+        "SELECT p.id::text AS pack_id, p.name, f.status, t.id AS certificate_id
          FROM {ACTIVE_FRAMEWORKS}
+         LEFT JOIN trust_center_documents t
+           ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
+          AND t.withdrawn_at IS NULL
          WHERE p.workspace_id = $1
          ORDER BY lower(p.name) ASC, p.id ASC"
     );

@@ -10,9 +10,9 @@ use super::*;
 
 /// Records every email instead of sending it; fails every send when `fail` is set.
 #[derive(Default)]
-struct RecordingMailer {
-    sent: Mutex<Vec<(String, String, String)>>,
-    fail: bool,
+pub(super) struct RecordingMailer {
+    pub(super) sent: Mutex<Vec<(String, String, String)>>,
+    pub(super) fail: bool,
 }
 
 impl OutboundMail for RecordingMailer {
@@ -256,6 +256,27 @@ async fn framework_status_and_certificate_show_only_while_the_certificate_is_pub
         .clone();
     assert_eq!(iso_row["status"], "in_progress");
     assert_eq!(iso_row["certificate"], Value::Null);
+
+    // The operator's overview drops it too, so saving what it shows goes through.
+    let (status, overview) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    let shown: Vec<Value> = overview["frameworks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| json!({ "packId": f["packId"], "status": f["status"], "certificateId": f["certificateId"] }))
+        .collect();
+    let iso_shown = shown.iter().find(|f| f["packId"] == iso).unwrap();
+    assert_eq!(iso_shown["certificateId"], Value::Null);
+    let (status, body) = settings(&fx, &fx.app, json!({ "frameworks": shown })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
 
     // A withdrawn certificate, an unknown pack, a pack named twice and another workspace's pack
     // are refused.

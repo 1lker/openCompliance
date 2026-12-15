@@ -3,9 +3,10 @@
 
 use std::path::Path;
 
-use axum::Router;
+use axum::{Extension, Router};
 #[cfg(test)]
 use axum::http::Method;
+use open_compliance_core::outbound_mail::Mailer;
 
 use crate::AppState;
 #[cfg(test)]
@@ -33,6 +34,15 @@ pub fn trust_center_site(state: AppState, web_dist: &Path) -> Option<Router> {
             &site,
         ),
     )
+}
+
+/// `router` with the server's outgoing mail, when it can send any: the app and the Trust Center
+/// site both take access requests, and a request from an approved domain is answered by email.
+pub fn with_mailer(router: Router, mailer: Option<&Mailer>) -> Router {
+    match mailer {
+        Some(mailer) => router.layer(Extension(Mailer::clone(mailer))),
+        None => router,
+    }
 }
 
 /// Runs `future` as the handler of a declared route, for a test that calls a handler's

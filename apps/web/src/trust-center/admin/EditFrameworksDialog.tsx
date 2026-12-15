@@ -25,13 +25,13 @@ export default function EditFrameworksDialog({
   onClose: () => void;
   onSubmit: (frameworks: FrameworkSetting[]) => void;
 }) {
+  const published = documents.filter((doc) => doc.status === "published");
   const [rows, setRows] = useState(() => frameworks.map((framework) => ({
     packId: framework.packId,
     name: framework.name,
     status: framework.status ?? NONE,
-    certificateId: framework.certificateId ?? NONE,
+    certificateId: published.some((doc) => doc.id === framework.certificateId) ? framework.certificateId ?? NONE : NONE,
   })));
-  const published = documents.filter((doc) => doc.status === "published");
   const statusOptions = [
     { value: NONE, label: "Not stated" },
     ...(Object.keys(TRUST_FRAMEWORK_FORMS) as FrameworkStatus[]).map((value) => ({
