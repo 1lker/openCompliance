@@ -2855,3 +2855,80 @@ async fn a_document_dated_ahead_is_refused_like_a_submission_and_closes_no_reque
 }
 
 mod request_cover;
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn evidence_forms_are_atomic_scoped_and_only_applicable_answers_cover_controls() {
+    let f = fixture().await;
+    let other = fixture().await;
+    let a = f.control("first", "event_driven", None, None, None).await;
+    let b = f
+        .control("second", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    let foreign = other
+        .control("foreign", "event_driven", None, None, None)
+        .await;
+    let root = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let app = crate::app(
+        AppState {
+            pool: f.pool.clone(),
+            evidence_store: Some(
+                crate::evidence_store::EvidenceStore::open(root.path().to_path_buf()).unwrap(),
+            ),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let submit = |body| call(&app, "/api/evidence-forms", Some(&f.operator), Some(body));
+    let mut input = json!({
+        "workspaceId":f.workspace, "memberId":"operator", "requestId":"minutes",
+        "evidence":{"evidenceOn":f.today,
+            "controls":[{"id":a.to_string(),"revision":1},{"id":foreign.to_string(),"revision":1}],
+            "answers":{"kind":"not_applicable","form":"board_minutes","reason":"No meeting"}}
+    });
+    let refused = submit(input.clone()).await;
+    assert_eq!(refused.0, StatusCode::NOT_FOUND);
+    input["evidence"]["controls"][1]["id"] = json!(i64::MAX.to_string());
+    assert_eq!(refused, submit(input.clone()).await);
+    input["evidence"]["controls"][1] = json!({"id":b.to_string(),"revision":2});
+    assert_eq!(submit(input.clone()).await.0, StatusCode::CONFLICT);
+    let documents: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1")
+            .bind(&f.workspace)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(documents, 0);
+
+    input["evidence"]["controls"][1]["revision"] = json!(1);
+    let (status, receipt) = submit(input.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{receipt}");
+    input["evidence"]["controls"]
+        .as_array_mut()
+        .unwrap()
+        .reverse();
+    assert_eq!(submit(input.clone()).await, (StatusCode::OK, receipt));
+    let pins: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1")
+            .bind(&f.workspace)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(pins, 2);
+    for id in [a, b] {
+        let row = f.row(id).await;
+        assert_eq!(row["evidenceStatus"], "none", "{row}");
+        assert_eq!(row["freshness"]["state"], "never_provided", "{row}");
+    }
+    input["evidence"]["answers"] = json!({"kind":"board_minutes","attendees":"Board",
+        "agenda":"Budget","decisions":"Approved","actions":"Publish"});
+    assert_eq!(submit(input.clone()).await.0, StatusCode::CONFLICT);
+    input["requestId"] = json!("completed");
+    assert_eq!(submit(input).await.0, StatusCode::CREATED);
+    for id in [a, b] {
+        assert_eq!(f.row(id).await["freshness"]["state"], "current");
+    }
+}

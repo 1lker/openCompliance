@@ -33,8 +33,23 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn writers() -> [Writer; 175] {
     [
+        Writer {
+            name: "save an evidence form",
+            method: Method::POST,
+            path: "/api/evidence-forms",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "form",
+                    "evidence": {
+                        "evidenceOn": "2026-01-01", "controls": [{"id":"1","revision":1}],
+                        "answers": {"kind":"not_applicable","form":"board_minutes","reason":"No meeting"}
+                    }
+                })
+            },
+            event: None,
+        },
         Writer {
             name: "record a remediation fix",
             method: Method::POST,
