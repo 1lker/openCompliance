@@ -14,9 +14,9 @@ const ROWS_MAX: u32 = 20_000;
 const COLUMNS_MAX: u32 = 100;
 
 /// Cells by row number, then by 0-based column index.
-pub(super) type Cells = BTreeMap<u32, BTreeMap<u32, String>>;
+pub(crate) type Cells = BTreeMap<u32, BTreeMap<u32, String>>;
 
-pub(super) struct Workbook {
+pub(crate) struct Workbook {
     archive: Archive,
     /// Sheet names with their part paths, in workbook order.
     sheets: Vec<(String, String)>,
@@ -24,7 +24,7 @@ pub(super) struct Workbook {
 }
 
 impl Workbook {
-    pub(super) fn open(bytes: Vec<u8>) -> Option<Self> {
+    pub(crate) fn open(bytes: Vec<u8>) -> Option<Self> {
         let mut archive = Archive::open(bytes)?;
         let workbook = archive.text("xl/workbook.xml")?;
         let relations = archive.text("xl/_rels/workbook.xml.rels")?;
@@ -51,13 +51,13 @@ impl Workbook {
         })
     }
 
-    pub(super) fn sheet_names(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn sheet_names(&self) -> impl Iterator<Item = &str> {
         self.sheets.iter().map(|(name, _)| name.as_str())
     }
 
     /// The cells of the sheet named `name` (case-insensitive), or `None` when it is missing or
     /// unreadable.
-    pub(super) fn cells(&mut self, name: &str) -> Option<Cells> {
+    pub(crate) fn cells(&mut self, name: &str) -> Option<Cells> {
         let path = self
             .sheets
             .iter()

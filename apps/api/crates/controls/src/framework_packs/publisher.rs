@@ -8,7 +8,7 @@ mod bsi_c5;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 mod vda_isa;
-mod xlsx;
+pub(crate) mod xlsx;
 mod yaml;
 
 use serde::Deserialize;
