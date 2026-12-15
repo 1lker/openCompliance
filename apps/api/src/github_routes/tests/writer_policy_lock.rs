@@ -33,8 +33,17 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn writers() -> [Writer; 175] {
     [
+        Writer {
+            name: "change a directory manager",
+            method: Method::PUT,
+            path: "/api/program/people/1/manager",
+            body: |workspace, member| {
+                json!({"workspaceId": workspace, "memberId": member, "managerId": null})
+            },
+            event: None,
+        },
         Writer {
             name: "record a remediation fix",
             method: Method::POST,
