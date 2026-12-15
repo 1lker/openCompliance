@@ -32,7 +32,7 @@ export function CatalogueCard({ mark, name, description, meta, action }: Catalog
     <Card padding={4} height="100%">
       <VStack gap={3}>
         <HStack gap={3} vAlign="center">
-          {mark}
+          <StackItem size="static">{mark}</StackItem>
           <StackItem size="fill">
             <VStack gap={0}>
               <Text weight="medium" maxLines={1}>{name}</Text>
@@ -41,7 +41,7 @@ export function CatalogueCard({ mark, name, description, meta, action }: Catalog
               )}
             </VStack>
           </StackItem>
-          {action}
+          {action && <StackItem size="static">{action}</StackItem>}
         </HStack>
         <Text color="secondary" maxLines={2}>{description}</Text>
       </VStack>
