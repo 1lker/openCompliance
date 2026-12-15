@@ -63,7 +63,6 @@ export function NewAssessmentDrawer({ access, isOpen, onClose, onCreated, onAcce
     >
       <TextInput
         label="Title"
-        description="Such as the year or the part of the organization it covers."
         value={title}
         onChange={(value) => { reset(); setTitle(value); }}
         isDisabled={write.busy}

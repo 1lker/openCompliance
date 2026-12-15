@@ -9,27 +9,18 @@ import { DateText } from "../ui/DateText";
 import {
   ContentStack,
   EmptyState,
-  InlineFacts,
   Page,
   PageFailure,
   RegisterTable,
   RowSummary,
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { StatusMark } from "../ui/status/StatusMark";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { countText, versionText } from "./labels";
+import { countText, VersionStateText, versionText } from "./labels";
 import { NewAssessmentDrawer } from "./NewAssessmentDrawer";
 import { useAssessmentList, useCatalogue } from "./queries";
 import { buildRecordSearch, recordHref } from "./route";
-import type { AssessmentSummary, VersionSummary } from "./transport";
-
-/** The state of an assessment's newest version and the day it reached it: `Open · 3 Dec 2026`, `Completed · 12 Dec 2026`. */
-export function VersionStateWithDate({ version }: { version: VersionSummary }) {
-  return version.state === "completed" && version.completedAt
-    ? <StatusMark form="done" label="Completed" detail={<DateText value={version.completedAt} />} />
-    : <StatusMark form="progress" label="Open" detail={<DateText value={version.openedAt} />} />;
-}
+import type { AssessmentSummary } from "./transport";
 
 function Count({ done, total }: { done: number; total: number | undefined }) {
   return (
@@ -54,24 +45,24 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   const [creating, setCreating] = useState(false);
   const assessments = list.data ?? [];
 
+  function summary(assessment: AssessmentSummary) {
+    const version = assessment.currentVersion;
+    return (
+      <RowSummary
+        title={<Link href={recordHref(assessment.id)}>{assessment.title}</Link>}
+        status={<VersionStateText state={version.state} />}
+        meta={versionText(version.version)}
+        date={<DateText value={version.completedAt ?? version.openedAt} />}
+      />
+    );
+  }
+
   const columns: TableColumn<AssessmentSummary>[] = [
     {
       key: "title",
       header: "Assessment",
-      width: proportional(2.4, { minWidth: 0 }),
-      renderCell: (assessment) => <Link href={recordHref(assessment.id)}>{assessment.title}</Link>,
-    },
-    {
-      key: "version",
-      header: "Version",
-      width: proportional(0.8, { minWidth: 0 }),
-      renderCell: (assessment) => <Text hasTabularNumbers>{versionText(assessment.currentVersion.version)}</Text>,
-    },
-    {
-      key: "state",
-      header: "State",
-      width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (assessment) => <VersionStateWithDate version={assessment.currentVersion} />,
+      width: proportional(2.6, { minWidth: 0 }),
+      renderCell: summary,
     },
     {
       key: "safeguards",
@@ -90,20 +81,7 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   const narrowColumns: TableColumn<AssessmentSummary>[] = [{
     key: "title",
     header: "Assessment",
-    renderCell: (assessment) => (
-      <RowSummary
-        title={<Link href={recordHref(assessment.id)}>{assessment.title}</Link>}
-        status={<VersionStateWithDate version={assessment.currentVersion} />}
-        meta={(
-          <InlineFacts
-            items={[
-              versionText(assessment.currentVersion.version),
-              `${countText(assessment.currentVersion.safeguardsAnswered, assessment.currentVersion.safeguardsTotal)} safeguards answered`,
-            ]}
-          />
-        )}
-      />
-    ),
+    renderCell: summary,
   }];
 
   const notice = list.isError ? (

@@ -150,7 +150,6 @@ const viewDescriptions: Partial<Record<View, string>> = {
   incidents: "Security incidents and personal data breaches, with timelines and deadlines.",
   "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
   "iso27001-isms": "ISO/IEC 27001:2022 Statement of Applicability, risk treatment, clauses 4–10 and gaps.",
-  "hipaa-risk-assessment": "Versioned assessments of the Security Rule safeguards and the threats to electronic protected health information.",
   engagements: "Engagements with independent auditors and the evidence shared with them.",
   "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
   "access-reviews": "Dated reviews of who can sign in to a system, with each keep or revoke decision and the removal that followed.",

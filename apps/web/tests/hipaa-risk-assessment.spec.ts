@@ -136,8 +136,9 @@ test("an operator rates a threat into the risk register, completes the version a
   });
 
   await page.goto("/frameworks/hipaa/risk-assessment/7?tab=threats");
-  await page.getByRole("link", { name: "Lost or stolen laptop" }).click();
+  const threatRow = page.getByRole("link", { name: "Lost or stolen laptop", exact: true });
   const drawer = page.getByRole("dialog", { name: "Lost or stolen laptop" });
+  await threatRow.click();
   await drawer.getByRole("radio", { name: "Applies", exact: true }).check();
   await drawer.getByRole("button", { name: "Add to risk register" }).click();
   await expect(drawer).toBeHidden();
@@ -153,7 +154,10 @@ test("an operator rates a threat into the risk register, completes the version a
     treatment: { strategy: "mitigate", rationale: catalogue.threats[0]!.riskTemplate.treatment },
   });
   expect(linkWrites).toEqual([{ riskId: "77" }]);
-  await expect(page.getByRole("link", { name: "Linked risk for Lost or stolen laptop" })).toHaveAttribute("href", /77/);
+  await threatRow.click();
+  await expect(drawer.getByRole("link", { name: "Open the linked risk" })).toHaveAttribute("href", /77/);
+  await drawer.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(drawer).toBeHidden();
 
   await page.getByRole("button", { name: "Complete version" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Complete version" }).click();
@@ -161,16 +165,17 @@ test("an operator rates a threat into the risk register, completes the version a
   await expect(startNext).toBeVisible();
 
   // A completed version reads only.
-  await page.getByRole("link", { name: "Lost or stolen laptop" }).click();
-  const peek = page.getByRole("dialog", { name: "Lost or stolen laptop" });
-  await expect(peek).toBeVisible();
+  await threatRow.click();
+  await expect(drawer).toBeVisible();
   await expect(page.getByRole("button", { name: "Save rating" })).toHaveCount(0);
-  await peek.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(peek).toBeHidden();
+  await drawer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(drawer).toBeHidden();
 
   await startNext.click();
   await expect(page.getByRole("button", { name: "Complete version" })).toBeVisible();
   expect(startWrites).toEqual([{ requestId: expect.stringMatching(/^[a-z0-9_-]{1,64}$/) }]);
-  // The new version keeps the rating and its risk.
-  await expect(page.getByRole("link", { name: "Linked risk for Lost or stolen laptop" })).toBeVisible();
+  // The new version keeps the rating and its risk, and can be rated again.
+  await threatRow.click();
+  await expect(drawer.getByRole("link", { name: "Open the linked risk" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Save rating" })).toBeVisible();
 });

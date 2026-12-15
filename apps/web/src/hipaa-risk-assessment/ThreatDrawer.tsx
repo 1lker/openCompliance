@@ -47,9 +47,6 @@ function ThreatPeek({ threat, rating, onClose }: { threat: Threat; rating: Threa
   return (
     <InfoDrawer title={threat.title} subtitle={sourceLabels[threat.source]} size="default" isOpen onClose={onClose}>
       <PeekBlock>
-        <Text color="secondary">{threat.description}</Text>
-      </PeekBlock>
-      <PeekBlock>
         <Facts
           placement="stack"
           items={[
@@ -60,6 +57,9 @@ function ThreatPeek({ threat, rating, onClose }: { threat: Threat; rating: Threa
             { label: "Risk register", value: linkedRiskAction(rating) },
           ]}
         />
+      </PeekBlock>
+      <PeekBlock>
+        <Text color="secondary">{threat.description}</Text>
       </PeekBlock>
     </InfoDrawer>
   );

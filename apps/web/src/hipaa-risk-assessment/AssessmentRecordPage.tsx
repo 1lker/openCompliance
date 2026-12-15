@@ -264,7 +264,7 @@ function LoadedAssessment({
       <OverlayPresence value={confirming}>
         <ConfirmDialog
           title={`Complete ${versionText(shown.version).toLowerCase()}?`}
-          description="Its answers and ratings can no longer change. Start a new version to assess again."
+          description="Its answers and ratings can no longer change."
           actionLabel="Complete version"
           isBusy={complete.busy}
           error={complete.error || undefined}

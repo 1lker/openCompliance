@@ -44,18 +44,18 @@ function SafeguardPeek({ safeguard, answer, onClose }: {
   return (
     <InfoDrawer title={safeguardName(safeguard)} subtitle={subtitle(safeguard)} size="default" isOpen onClose={onClose}>
       <PeekBlock>
-        <Text color="secondary">{safeguard.summary}</Text>
-      </PeekBlock>
-      <PeekBlock>
         <Facts
           placement="stack"
           items={[
-            ...(safeguard.specification ? [{ label: "Standard", value: safeguard.standard }] : []),
             { label: "Answer", value: <SafeguardStatusText status={answer?.status ?? null} /> },
             { label: "Note", value: answer?.note ? <WrittenText>{answer.note}</WrittenText> : null },
             { label: "Answered", value: answer ? <LastAnswer answer={answer} /> : null },
+            ...(safeguard.specification ? [{ label: "Standard", value: safeguard.standard }] : []),
           ]}
         />
+      </PeekBlock>
+      <PeekBlock>
+        <Text color="secondary">{safeguard.summary}</Text>
       </PeekBlock>
     </InfoDrawer>
   );
@@ -126,7 +126,6 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
       </RadioList>
       <TextArea
         label="Note"
-        description="What is in place, or what is missing."
         isOptional
         rows={3}
         value={note}

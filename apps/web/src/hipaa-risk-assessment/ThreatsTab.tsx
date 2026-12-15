@@ -1,7 +1,6 @@
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { riskRecordHref } from "../risk-register/route";
 import { ContentStack, InlineFacts, Region, RegisterTable, RowSummary } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { countText, scoreText, sourceLabels } from "./labels";
@@ -13,22 +12,22 @@ export function applicabilityText(rating: ThreatRating | undefined): string {
   return rating === undefined ? "Not rated" : rating.applicable ? "Applies" : "Does not apply";
 }
 
-function Applicability({ rating }: { rating: ThreatRating | undefined }) {
-  return <Text color={rating?.applicable ? undefined : "secondary"}>{applicabilityText(rating)}</Text>;
+/** `4 × 4 = 16` for a threat that applies, else whether it was rated at all. */
+export function ratingSummary(rating: ThreatRating | undefined): string {
+  return rating?.applicable ? scoreText(rating) : applicabilityText(rating);
 }
 
-function Score({ rating }: { rating: ThreatRating | undefined }) {
-  return rating?.applicable
-    ? <Text hasTabularNumbers>{scoreText(rating)}</Text>
-    : <Text color="secondary">—</Text>;
+function Rating({ rating }: { rating: ThreatRating | undefined }) {
+  return (
+    <Text hasTabularNumbers color={rating?.applicable ? undefined : "secondary"}>
+      {ratingSummary(rating)}
+    </Text>
+  );
 }
 
-/** The risk register record a rated threat was added to, or where one is still missing. */
-export function LinkedRisk({ threat, rating }: { threat: Threat; rating: ThreatRating | undefined }) {
-  if (rating?.riskId) {
-    return <Link href={riskRecordHref(rating.riskId)} label={`Linked risk for ${threat.title}`}>Linked</Link>;
-  }
-  return <Text color="secondary">{rating?.applicable ? "Not linked" : "—"}</Text>;
+/** Whether a threat that applies has its risk in the register; the link to the risk is in the threat's drawer. */
+function riskText(rating: ThreatRating | undefined): string {
+  return rating?.riskId ? "Linked" : rating?.applicable ? "Not linked" : "—";
 }
 
 /**
@@ -68,22 +67,16 @@ export function ThreatsTab({ threats, ratings, openKey, hrefFor, onOpen }: {
       renderCell: ({ threat }) => title(threat),
     },
     {
-      key: "applies",
-      header: "Applies",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: ({ rating }) => <Applicability rating={rating} />,
-    },
-    {
-      key: "score",
-      header: "Likelihood × impact",
+      key: "rating",
+      header: "Rating",
       width: proportional(1.2, { minWidth: 0 }),
-      renderCell: ({ rating }) => <Score rating={rating} />,
+      renderCell: ({ rating }) => <Rating rating={rating} />,
     },
     {
       key: "risk",
       header: "Risk register",
       width: proportional(1, { minWidth: 0 }),
-      renderCell: ({ threat, rating }) => <LinkedRisk threat={threat} rating={rating} />,
+      renderCell: ({ rating }) => <Text color={rating?.riskId ? undefined : "secondary"}>{riskText(rating)}</Text>,
     },
   ];
 
@@ -93,11 +86,7 @@ export function ThreatsTab({ threats, ratings, openKey, hrefFor, onOpen }: {
     renderCell: ({ threat, rating }) => (
       <RowSummary
         title={title(threat)}
-        meta={<InlineFacts items={[
-          applicabilityText(rating),
-          rating?.applicable && scoreText(rating),
-          rating?.riskId && "Linked to a risk",
-        ]} />}
+        meta={<InlineFacts items={[ratingSummary(rating), rating?.riskId && "Linked to a risk"]} />}
       />
     ),
   }];

@@ -1,20 +1,29 @@
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { countText, versionText, VersionStateText } from "./labels";
 import type { PersonRef, VersionSummary } from "./transport";
 
-function Recorded({ person, at }: { person: PersonRef | null; at: string | null }) {
-  if (!person || !at) return <Text color="secondary">—</Text>;
+function Recorded({ person, at }: { person: PersonRef; at: string }) {
   return <Person person={person} secondary={<DateText value={at} />} inline />;
 }
 
+function progress(version: VersionSummary, threatsTotal: number) {
+  return (
+    <InlineFacts
+      items={[
+        `${countText(version.safeguardsAnswered, version.safeguardsTotal)} safeguards answered`,
+        `${countText(version.threatsRated, threatsTotal)} threats rated`,
+      ]}
+    />
+  );
+}
+
 /**
- * Every version of the assessment, newest first: its state, who opened and completed it, and how far it got. Each
- * version opens as the assessment at that version; a completed one reads only.
+ * Every version of the assessment, newest first: how far it got, who opened it and who completed it. Each version
+ * opens as the assessment at that version; a completed one reads only.
  */
 export function VersionsTab({ versions, shownVersion, threatsTotal, hrefFor }: {
   versions: readonly VersionSummary[];
@@ -30,42 +39,30 @@ export function VersionsTab({ versions, shownVersion, threatsTotal, hrefFor }: {
     );
   }
 
+  function completed(version: VersionSummary) {
+    return version.completedBy && version.completedAt
+      ? <Recorded person={version.completedBy} at={version.completedAt} />
+      : <VersionStateText state={version.state} />;
+  }
+
   const columns: TableColumn<VersionSummary>[] = [
     {
       key: "version",
       header: "Version",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: title,
-    },
-    {
-      key: "state",
-      header: "State",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (version) => <VersionStateText state={version.state} />,
+      width: proportional(2, { minWidth: 0 }),
+      renderCell: (version) => <RowSummary title={title(version)} meta={progress(version, threatsTotal)} />,
     },
     {
       key: "opened",
       header: "Opened",
-      width: proportional(1.6, { minWidth: 0 }),
+      width: proportional(1.4, { minWidth: 0 }),
       renderCell: (version) => <Recorded person={version.openedBy} at={version.openedAt} />,
     },
     {
       key: "completed",
       header: "Completed",
-      width: proportional(1.6, { minWidth: 0 }),
-      renderCell: (version) => <Recorded person={version.completedBy} at={version.completedAt} />,
-    },
-    {
-      key: "safeguards",
-      header: "Safeguards answered",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (version) => <Text hasTabularNumbers>{countText(version.safeguardsAnswered, version.safeguardsTotal)}</Text>,
-    },
-    {
-      key: "threats",
-      header: "Threats rated",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (version) => <Text hasTabularNumbers>{countText(version.threatsRated, threatsTotal)}</Text>,
+      width: proportional(1.4, { minWidth: 0 }),
+      renderCell: completed,
     },
   ];
 
@@ -76,14 +73,7 @@ export function VersionsTab({ versions, shownVersion, threatsTotal, hrefFor }: {
       <RowSummary
         title={title(version)}
         status={<VersionStateText state={version.state} />}
-        meta={(
-          <InlineFacts
-            items={[
-              `${countText(version.safeguardsAnswered, version.safeguardsTotal)} safeguards answered`,
-              `${countText(version.threatsRated, threatsTotal)} threats rated`,
-            ]}
-          />
-        )}
+        meta={progress(version, threatsTotal)}
         date={<DateText value={version.completedAt ?? version.openedAt} />}
       />
     ),
@@ -91,7 +81,7 @@ export function VersionsTab({ versions, shownVersion, threatsTotal, hrefFor }: {
 
   return (
     <RegisterTable
-      kind="log"
+      kind="records"
       aria-label="Versions"
       data={versions}
       idKey="version"
