@@ -70,11 +70,22 @@ function isNavigableItem(item: ReactNode): boolean {
   return Boolean(href || onClick || menu);
 }
 
-/** Drops the last crumbs while they repeat the page's `<h1>`, so the trail never ends with the title under it. */
-function trimTitleRepeats<T>(trail: T[], title: string | undefined, labelOf: (item: T) => string): T[] {
+/**
+ * Drops the last crumbs while they repeat the page's `<h1>` and link nowhere, so the trail never ends with the title
+ * under it. A crumb that links is a way back up (a list the page belongs to, a requirement list named like its
+ * framework), so it stays even when its text is the title's.
+ */
+function trimTitleRepeats<T>(
+  trail: T[],
+  title: string | undefined,
+  labelOf: (item: T) => string,
+  links: (item: T) => boolean,
+): T[] {
   const heading = title ? normalizeLabel(title) : "";
   const trimmed = [...trail];
-  while (heading && trimmed.length > 0 && normalizeLabel(labelOf(trimmed[trimmed.length - 1]!)) === heading) {
+  while (heading && trimmed.length > 0) {
+    const last = trimmed[trimmed.length - 1]!;
+    if (links(last) || normalizeLabel(labelOf(last)) !== heading) break;
     trimmed.pop();
   }
   return trimmed;
@@ -97,8 +108,9 @@ function flattenBreadcrumbChildren(children: ReactNode): ReactNode[] {
  * Area-down wayfinding breadcrumbs, ancestors only (breadcrumb spec, DESIGN.md "Where am I"):
  * - The current page is the `<h1>` under the trail, so it is never a crumb: the trail drops its current item (marked
  *   `isCurrent`, the `breadcrumbSuffix`, or a last crumb that links nowhere) and then any last crumbs that repeat
- *   `title`. What is left is the way back up, every item rendered with `isCurrent={false}` so no ancestor is announced
- *   as the current page.
+ *   `title` and link nowhere. A crumb that links always stays, so the trail keeps every way back the screen gives.
+ *   What is left is the way back up, every item rendered with `isCurrent={false}` so no ancestor is announced as the
+ *   current page.
  * - When a screen supplies its own `<Breadcrumbs>`, preserves its exact landmark `label` and deduplicates overlapping
  *   prefix segments from `areaBreadcrumbs`.
  * - When a screen supplies no breadcrumbs, renders `areaBreadcrumbs` under `<Breadcrumbs label={label}>` (default
@@ -185,7 +197,7 @@ export function WayfindingBreadcrumbs({
     const trail = combinedItems.length > 0 && isCurrentPageItem(combinedItems[combinedItems.length - 1])
       ? combinedItems.slice(0, -1)
       : combinedItems;
-    const ancestors = trimTitleRepeats(trail, title, extractPlainText);
+    const ancestors = trimTitleRepeats(trail, title, extractPlainText, isNavigableItem);
     if (!ancestors.some(isNavigableItem)) return null;
 
     const normalizedItems = ancestors.map((item) => {
@@ -223,8 +235,12 @@ export function WayfindingBreadcrumbs({
   if (hasAreaTabs && trimmedSuffix.length === 0 && segments.length < 3) return null;
 
   // The last segment is the page itself, which the `<h1>` names.
-  const ancestors = trimTitleRepeats(segments.slice(0, -1), title, (segment) => segment.label);
-  if (!ancestors.some((segment) => Boolean(segment.href))) return null;
+  const ancestors = trimTitleRepeats(
+    segments.slice(0, -1),
+    title,
+    (segment) => segment.label,
+    (segment) => Boolean(segment.href),
+  );
 
   return (
     <Breadcrumbs label={label}>
