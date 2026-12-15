@@ -1,0 +1,60 @@
+Framework source texts, downloaded 2026-12-15. Scratch only, not for merge.
+Columns: file | source URL | HTTP | bytes | status | note
+
+EU texts: eur-lex.europa.eu answered every request with an empty 202 bot challenge,
+so each text comes from the Publications Office Cellar API (same official OJ English XHTML),
+Accept: application/xhtml+xml, Accept-Language: eng.
+
+32016R0679.html | http://publications.europa.eu/resource/celex/32016R0679 | 200 | 806864 | OK | GDPR
+32022R2554.html | http://publications.europa.eu/resource/celex/32022R2554 | 200 | 746866 | OK | DORA
+32024R1772.html | http://publications.europa.eu/resource/celex/32024R1772 | 200 | 89793 | OK | 
+32024R1773.html | http://publications.europa.eu/resource/celex/32024R1773 | 200 | 85779 | OK | 
+32024R1774.html | http://publications.europa.eu/resource/celex/32024R1774 | 200 | 480162 | OK | 
+32025R0295.html | http://publications.europa.eu/resource/celex/32025R0295 | 200 | 108775 | OK | 
+32025R0301.html | http://publications.europa.eu/resource/celex/32025R0301 | 200 | 56853 | OK | 
+32025R0532.html | http://publications.europa.eu/resource/celex/32025R0532 | 200 | 64027 | OK | 
+32025R1190.html | http://publications.europa.eu/resource/celex/32025R1190 | 200 | 304884 | OK | 
+32024R2956.html | http://publications.europa.eu/resource/celex/32024R2956 | 200 | 466034 | OK | 
+32025R0302.html | http://publications.europa.eu/resource/celex/32025R0302 | 200 | 562440 | OK | 
+32024R1505.html | http://publications.europa.eu/resource/celex/32024R1505 | 200 | 73957 | OK | 
+32022L2555.html | http://publications.europa.eu/resource/celex/32022L2555 | 200 | 702913 | OK | NIS2
+32024R2690.html | http://publications.europa.eu/resource/celex/32024R2690 | 200 | 418553 | OK | 
+32024R2847.html | http://publications.europa.eu/resource/celex/32024R2847 | 200 | 710696 | OK | CRA
+32025R0327.html | http://publications.europa.eu/resource/celex/32025R0327 | 200 | 884421 | OK | 
+32024R1689.html | http://publications.europa.eu/resource/celex/32024R1689 | 200 | 1262391 | OK | AI Act original
+32026R1744.html | http://publications.europa.eu/resource/celex/32026R1744 | 200 | 351287 | OK | 
+02024R1689-20260727.html | http://publications.europa.eu/resource/celex/02024R1689-20260727 | 200 | 851286 | OK | AI Act consolidated text, 27.07.2026 (exact requested date exists)
+uk-gdpr.xml | https://www.legislation.gov.uk/eur/2016/679/2026-09-30/data.xml | 200 | 1689523 | NOT PUSHED | downloaded fine (full text at 2026-09-30; the /contents/ URL in the brief returns only the table of contents), but GitHub push protection flags its change IDs (key-<32 hex>) as Mailgun keys; file kept locally on the Mac, not in this commit | full text at 2026-09-30; the /contents/ URL in the brief returns only the table of contents
+dpa2018-164A.xml | https://www.legislation.gov.uk/ukpga/2018/12/section/164A/data.xml | 200 | 29277 | NOT PUSHED | downloaded fine, but GitHub push protection flags its legislation.gov.uk change IDs (key-<32 hex>) as Mailgun keys; file kept locally on the Mac, not in this commit
+cyber-essentials-requirements-v3-3.pdf | https://www.ncsc.gov.uk/sites/default/files/2026-11/Cyber-Essentials-Requirements-for-IT-Infrastructure-v3-3.pdf | 200 | 873017 | OK | 
+cyber-essentials-plus-test-spec-v3-2.pdf | https://www.ncsc.gov.uk/files/cyber-essentials-plus-test-specification-v3-2.pdf | 200 | 419191 | OK | 
+ecfr-16-314.xml | https://www.ecfr.gov/api/versioner/v1/full/2026-12-03/title-16.xml?part=314 | 200 | 38914 | OK | 
+ecfr-32-170.xml | https://www.ecfr.gov/api/versioner/v1/full/2026-12-03/title-32.xml?part=170 | 200 | 178061 | OK | 
+ecfr-48-52.204-21.xml | https://www.ecfr.gov/api/versioner/v1/full/2026-12-03/title-48.xml?section=52.204-21 | 200 | 5110 | OK | 
+nydfs-23-nycrr-500.pdf | https://www.dfs.ny.gov/cybersecurity/23-NYCRR-Part-500 | 200 | 1021235 | OK | brief URL (rf23_nycrr_part_500_amend02_20231101.pdf) is 404; this DFS URL serves the 21-page compiled Part 500 with the Second Amendment (unofficial DFS compilation, PDF mod 2026-10-22)
+ccpa-statute-20260101.pdf | https://cppa.ca.gov/pdf/20260101_ccpa_statute.pdf | 200 | 453310 | OK | CCPA statute, current; replaces leginfo page, which answered 403
+ccpa-statute-20270101.pdf | https://cppa.ca.gov/regulations/pdf/20270101_ccpa_statute.pdf | 200 | 709226 | OK | CCPA statute effective 2027-01-01
+cppa-regs-current.pdf | https://cppa.ca.gov/regulations/pdf/ccpa_regs_coic.pdf | 200 | 886707 | OK | CCPA regulations (current); brief URL cppa_regs.pdf is 404
+nist-sp_800_171_3_0_0.json | https://csrc.nist.gov/extensions/nudp/services/json/nudp/framework/version/sp_800_171_3_0_0/export/json?element=all | 200 | 1271490 | OK | CPRT JSON
+nist-sp_800_171_2_0_0.json | https://csrc.nist.gov/extensions/nudp/services/json/nudp/framework/version/sp_800_171_2_0_0/export/json?element=all | 200 | 262608 | OK | CPRT JSON
+nist-sp_800_172_1_0_0.json | https://csrc.nist.gov/extensions/nudp/services/json/nudp/framework/version/sp_800_172_1_0_0/export/json?element=all | 200 | 355632 | OK | CPRT JSON
+nist-csf_2_0_0.json | https://csrc.nist.gov/extensions/nudp/services/json/nudp/framework/version/csf_2_0_0/export/json?element=all | 200 | 753380 | OK | CPRT JSON
+nist-ai-rmf-playbook.json | https://airc.nist.gov/docs/playbook.json | 200 | 413720 | OK | 
+ism-oscal-v2026.09.4-ISM_catalog.json | https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal/v2026.09.4/ISM_catalog.json | 200 | 2677748 | OK | full ISM catalog
+ism-oscal-v2026.09.4-E8_ML1-resolved_catalog.json | https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal/v2026.09.4/ISM_E8_ML1-baseline-resolved-profile_catalog.json | 200 | 150040 | OK | extra: Essential Eight ML1 resolved catalog
+ism-oscal-v2026.09.4-E8_ML2-resolved_catalog.json | https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal/v2026.09.4/ISM_E8_ML2-baseline-resolved-profile_catalog.json | 200 | 263259 | OK | extra: Essential Eight ML2 resolved catalog
+ism-oscal-v2026.09.4-E8_ML3-resolved_catalog.json | https://raw.githubusercontent.com/AustralianCyberSecurityCentre/ism-oscal/v2026.09.4/ISM_E8_ML3-baseline-resolved-profile_catalog.json | 200 | 328615 | OK | extra: Essential Eight ML3 resolved catalog
+kvkk-6698-tr.pdf | https://www.mevzuat.gov.tr/mevzuatmetin/1.5.6698.pdf | 200 | 465042 | OK | KVKK Turkish text
+kvkk-4110.html | https://www.kvkk.gov.tr/Icerik/4110/2018-10 | 200 | 111826 | OK | 
+kvkk-6599.html | https://www.kvkk.gov.tr/Icerik/6599/Board-Decision-on-Minimum-Elements-that-Should-be-Included-in-the-Communication-of-the-breach-by-the-Data-Controller-to-the-Data-Subject | 200 | 108023 | OK | 
+kvkk-6635.html | https://www.kvkk.gov.tr/Icerik/6635/By-Law-On-Data-Controllers-Registry | 200 | 171378 | OK | 
+kvkk-6636.html | https://www.kvkk.gov.tr/Icerik/6636/By-Law-on-Erasure-Destruction-or-Anonymization-of-Personal-Data | 200 | 143960 | OK | 
+kvkk-6637.html | https://www.kvkk.gov.tr/Icerik/6637/Communique-On-Principles-And-Procedures-To-Be-Followed-In-Fullfillment-Of-The-Obligation-To-Inform | 200 | 131685 | OK | 
+kvkk-6647.html | https://www.kvkk.gov.tr/Icerik/6647/The-Board-Decision-No-2019-10-of-24-01-2019-about-Procedures-and-Principles-of-Personal-Data-Breach-Notification- | 200 | 110026 | OK | 
+kvkk-6649.html | https://www.kvkk.gov.tr/Icerik/6649/Personal-Data-Protection-Law | 200 | 357775 | OK | 
+kvkk-7996.html | https://www.kvkk.gov.tr/Icerik/7996/-The-Procedures-And-Principles-For-The-Transfer-Of-Personal-Data-Abroad | 200 | 104721 | OK | 
+kvkk-yonetmelik-24038-tr.pdf | https://www.mevzuat.gov.tr/File/GeneratePdf?mevzuatNo=24038&mevzuatTur=KurumVeKurulusYonetmeligi&mevzuatTertip=5 | 200 | 39293 | OK | Silme, Yok Etme veya Anonim Hale Getirme Yönetmeliği, Turkish
+tr-bilgi-iletisim-guvenligi-rehberi-2026.pdf | https://cdn.siberguvenlik.gov.tr/dokuman/26/05/260515153932_Bilgi%20Gu%CC%88venlig%CC%86i%20Rehberi.pdf | 200 | 10649819 | OK | Rehber v1.1, 01.03.2026, 235 pages
+tr-iso27001-rehber-eslestirme-2026.pdf | https://cdn.siberguvenlik.gov.tr/dokuman/26/05/260518113633_ISO27001-REHBER%202026-small2.pdf | 200 | 42104808 | OK | extra: TS ISO/IEC 27001 to Rehber mapping table v1.1, 96 pages
+
+Not fetched: the CCPA statute page on leginfo.legislature.ca.gov (403); covered by the CPPA statute PDFs above.
