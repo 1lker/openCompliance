@@ -1,6 +1,7 @@
 -- An absent row is disabled. Changing the endpoint never carries a key forward.
 CREATE TABLE ai_drafting_settings (
     workspace_id text PRIMARY KEY REFERENCES workspaces(id),
+    allow_local boolean NOT NULL DEFAULT false,
     enabled boolean NOT NULL DEFAULT false,
     base_url text NOT NULL CHECK (length(base_url) BETWEEN 1 AND 2048),
     model text NOT NULL CHECK (length(model) BETWEEN 1 AND 200),

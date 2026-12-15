@@ -106,7 +106,7 @@ pub(super) async fn answers(
             SELECT *,row_number() OVER (PARTITION BY policy ORDER BY
               ts_rank(to_tsvector('english',title || ' ' || content),
                       plainto_tsquery('english',$2)) DESC,id) AS position
-            FROM candidates
+            FROM candidates WHERE to_tsvector('english',title || ' ' || content) @@ plainto_tsquery('english',$2)
         )
         SELECT policy,id,title,revision,content FROM ranked WHERE position <= 3 ORDER BY position,policy")
         .bind(workspace).bind(question).fetch_all(db).await.map_err(database_unavailable)?;

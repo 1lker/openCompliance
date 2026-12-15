@@ -26,10 +26,48 @@ fn local(ip: IpAddr) -> bool {
     }
 }
 
-pub(super) fn endpoint(base: &str) -> Result<Url, AppError> {
+// Local mode is a separate destination class. A change in DNS must never
+// switch a configured destination between the two classes.
+fn allowed(ip: IpAddr, allow_local: bool) -> bool {
+    let ip = ip.to_canonical();
+    if allow_local {
+        return local(ip);
+    }
+    match ip {
+        IpAddr::V4(v) => {
+            !local(ip)
+                && !v.is_link_local()
+                && !v.is_documentation()
+                && !matches!(
+                    v.octets(),
+                    [0 | 224..=255, ..]
+                        | [100, 64..=127, ..]
+                        | [192, 0, 0, _]
+                        | [192, 88, 99, _]
+                        | [198, 18..=19, ..]
+                        | [168, 63, 129, 16]
+                )
+        }
+        IpAddr::V6(v) => {
+            matches!(v.segments()[0], 0x2000..=0x3fff)
+                && !matches!(
+                    v.segments(),
+                    [0x2001, 0..=0x1ff | 0xdb8, ..] | [0x2002, ..] | [0x3fff, ..]
+                )
+        }
+    }
+}
+
+pub(super) fn endpoint(base: &str, allow_local: bool) -> Result<Url, AppError> {
     let url = Url::parse(base).map_err(|_| errors::invalid())?;
     if !matches!(url.scheme(), "http" | "https")
-        || url.host().is_none()
+        || (url.scheme() == "http" && !allow_local)
+        || match url.host() {
+            Some(url::Host::Ipv4(ip)) => !allowed(ip.into(), allow_local),
+            Some(url::Host::Ipv6(ip)) => !allowed(ip.into(), allow_local),
+            Some(url::Host::Domain(_)) => false,
+            None => true,
+        }
         || !url.username().is_empty()
         || url.password().is_some()
         || url.query().is_some()
@@ -44,7 +82,7 @@ pub(super) fn endpoint(base: &str) -> Result<Url, AppError> {
 
 // Resolve once and pin the result. Plain HTTP is only for local model servers,
 // including Docker service names. Never follow a redirect or use a system proxy.
-async fn client(url: &Url) -> Result<reqwest::Client, AppError> {
+async fn client(url: &Url, allow_local: bool) -> Result<reqwest::Client, AppError> {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -68,13 +106,7 @@ async fn client(url: &Url) -> Result<reqwest::Client, AppError> {
             address
         }
     };
-    let ip = address.ip().to_canonical();
-    if ip.is_unspecified()
-        || ip.is_multicast()
-        || matches!(ip, IpAddr::V4(v) if v.is_link_local() || v.is_broadcast())
-        || matches!(ip, IpAddr::V6(v) if v.is_unicast_link_local())
-        || (url.scheme() == "http" && !local(ip))
-    {
+    if !allowed(address.ip(), allow_local) {
         return Err(errors::invalid());
     }
     builder.build().map_err(|_| unavailable())
@@ -82,18 +114,21 @@ async fn client(url: &Url) -> Result<reqwest::Client, AppError> {
 
 impl Provider for ChatCompletions<'_> {
     async fn complete(&self, instructions: &str, input: Value) -> Result<String, AppError> {
-        let mut url = endpoint(&self.settings.base_url)?;
+        let mut url = endpoint(&self.settings.base_url, self.settings.allow_local)?;
         url.path_segments_mut()
             .map_err(|_| errors::invalid())?
             .pop_if_empty()
             .extend(["chat", "completions"]);
-        let mut request = client(&url).await?.post(url).json(&json!({
-            "model": self.settings.model,
-            "messages": [
-                {"role":"system","content":instructions},
-                {"role":"user","content":input.to_string()}
-            ], "stream":false
-        }));
+        let mut request = client(&url, self.settings.allow_local)
+            .await?
+            .post(url)
+            .json(&json!({
+                "model": self.settings.model,
+                "messages": [
+                    {"role":"system","content":instructions},
+                    {"role":"user","content":input.to_string()}
+                ], "stream":false
+            }));
         if let Some(key) = &self.key {
             request = request.bearer_auth(key.as_str());
         }
@@ -101,10 +136,14 @@ impl Provider for ChatCompletions<'_> {
         if !response.status().is_success() {
             return Err(unavailable());
         }
-        let bytes = open_compliance_core::connector_response_limit::read_response_body(
+        use open_compliance_core::connector_response_limit::{
+            deployment_limit, read_response_body_with_limit,
+        };
+        let limit = 256 * 1024;
+        let bytes = read_response_body_with_limit(
             response,
             None,
-            Some(256 * 1024),
+            Some(deployment_limit().unwrap_or(limit).min(limit)),
         )
         .await
         .map_err(|_| unavailable())?;
@@ -140,7 +179,7 @@ mod tests {
             "https://host/?token=x",
             "http://host/#key",
         ] {
-            assert!(endpoint(base).is_err());
+            assert!(endpoint(base, false).is_err());
         }
         let key = WipedString::new("synthetic".into());
         let response = br#"{"choices":[{"message":{"content":"Bearer synthetic"}}]}"#;
@@ -148,14 +187,32 @@ mod tests {
         assert!(extract(br#"{"error":"internal details"}"#, None).is_err());
     }
 
-    #[tokio::test]
-    async fn rejects_remote_cleartext_and_link_local_without_connecting() {
-        for base in [
-            "http://192.0.2.1",
-            "https://169.254.169.254",
-            "http://[::ffff:192.0.2.1]",
+    #[test]
+    fn requires_explicit_local_mode_for_literals_and_resolved_addresses() {
+        for host in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "[::1]",
+            "[::ffff:192.168.1.1]",
+            "[fd00::2]",
         ] {
-            assert!(client(&endpoint(base).unwrap()).await.is_err());
+            let base = format!("https://{host}");
+            assert!(endpoint(&base, false).is_err());
+            assert!(endpoint(&base, true).is_ok());
         }
+        for host in [
+            "169.254.169.254",
+            "0.0.0.0",
+            "100.100.100.200",
+            "[fe80::1]",
+            "[64:ff9b::1]",
+        ] {
+            for mode in [false, true] {
+                assert!(endpoint(&format!("https://{host}"), mode).is_err());
+            }
+        }
+        assert!(endpoint("http://example.test", false).is_err());
+        assert!(endpoint("https://example.test", false).is_ok());
+        assert!(!allowed("8.8.8.8".parse().unwrap(), true));
     }
 }
