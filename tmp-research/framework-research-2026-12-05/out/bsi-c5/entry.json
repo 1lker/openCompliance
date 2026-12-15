@@ -1,0 +1,212 @@
+{
+  "id": "bsi-c5",
+  "issue": "IAN-180 (missing)",
+  "name": "BSI Cloud Computing Compliance Criteria Catalogue (C5:2026)",
+  "edition": "C5:2026 Version 1.0.2 (published 4 November 2026; initial C5:2026 v1.0.0 published 7 April 2026; replacing C5:2020 on 1 June 2027)",
+  "issuer": "Federal Office for Information Security (BSI — Bundesamt für Sicherheit in der Informationstechnik), Germany",
+  "jurisdictionOrSector": "Germany and European Union (DACH / EU cloud market) — legally mandated (or equivalent attestation required) for cloud services in the German healthcare sector under § 393 SGB V (in force 1 July 2024), required for German federal government cloud procurement, and widely requested across European enterprise cloud contracts",
+  "whoNeedsIt": "Cloud service providers (IaaS, PaaS, SaaS) serving German or European enterprise, public-sector, and healthcare customers (including providers subject to German § 393 SGB V healthcare cloud rules), as well as independent auditors performing ISAE 3000 / IDW PS 860 C5 Type 1 and Type 2 attestations.",
+  "requirementStructure": {
+    "unit": "General Condition (GC-01 to GC-06) and Security Criterion (e.g., OIS-01 to PSS-12), subdivided in C5:2026 into typed Sub-criteria (Basic, Additional Sharpening, and Additional Complementing)",
+    "hierarchy": "2 top-level components: (1) 6 General Conditions / surrounding parameters (GC-01 to GC-06) describing jurisdiction, SLAs, recovery parameters, availability, government requests, and existing certifications; plus (2) 17 security domains (OIS, SP, HR, AM, PS, OPS, IAM, CRY, COS, PI, DEV, SSO, SIM, BCM, COM, INQ, PSS) -> 168 criteria -> 623 sub-criteria (462 Basic, 29 Additional Sharpening [replacing corresponding Basic sub-criteria when elected], and 132 Additional Complementing [supplementing Basic sub-criteria]).",
+    "count": 168,
+    "countNote": "C5:2026 v1.0.2 comprises 168 security criteria across 17 domains (623 sub-criteria: 462 Basic, 29 Additional Sharpening, 132 Additional Complementing) plus 6 General Conditions (GC-01 to GC-06) = 174 top-level items (expanded from 121 criteria across 17 domains in C5:2020). No requirements.json is written due to CC BY-ND 4.0 NoDerivatives restrictions."
+  },
+  "licence": {
+    "verdict": "restricted_no_derivatives",
+    "licenceName": "Creative Commons Attribution-NoDerivatives 4.0 International (CC BY-ND 4.0) for C5:2026 & C5:2020 catalogues; BSI Non-Commercial Terms of Use for C5:2020 cross-reference tables",
+    "summary": "BSI publishes all C5:2026 catalogue files (PDF, editable Excel, machine-readable YAML ZIP, and Changelog) and C5:2020 under Creative Commons Attribution-NoDerivatives 4.0 International (CC BY-ND 4.0) — verified in C5_2026.pdf page 2, C5_2026_editable.xlsx, version_and_license.yml inside C5_machine_readable.zip, and all C5:2026 download pages. While CC BY-ND 4.0 permits commercial and non-commercial sharing of the verbatim unmodified work with attribution, its NoDerivatives (ND) clause forbids distributing any adapted, abridged, paraphrased, or transformed material (making it incompatible with shipping a rewritten/condensed Open Compliance requirements.json pack or an OSI open-source editable asset). Furthermore, BSI's English and German C5 FAQs contain an internal contradiction (writing 'CC BY 4.0' in prose while linking directly to 'creativecommons.org/licenses/by-nd/4.0/'), and BSI's older C5:2020 cross-reference tables lack any CC notice and therefore fall under BSI's general Terms of Use, which restrict downloads to 'non-commercial purposes' only and forbid modification. Consequently, no requirements.json or crosswalk file is written here.",
+    "shortQuote": "Creative Commons Attribution-NoDerivatives 4.0 International",
+    "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_machine_readable.html",
+    "readDate": "2026-12-05",
+    "allowsRequirementList": false
+  },
+  "officialSource": {
+    "url": "https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/C5_2025/C5_2025_node.html",
+    "title": "BSI Cloud Computing Compliance Criteria Catalogue — C5:2026 (Version 1.0.2, 4 November 2026)",
+    "readDate": "2026-12-05",
+    "additionalUrls": [
+      "https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/kriterienkatalog-c5_node.html",
+      "https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/C5_AktuelleVersion/C5_AktuelleVersion_node.html",
+      "https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/C5-FAQ/kriterienkatalog-c5-faq_node.html",
+      "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_2026.html",
+      "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_2026_editable.html",
+      "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_machine_readable.html",
+      "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_2026_changelog.html",
+      "https://www.bsi.bund.de/EN/Service/Nutzungsbedingungen/nutzungsbedingungen_node.html",
+      "https://www.bsi.bund.de/DE/Service/Nutzungsbedingungen/Nutzungsbedingungen_node.html",
+      "https://creativecommons.org/licenses/by-nd/4.0/deed.en"
+    ]
+  },
+  "machineReadableSource": {
+    "available": true,
+    "format": "Official YAML archive (C5_machine_readable.zip — 17 domain YAML files + GC.yml + version_and_license.yml) and structured Excel workbook (C5_2026_editable.xlsx)",
+    "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_machine_readable.html",
+    "licence": "Creative Commons Attribution-NoDerivatives 4.0 International (CC BY-ND 4.0) — commercial sharing of verbatim unmodified files permitted; distributing adapted/transformed derivatives prohibited",
+    "readDate": "2026-12-05",
+    "notes": "First BSI C5 release published in official machine-readable YAML format (v1.0.2, 4 November 2026). Contains all 6 General Conditions, 168 criteria, and 623 sub-criteria (Basic / Additional Sharpening / Additional Complementing) plus supplementary guidance. Because CC BY-ND 4.0 forbids distributing modified derivatives, Open Compliance must not redistribute transformed/summarized YAML text; however, a self-hosted runtime importer fetching the verbatim official ZIP directly from bsi.bund.de is feasible."
+  },
+  "crosswalks": [
+    {
+      "targetFramework": "iso-iec-27001",
+      "publisher": "Federal Office for Information Security (BSI)",
+      "title": "Cross-reference table C5:2020 to ISO/IEC 27001:2022 (dated 21 June 2023; C5:2026 cross-reference table not yet published)",
+      "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2020/C5_2020_Reference_Tables_ISO27001.html",
+      "licence": "No CC licence on download page — falls under BSI Terms and Conditions of Use (non-commercial use only, unchanged)",
+      "allowsReuse": false,
+      "readDate": "2026-12-05",
+      "fileWritten": null
+    },
+    {
+      "targetFramework": "iso-iec-27001 / aicpa-soc2-security / csa-ccm-4 / iso-27017-27018",
+      "publisher": "Federal Office for Information Security (BSI)",
+      "title": "Cross-reference table C5 to International Standards (legacy 2016 table on C5:2020 page; C5:2026 international cross-reference table scheduled for future publication per BSI FAQ)",
+      "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2020/C5_2020_Reference_Tables.html",
+      "licence": "No CC licence on download page — falls under BSI Terms and Conditions of Use (non-commercial use only, unchanged)",
+      "allowsReuse": false,
+      "readDate": "2026-12-05",
+      "fileWritten": null
+    }
+  ],
+  "starterLibraryFit": {
+    "isJudgement": true,
+    "judgementNote": "Judgement based on reviewing all 73 starter controls in context/product/library.json (version 8) against the 17 security domains (168 criteria) and 6 General Conditions of BSI C5:2026.",
+    "estimatedCoverage": "Approximately 55–65% conceptual coverage across 60 of 73 existing starter controls (strong alignment on ISMS/OIS, SP, HR, AM, PS, core OPS, IAM, COS, DEV, SSO, SIM, BCM, and COM, since C5:2026 builds on ISO/IEC 27001:2022, ISO/IEC 27017, CSA CCM v4, and SOC 2 TSC). Lower strict pass-readiness (~35–45%) on C5:2026's cloud-provider-specific, sovereignty, and emerging-tech domains (GC-01–GC-06, CRY post-quantum/HSM lifecycle, OPS container management & confidential computing, PI portability/interoperability, INQ government investigation requests, and PSS product safety/VM-container images).",
+    "coveredAreas": [
+      "Information security organisation, ISMS, risk management, threat intelligence, and segregation of duties (OIS-01 to OIS-10)",
+      "Security policies and documented procedures (SP-01 to SP-03)",
+      "Personnel screening, onboarding, awareness, confidentiality, and offboarding (HR-01 to HR-08)",
+      "Asset inventory, classification, acceptable use, and disposal (AM-01 to AM-12)",
+      "Physical facility perimeters, monitoring, power/environmental protection, and workplace security (PS-01 to PS-08)",
+      "Core cloud operations: capacity, malware, backups, logging/monitoring, vulnerability and configuration management (OPS-01 to OPS-31)",
+      "Identity, authentication, privileged access, and access reviews (IAM-01 to IAM-09)",
+      "Baseline encryption in transit/at rest and communication/network segmentation (partial CRY and COS)",
+      "Secure SDLC, testing, change approval, and environment separation (DEV-01 to DEV-15)",
+      "Supplier and sub-processor oversight (SSO-01 to SSO-08)",
+      "Incident management, business continuity, and compliance/internal audit (SIM, BCM, COM)"
+    ],
+    "matchingStarterControlIds": [
+      "program-scope-and-context",
+      "leadership-oversight",
+      "risk-assessment",
+      "corrective-action",
+      "internal-audit",
+      "security-policy",
+      "roles-and-responsibilities",
+      "separation-of-duties",
+      "code-of-conduct",
+      "background-checks",
+      "confidentiality-terms",
+      "awareness-training",
+      "leavers-and-movers",
+      "access-control-rules",
+      "access-requests",
+      "access-review",
+      "privileged-access",
+      "admin-two-step-verification",
+      "authentication-standard",
+      "source-code-access",
+      "change-approval",
+      "secure-development",
+      "security-testing",
+      "environment-separation",
+      "outsourced-development",
+      "asset-inventory",
+      "acceptable-use",
+      "endpoint-management",
+      "remote-working",
+      "malware-protection",
+      "vulnerability-management",
+      "configuration-management",
+      "information-classification",
+      "information-transfer",
+      "encryption",
+      "deletion-and-disposal",
+      "data-leakage-prevention",
+      "backups",
+      "capacity-and-redundancy",
+      "logging-and-monitoring",
+      "network-security",
+      "cloud-services",
+      "supplier-security",
+      "incident-response",
+      "incident-review",
+      "business-continuity",
+      "legal-requirements",
+      "records-protection",
+      "external-contacts",
+      "threat-intelligence",
+      "security-in-projects",
+      "physical-access",
+      "equipment-protection",
+      "customer-communication",
+      "risk-management-policy",
+      "backup-policy",
+      "change-management-policy",
+      "logging-and-monitoring-policy",
+      "business-continuity-policy",
+      "supplier-security-policy"
+    ],
+    "newControlsNeeded": [
+      "Cloud Service General Conditions / System Description disclosures (GC-01 to GC-06: legal jurisdiction, processing/backup partitions-regions-zones, SLA response/recovery commitments, emergency recovery parameters, government-request handling, and existing attestations)",
+      "Government investigation request assessment, customer notification, disclosure minimisation, and technical procedures (INQ-01 to INQ-04)",
+      "Cloud portability, open interfaces, and customer data exit/interoperability controls (PI-01 to PI-03)",
+      "Confidential computing governance and remote attestation (OPS-32, OPS-33) and container orchestration security (OPS-34, OPS-35)",
+      "Post-quantum cryptography readiness, crypto-agility, and granular key/HSM lifecycle management (expanded CRY-01 to CRY-19)",
+      "Cloud product safety, hardened VM/container image governance, and customer-facing security configuration features (PSS-01 to PSS-12)",
+      "Multi-tenant client isolation / sovereignty architecture controls and C5 Complementary User Entity Controls (CUECs / Complementary Customer Criteria) tracking"
+    ]
+  },
+  "demandEvidence": {
+    "note": "Compliance tool catalog pages are leads only, not authoritative sources for framework facts.",
+    "toolsCount": "4/8 surveyed",
+    "leads": [
+      {
+        "tool": "Vanta",
+        "url": "https://www.vanta.com/products/additional-frameworks",
+        "readDate": "2026-12-05",
+        "listing": "BSI C5"
+      },
+      {
+        "tool": "Secureframe",
+        "url": "https://secureframe.com/frameworks",
+        "readDate": "2026-12-05",
+        "listing": "BSI C5"
+      },
+      {
+        "tool": "Hyperproof",
+        "url": "https://hyperproof.io/supported-frameworks/",
+        "readDate": "2026-12-05",
+        "listing": "BSI C5 (2020 & 2026)"
+      },
+      {
+        "tool": "Anecdotes",
+        "url": "https://www.anecdotes.ai/framework-library",
+        "readDate": "2026-12-05",
+        "listing": "BSI C5"
+      }
+    ]
+  },
+  "datesToCome": [
+    {
+      "date": "2027-02-28",
+      "milestone": "C5:2026 transition disclosure checkpoint (Section 3.5): for C5:2020 Type 2 engagements whose audit period ends on or after 28 February 2027, the cloud service provider must include planned control-adjustment disclosures toward C5:2026 in its system description.",
+      "sourceUrl": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_2026.html",
+      "readDate": "2026-12-05"
+    },
+    {
+      "date": "2027-06-01",
+      "milestone": "C5:2026 mandatory application date (Section 3.5): C5:2026 criteria apply to Type 1 engagements with specified dates as of or after 1 June 2027 and to Type 2 engagements with specified periods beginning on or after 1 June 2027 (earlier adoption permitted; no mixing of C5:2020 and C5:2026 in a single engagement).",
+      "sourceUrl": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_2026.html",
+      "readDate": "2026-12-05"
+    },
+    {
+      "date": "TBD (announced 'in the near future')",
+      "milestone": "Publication of BSI's official C5:2026 cross-reference table to international standards (ISO/IEC 27001:2022, CSA CCM v4, SOC 2 TSC, NIS2, EUCS).",
+      "sourceUrl": "https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/C5-FAQ/kriterienkatalog-c5-faq_node.html",
+      "readDate": "2026-12-05"
+    }
+  ],
+  "recommendation": "codes_only",
+  "recommendationReason": "BSI C5:2026 (v1.0.2) is licensed under Creative Commons Attribution-NoDerivatives 4.0 International (CC BY-ND 4.0) rather than an open-modification licence (and BSI's C5:2020 cross-reference tables fall under BSI's non-commercial-only Terms of Use). Because CC BY-ND 4.0 forbids distributing adapted, paraphrased, or transformed material—and conflicts with OSI open-source repository licensing for modifiable pack files—Open Compliance must NOT ship an adapted/rewritten full-text pack or redistribute BSI's non-commercial crosswalks. Instead, recommend shipping a codes_only pack for C5:2026 (6 General Conditions GC-01..GC-06 + 168 criterion identifiers OIS-01..PSS-12 with independently written project titles, matching Open Compliance's iso-iec-27001-2022.json pattern) ahead of the 1 June 2027 transition deadline, optionally paired with a user-triggered importer that fetches BSI's verbatim unmodified official C5_machine_readable.zip directly from bsi.bund.de into the user's self-hosted instance (or legal review of bundling the verbatim ZIP strictly unmodified as a separate CC BY-ND 4.0 asset)."
+}

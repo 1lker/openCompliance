@@ -1,0 +1,480 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "eu-nis2",
+  "sourceEdition": "2022-2555+2024-2690",
+  "authority": "European Union Agency for Cybersecurity (ENISA)",
+  "sourceDocument": "ENISA Technical Implementation Guidance on Commission Implementing Regulation (EU) 2024/2690 — Mapping Table v1.2 (21 August 2025)",
+  "sourceUrl": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+  "machineReadableUrl": "https://www.enisa.europa.eu/sites/default/files/2025-09/ENISA_Technical_Implementation_Guidance_Mapping_table_version_1.2.xlsx",
+  "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0) / ENISA Legal Notice (reproduction authorised with source attribution)",
+  "licenceUrl": "https://www.enisa.europa.eu/about-enisa/legal-notice",
+  "readDate": "2026-12-05",
+  "advisoryNote": "Per ENISA's disclaimer, this mapping table is advisory, not legally binding, and should not be interpreted as a measure of equivalency. Normalised only Unicode Greek Alpha homoglyphs (U+0391 -> Latin 'A') and stray spaces inside ISO codes; no ISO copyrighted text is reproduced.",
+  "targetFramework": "iso-iec-27001",
+  "targetEdition": "2022",
+  "mappingCount": 49,
+  "mappings": [
+    {
+      "sourceRequirement": "CIR-1.1",
+      "enisaPointNo": "1.1",
+      "sourceTitle": "Policy on the security of network and information systems",
+      "targetRequirements": [
+        "5.2",
+        "A.5.1",
+        "A.5.36",
+        "A.5.4",
+        "9.3"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-1.2",
+      "enisaPointNo": "1.2",
+      "sourceTitle": "Roles, responsibilities and authorities",
+      "targetRequirements": [
+        "5.3",
+        "A.5.2",
+        "A.5.3",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-2.1",
+      "enisaPointNo": "2.1",
+      "sourceTitle": "Risk management framework",
+      "targetRequirements": [
+        "6.1",
+        "6.1.2",
+        "6.1.3",
+        "6.2",
+        "8.2",
+        "8.3",
+        "A.5.7",
+        "A.5.19",
+        "A.5.20",
+        "A.5.21"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-2.2",
+      "enisaPointNo": "2.2",
+      "sourceTitle": "Compliance monitoring",
+      "targetRequirements": [
+        "9.2",
+        "A.5.31",
+        "A.5.35",
+        "A.5.36"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-2.3",
+      "enisaPointNo": "2.3",
+      "sourceTitle": "Independent review of information and network security",
+      "targetRequirements": [
+        "9.2",
+        "10.1",
+        "A.5.35",
+        "A.8.34"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.1",
+      "enisaPointNo": "3.1",
+      "sourceTitle": "Incident handling policy",
+      "targetRequirements": [
+        "A.5.24"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.2",
+      "enisaPointNo": "3.2",
+      "sourceTitle": "Monitoring and logging",
+      "targetRequirements": [
+        "A.5.28",
+        "A.8.15",
+        "A.8.16",
+        "A.8.17"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.3",
+      "enisaPointNo": "3.3",
+      "sourceTitle": "Event reporting",
+      "targetRequirements": [
+        "A.6.8"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.4",
+      "enisaPointNo": "3.4",
+      "sourceTitle": "Event assessment and classification",
+      "targetRequirements": [
+        "A.5.25"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.5",
+      "enisaPointNo": "3.5",
+      "sourceTitle": "Incident response",
+      "targetRequirements": [
+        "A.5.26"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.6",
+      "enisaPointNo": "3.6",
+      "sourceTitle": "Post-incident reviews",
+      "targetRequirements": [
+        "A.5.27"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-4.1",
+      "enisaPointNo": "4.1",
+      "sourceTitle": "Business continuity and disaster recovery plan",
+      "targetRequirements": [
+        "A.5.29",
+        "A.5.30"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-4.2",
+      "enisaPointNo": "4.2",
+      "sourceTitle": "Backup management",
+      "targetRequirements": [
+        "A.8.13",
+        "A.8.14"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-4.3",
+      "enisaPointNo": "4.3",
+      "sourceTitle": "Crisis management",
+      "targetRequirements": [
+        "A.5.26",
+        "A.5.29",
+        "A.5.30"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-5.1",
+      "enisaPointNo": "5.1",
+      "sourceTitle": "Supply chain security policy",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21",
+        "A.8.30"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-5.2",
+      "enisaPointNo": "5.2",
+      "sourceTitle": "Directory of suppliers and service providers",
+      "targetRequirements": [
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.1",
+      "enisaPointNo": "6.1",
+      "sourceTitle": "Security in acquisition of ICT services, ICT systems or ICT products",
+      "targetRequirements": [
+        "A.5.21",
+        "A.5.23"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.2",
+      "enisaPointNo": "6.2",
+      "sourceTitle": "Secure development life cycle",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.31"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.3",
+      "enisaPointNo": "6.3",
+      "sourceTitle": "Configuration management",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.4",
+      "enisaPointNo": "6.4",
+      "sourceTitle": "Change management, repairs and maintenance",
+      "targetRequirements": [
+        "6.3",
+        "8.1",
+        "A.7.13",
+        "A.8.32"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.5",
+      "enisaPointNo": "6.5",
+      "sourceTitle": "Security testing",
+      "targetRequirements": [
+        "A.8.29",
+        "A.8.33",
+        "A.8.34"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.6",
+      "enisaPointNo": "6.6",
+      "sourceTitle": "Security patch management",
+      "targetRequirements": [
+        "A.8.31",
+        "A.8.32"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.7",
+      "enisaPointNo": "6.7",
+      "sourceTitle": "Network security",
+      "targetRequirements": [
+        "A.8.16",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.8",
+      "enisaPointNo": "6.8",
+      "sourceTitle": "Network segmentation",
+      "targetRequirements": [
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.9",
+      "enisaPointNo": "6.9",
+      "sourceTitle": "Protection against malicious and unauthorised software",
+      "targetRequirements": [
+        "A.5.32",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.10",
+      "enisaPointNo": "6.10",
+      "sourceTitle": "Vulnerability handling and disclosure",
+      "targetRequirements": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-7.1",
+      "enisaPointNo": "7.1",
+      "sourceTitle": "Policies and procedures to assess the effectiveness of cybersecurity risk-management measures",
+      "targetRequirements": [
+        "6.2",
+        "9.1",
+        "9.3"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-8.1",
+      "enisaPointNo": "8.1",
+      "sourceTitle": "Awareness raising and basic cyber hygiene practices",
+      "targetRequirements": [
+        "7.3",
+        "A.6.3",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-8.2",
+      "enisaPointNo": "8.2",
+      "sourceTitle": "Security training",
+      "targetRequirements": [
+        "7.2",
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-9.1",
+      "enisaPointNo": "9.1",
+      "sourceTitle": "Cryptography",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-10.1",
+      "enisaPointNo": "10.1",
+      "sourceTitle": "Human resources security",
+      "targetRequirements": [
+        "7.1",
+        "7.2",
+        "A.6.2",
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-10.2",
+      "enisaPointNo": "10.2",
+      "sourceTitle": "Verification of Background",
+      "targetRequirements": [
+        "A.6.1"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-10.3",
+      "enisaPointNo": "10.3",
+      "sourceTitle": "Termination or change of employment procedures",
+      "targetRequirements": [
+        "A.6.5"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-10.4",
+      "enisaPointNo": "10.4",
+      "sourceTitle": "Disciplinary process",
+      "targetRequirements": [
+        "5.28",
+        "A.6.4"
+      ],
+      "sourceDataNote": "ENISA Mapping Table v1.2 lists '5.28' (not an ISO/IEC 27001:2022 management clause; preserved verbatim from source, likely intended as A.5.28)."
+    },
+    {
+      "sourceRequirement": "CIR-11.1",
+      "enisaPointNo": "11.1",
+      "sourceTitle": "Access control policy",
+      "targetRequirements": [
+        "A.5.15",
+        "A.7.2",
+        "A.8.3",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.2",
+      "enisaPointNo": "11.2",
+      "sourceTitle": "Management of access rights",
+      "targetRequirements": [
+        "A.5.3",
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.3",
+      "enisaPointNo": "11.3",
+      "sourceTitle": "Privileged accounts and system administration accounts",
+      "targetRequirements": [
+        "A.8.2",
+        "A.8.18"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.4",
+      "enisaPointNo": "11.4",
+      "sourceTitle": "Administration systems",
+      "targetRequirements": [
+        "A.8.2",
+        "A.8.18"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.5",
+      "enisaPointNo": "11.5",
+      "sourceTitle": "Identification",
+      "targetRequirements": [
+        "A.5.16"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.6",
+      "enisaPointNo": "11.6",
+      "sourceTitle": "Authentication",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.7",
+      "enisaPointNo": "11.7",
+      "sourceTitle": "Multi-factor authentication",
+      "targetRequirements": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.1",
+      "enisaPointNo": "12.1",
+      "sourceTitle": "Asset classification",
+      "targetRequirements": [
+        "A.5.9",
+        "A.5.12",
+        "A.5.13"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.2",
+      "enisaPointNo": "12.2",
+      "sourceTitle": "Handling of assets",
+      "targetRequirements": [
+        "A.5.9",
+        "A.5.10",
+        "A.5.14",
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.3",
+      "enisaPointNo": "12.3",
+      "sourceTitle": "Removable media policy",
+      "targetRequirements": [
+        "A.7.7",
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.4",
+      "enisaPointNo": "12.4",
+      "sourceTitle": "Asset inventory",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.5",
+      "enisaPointNo": "12.5",
+      "sourceTitle": "Deposit, return or deletion of assets upon termination of employment",
+      "targetRequirements": [
+        "A.5.11",
+        "A.5.18",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-13.1",
+      "enisaPointNo": "13.1",
+      "sourceTitle": "Supporting utilities",
+      "targetRequirements": [
+        "A.7.11"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-13.2",
+      "enisaPointNo": "13.2",
+      "sourceTitle": "Protection against physical and environmental threats",
+      "targetRequirements": [
+        "A.7.3",
+        "A.7.5"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-13.3",
+      "enisaPointNo": "13.3",
+      "sourceTitle": "Perimeter and physical access control",
+      "targetRequirements": [
+        "A.7.1",
+        "A.7.2",
+        "A.7.4"
+      ]
+    }
+  ]
+}

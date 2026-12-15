@@ -1,0 +1,939 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "cmmc-2",
+  "targetFramework": "nist-800-171-r3",
+  "publisher": "National Institute of Standards and Technology (NIST) / U.S. Department of Defense (32 CFR 170.14)",
+  "sourceTitle": "NIST SP 800-171 Rev. 2 to Rev. 3 Change Analysis (sp800-171r2-to-r3-analysis.xlsx)",
+  "sourceUrl": "https://csrc.nist.gov/files/pubs/sp/800/171/r3/final/docs/sp800-171r2-to-r3-analysis.xlsx",
+  "readDate": "2026-12-05",
+  "licence": "U.S. Government public domain (17 U.S.C. 105); NIST worldwide royalty-free grant for foreign copyright.",
+  "mappingCount": 110,
+  "mappings": [
+    {
+      "sourceRequirement": "AC.L2-3.1.1",
+      "nist800171r2Id": "3.1.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.01"
+      ],
+      "targetTitle": "Account Management"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.2",
+      "nist800171r2Id": "3.1.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.02"
+      ],
+      "targetTitle": "Access Enforcement"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.3",
+      "nist800171r2Id": "3.1.3",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.03"
+      ],
+      "targetTitle": "Information Flow Enforcement"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.4",
+      "nist800171r2Id": "3.1.4",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.04"
+      ],
+      "targetTitle": "Separation of Duties"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.5",
+      "nist800171r2Id": "3.1.5",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.05"
+      ],
+      "targetTitle": "Least Privilege"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.6",
+      "nist800171r2Id": "3.1.6",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.06"
+      ],
+      "targetTitle": "Least Privilege – Privileged Accounts"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.7",
+      "nist800171r2Id": "3.1.7",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.07"
+      ],
+      "targetTitle": "Least Privilege – Privileged Functions"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.8",
+      "nist800171r2Id": "3.1.8",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.08"
+      ],
+      "targetTitle": "Unsuccessful Logon Attempts"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.9",
+      "nist800171r2Id": "3.1.9",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.09"
+      ],
+      "targetTitle": "System Use Notification"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.10",
+      "nist800171r2Id": "3.1.10",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.10"
+      ],
+      "targetTitle": "Device Lock"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.11",
+      "nist800171r2Id": "3.1.11",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.11"
+      ],
+      "targetTitle": "Session Termination"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.12",
+      "nist800171r2Id": "3.1.12",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.12"
+      ],
+      "targetTitle": "Remote Access"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.13",
+      "nist800171r2Id": "3.1.13",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.14",
+      "nist800171r2Id": "3.1.14",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.15",
+      "nist800171r2Id": "3.1.15",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.16",
+      "nist800171r2Id": "3.1.16",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.16"
+      ],
+      "targetTitle": "Wireless Access"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.17",
+      "nist800171r2Id": "3.1.17",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.18",
+      "nist800171r2Id": "3.1.18",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.18"
+      ],
+      "targetTitle": "Access Control for Mobile Devices"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.19",
+      "nist800171r2Id": "3.1.19",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.20",
+      "nist800171r2Id": "3.1.20",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.20"
+      ],
+      "targetTitle": "Use of External Systems"
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.21",
+      "nist800171r2Id": "3.1.21",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "AC.L2-3.1.22",
+      "nist800171r2Id": "3.1.22",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.01.22"
+      ],
+      "targetTitle": "Publicly Accessible Content"
+    },
+    {
+      "sourceRequirement": "AT.L2-3.2.1",
+      "nist800171r2Id": "3.2.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.02.01"
+      ],
+      "targetTitle": "Literacy Training and Awareness"
+    },
+    {
+      "sourceRequirement": "AT.L2-3.2.2",
+      "nist800171r2Id": "3.2.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.02.02"
+      ],
+      "targetTitle": "Role-Based Training"
+    },
+    {
+      "sourceRequirement": "AT.L2-3.2.3",
+      "nist800171r2Id": "3.2.3",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.1",
+      "nist800171r2Id": "3.3.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.03.01"
+      ],
+      "targetTitle": "Event Logging"
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.2",
+      "nist800171r2Id": "3.3.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.03.02"
+      ],
+      "targetTitle": "Audit Record Content"
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.3",
+      "nist800171r2Id": "3.3.3",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.03.03"
+      ],
+      "targetTitle": "Audit Record Generation"
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.4",
+      "nist800171r2Id": "3.3.4",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.03.04"
+      ],
+      "targetTitle": "Response to Audit Logging Process Failures"
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.5",
+      "nist800171r2Id": "3.3.5",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.03.05"
+      ],
+      "targetTitle": "Audit Record Review, Analysis, and Reporting"
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.6",
+      "nist800171r2Id": "3.3.6",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.03.06"
+      ],
+      "targetTitle": "Audit Record Reduction and Report Generation"
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.7",
+      "nist800171r2Id": "3.3.7",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.03.07"
+      ],
+      "targetTitle": "Time Stamps"
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.8",
+      "nist800171r2Id": "3.3.8",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.03.08"
+      ],
+      "targetTitle": "Protection of Audit Information"
+    },
+    {
+      "sourceRequirement": "AU.L2-3.3.9",
+      "nist800171r2Id": "3.3.9",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.1",
+      "nist800171r2Id": "3.4.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.04.01"
+      ],
+      "targetTitle": "Baseline Configuration"
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.2",
+      "nist800171r2Id": "3.4.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.04.02"
+      ],
+      "targetTitle": "Configuration Settings"
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.3",
+      "nist800171r2Id": "3.4.3",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.04.03"
+      ],
+      "targetTitle": "Configuration Change Control"
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.4",
+      "nist800171r2Id": "3.4.4",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.04.04"
+      ],
+      "targetTitle": "Impact Analyses"
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.5",
+      "nist800171r2Id": "3.4.5",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.04.05"
+      ],
+      "targetTitle": "Access Restrictions for Change"
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.6",
+      "nist800171r2Id": "3.4.6",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.04.06"
+      ],
+      "targetTitle": "Least Functionality"
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.7",
+      "nist800171r2Id": "3.4.7",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.8",
+      "nist800171r2Id": "3.4.8",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.04.08"
+      ],
+      "targetTitle": "Authorized Software – Allow by Exception"
+    },
+    {
+      "sourceRequirement": "CM.L2-3.4.9",
+      "nist800171r2Id": "3.4.9",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.1",
+      "nist800171r2Id": "3.5.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.05.01"
+      ],
+      "targetTitle": "User Identification, Authentication, and Re-Authentication"
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.2",
+      "nist800171r2Id": "3.5.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.05.02"
+      ],
+      "targetTitle": "Device Identification and Authentication"
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.3",
+      "nist800171r2Id": "3.5.3",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.05.03"
+      ],
+      "targetTitle": "Multi-Factor Authentication"
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.4",
+      "nist800171r2Id": "3.5.4",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.05.04"
+      ],
+      "targetTitle": "Replay-Resistant Authentication"
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.5",
+      "nist800171r2Id": "3.5.5",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.05.05"
+      ],
+      "targetTitle": "Identifier Management"
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.6",
+      "nist800171r2Id": "3.5.6",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.7",
+      "nist800171r2Id": "3.5.7",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.05.07"
+      ],
+      "targetTitle": "Password Management"
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.8",
+      "nist800171r2Id": "3.5.8",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.9",
+      "nist800171r2Id": "3.5.9",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.10",
+      "nist800171r2Id": "3.5.10",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "IA.L2-3.5.11",
+      "nist800171r2Id": "3.5.11",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.05.11"
+      ],
+      "targetTitle": "Authentication Feedback"
+    },
+    {
+      "sourceRequirement": "IR.L2-3.6.1",
+      "nist800171r2Id": "3.6.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.06.01"
+      ],
+      "targetTitle": "Incident Handling"
+    },
+    {
+      "sourceRequirement": "IR.L2-3.6.2",
+      "nist800171r2Id": "3.6.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.06.02"
+      ],
+      "targetTitle": "Incident Monitoring, Reporting, and Response Assistance"
+    },
+    {
+      "sourceRequirement": "IR.L2-3.6.3",
+      "nist800171r2Id": "3.6.3",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.06.03"
+      ],
+      "targetTitle": "Incident Response Testing"
+    },
+    {
+      "sourceRequirement": "MA.L2-3.7.1",
+      "nist800171r2Id": "3.7.1",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "MA.L2-3.7.2",
+      "nist800171r2Id": "3.7.2",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "MA.L2-3.7.3",
+      "nist800171r2Id": "3.7.3",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "MA.L2-3.7.4",
+      "nist800171r2Id": "3.7.4",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.07.04"
+      ],
+      "targetTitle": "Maintenance Tools"
+    },
+    {
+      "sourceRequirement": "MA.L2-3.7.5",
+      "nist800171r2Id": "3.7.5",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.07.05"
+      ],
+      "targetTitle": "Nonlocal Maintenance"
+    },
+    {
+      "sourceRequirement": "MA.L2-3.7.6",
+      "nist800171r2Id": "3.7.6",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.07.06"
+      ],
+      "targetTitle": "Maintenance Personnel"
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.1",
+      "nist800171r2Id": "3.8.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.08.01"
+      ],
+      "targetTitle": "Media Storage"
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.2",
+      "nist800171r2Id": "3.8.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.08.02"
+      ],
+      "targetTitle": "Media Access"
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.3",
+      "nist800171r2Id": "3.8.3",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.08.03"
+      ],
+      "targetTitle": "Media Sanitization"
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.4",
+      "nist800171r2Id": "3.8.4",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.08.04"
+      ],
+      "targetTitle": "Media Marking"
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.5",
+      "nist800171r2Id": "3.8.5",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.08.05"
+      ],
+      "targetTitle": "Media Transport"
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.6",
+      "nist800171r2Id": "3.8.6",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.7",
+      "nist800171r2Id": "3.8.7",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.08.07"
+      ],
+      "targetTitle": "Media Use"
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.8",
+      "nist800171r2Id": "3.8.8",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "MP.L2-3.8.9",
+      "nist800171r2Id": "3.8.9",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.08.09"
+      ],
+      "targetTitle": "System Backup – Cryptographic Protection"
+    },
+    {
+      "sourceRequirement": "PS.L2-3.9.1",
+      "nist800171r2Id": "3.9.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.09.01"
+      ],
+      "targetTitle": "Personnel Screening"
+    },
+    {
+      "sourceRequirement": "PS.L2-3.9.2",
+      "nist800171r2Id": "3.9.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.09.02"
+      ],
+      "targetTitle": "Personnel Termination and Transfer"
+    },
+    {
+      "sourceRequirement": "PE.L2-3.10.1",
+      "nist800171r2Id": "3.10.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.10.01"
+      ],
+      "targetTitle": "Physical Access Authorizations"
+    },
+    {
+      "sourceRequirement": "PE.L2-3.10.2",
+      "nist800171r2Id": "3.10.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.10.02"
+      ],
+      "targetTitle": "Monitoring Physical Access"
+    },
+    {
+      "sourceRequirement": "PE.L2-3.10.3",
+      "nist800171r2Id": "3.10.3",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "PE.L2-3.10.4",
+      "nist800171r2Id": "3.10.4",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "PE.L2-3.10.5",
+      "nist800171r2Id": "3.10.5",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "PE.L2-3.10.6",
+      "nist800171r2Id": "3.10.6",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.10.06"
+      ],
+      "targetTitle": "Alternate Work Site"
+    },
+    {
+      "sourceRequirement": "RA.L2-3.11.1",
+      "nist800171r2Id": "3.11.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.11.01"
+      ],
+      "targetTitle": "Risk Assessment"
+    },
+    {
+      "sourceRequirement": "RA.L2-3.11.2",
+      "nist800171r2Id": "3.11.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.11.02"
+      ],
+      "targetTitle": "Vulnerability Monitoring and Scanning"
+    },
+    {
+      "sourceRequirement": "RA.L2-3.11.3",
+      "nist800171r2Id": "3.11.3",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "CA.L2-3.12.1",
+      "nist800171r2Id": "3.12.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.12.01"
+      ],
+      "targetTitle": "Security Assessment"
+    },
+    {
+      "sourceRequirement": "CA.L2-3.12.2",
+      "nist800171r2Id": "3.12.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.12.02"
+      ],
+      "targetTitle": "Plan of Action and Milestones"
+    },
+    {
+      "sourceRequirement": "CA.L2-3.12.3",
+      "nist800171r2Id": "3.12.3",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.12.03"
+      ],
+      "targetTitle": "Continuous Monitoring"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.1",
+      "nist800171r2Id": "3.13.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.01"
+      ],
+      "targetTitle": "Boundary Protection"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.2",
+      "nist800171r2Id": "3.13.2",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.3",
+      "nist800171r2Id": "3.13.3",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.4",
+      "nist800171r2Id": "3.13.4",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.04"
+      ],
+      "targetTitle": "Information in Shared System Resources"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.5",
+      "nist800171r2Id": "3.13.5",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.6",
+      "nist800171r2Id": "3.13.6",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.06"
+      ],
+      "targetTitle": "Network Communications – Deny by Default – Allow by Exception"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.7",
+      "nist800171r2Id": "3.13.7",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.8",
+      "nist800171r2Id": "3.13.8",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.08"
+      ],
+      "targetTitle": "Transmission and Storage Confidentiality"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.9",
+      "nist800171r2Id": "3.13.9",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.09"
+      ],
+      "targetTitle": "Network Disconnect"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.10",
+      "nist800171r2Id": "3.13.10",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.10"
+      ],
+      "targetTitle": "Cryptographic Key Establishment and Management"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.11",
+      "nist800171r2Id": "3.13.11",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.11"
+      ],
+      "targetTitle": "Cryptographic Protection"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.12",
+      "nist800171r2Id": "3.13.12",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.12"
+      ],
+      "targetTitle": "Collaborative Computing Devices and Applications"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.13",
+      "nist800171r2Id": "3.13.13",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.13"
+      ],
+      "targetTitle": "Mobile Code"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.14",
+      "nist800171r2Id": "3.13.14",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.15",
+      "nist800171r2Id": "3.13.15",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.13.15"
+      ],
+      "targetTitle": "Session Authenticity"
+    },
+    {
+      "sourceRequirement": "SC.L2-3.13.16",
+      "nist800171r2Id": "3.13.16",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "SI.L2-3.14.1",
+      "nist800171r2Id": "3.14.1",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.14.01"
+      ],
+      "targetTitle": "Flaw Remediation"
+    },
+    {
+      "sourceRequirement": "SI.L2-3.14.2",
+      "nist800171r2Id": "3.14.2",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.14.02"
+      ],
+      "targetTitle": "Malicious Code Protection"
+    },
+    {
+      "sourceRequirement": "SI.L2-3.14.3",
+      "nist800171r2Id": "3.14.3",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.14.03"
+      ],
+      "targetTitle": "Security Alerts, Advisories, and Directives"
+    },
+    {
+      "sourceRequirement": "SI.L2-3.14.4",
+      "nist800171r2Id": "3.14.4",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "SI.L2-3.14.5",
+      "nist800171r2Id": "3.14.5",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "SI.L2-3.14.6",
+      "nist800171r2Id": "3.14.6",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.14.06"
+      ],
+      "targetTitle": "System Monitoring"
+    },
+    {
+      "sourceRequirement": "SI.L2-3.14.7",
+      "nist800171r2Id": "3.14.7",
+      "statusInRev3": "withdrawn_or_incorporated",
+      "targetRequirements": [],
+      "targetTitle": null
+    },
+    {
+      "sourceRequirement": "CA.L2-3.12.4",
+      "nist800171r2Id": "3.12.4",
+      "statusInRev3": "mapped",
+      "targetRequirements": [
+        "03.15.02"
+      ],
+      "targetTitle": "System Security Plan"
+    }
+  ]
+}

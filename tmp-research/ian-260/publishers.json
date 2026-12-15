@@ -1,0 +1,1878 @@
+{
+  "schemaVersion": "1.0",
+  "generatedDate": "2026-12-06",
+  "disclaimer": "Factual summary of published publisher terms, clause numbers, dates, licensing programmes, and open gaps collected from publicly accessible primary sources only. This file is not legal advice and draws no legal conclusions on what is permitted.",
+  "publishers": [
+    {
+      "id": "iso",
+      "name": "International Organization for Standardization (ISO) — including ISO/IEC JTC 1 co-publisher International Electrotechnical Commission (IEC) and ISO National Member Bodies",
+      "frameworksInScope": [
+        "ISO/IEC 27001:2022 (currently shipped pack iso-iec-27001-2022.json — 105 nodes / 100 leaves)",
+        "ISO/IEC 27701:2025 (PIMS — joint ISO/IEC JTC 1)",
+        "ISO/IEC 42001:2023 (AIMS — joint ISO/IEC JTC 1)",
+        "ISO/IEC 27017:2026 & ISO/IEC 27018:2025 (cloud security & PII — joint ISO/IEC JTC 1)",
+        "ISO 22301:2019 + Amd 1:2024 (BCMS — ISO/TC 292)"
+      ],
+      "governingTerms": [
+        {
+          "document": "ISO Terms and Conditions of Sale (Part A) and End Customer Licence Agreement (Part B)",
+          "versionOrDate": "Updated on 2026-05-29",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Governs orders and end-user use of ISO Publications in whole or in part under Swiss law (Geneva courts). Content is licensed, not sold; base end-user licences exclude reproduction, adaptation, digital integration, and derivative works; Sec. 6(b) requires an additional licence from ISO, a Member Body, or an authorized distributor for digital integration into compliance systems or structured datasets; Sec. 7(b) bars unlicensed AI/ML use and opts out of EU DSM Art. 4 TDM."
+        },
+        {
+          "document": "ISO Copyright Policy and EU DSM Art. 4(3) TDM Reservation",
+          "versionOrDate": "Live page (no revision date stated; copyright footer active 2026)",
+          "url": "https://www.iso.org/copyright.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "States all ISO Online content and ISO publications are copyright-protected, prohibits unauthorized copying, scanning, or distribution, directs permission requests to copyright@iso.org or the national ISO member, and reserves EU Directive 2019/790 Art. 4(3) text-and-data-mining rights (excluding ISO Open Data) against AI/ML training or prompting."
+        },
+        {
+          "document": "ISO Name and Logo Policy",
+          "versionOrDate": "Live page (no revision date stated)",
+          "url": "https://www.iso.org/iso-name-and-logo.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Sets trademark rules for the ISO logo and short name 'ISO', registered in over 100 countries. Restricts logo and brand use to ISO, members, and technical committees; prohibits using 'ISO' in a product, service, company, or domain name or implying ISO endorsement, while allowing fair reference to ISO standards by full reference (e.g., 'ISO 9001:2015')."
+        },
+        {
+          "document": "How to best use IEC and ISO standards — A user guide on licensing options and respecting copyright (PUB100206)",
+          "versionOrDate": "2019 (ISBN 978-92-67-10972-5)",
+          "url": "https://www.iso.org/files/live/sites/isoorg/files/store/en/PUB100206.pdf",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Joint IEC and ISO user guide explaining copyright under Swiss law, single-user watermarking, commercial/custom licensing options including copying parts of a standard for software (p. 5), prohibitions on online posting, reproduction in software, and modification/translation without permission (p. 7), and contact channels (national member, sales@iec.ch, customerservice@iso.org)."
+        },
+        {
+          "document": "ISO Open Data",
+          "versionOrDate": "First published 2025-03-05 (updated daily/weekly)",
+          "url": "https://www.iso.org/open-data.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Publishes bibliographic metadata datasets (ISO Deliverables Metadata, Technical Committees Metadata, ICS) under ODC Attribution License (ODC-By) v1.0 for reuse in applications, AI models, and compliance tracking systems. Covers top-level standard references, titles, editions, dates, ICS codes, and scope abstracts only — not internal clause/control structures or requirement text."
+        },
+        {
+          "document": "ISO Digitally Enhanced Content",
+          "versionOrDate": "Live store product page (lists 2026 editions; © ISO 2026)",
+          "url": "https://www.iso.org/store/digitally-enhanced-content",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "12-month renewable OBP subscription offering structured read-only online navigation alongside PDF/ePub for selected standards (9 listed; none of the 27001/27701/42001/27017/27018/22301 standards). FAQ explicitly states enhanced content is read-only and may not be extracted, redistributed, sublicensed, or integrated into other systems."
+        },
+        {
+          "document": "IEC Copyright Policy (co-publisher for ISO/IEC JTC 1 standards)",
+          "versionOrDate": "© IEC 2026",
+          "url": "https://webstore.iec.ch/en/copyright",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Asserts publisher copyright over all IEC publications and websites, prohibiting reproduction or utilization of any part without written permission, and claims copyright and database rights over IEC database structures and content, requiring a commercial arrangement with IEC to replicate all or a substantial part of an IEC database."
+        },
+        {
+          "document": "IEC Webstore Terms and Conditions (co-publisher for ISO/IEC JTC 1 standards)",
+          "versionOrDate": "Last updated 2025-08-04",
+          "url": "https://webstore.iec.ch/en/terms-conditions/",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Governs IEC Webstore orders under Swiss law (Geneva courts). Sec. 2 prohibits copying, modifying, publishing, making available, or creating derivative works of any portion without written permission and withholds all IEC trademark rights; Sec. 3 bans using IEC publications to develop any algorithm, digital model, software program, or AI tool, and bans scraping or introducing IEC products into public or private AI tools."
+        },
+        {
+          "document": "ISO Online Browsing Platform (OBP) and Paywalled Standard Texts",
+          "versionOrDate": "Live platform (checked 2026-12-06; OBP/standard pages returned HTTP 403 or paywall)",
+          "url": "https://www.iso.org/obp/ui/en/#iso:std:iso-iec:27001:ed-3:v1:en",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Per ISO Help and Support FAQ (https://www.iso.org/contact-iso.html), OBP previews only Foreword, Introduction, Scope, Normative references, and Terms & definitions free of charge; full clauses and control annexes of ISO/IEC 27001, 27701, 42001, 27017, 27018, and ISO 22301 require purchase and acceptance of the End Customer Licence Agreement."
+        }
+      ],
+      "relevantClauses": [
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part A Preamble; Part B Preamble; Part B Sec. 1 (Scope)",
+          "bearsOn": [
+            "identifiers",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Ordering, accessing, downloading, installing, or otherwise using an ISO Publication binds the purchaser or end-user as Licensee; Sec. 1 specifies that every reference to 'ISO Publication' covers the publication 'in whole or in part' and applies only to the specific acquired edition.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 2 (Provision) & Part A Sec. 6",
+          "bearsOn": [
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Clarifies that ISO Publication content is licensed, not sold, regardless of hard-copy, PDF/ePub, online, or SaaS delivery; electronic copies are watermarked with licence type and account email, and storage on shared systems, networks, or platforms is restricted to the authorized Licence Type.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 3 (ISO's Intellectual Property Rights)",
+          "bearsOn": [
+            "own_titles",
+            "structure",
+            "text",
+            "database_rights",
+            "trademarks"
+          ],
+          "paraphrase": "Asserts protection under copyright, database, trademark, unfair-competition, and trade-secret laws, and claims ISO ownership over the ISO Publication together with any updates, corrections, 'derivative works', or ancillary materials; transfers no IP rights to the Licensee.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 4 (License Grant & Licence Types i–iii)",
+          "bearsOn": [
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Grants a non-exclusive, non-transferable, revocable licence to read, consult, internally reference, and apply the standard within internal operations/management systems under Single Registered End-User, Single Network, or Enterprise Network tiers; expressly excludes reproduction, distribution, adaptation, incorporation, 'digital integration', or derivative works in whole or in part without additional licences under Sec. 6 and 7.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 5 (Codes and Graphical Symbols)",
+          "bearsOn": [
+            "identifiers",
+            "structure",
+            "database_rights"
+          ],
+          "paraphrase": "Permits implementing standardized codes (such as language, currency, and country codes) and graphical symbols within the selected Licence Type, but bars posting, publishing, reselling, distributing, or making codes, symbols, or collections publicly available online without a separate licence from ISO, an ISO Member Body, or an authorized distributor.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 6(a) (Non-Digital Reproduction or Incorporation)",
+          "bearsOn": [
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Requires an additional licence from ISO, an ISO Member Body, or an authorized distributor for copying, distributing, adapting, or incorporating an ISO Publication in whole or in part into non-digital materials including manuals, procedures, training materials, guidance documents, or third-party products or services.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 6(b) (Digital Integration or Incorporation)",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text",
+            "ai_ml",
+            "database_rights"
+          ],
+          "paraphrase": "Requires an additional licence from ISO, an ISO Member Body, or an authorized distributor for any integration, embedding, encoding, structuring, transformation, or operationalization of an ISO Publication in any digital or software environment — explicitly naming software applications, workflow tools, rules engines, 'compliance systems', automated decision-making tools, databases, data models, 'structured datasets', AI-enabled tools, and digital platforms used internally or provided to third parties.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 7(a) (General Prohibitions)",
+          "bearsOn": [
+            "identifiers",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Prohibits using an ISO Publication outside the confirmed Licence Type, granting third-party access or disclosure beyond that scope, or selling, lending, leasing, reproducing, distributing, or commercially exploiting the publication in whole or in part.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 7(b) (Artificial Intelligence and Machine Learning Uses)",
+          "bearsOn": [
+            "own_titles",
+            "structure",
+            "text",
+            "ai_ml",
+            "database_rights"
+          ],
+          "paraphrase": "Prohibits accessing, using, or processing an ISO Publication for AI or ML without a separate licence from ISO, a Member Body, or an authorized distributor — expressly covering model training, prompting, querying, comparing, summarizing, reformulating, and 'structured extraction' of text, structure, logic, or metadata; expressly opts out of EU Directive 2019/790 Art. 4 TDM.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 8 (Compliance), Sec. 9 (Non-Disclosure) & Sec. 13 (Governing Law)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "database_rights"
+          ],
+          "paraphrase": "Sec. 8 requires usage record-keeping, notice to copyright@iso.org on scope changes, and audit submission (with Licensee paying audit costs upon underpayment); Sec. 9 imposes surviving non-disclosure duties with a 3x licence-fee uplift per breach; Sec. 13 designates exclusive Swiss law (excluding CISG) and exclusive jurisdiction of the courts of Geneva.",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Terms and Conditions — End Customer Licence Agreement (2026-05-29)",
+          "clause": "Part B Sec. 14 (Customer General Terms — ISO Marks & Amendments)",
+          "bearsOn": [
+            "trademarks"
+          ],
+          "paraphrase": "Excludes customer terms, withholds all rights to use ISO trademarks, logos, or brand identifiers ('ISO Marks') absent separate written authorization, and allows ISO to amend terms upon 30 days' email notice unless rejected at copyright@iso.org (which terminates the licence).",
+          "url": "https://www.iso.org/terms-conditions-licence-agreement.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Copyright Policy",
+          "clause": "Copyright & EU Directive 2019/790 Art. 4(3) Reservation",
+          "bearsOn": [
+            "structure",
+            "text",
+            "ai_ml",
+            "database_rights"
+          ],
+          "paraphrase": "Declares all ISO Online content and ISO publications copyright-protected and reserves text-and-data-mining rights under EU Directive 2019/790 Art. 4(3) (save for ISO Open Data), barring AI/ML training or prompting without ISO's express written permission.",
+          "url": "https://www.iso.org/copyright.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Name and Logo Policy",
+          "clause": "Use guidelines: ISO's logo and short name",
+          "bearsOn": [
+            "identifiers",
+            "trademarks"
+          ],
+          "paraphrase": "Prohibits non-members from using or modifying the ISO logo, placing 'ISO' in a product, service, domain, or company name, or implying ISO endorsement/certification, while stating third parties should refer to ISO fairly and cite standards with their full reference (e.g., 'ISO 9001:2015').",
+          "url": "https://www.iso.org/iso-name-and-logo.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ISO Open Data",
+          "clause": "ISO Deliverables Metadata (ODC-By v1.0)",
+          "bearsOn": [
+            "identifiers",
+            "ai_ml",
+            "database_rights"
+          ],
+          "paraphrase": "Releases standard-level bibliographic records (standard reference, title, edition, publication date, ICS code, committee, stage, scope) under ODC-By v1.0 for apps, AI models, and compliance tracking systems with attribution, but does not include clause numbers, Annex A control identifiers, or control requirements.",
+          "url": "https://www.iso.org/open-data.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "IEC and ISO User Guide on Licensing Options and Respecting Copyright (PUB100206, 2019)",
+          "clause": "p. 5 ('Copy parts of a standard for your book or software') & p. 7 ('Don't reproduce' / 'Don't translate or modify')",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Notes that citing standards or including extracts with proper acknowledgement is encouraged once authorized by IEC or ISO, but states that using parts of a standard in software, posting standards publicly online, or modifying/editing content without permission violates copyright.",
+          "url": "https://www.iso.org/files/live/sites/isoorg/files/store/en/PUB100206.pdf",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "IEC Copyright Policy (co-publisher for ISO/IEC JTC 1 standards)",
+          "clause": "Copyright for IEC International Standards & Standards in Database Format",
+          "bearsOn": [
+            "structure",
+            "text",
+            "database_rights"
+          ],
+          "paraphrase": "States no part of any IEC publication may be 'reproduced or utilized' in any form without written permission, asserts copyright and 'database rights' in IEC database structures and content, and states replicating all or a substantial part of an IEC database requires a 'commercial arrangement with the IEC'.",
+          "url": "https://webstore.iec.ch/en/copyright",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "IEC Webstore Terms and Conditions (2025-08-04)",
+          "clause": "Sec. 2 (Copyright & IP), Sec. 3 (Artificial Intelligence) & Sec. 15 (Governing Law)",
+          "bearsOn": [
+            "own_titles",
+            "structure",
+            "text",
+            "ai_ml",
+            "trademarks",
+            "database_rights"
+          ],
+          "paraphrase": "Sec. 2 bars copying, modifying, making available, or creating derivative works of any portion without written IEC permission and grants no IEC trademark rights; Sec. 3 prohibits using IEC Webstore publications to develop any algorithm, digital model, 'software program', or AI tool, and prohibits scraping or inputting IEC Products into public or private AI tools without express permission; Sec. 15 sets Swiss law and exclusive Geneva jurisdiction.",
+          "url": "https://webstore.iec.ch/en/terms-conditions/",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "licensingProgrammes": [
+        {
+          "name": "ISO Central Secretariat Copyright & Commercial/Digital Exploitation Licensing",
+          "scope": "Permission requests and additional licences under EULA Sec. 4, 5, 6(a), 6(b), and 7(b) (including digital integration in compliance systems/structured datasets and AI/ML uses) for ISO and ISO/IEC publications.",
+          "channelType": "published_email",
+          "channel": "copyright@iso.org",
+          "notes": "Named in ISO EULA (2026-05-29) Preamble and Sec. 8/14, ISO Copyright page, and ISO Help and Support FAQ. ISO PUB100206 p. 5 also lists customerservice@iso.org; trademark inquiries by members/TCs go to logo@iso.org; ISO Open Data inquiries go to opendata@iso.org.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "ISO National Member Body Directory (Decentralized Licensing Route)",
+          "scope": "Network of 177 national standards bodies (Full Member Bodies and Correspondent Members sell, adopt, and license ISO standards within their territories; Subscriber Members do not). EULA Sec. 4, 5, 6, and 7(b) explicitly allow obtaining additional licences from 'ISO, an ISO Member Body, or an authorized distributor'.",
+          "channelType": "contact_directory",
+          "channel": "https://www.iso.org/about/members",
+          "notes": "ISO Copyright page and Contact FAQ direct organizations either to ISO Central Secretariat or to the ISO member body in their country for sales, network licences, reselling, and reproduction/software permissions.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "IEC Copyright Permission & Commercial Licensing (Co-Publisher for ISO/IEC JTC 1)",
+          "scope": "Reproduction authorization, software/database commercial arrangements, and AI permissions for IEC and joint ISO/IEC JTC 1 standards (ISO/IEC 27001, 27701, 42001, 27017, 27018).",
+          "channelType": "published_email",
+          "channel": "sales@iec.ch (per joint IEC/ISO guide PUB100206 p. 5); web contact form at https://webstore.iec.ch/en/contact/ (Tel: +41 22 919 02 11)",
+          "notes": "IEC Copyright page asks permission requests to state full contact info, publication/edition reference, and clause or table numbers requested via the IEC Webstore contact page; PUB100206 p. 5 lists sales@iec.ch.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "ISO Digitally Enhanced Content (OBP Read-Only Subscription)",
+          "scope": "12-month renewable OBP structured navigation for 9 listed ISO standards (does not currently include ISO/IEC 27001, 27701, 42001, 27017, 27018, or ISO 22301).",
+          "channelType": "web_page",
+          "channel": "https://www.iso.org/store/digitally-enhanced-content",
+          "notes": "Strictly read-only; expressly prohibits extraction, redistribution, sublicensing, or integration into other systems — not a GRC software redistribution licence.",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "nationalBodyRoute": [
+        {
+          "body": "DIN Deutsches Institut für Normung e.V. & DIN Media GmbH (formerly Beuth Verlag)",
+          "country": "Germany",
+          "programmeOrPolicy": "DIN Reproduction Permit Programme (covers 'Software implementations' for DIN and ISO standards, 1-year renewable; General Reproduction Conditions Jan 2026) + DIN Media Rights, Network Licences, Metadata Service & Isolated AI Licences",
+          "channel": "https://www.din.de/en/about-standards/standards-and-the-law/reproduction-new | International@dinmedia.de | lektorat@dinmedia.de | normenmanagement@dinmedia.de | directorate.international@din.de",
+          "notes": "Most detailed public software-licensing rules observed among member bodies. DIN Reproduction FAQ Q1/Q2/Q11 confirms DIN licenses DIN and ISO standards for 'Software implementations' (valid 1 year, renewable; fees as % of print price per reproduced page; ISO standards subject to ISO POCOSA fee schedule). FAQ Q7 states one may reference the existence and content of standards in one's own wording while barring verbatim text/tables/images (noting DIN cannot give legal advice). General Reproduction Conditions (Jan 2026) Sec. 4.6 reserves TDM under § 44b UrhG and bars software-development/AI training use; Sec. 4.8 requires that in software products the standard text not be marketed as the main feature and be integrated so it 'cannot be extracted from the product and used independently (for example as a separate file)'. DIN Media separately offers a commercial Metadata Service (AFNOR/BSI/DIN consortium, 90+ bibliographic fields) and internal isolated AI licences for DIN members/network licensees.",
+          "url": "https://www.din.de/resource/blob/889396/5494fb06060b3aa4b77a300fc2fc910e/general-reproduction-conditions-data.pdf",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "body": "BSI — British Standards Institution",
+          "country": "United Kingdom",
+          "programmeOrPolicy": "BSI Website Terms of Use (Intellectual Property Notice), BSI Knowledge Subscription (enterprise multi-user standards library), and UK NSB / IEC National Committee contact",
+          "channel": "https://www.bsigroup.com/en-GB/contact-us/ | cservices@bsigroup.com | standards.international@bsigroup.com (ISO member directory) | https://www.bsigroup.com/en-GB/products-and-services/standards-services/bsi-knowledge-subscription/",
+          "notes": "BSI Terms of Use prohibit reproducing, copying, selling, or commercially exploiting BSI website/product content without consent. BSI Knowledge Subscription provides enterprise multi-user internal access to 140k+ BS/EN/ISO/IEC standards (not third-party software redistribution). Legacy BSI standalone copyright/licensing URLs redirected on 2026-12-06 to general Standards / NSB pages; no public BSI commercial software/GRC fee schedule or copyright email was surfaced on the live bsigroup.com pages fetched (search summaries referenced copyright@bsigroup.com, which could not be independently verified on a live bsigroup.com page today).",
+          "url": "https://www.iso.org/member/2064.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "body": "AFNOR — Association française de normalisation",
+          "country": "France",
+          "programmeOrPolicy": "AFNOR Editions General Terms and Conditions of Sale (CGV.en-GB.pdf Art. 7 & Sec. f) and AFNOR Website Legal Notice",
+          "channel": "afnor.editions@afnor.org | Standardization@afnor.org (ISO member directory) | https://www.afnor.org/en/legal-notices/",
+          "notes": "AFNOR Editions CGV Art. 7 restricts ordered standards to strictly individual, non-collective, non-commercial use; bars reproducing documents in collections or commercial contexts, extracting/reusing substantial parts, integrating into AI engines/algorithms, and TDM under French IPC Art. L. 122-5-3. Sec. f prohibits networking electronic files, gives AFNOR on-premises compliance audit rights, and directs network/extended licence queries to afnor.editions@afnor.org. AFNOR Legal Notice additionally invokes EU sui generis database rights.",
+          "url": "https://standardstore-cdn.afnor.org/standardstore/documents/CGV.en-GB.pdf",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "body": "SNV — Swiss Association for Standardization",
+          "country": "Switzerland",
+          "programmeOrPolicy": "SNV General Terms and Conditions (Version: January 2024) & Standards Portfolio Licensing Advisory",
+          "channel": "solutions@snv.ch | info@snv.ch | https://www.snv.ch/en/solutions-and-purchasing-standards/using-standards-in-accordance-with-the-law.html",
+          "notes": "SNV GTCs (Jan 2024) protect standards under copyright and trade secrets, restrict SNV Connect purchases to personal non-transferable single-user licences, and require explicit written consent before altering/adapting/translating, making extracts available to third parties, or making products accessible to any form of AI. Directs all reproduction/use-right questions to solutions@snv.ch under Swiss law (Winterthur courts).",
+          "url": "https://www.snv.ch/en/general-terms-and-conditions.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "body": "NEN — Royal Netherlands Standardization Institute",
+          "country": "Netherlands",
+          "programmeOrPolicy": "NEN Copyright, Brand Rights and IP Policy & NEN Connect Multi-User Licensing",
+          "channel": "copyright@nen.nl | klantenservice@nen.nl | international@nen.nl (ISO member directory)",
+          "notes": "Cites Dutch Copyright Act Art. 1; lists digital storage/sharing, uploading to websites/wikis, and 'Incorporating standard data into your business documents' as infringements without permission. Includes an explicit 'Quoting' section stating users may quote a 'very small part' of a standard in documentation or 'software applications' without asking permission if relevant in context with clear source citation, while copying more requires contacting copyright@nen.nl to explore licensing options. NEN Connect covers internal multi-user access.",
+          "url": "https://www.nen.nl/en/nen-naam-logo-auteursrecht",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "body": "SIS — Swedish Institute for Standards",
+          "country": "Sweden",
+          "programmeOrPolicy": "SIS Copyright Policy & Conditions and User-License",
+          "channel": "info@sis.se | sis.sales@sis.se | +46 8-555 523 00",
+          "notes": "Explains collective copyright transferred to SIS (covering Swedish standards and CEN/ISO standards transmitted to SIS). Electronic standard purchases carry an End-User Licence limiting use to a single computer (non-networked, max 1 personal paper copy); notes SIS's separate 'Check-lists and templates' products allow internal company use only and may not be copied, resold, or transferred to third parties.",
+          "url": "https://www.sis.se/en/standards/generaltermsandconditions/copyright/",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "body": "EVS — Estonian Centre for Standardisation and Accreditation",
+          "country": "Estonia",
+          "programmeOrPolicy": "EVS Standards and Copyright Policy & E-shop Terms of Use",
+          "channel": "standard@evs.ee | info@evs.ee | https://www.evs.ee/en/standards-and-copyright",
+          "notes": "Explains collective proprietary copyrights shared among ISO/IEC, CEN/CENELEC, and national member bodies; prohibits reproducing or publishing standard texts or parts without written permission, while stating that 'Adhering to the standards' (designing products, services, or processes based on standards) is free. Directs non-personal use inquiries to EVS.",
+          "url": "https://www.evs.ee/en/standards-and-copyright",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "body": "ANSI — American National Standards Institute",
+          "country": "United States",
+          "programmeOrPolicy": "ISO Member Body & IEC U.S. National Committee (direct ansi.org / webstore.ansi.org copyright pages HTTP 403 automated-access blocked; verified via ISO official member profile)",
+          "channel": "info@ansi.org (ISO member directory) | Tel: +1 202 293 8020 / +1 212 642 49 00 | https://www.iso.org/member/2188.html",
+          "notes": "Direct fetches to ansi.org, ansi.org/about/copyright, webstore.ansi.org/terms-of-use, and webstore.ansi.org/license-agreement returned HTTP 403 on 2026-12-06 (not bypassed). ISO's official member profile confirms ANSI is the U.S. ISO member body and IEC U.S. National Committee, with contact info@ansi.org.",
+          "url": "https://www.iso.org/member/2188.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "body": "SCC — Standards Council of Canada",
+          "country": "Canada",
+          "programmeOrPolicy": "ISO Member Body for Canada (direct scc-ccn.ca pages HTTP 403 automated-access blocked; verified via ISO official member profile)",
+          "channel": "info@scc.ca (ISO member directory) | Tel: +1 613 238 32 22 | https://www.iso.org/member/1619.html",
+          "notes": "Direct fetches to scc-ccn.ca and scc-ccn.ca/about/copyright returned HTTP 403 on 2026-12-06 (not bypassed). ISO's official member profile confirms SCC is Canada's Crown-corporation ISO member body, with contact info@scc.ca.",
+          "url": "https://www.iso.org/member/1619.html",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "gapsAndUnestablished": [
+        "ISO POCOSA (Policy for the Distribution, Sales and Reproduction of ISO Publications and the Protection of ISO's Copyright) full text and fee schedule are not publicly posted on iso.org (referenced by DIN Reproduction FAQ Q9; public URL not_found on iso.org pages checked).",
+        "Neither ISO's EULA (2026-05-29) nor IEC's terms explicitly define whether shipping bare clause/control identifiers plus original short project-written titles (with zero ISO/IEC normative text, as in shipped iso-iec-27001-2022.json) constitutes 'encoding, structuring, transformation, or operationalization' under Sec. 6(b) or whether an open-source, self-hosted software licence model exists — requires written clarification from ISO/IEC or counsel.",
+        "Whether a single additional licence from one ISO National Member Body (e.g., DIN or BSI) covers worldwide open-source distribution of joint ISO/IEC JTC 1 standards (27001, 27701, 42001, 27017, 27018), or whether ISO Central Secretariat and IEC Central Office must both authorize global software reuse, is not established in public member-body terms.",
+        "Note on DIN General Reproduction Conditions (Jan 2026) Sec. 4.8: DIN's software reproduction licence requires integrating standards so they cannot be extracted as a separate file — a condition in tension with shipping standalone JSON pack files in a public open-source repository, raising an open licensing question for DIN/ISO and counsel.",
+        "Direct primary web pages for ANSI (ansi.org, webstore.ansi.org), SCC (scc-ccn.ca), and ISO's legacy /members.html & /publication/PUB100206.html returned HTTP 403 (automated fetch blocked; not bypassed); IEC's www.iec.ch root returned HTTP 202 empty body (WAF challenge; not bypassed, while webstore.iec.ch/en/copyright and /terms-conditions/ returned HTTP 200); Standards Australia's contracts-and-licensing page rendered body content client-side via JavaScript; BSI UK's legacy copyright/licensing pages redirected to general Standards pages so copyright@bsigroup.com could not be independently confirmed on a live bsigroup.com page on 2026-12-06."
+      ]
+    },
+    {
+      "id": "csa",
+      "name": "Cloud Security Alliance (CSA)",
+      "frameworksInScope": [
+        "CSA Cloud Controls Matrix (CCM) v4.0.x & v4.1 / v4.1.1 (17 domains, 207 controls; 283 CAIQ v4.1 questions)",
+        "CSA AI Controls Matrix (AICM) v1.0 & v1.1 / v1.1.1 (18 domains, 247 control objectives; 320 AI-CAIQ questions)"
+      ],
+      "governingTerms": [
+        {
+          "document": "CSA CCM & AICM Licensing FAQ",
+          "versionOrDate": "Released 2026-03-13 (filename: CCM & AICM Licensing FAQ 20260313.pdf; © Copyright 2026)",
+          "url": "https://cloudsecurityalliance.org/artifacts/ccm-aicm-licensing-faq",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "2-page official licensing FAQ (public ungated PDF at https://cloudsecurityalliance.org/download/artifacts/ccm-aicm-licensing-faq). States free versions of CCM and AICM are 'for internal reference only', bars altering or 'creating any derivatives' without a license, and states commercial licensing permits leveraging the structure of CCM or AICM within products, customizing controls, or using them in consulting/auditing. Directs inquiries to sales@cloudsecurityalliance.org."
+        },
+        {
+          "document": "CSA CCM v4.1.1 Workbook Copyright and Terms Notice (inside CCM+CAIQv4.1 Bundle.zip)",
+          "versionOrDate": "Bundle released 2026-01-27; workbook CCMv4.1.1-generated_at_2026_10_02.xlsx (© Copyright 2026-2027)",
+          "url": "https://cloudsecurityalliance.org/artifacts/cloud-controls-matrix-v4-1",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Public ungated bundle (https://cloudsecurityalliance.org/download/artifacts/cloud-controls-matrix-v4-1). The Introduction sheet asserts All Rights Reserved and restricts use to personal, informational, non-commercial use with no modification/alteration, no redistribution, and no notice removal; allows U.S. Fair Use quotations with attribution and directs other licensing inquiries to info@cloudsecurityalliance.org."
+        },
+        {
+          "document": "CSA Website Terms and Conditions",
+          "versionOrDate": "Effective November 9, 2026 (© 2026 Cloud Security Alliance Inc.)",
+          "url": "https://cloudsecurityalliance.org/legal/website-terms-and-conditions",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Governs cloudsecurityalliance.org and CSA properties under Washington State law (AAA arbitration with court injunction carve-out for IP infringement). Sec. 4 prohibits commercial use, modification, adaptation, and derivative works without CSA licensing; Sec. 5 makes general research-publication reuse 'Subject to any specific terms attached to a Publication'; Sec. 10 prohibits scraping and systematically creating a database; Sec. 15 reserves CSA/STAR trademarks."
+        },
+        {
+          "document": "CSA STAR Program Pricing Guide (STAR Program Pricing.docx.pdf)",
+          "versionOrDate": "Released 2026-10-15 (© Copyright 2026)",
+          "url": "https://cloudsecurityalliance.org/artifacts/star-program-pricing-guide",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "5-page official pricing guide (public ungated PDF at https://cloudsecurityalliance.org/download/artifacts/star-program-pricing-guide). Page 4 publishes starting commercial licensing fees of $30,000 for CCM and $30,000 for AICM (50% discount for CSA Corporate Members) for products, services, or commercial use. Contains no open-source or non-commercial software tier."
+        },
+        {
+          "document": "CSA CCM v4.1 and AICM v1.1 Machine-Readable Bundles (JSON/YAML/OSCAL)",
+          "versionOrDate": "CCM bundle released 2026-01-27 (regenerated 2026-11-24); AICM bundle released 2026-08-04 (generated 2026-07-22)",
+          "url": "https://cloudsecurityalliance.org/artifacts/ccm-machine-readable-bundle-json-yaml-oscal",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Ungated JSON/YAML/OSCAL archives (AICM page at https://cloudsecurityalliance.org/artifacts/aicm-machine-readable-bundle-json-yaml-oscal). Inspection of all nested ZIP archives on 2026-12-06 confirmed no separate LICENSE file or open-source dedication is included, leaving them subject to CSA Website Terms and CCM/AICM licensing terms."
+        },
+        {
+          "document": "CSA AICM v1.1 Primary Artifact Bundle & Legacy CCM v4.0.13 Bundle",
+          "versionOrDate": "AICM v1.1 released 2026-06-22; CCM v4.0 released 2021-06-07",
+          "url": "https://cloudsecurityalliance.org/artifacts/ai-controls-matrix-v1-1",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Both https://cloudsecurityalliance.org/artifacts/ai-controls-matrix-v1-1 and https://cloudsecurityalliance.org/artifacts/cloud-controls-matrix-v4 require CSA account login ('Login / Create Account') to download the primary spreadsheet/PDF packages (no unauthenticated download link; not logged in)."
+        }
+      ],
+      "relevantClauses": [
+        {
+          "document": "CSA CCM & AICM Licensing FAQ (2026-03-13)",
+          "clause": "Page 1 ('What is CCM/AICM licensing?')",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "States a CCM or AICM license enables customizing controls, using CCM/AICM for commercial purposes — explicitly including to 'Leverage the structure' of CCM or AICM within products — and utilizing the frameworks in consulting projects.",
+          "url": "https://cloudsecurityalliance.org/download/artifacts/ccm-aicm-licensing-faq",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CSA CCM & AICM Licensing FAQ (2026-03-13)",
+          "clause": "Pages 1–2 ('Why is licensing important?' & 'Who should leverage licensing?')",
+          "bearsOn": [
+            "structure",
+            "text",
+            "trademarks"
+          ],
+          "paraphrase": "States licensing lets CSA track and validate deviations, provides a pathway to 'STAR Enabled Solution' status, and identifies cloud/AI providers enhancing products or services, consulting firms, auditing firms, and enterprises customizing controls as categories that likely need a license.",
+          "url": "https://cloudsecurityalliance.org/download/artifacts/ccm-aicm-licensing-faq",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CSA CCM & AICM Licensing FAQ (2026-03-13)",
+          "clause": "Page 2 ('How can I use CCM or AICM if I don't license them?' & 'Learn more')",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "States free versions of CCM and AICM are 'for internal reference only', commercial applications require a license, and without a license users are restricted from altering CCM or AICM or 'creating any derivatives' of them. Directs licensing queries to sales@cloudsecurityalliance.org.",
+          "url": "https://cloudsecurityalliance.org/download/artifacts/ccm-aicm-licensing-faq",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CSA CCM v4.1.1 Workbook (CCMv4.1.1-generated_at_2026_10_02.xlsx)",
+          "clause": "Introduction sheet — Copyright & Permitted Use Notice",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text",
+            "trademarks"
+          ],
+          "paraphrase": "Asserts All Rights Reserved (2026-2027) and conditions free download/storage/viewing/linking on four rules: (a) 'personal, informational, non-commercial use' only, (b) 'not be modified or altered', (c) 'not be redistributed', and (d) retaining all copyright/trademark notices. Permits U.S. Fair Use quoting with attribution and directs other licensing requests to info@cloudsecurityalliance.org.",
+          "url": "https://cloudsecurityalliance.org/download/artifacts/cloud-controls-matrix-v4-1",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CSA Website Terms and Conditions (Effective 2026-11-09)",
+          "clause": "Sec. 4 (Permitted Uses)",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Permits educational downloading, viewing, copying, printing, and distribution of Site Material with proprietary notices intact, while stating 'Commercial use' — including modification, adaptation, reproduction for profit, derivative works, or any revenue-generating activity — is prohibited without proper CSA licensing.",
+          "url": "https://cloudsecurityalliance.org/legal/website-terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CSA Website Terms and Conditions (Effective 2026-11-09)",
+          "clause": "Sec. 5 (Our Research and Publications)",
+          "bearsOn": [
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Bars modifying or translating working-group Publications without prior written CSA consent. Makes its default non-charge reuse and commentary/implementation-assistance permission explicitly 'Subject to any specific terms attached to a Publication', causing stricter publication-specific notices (such as the CCM v4.1.1 workbook notice) to govern where attached.",
+          "url": "https://cloudsecurityalliance.org/legal/website-terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CSA Website Terms and Conditions (Effective 2026-11-09)",
+          "clause": "Sec. 10 (Rules of Conduct)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "trademarks",
+            "database_rights"
+          ],
+          "paraphrase": "Without express prior written consent, prohibits automated scraping, reproducing or commercially exploiting Site content beyond Permitted Uses, modifying/adapting/translating, removing notices, implying CSA endorsement, or to 'Systematically download, store, or create a database' from Site content.",
+          "url": "https://cloudsecurityalliance.org/legal/website-terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CSA Website Terms and Conditions (Effective 2026-11-09)",
+          "clause": "Sec. 15 (Intellectual Property) & Sec. 24 (Governing Law)",
+          "bearsOn": [
+            "trademarks",
+            "text"
+          ],
+          "paraphrase": "Sec. 15 claims copyright and trademark ownership (naming 'Cloud Security Alliance', 'CSA', 'CCSK', 'CSA STAR', and logos) and bars using CSA marks in connection with any non-CSA product or service or in a confusing manner without express prior written consent; Sec. 24 applies Washington State law and AAA arbitration while allowing court injunctions for IP infringement.",
+          "url": "https://cloudsecurityalliance.org/legal/website-terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CSA STAR Program Pricing Guide (2026-10-15)",
+          "clause": "Page 4 ('CCM and AICM Licensing')",
+          "bearsOn": [
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Lists commercial framework licensing starting fees for products, services, or commercial use at $30,000 for CCM and $30,000 for AICM, with a 50% discount for CSA Corporate Members; makes no mention of open-source or non-commercial software exemptions.",
+          "url": "https://cloudsecurityalliance.org/download/artifacts/star-program-pricing-guide",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "licensingProgrammes": [
+        {
+          "name": "CSA CCM & AICM Commercial Licensing Programme",
+          "scope": "Licensing CCM and/or AICM for commercial products, GRC/risk-assessment tools, consulting/auditing services, or customized/derivative control frameworks. Starting list price published at $30,000 per framework (50% CSA Corporate Member discount); FAQ notes pricing varies case by case.",
+          "channelType": "published_email",
+          "channel": "sales@cloudsecurityalliance.org",
+          "notes": "Named in CCM & AICM Licensing FAQ (2026-03-13, p. 2). The CCM v4.1.1 workbook notice separately lists info@cloudsecurityalliance.org; general and pricing-guide inquiries list support@cloudsecurityalliance.org; membership/partnership inquiries list membership@cloudsecurityalliance.org.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "CSA STAR Enabled Solutions Programme",
+          "scope": "Member-exclusive registry and recognition programme for organizations that license CCM or CAIQ for use in publicly available software products (such as third-party risk assessment / GRC tools) or consultancy/audit methodologies.",
+          "channelType": "web_page",
+          "channel": "https://cloudsecurityalliance.org/star/registry/star-enabled-solutions/",
+          "notes": "Described on https://cloudsecurityalliance.org/research/cloud-controls-matrix and https://cloudsecurityalliance.org/star/registry/star-enabled-solutions/ (note: https://cloudsecurityalliance.org/star/star-enabled-solutions/overview returned HTTP 403 on 2026-12-06).",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "CSA Research & General Licensing Contacts",
+          "scope": "General legal/support inquiries (Sec. 25 of Website Terms) and research/workbook licensing inquiries.",
+          "channelType": "web_page",
+          "channel": "https://cloudsecurityalliance.org/contact (support@cloudsecurityalliance.org, info@cloudsecurityalliance.org, research-support@cloudsecurityalliance.org, membership@cloudsecurityalliance.org)",
+          "notes": "Website Terms Sec. 25 also publishes physical addresses in Seattle, WA, USA (2212 Queen Anne Ave N, Seattle, WA 98109) and Edinburgh, UK (34 Melville Street, Edinburgh, EH3 7HA).",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "nationalBodyRoute": [],
+      "gapsAndUnestablished": [
+        "No CSA public document checked on 2026-12-06 (CCM & AICM Licensing FAQ 2026-03-13, STAR Program Pricing Guide 2026-10-15, Website Terms 2026-11-09, CCM v4.1.1 workbook notice, CCM overview page, STAR-Enabled Solutions Registry, or CCM/AICM machine-readable bundles) mentions open-source software projects, OSI-licensed repositories, or non-commercial/self-hosted GRC tools (open-source licensing policy: not_found across all checked CSA pages).",
+        "Public CSA terms do not explicitly state whether shipping bare control IDs (e.g., A&A-01 / AICM control IDs) with original project-written short titles (zero CSA specification text) triggers CSA's 'Leverage the structure' commercial-licensing requirement, or whether a self-hosted tool that reads an operator's own CSA-downloaded machine-readable bundle at runtime requires a vendor licence.",
+        "The AICM v1.1 primary spreadsheet/PDF package (https://cloudsecurityalliance.org/artifacts/ai-controls-matrix-v1-1) and legacy CCM v4.0.13 package (https://cloudsecurityalliance.org/artifacts/cloud-controls-matrix-v4) are login-gated behind a CSA account (not logged in), so the exact workbook-internal copyright notice inside the AICM v1.1 Excel file could not be inspected directly; AICM v1.1.1 machine-readable JSON/YAML/OSCAL files were publicly inspected and contain no separate LICENSE file.",
+        "https://cloudsecurityalliance.org/star/star-enabled-solutions and https://cloudsecurityalliance.org/star/star-enabled-solutions/overview returned HTTP 403 on 2026-12-06 (not bypassed); STAR Enabled Solutions descriptions were verified from https://cloudsecurityalliance.org/research/cloud-controls-matrix and https://cloudsecurityalliance.org/star/registry/star-enabled-solutions/."
+      ]
+    },
+    {
+      "id": "aicpa",
+      "name": "American Institute of Certified Public Accountants (AICPA) / Association of International Certified Professional Accountants (AICPA & CIMA)",
+      "frameworksInScope": [
+        "SOC 2 Security — Common Criteria (2017 Trust Services Criteria, with Revised Points of Focus — 2022; currently shipped in apps/api/framework-packs/aicpa-soc2-security-2017.json with 42 entries: 9 series headings CC1–CC9 and 33 leaf criteria CC1.1–CC9.2)",
+        "SOC 2 Additional Trust Services Categories — Availability, Processing Integrity, Confidentiality, and Privacy (2017 Trust Services Criteria, A1.1–P8.1; planned)",
+        "Proposed 2027 SOC 2 Trust Services Criteria and Description Criteria (Exposure Drafts — public comment open through 2027-01-15; proposed effective date 2027-12-31 with early adoption; tracking)",
+        "SOC 1 (SSAE 18 / AT-C Section 320 — ICFR; no fixed canonical catalog, referenced for context because AICPA lists SOC 1® alongside SOC 2® in its IP and trademark licensing programme)"
+      ],
+      "governingTerms": [
+        {
+          "document": "AICPA & CIMA Terms & Conditions",
+          "versionOrDate": "Version 4 (footer Copyright Notice © 2025; no separate month/day effective date displayed)",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Governs access to and use of aicpa-cima.com and documents made available through the site; restricts content to personal, non-commercial use, prohibits systematic extraction and derivative works, explicitly objects to AI/ML training and LLM knowledge-base inclusion, reserves EU DSM Art. 4(3) TDM rights, reserves all trademark rights, and designates New York law and New York City courts (with optional AAA arbitration)."
+        },
+        {
+          "document": "AICPA & CIMA Licensing for Teams (Intellectual Property Licensing Agreement & Copyright, Permissions & Reuse Guidelines)",
+          "versionOrDate": "2026-06-12 (page updatedAt metadata)",
+          "url": "https://www.aicpa-cima.com/resources/landing/licensing-for-teams",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Describes AICPA's commercial IP licensing programme — explicitly covering software companies incorporating the AICPA Trust Services Criteria and SOC 1®, SOC 2®, and SOC 3® trademarks into SOC 2 preparation products — and publishes the general Copyright Notice, non-academic permission email, and academic Copyright Clearance Center route."
+        },
+        {
+          "document": "2017 Trust Services Criteria (With Revised Points of Focus – 2022) (Trust-services-criteria.pdf, 554.3 KB)",
+          "versionOrDate": "2023-09-30 UTC (page metadata dateCreated: 2023-10-01T00:00+05:30; 2017 criteria with 2022 Revised Points of Focus)",
+          "url": "https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Download page is publicly viewable and confirms ASEC authorship, but the PDF download requires signing in to a free AICPA & CIMA account ('FREE ACCOUNT ACCESS'; not signed in). Legacy us.aicpa.org direct PDF URL redirects (HTTP 301) to this gated page."
+        },
+        {
+          "document": "AICPA Exposure Drafts: Proposed 2027 SOC 2® Trust Services Criteria and Description Criteria",
+          "versionOrDate": "2026-11-16 (download bundle); press releases 2026-10-28 (TSC) and 2026-11-17 (DC)",
+          "url": "https://www.aicpa-cima.com/resources/download/aicpa-exposure-drafts-proposed-2027-soc-2-trust-services-criteria-and-description-criteria",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "All four exposure draft PDFs (clean and redlined TSC and Description Criteria) sit behind a free-account login gate ('FREE ACCOUNT ACCESS'; not signed in). Public press releases confirm public comments close 2027-01-15, proposed effective date is 2027-12-31 (early adoption permitted), and proposals restructure criteria and expand AI/emerging-technology Points of Focus."
+        },
+        {
+          "document": "SOC Logos for Service Organizations – Registration and Guidelines",
+          "versionOrDate": "2026-04-22",
+          "url": "https://www.aicpa-cima.com/resources/download/soc-for-service-organizations-logo-guidelines-for-service-organization",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Public overview states the logos are for service organizations that have received a SOC 1, SOC 2, or SOC 3 report from a licensed CPA (or non-U.S. equivalent) and require reading the Guidelines before display; the full page, registration workflow, and guideline PDFs (SOC Logo for SO Guidelines.pdf, 295.5 KB; SOC 2 Logo for SO Guidelines.pdf, 278.3 KB) are login-gated."
+        },
+        {
+          "document": "SOC Logo for CPAs - Registration and Guidelines",
+          "versionOrDate": "2026-04-22",
+          "url": "https://www.aicpa-cima.com/resources/article/soc-logo-registration-form-for-cpas",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Public overview states licensed CPAs or CPA firms performing SOC 1®, SOC 2®, or SOC 3® examinations must submit a registration form to display the CPA logo; full guidelines PDF (SOC Logo for CPAs - Guidelines.pdf, 304.1 KB) and registration form are member-login-gated."
+        },
+        {
+          "document": "AICPA System and Organization Controls communications guidelines",
+          "versionOrDate": "2019-05-29",
+          "url": "https://www.aicpa-cima.com/resources/article/aicpa-system-and-organization-controls-communications-guidelines",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Public overview notes AICPA's 2017 redefinition of SOC as 'system and organization controls'; the full communications guidelines article is login-gated."
+        },
+        {
+          "document": "FAQs - Effect of the use of software tools on SOC 2® examinations",
+          "versionOrDate": "2026-03-31",
+          "url": "https://www.aicpa-cima.com/resources/article/faqs-effect-of-the-use-of-software-tools-on-soc-2-r-examinations",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Public overview states AICPA published nonauthoritative guidance on hosted or SaaS 'SOC 2 tools' (comparable to GRC tools) used in SOC 2®/SOC 3® examinations; the full article and 2 MB PDF are login-gated."
+        },
+        {
+          "document": "Standalone public AICPA trademark / nominative-use guidelines for third-party software developers",
+          "versionOrDate": "not_found",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "accessStatus": "not_found",
+          "dateRead": "2026-12-06",
+          "summary": "No standalone public trademark usage policy or nominative-reference guideline for third-party or open-source software developers was found on aicpa-cima.com (checked /help/copyright, /help/trademarks, /help/permissions — all HTTP 404 — plus SOC Suite hub and site search; SOC logo and communications guidelines are login-gated)."
+        }
+      ],
+      "relevantClauses": [
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 1 (General)",
+          "bearsOn": [
+            "clickwrap"
+          ],
+          "paraphrase": "Accessing or using the Website constitutes unconditional acceptance of the Terms and Conditions, Privacy Policy, and Cookies Policy; modified versions become effective upon posting with an updated version number and date.",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 2.1 (Intellectual Property Rights — Ownership & AI/ML Objection)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "ai_ml",
+            "trademarks"
+          ],
+          "paraphrase": "Asserts ownership of the Website and all Website Content — expressly including text and the 'design, selection, and arrangement' — under U.S. and international copyright, trademark, patent, trade secret, and IP laws; bars copying, modifying, downloading, or distributing without written consent; states AICPA does not consent and 'specifically object' to using website content to train AI/ML models or to include it in LLM knowledge bases.",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 2.2 (Intellectual Property Rights — Personal, Non-Commercial Use)",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Permits use of the Website and Website Content for 'personal, non-commercial use only'; prohibits commercial access or use, reproduction, distribution, modification, creating derivative works, republication, storage, or transmission without written permission; personal downloads must keep copyright notices intact and must not be modified or turned into derivative works.",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 2.3 (Intellectual Property Rights — Systematic Extraction & Storage)",
+          "bearsOn": [
+            "identifiers",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Prohibits copying, storing in any medium (including other websites), distributing, modifying, publicly displaying, acting to 'systematically extract material' from the Website, Website Content, or any document available through the Website, or commercially exploiting any part without prior written permission.",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 2.4 (Intellectual Property Rights — Breach & Reservation of Rights)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "trademarks"
+          ],
+          "paraphrase": "Any breach immediately terminates access rights and requires returning or destroying copies at AICPA's option; no right, title, or interest is transferred and all rights not expressly granted are reserved.",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 2.6 (Intellectual Property Rights — Trademarks)",
+          "bearsOn": [
+            "trademarks"
+          ],
+          "paraphrase": "Covers all registered and unregistered company names, logos, product and service names, designs, slogans, and marks on the Website or in Website Content; states nothing grants any license or right 'by implication, estoppel, or otherwise' without written permission, prohibits misuse, and states AICPA will enforce its IP rights to the fullest extent of the law.",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 3.2.8 & Sec. 3.2.9 (Prohibited Uses — Automated and Manual Copying)",
+          "bearsOn": [
+            "identifiers",
+            "structure",
+            "text",
+            "ai_ml"
+          ],
+          "paraphrase": "Prohibits accessing, monitoring, or copying Website material through any automated device or process (Sec. 3.2.8) or any 'manual process' for any purpose not expressly authorized in the Terms (Sec. 3.2.9).",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 3.3 (Prohibited Uses — Text and Data Mining & EU DSM Reservation)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "ai_ml"
+          ],
+          "paraphrase": "Prohibits conducting, facilitating, authorizing, or permitting text or data mining, web scraping, or automated analytical techniques on the Website or accessed data/content, and serves as an 'express reservation of our rights' under Article 4(3) of the EU Digital Copyright Directive ((EU) 2019/790).",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 7.1 & Sec. 7.5 (Restricted Access — Confidentiality)",
+          "bearsOn": [
+            "text",
+            "clickwrap"
+          ],
+          "paraphrase": "Restricts gated Website areas to authorized users and designates documents and files hosted in restricted areas as 'confidential', prohibiting distribution except to persons authorized to read them.",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Sec. 9.1–9.3 (Governing Law, Venue, Arbitration & Injunctive Relief)",
+          "bearsOn": [
+            "text",
+            "trademarks",
+            "clickwrap"
+          ],
+          "paraphrase": "Subjects disputes to New York internal law with exclusive venue in New York City state or federal courts (Sec. 9.1), grants AICPA a unilateral option to require binding AAA arbitration (Sec. 9.2), and affirms entitlement to injunctive relief without bond or proof of actual damages (Sec. 9.3).",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Terms & Conditions (Version 4)",
+          "clause": "Copyright Notice & Copyright Requests (Footer)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "trademarks"
+          ],
+          "paraphrase": "Asserts © 2025 copyright with 'ALL RIGHTS ARE RESERVED'; forbids reproduction, transmission, 'storage in an information retrieval system', modification, or derivative works based on any file text or part thereof; directs permission inquiries to copyright-permissions@aicpa-cima.com and links to Licensing for Teams.",
+          "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Licensing for Teams",
+          "clause": "Intellectual Property Assets Available — The AICPA's System and Organization Controls (SOC) related content",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text",
+            "trademarks"
+          ],
+          "paraphrase": "States AICPA licenses copyrighted content and 'SOC-formative trademarks and service marks' to 'software companies' incorporating them into products — expressly naming products marketed to help service organizations prepare for a SOC 2® examination — specifically listing AICPA® Trust Services Criteria, SOC 1®, SOC 2®, and SOC 3®.",
+          "url": "https://www.aicpa-cima.com/resources/landing/licensing-for-teams",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "AICPA & CIMA Licensing for Teams",
+          "clause": "Copyright, Permissions & Reuse Guidelines — Copyright Notice & Permission to Reprint & Re-Use (Non-Academic)",
+          "bearsOn": [
+            "text",
+            "trademarks"
+          ],
+          "paraphrase": "Reiterates that all rights are reserved by the copyright holder, requires attribution on authorized reproductions, routes non-academic reuse requests to copyright-permissions@aicpa-cima.com, and states that permission is not required solely to link to an Association, AICPA, or CIMA webpage URL.",
+          "url": "https://www.aicpa-cima.com/resources/landing/licensing-for-teams",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "licensingProgrammes": [
+        {
+          "name": "AICPA & CIMA Intellectual Property (IP) Licensing Agreement — Licensing for Teams",
+          "scope": "Commercial IP and trademark licensing for software companies and organizations seeking to include AICPA Professional Standards, AICPA® Trust Services Criteria, SOC 1®/SOC 2®/SOC 3® formative trademarks, or other AICPA frameworks in software products or business offerings.",
+          "channelType": "web_page",
+          "channel": "https://www.aicpa-cima.com/resources/landing/licensing-for-teams",
+          "notes": "Page contains an interactive 'Connect with our team' inquiry form (#inquiryformlanding2023; not filled or submitted). No public fee schedule, standard contract terms, or open-source tier is published on the page.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "AICPA & CIMA Copyright & Permissions Office (Non-Academic Reuse)",
+          "scope": "Written requests to reprint or reuse copyrighted AICPA/CIMA materials in books, websites, software, or other formats, and trademark permission inquiries referenced from Terms v4 Sec. 2.2/2.5/2.6.",
+          "channelType": "published_email",
+          "channel": "copyright-permissions@aicpa-cima.com",
+          "notes": "Postal address also published: Copyright & Permissions Office, Association of International Certified Professional Accountants, Palladian Corporate Center, 220 Leigh Farm Road, Durham, NC 27707-4500 (Fax: 919.419.4329). Requests should identify author, title, and pages/word count.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "Copyright Clearance Center (CCC) Marketplace — Academic Course Use Only",
+          "scope": "Republishing or sharing portions of AICPA/CIMA works for academic course use; falls back to copyright-permissions@aicpa-cima.com if CCC cannot grant permission.",
+          "channelType": "web_page",
+          "channel": "https://marketplace.copyright.com/rs-ui-web/mp",
+          "notes": "Linked from Licensing for Teams for academic course permissions only; not applicable to general software distribution.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "AICPA & CIMA General Contact Directory",
+          "scope": "General organizational offices and member support channels.",
+          "channelType": "contact_directory",
+          "channel": "https://www.aicpa-cima.com/resources/landing/contact-us",
+          "notes": "Lists Durham NC, New York NY, Washington DC, Ewing NJ, London UK, and Kuala Lumpur offices plus member phone lines; IP licensing inquiries route via Licensing for Teams or copyright-permissions@aicpa-cima.com.",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "nationalBodyRoute": [],
+      "gapsAndUnestablished": [
+        "Document-internal copyright and licence notices inside Trust-services-criteria.pdf (554.3 KB) could not be read because https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022 is gated behind a free account login (not signed in).",
+        "Exact proposed criterion counts, structural details, and any licence/copyright wording inside the four Proposed 2027 SOC 2 Exposure Draft PDFs (posted 2026-11-16; comment deadline 2027-01-15) are gated behind a free account login.",
+        "Full texts of AICPA's SOC logo and communications guidelines (SOC Logo for SO Guidelines.pdf, SOC 2 Logo for SO Guidelines.pdf, SOC Logo for CPAs - Guidelines.pdf, and AICPA System and Organization Controls communications guidelines) and the 2026-03-31 FAQ on software tools in SOC 2® examinations are login-gated.",
+        "No standalone public AICPA trademark or nominative-use policy for third-party or open-source software tools was found (checked /help/copyright, /help/trademarks, /help/permissions — all HTTP 404 — plus SOC Suite hub and site search).",
+        "Public AICPA pages do not state whether an open-source, self-hosted, non-commercial, or fee-waived tier exists under Licensing for Teams, nor whether shipping bare identifiers (CC1.1–CC9.2, A1.1–P8.1) plus independently written short titles without verbatim AICPA text or logos requires a licence."
+      ]
+    },
+    {
+      "id": "pci-ssc",
+      "name": "PCI Security Standards Council, LLC (PCI SSC)",
+      "frameworksInScope": [
+        "PCI DSS v4.0.1 (Payment Card Industry Data Security Standard, published 2024-06-11; sole active version featured in Document Library; planned)",
+        "PCI DSS next iteration (post-v4.0.1; early stakeholder RFC ran June–July 2026; version number and publication date not publicly announced as of 2026-12-06; tracking)"
+      ],
+      "governingTerms": [
+        {
+          "document": "PCI SSC Website Terms and Conditions",
+          "versionOrDate": "Last Updated: 12 August 2020 (footer copyright © 2006 – 2026)",
+          "url": "https://www.pcisecuritystandards.org/terms_and_conditions/",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Governs PCI SSC websites, portals, and online resources; restricts Content to personal, non-commercial review, study, and informational use, bars copying, distribution, derivative works, or non-personal use without a separate written agreement, subordinates to Additional Terms on specific portals/resources, and specifies Delaware law with California venue."
+        },
+        {
+          "document": "PCI Security Standards Council Intellectual Property Rights (IPR) Policy (including Exhibit A: PCI Security Standards Council, LLC License Agreement)",
+          "versionOrDate": "Last Updated: 18 January 2023",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Vests copyright in all Standards and Other Work Product solely in PCI SSC (Sec. 4.1), asserts ownership of Council trademarks (Sec. 6.1), and publishes Exhibit A — the Standards License Agreement granting free internal study rights (Sec. I) and free implementation rights for Compliant Products (Sec. II) while barring sublicensing, modification, and derivative works (Sec. III.1–III.2)."
+        },
+        {
+          "document": "PCI SSC Materials License Agreement (MLA) Request",
+          "versionOrDate": "No effective date displayed (live portal page)",
+          "url": "https://programs.pcissc.org/mla_registration.aspx",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Official title on the live page is 'Materials License Agreement Request' (linked from main navigation as 'Request Material License Agreement', commonly abbreviated MLA). States all PCI SSC website and Document Library materials are PCI SSC property and may not be copied or used outside the Standards License Agreement without separate permission in each instance; includes an unsubmitted request form and publishes pfi@pcisecuritystandards.org for submission questions."
+        },
+        {
+          "document": "PCI SSC Document Library & Clickwrap Standards License Agreement Gate (PCI DSS v4.0.1)",
+          "versionOrDate": "Document Library page dateModified 2026-12-03; PCI DSS v4.0.1 active featured standard",
+          "url": "https://www.pcisecuritystandards.org/document_library/",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Catalog page is public and lists PCI DSS v4.0.1 as a Featured Document linking to https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0_1.pdf. Passive request to that PDF URL returns HTTP 403 HTML stating 'Agreement is required to access this document', displaying the clickwrap PCI SSC License Agreement (matching IPR Policy Exhibit A), a required contact form, and an 'ACCEPT' button (not accepted; PDF not downloaded)."
+        },
+        {
+          "document": "PCI SSC Public Brand Style Guide (PCI_SSC_Public_Brand_Style_Guide.pdf, 7 pp.)",
+          "versionOrDate": "2024-06 (upload path /2024/06/; no internal revision date printed)",
+          "url": "https://www.pcisecuritystandards.org/brand-style-guide/",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Public PDF (https://www.pcisecuritystandards.org/wp-content/uploads/2024/06/PCI_SSC_Public_Brand_Style_Guide.pdf) governing visual presentation; prohibits external organizations from using the PCI SSC logo without permission (p. 5), restricts stakeholder logos to active program members (p. 6), and confirms PCI SSC issues no PCI DSS compliance logo (p. 7)."
+        },
+        {
+          "document": "PCI SSC FAQ #1325: Does PCI SSC provide a 'PCI DSS Compliant' logo?",
+          "versionOrDate": "2015-04",
+          "url": "https://www.pcisecuritystandards.org/faqs/1325/",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Confirms the PCI logo is a registered trademark requiring authorization, states PCI SSC issues no compliance seal or logo, and prohibits using 'PCI Compliant', 'PCI Certified', 'PCI DSS Compliant', 'PCI DSS Certified', or check-mark marks implying compliance."
+        },
+        {
+          "document": "PCI SSC FAQ #1131: Does PCI SSC provide mappings between PCI standards and other industry frameworks, regulations, or standards?",
+          "versionOrDate": "2026-11",
+          "url": "https://www.pcisecuritystandards.org/faqs/1131/",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Confirms PCI SSC publishes selected framework mappings (e.g., PCI DSS v4.0.1 to NIST CSF 2.0) inside the gated Document Library and disclaims control-for-control equivalence."
+        },
+        {
+          "document": "Standalone public MLA FAQ, MLA fee schedule, or public Trademark Usage Guidelines / Trademark License Agreement for non-participants",
+          "versionOrDate": "not_found",
+          "url": "https://www.pcisecuritystandards.org/page-sitemap.xml",
+          "accessStatus": "not_found",
+          "dateRead": "2026-12-06",
+          "summary": "No public MLA FAQ, MLA fee schedule, sample MLA text, or standalone public Trademark Usage Guidelines for third-party software tools was found across PCI SSC's 167 English sitemap pages, 285 FAQs (/faqs/all), /program_training_and_qualification/fees/, /licensing/, /trademark_guidelines/, /about_us/trademarks/, /about_us/trademark_guidelines/, or /trademark-guidelines/ (all 404 or silent). Site cookie declarations reference 'PCITrademarkGuidelinesAcceptPO', indicating Participating Organization trademark rules sit behind portal workflows."
+        }
+      ],
+      "relevantClauses": [
+        {
+          "document": "PCI SSC Website Terms and Conditions (2020-08-12)",
+          "clause": "Preamble (Scope & Additional Terms)",
+          "bearsOn": [
+            "clickwrap"
+          ],
+          "paraphrase": "Applies to all PCI SSC websites, portals, registries, and online resources; use constitutes unconditional agreement; states specific portals or resources may require agreement to 'Additional Terms' that govern in the event of any express conflict.",
+          "url": "https://www.pcisecuritystandards.org/terms_and_conditions/",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC Website Terms and Conditions (2020-08-12)",
+          "clause": "Permitted and Prohibited Uses",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text"
+          ],
+          "paraphrase": "Allows viewing, downloading, and printing PCI SSC Content 'solely for your own personal, non-commercial, review, study and informational purposes'; unless authorized by law or a 'separate written agreement' with PCI SSC, forbids publishing, distributing, copying, assigning, licensing, sublicensing, transferring, selling, 'prepare of derivative works of', or using Content for any non-personal purpose, reserving all rights.",
+          "url": "https://www.pcisecuritystandards.org/terms_and_conditions/",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC Website Terms and Conditions (2020-08-12)",
+          "clause": "Indemnification & Termination",
+          "bearsOn": [
+            "clickwrap"
+          ],
+          "paraphrase": "Requires users to indemnify PCI SSC against third-party claims arising from breach of Terms or IP infringement from use of site content; authorizes PCI SSC to terminate or suspend access without notice for breach or conduct harmful to PCI SSC's IP or interests.",
+          "url": "https://www.pcisecuritystandards.org/terms_and_conditions/",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC Website Terms and Conditions (2020-08-12)",
+          "clause": "General (Governing Law, Venue & Legal Notices)",
+          "bearsOn": [
+            "clickwrap"
+          ],
+          "paraphrase": "Governed by Delaware law (excluding conflicts principles and CISG), with exclusive jurisdiction and venue in California state or federal courts, a one-year claim limitation, and written notices directed to PCI SSC's principal place of business (Wakefield, MA, Attn: principal legal officer).",
+          "url": "https://www.pcisecuritystandards.org/terms_and_conditions/",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC Website Terms and Conditions (2020-08-12)",
+          "clause": "Notification Of Possible Copyright Infringement",
+          "bearsOn": [
+            "text"
+          ],
+          "paraphrase": "Designates secretariat@pcisecuritystandards.org (phone 781-876-8855; fax 781-224-1239) for written copyright notices.",
+          "url": "https://www.pcisecuritystandards.org/terms_and_conditions/",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC IPR Policy (2023-01-18)",
+          "clause": "Sec. 3.3.2 & Sec. 4.1 (Standard Introductory Notice & Copyright in Standards)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "clickwrap"
+          ],
+          "paraphrase": "Vests copyright for all Standards and Other Work Product solely in PCI SSC (Sec. 4.1) and requires every Standard to include an introductory notice making any use subject to PCI SSC's then-current Implementation License Agreement (Sec. 3.3.2).",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC IPR Policy (2023-01-18)",
+          "clause": "Sec. 6.1 (Council Trademarks)",
+          "bearsOn": [
+            "trademarks"
+          ],
+          "paraphrase": "States all trademarks created by the Council, whether registered or unregistered, are Council property and that their use is governed by Council-approved policies, procedures, guidelines, and applicable law.",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC License Agreement (IPR Policy Exhibit A & Document Library Clickwrap Gate)",
+          "clause": "Preamble (Clickwrap Acceptance)",
+          "bearsOn": [
+            "clickwrap"
+          ],
+          "paraphrase": "Provides that clicking 'ACCEPT' binds the individual and their represented entity as a party to the License Agreement as a condition of accessing the Standard document.",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC License Agreement (IPR Policy Exhibit A & Document Library Clickwrap Gate)",
+          "clause": "Sec. I (Read and Copy License)",
+          "bearsOn": [
+            "identifiers",
+            "structure",
+            "text",
+            "clickwrap"
+          ],
+          "paraphrase": "Grants a free right to download, copy 'for internal purposes only', and share a Standard with employees 'for study purposes only'; expressly excludes any right to 'sublicense or modify' the Standard.",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC License Agreement (IPR Policy Exhibit A & Document Library Clickwrap Gate)",
+          "clause": "Sec. II.1 & Sec. II.2 (Implementation License — Compliant Products)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "clickwrap"
+          ],
+          "paraphrase": "Grants a free, non-exclusive, worldwide copyright license solely to utilize a Standard to make, use, reproduce, market, sell, and distribute 'Compliant Products' — defined as products or services that 'implement all Required Elements of the Standard' — subject to a reciprocal patent Non-Assertion Commitment (Sec. II.3).",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC License Agreement (IPR Policy Exhibit A & Document Library Clickwrap Gate)",
+          "clause": "Sec. III.1.1 & Sec. III.1.2 (Restrictions — No Sublicensing & No Modification)",
+          "bearsOn": [
+            "structure",
+            "text",
+            "clickwrap"
+          ],
+          "paraphrase": "Applies to all Licensees: prohibits sublicensing any Standard or rights except as necessary under Sec. II.2 (Sec. III.1.1) and states 'Licensee shall not modify any Standard' (Sec. III.1.2).",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC License Agreement (IPR Policy Exhibit A & Document Library Clickwrap Gate)",
+          "clause": "Sec. III.2 (Intellectual Property — No Derivative Works)",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text",
+            "clickwrap"
+          ],
+          "paraphrase": "Confirms every Standard remains the 'exclusive property' of PCI SSC (or its licensors), conveys no ownership or unenumerated rights, and explicitly states 'No rights are conveyed in this Agreement to create any derivative work of any Standard, or any portion thereof'.",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC License Agreement (IPR Policy Exhibit A & Document Library Clickwrap Gate)",
+          "clause": "Sec. III.7 & Sec. III.10.2 (Indemnification & Governing Law)",
+          "bearsOn": [
+            "clickwrap"
+          ],
+          "paraphrase": "Obligates Licensee to indemnify PCI SSC and its members against third-party claims connected with Licensee's use of a Standard (Sec. III.7) and designates U.S. federal and Delaware internal law (Sec. III.10.2).",
+          "url": "https://www.pcisecuritystandards.org/about_us/policies/#ipr",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC Materials License Agreement Request Page",
+          "clause": "Opening Notice & Agreement Terms",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text",
+            "clickwrap"
+          ],
+          "paraphrase": "Handles requests to use PCI SSC materials 'for purposes outside the scope of its Standards License Agreement'; states all PCI SSC website and Document Library materials are PCI SSC property and 'may not be copied or otherwise used without the separate permission of PCI SSC in each instance', with PCI SSC retaining sole discretion to grant or refuse requests.",
+          "url": "https://programs.pcissc.org/mla_registration.aspx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC Public Brand Style Guide (2024-06)",
+          "clause": "Logos, Stakeholder Logos & PCI DSS Compliance (pp. 5–7)",
+          "bearsOn": [
+            "trademarks"
+          ],
+          "paraphrase": "Prohibits external organizations from using the PCI SSC logo 'for any reason' without PCI SSC permission (p. 5), limits stakeholder logos to active program participants (p. 6), and states PCI SSC 'does not issue logos to demonstrate that an organization is compliant' (p. 7).",
+          "url": "https://www.pcisecuritystandards.org/wp-content/uploads/2024/06/PCI_SSC_Public_Brand_Style_Guide.pdf",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "PCI SSC FAQ #1325 (2015-04)",
+          "clause": "Full Answer ('PCI DSS Compliant' Logo)",
+          "bearsOn": [
+            "trademarks"
+          ],
+          "paraphrase": "Confirms the PCI logo is a 'registered trademark' requiring authorization and prohibits using 'PCI Compliant', 'PCI Certified', 'PCI DSS Compliant', 'PCI DSS Certified', or check-mark marks suggesting compliance or conformance.",
+          "url": "https://www.pcisecuritystandards.org/faqs/1325/",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "licensingProgrammes": [
+        {
+          "name": "Materials License Agreement (MLA) Request",
+          "scope": "Case-by-case written licensing for any copying or use of PCI SSC documents or materials (including Document Library standards) outside the scope of the Standards License Agreement.",
+          "channelType": "web_page",
+          "channel": "https://programs.pcissc.org/mla_registration.aspx",
+          "notes": "Official title on the live portal is 'Materials License Agreement Request' (not 'Master License Agreement'). Interactive request form requiring company details and clicking 'I ACCEPT' (not filled or submitted). No public fee schedule or sample agreement text is posted.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "Materials License Agreement Form Inquiry Email",
+          "scope": "Published email on the MLA request page for questions while submitting a Materials License Agreement request.",
+          "channelType": "published_email",
+          "channel": "pfi@pcisecuritystandards.org",
+          "notes": "Printed directly on https://programs.pcissc.org/mla_registration.aspx ('If you have any questions while submitting this form please email pfi@pcisecuritystandards.org').",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "PCI SSC Secretariat (Copyright & Legal Notices)",
+          "scope": "Copyright infringement notices and formal legal correspondence referenced in Website Terms & Conditions.",
+          "channelType": "published_email",
+          "channel": "secretariat@pcisecuritystandards.org",
+          "notes": "Published in Terms & Conditions alongside phone +1-781-876-8855, fax +1-781-224-1239, and postal address: PCI Security Standards Council, LLC, 401 Edgewater Place, Suite 600, Wakefield, MA 01880 USA (Attn: principal legal officer for formal notices).",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "PCI SSC Contact Us Directory",
+          "scope": "Published departmental email directory covering regional engagement, validation programs, participation, and translations.",
+          "channelType": "contact_directory",
+          "channel": "https://www.pcisecuritystandards.org/contact_us/",
+          "notes": "Includes engagement@pcisecuritystandards.org, software@pcisecuritystandards.org (Software Security Framework Assessor), participation@pcisecuritystandards.org, and Translations@pcisecuritystandards.org (plus general info@pcisecuritystandards.org noted in Policies).",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "PCI SSC Standards License Agreement (Document Library Clickwrap)",
+          "scope": "No-charge clickwrap license for downloading Standards strictly for internal study (Sec. I) or implementing Compliant Products (Sec. II), excluding modification, sublicensing, and derivative works (Sec. III).",
+          "channelType": "gated_portal",
+          "channel": "https://www.pcisecuritystandards.org/document_library/",
+          "notes": "Enforced via HTTP 403 clickwrap gate on docs-prv.pcisecuritystandards.org requiring contact fields and clicking 'ACCEPT' (not accepted).",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "nationalBodyRoute": [],
+      "gapsAndUnestablished": [
+        "Full PCI DSS v4.0.1 PDF (PCI-DSS-v4_0_1.pdf), Summary of Changes v4.0 to v4.0.1, SAQs, ROC Template, and the PCI DSS v4.0.1-to-NIST CSF 2.0 mapping sit behind the HTTP 403 clickwrap Standards License Agreement gate on docs-prv.pcisecuritystandards.org (not accepted or downloaded); exact leaf sub-requirement counts and any document-internal notices inside v4.0.1 were not directly read.",
+        "No standalone public MLA FAQ, sample MLA contract text, fee schedule, or open-source/GRC licensing policy was found (checked all 167 English pages in page-sitemap.xml, all 285 FAQs on /faqs/all, /program_training_and_qualification/fees/, and /licensing/ [HTTP 404]).",
+        "No standalone public Trademark Usage Guidelines or Trademark License Agreement covering plain-text nominative references to 'PCI DSS' by non-participant software tools was found (checked /trademark_guidelines/, /about_us/trademarks/, /about_us/trademark_guidelines/, and /trademark-guidelines/ — all HTTP 404; site cookies reference 'PCITrademarkGuidelinesAcceptPO', indicating Participating Organization trademark guidelines are portal-gated).",
+        "Neither Website Terms (2020-08-12) nor IPR Policy Exhibit A (2023-01-18) explicitly addresses AI/ML training or LLM ingestion (unlike AICPA Terms v4 Sec. 2.1/3.3), though general copying, non-personal use, and derivative-work prohibitions apply.",
+        "Public PCI SSC terms do not expressly address whether open-source, self-hosted software shipping bare PCI DSS v4.0.1 identifiers paired with independently written short titles (and zero PCI SSC prose) requires an MLA.",
+        "Minor wording difference noted between IPR Policy Exhibit A on /about_us/policies/#ipr (2023-01-18) and the live clickwrap gate on docs-prv.pcisecuritystandards.org: Sections I, II, and III.1–III.7 & III.10 are verbatim identical, whereas Sec. III.8 (Export Regulations) and Sec. III.9 (Government Restrictions) on the live clickwrap page retain older pre-2022 FAR/export phrasing."
+      ]
+    },
+    {
+      "id": "bsi",
+      "name": "Federal Office for Information Security (BSI — Bundesamt für Sicherheit in der Informationstechnik)",
+      "frameworksInScope": [
+        "BSI C5:2026 (v1.0.2 EN / v1.1.1 DE)",
+        "BSI C5:2020 (valid during transition through 2027-05-31)"
+      ],
+      "governingTerms": [
+        {
+          "document": "BSI C5:2026 Machine-Readable Criteria Catalogue (EN YAML ZIP and version_and_license.yml)",
+          "versionOrDate": "v1.0.2 (download page date 2026-11-04; initial publication 2026-04-07)",
+          "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_machine_readable.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Public, ungated 121,394-byte ZIP archive (?__blob=publicationFile&v=6) containing 19 YAML files (GC.yml, 17 domain .yml files, and version_and_license.yml; no JSON or schema file). Both the download page and version_and_license.yml state that the work is licensed under Creative Commons Attribution-NoDerivatives 4.0 International (CC BY-ND 4.0) with copyright notice '© Federal Office for Information Security 2026' and contact cloudsecurity@bsi.bund.de."
+        },
+        {
+          "document": "BSI C5:2026 Machine-Readable Criteria Catalogue (DE YAML ZIP and Version_und_Lizenz.yml)",
+          "versionOrDate": "v1.1.1 (download page date 2026-11-04; v1.1.0 editorial update 2026-08-11)",
+          "url": "https://www.bsi.bund.de/SharedDocs/Downloads/DE/BSI/CloudComputing/Anforderungskatalog/2026/C5_2026_machine_readable.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Public German-language 137,766-byte ZIP archive (?__blob=publicationFile&v=11) with 19 YAML files including Version_und_Lizenz.yml. Both the landing page and embedded metadata specify CC BY-ND 4.0 (linking to by-nd/4.0/deed.de) and contact cloudsecurity@bsi.bund.de."
+        },
+        {
+          "document": "BSI C5:2026 Criteria Catalogue PDF, Editable Excel Workbook, and Changelog",
+          "versionOrDate": "v1.0.2 (2026-11-04)",
+          "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_2026.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "The C5:2026 PDF (228 pp., imprint p. 2), editable workbook (C5_2026_editable.xlsx, 'C5_Version and License_en' sheet), changelog landing page (C5_2026_changelog.html), and all corresponding download pages consistently state CC BY-ND 4.0 (https://creativecommons.org/licenses/by-nd/4.0/). By contrast, C5_2026_Evaluation_Guideline.xlsx carries no Creative Commons notice inside the workbook."
+        },
+        {
+          "document": "BSI C5:2020 Criteria Catalogue PDF and Editable Excel Workbook",
+          "versionOrDate": "2020-01-21 (PDF legal notice last updated October 2020)",
+          "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2020/C5_2020.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Both C5_2020.html and C5_2020_editable.html state CC BY-ND 4.0 (https://creativecommons.org/licenses/by-nd/4.0). Inside C5_2020.pdf (p. 123 Legal notice), BSI omits the CC notice and instead includes the German federal public-relations brochure line stating it is 'free of charge and is not intended for sale', with contact cloudsecurity@bsi.bund.de."
+        },
+        {
+          "document": "Creative Commons Attribution-NoDerivatives 4.0 International Public License (CC BY-ND 4.0) Legal Code",
+          "versionOrDate": "4.0 International",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Governing public licence incorporated by BSI's C5:2026 and C5:2020 download notices. Grants worldwide, royalty-free rights to reproduce and Share unmodified Licensed Material (including commercially) with mandatory attribution, permits producing/reproducing Adapted Material without Sharing it, allows format-only technical modifications, excludes trademark rights, and includes EU Sui Generis Database Rights provisions in Section 4."
+        },
+        {
+          "document": "BSI C5 FAQ (English and German)",
+          "versionOrDate": "Live page (no revision date stated)",
+          "url": "https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/C5-FAQ/kriterienkatalog-c5-faq_node.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Contains a prose-versus-link discrepancy in both English and German editions: the licensing answer states C5 is published under 'CC BY 4.0' while hyperlinking directly to https://creativecommons.org/licenses/by-nd/4.0/ (EN) and https://creativecommons.org/licenses/by-nd/4.0/deed.de (DE). Also states there is 'no official C5 logo'."
+        },
+        {
+          "document": "BSI Terms and Conditions of Use (Nutzungsbedingungen — EN and DE)",
+          "versionOrDate": "Live page (no revision date stated)",
+          "url": "https://www.bsi.bund.de/EN/Service/Nutzungsbedingungen/nutzungsbedingungen_node.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Default terms governing BSI website content and free downloads not carrying a specific licence notice. Restricts website use and free downloads to 'non-commercial purposes' and unchanged use (except IT-Grundschutz internal measures), requires a licence agreement or prior consent for commercial use, protects the BSI federal-eagle logo, and bars using BSI's name as a reference or mirroring web content without consent."
+        },
+        {
+          "document": "BSI C5:2020 Cross-Reference Tables (ISO/IEC 27001:2022 and International Standards)",
+          "versionOrDate": "2023-06-21 (ISO/IEC 27001:2022) and 2016-07-28 (International Standards)",
+          "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2020/C5_2020_Reference_Tables_ISO27001.html",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Neither download landing page (C5_2020_Reference_Tables_ISO27001.html or C5_2020_Reference_Tables.html) nor the internal Excel sheets contain a Creative Commons licence notice, leaving both crosswalk workbooks subject to BSI's default non-commercial Terms and Conditions of Use."
+        },
+        {
+          "document": "BSI C5:2026 International Cross-Reference Table",
+          "versionOrDate": "not_found (scheduled for future publication)",
+          "url": "https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/C5_2025/C5_2025_node.html",
+          "accessStatus": "not_found",
+          "dateRead": "2026-12-06",
+          "summary": "BSI's C5:2026 portal page states that the cross-reference table mapping C5:2026 to international standards is 'scheduled for publication in the near future'; no file or licence notice was published as of 2026-12-06."
+        }
+      ],
+      "relevantClauses": [
+        {
+          "document": "BSI C5_machine_readable.zip (version_and_license.yml)",
+          "clause": "version, source, and license fields (v1.0.2)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "derivatives",
+            "runtime_import"
+          ],
+          "paraphrase": "Declares catalogue version 1.0.2 (initial release 07.04.2026), asserts '© Federal Office for Information Security 2026', lists cloudsecurity@bsi.bund.de as the contact address, and applies Creative Commons Attribution-NoDerivatives 4.0 International (CC BY-ND 4.0) to the machine-readable YAML archive.",
+          "url": "https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/CloudComputing/ComplianceControlsCatalogue/2026/C5_machine_readable.zip?__blob=publicationFile&v=6",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CC BY-ND 4.0 Legal Code",
+          "clause": "Section 1(a), 1(e), 1(h), 1(i)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "derivatives",
+            "database_rights",
+            "runtime_import"
+          ],
+          "paraphrase": "Defines 'Adapted Material' as material derived from or based upon the Licensed Material where it is translated, altered, arranged, transformed, or modified in a way requiring permission; defines 'Share' as providing material to the public by reproduction, distribution, communication, or making available; and defines 'Sui Generis Database Rights' under EU Directive 96/9/EC and equivalent regimes.",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CC BY-ND 4.0 Legal Code",
+          "clause": "Section 2(a)(1)(A)-(B)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "derivatives",
+            "runtime_import"
+          ],
+          "paraphrase": "Grants a worldwide, royalty-free, non-sublicensable, non-exclusive, irrevocable licence to reproduce and Share the unmodified Licensed Material in whole or in part (for commercial or non-commercial purposes), and to produce and reproduce — but expressly not Share — Adapted Material.",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CC BY-ND 4.0 Legal Code",
+          "clause": "Section 2(a)(2) and Section 8(a)",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "runtime_import"
+          ],
+          "paraphrase": "States that where statutory 'Exceptions and Limitations' apply, or where a use could lawfully be made without permission under copyright or similar rights, the Public License does not apply and imposes no conditions or restrictions.",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CC BY-ND 4.0 Legal Code",
+          "clause": "Section 2(a)(4)",
+          "bearsOn": [
+            "structure",
+            "derivatives",
+            "runtime_import"
+          ],
+          "paraphrase": "Authorizes exercising Licensed Rights in any media or format and making technical modifications necessary to do so, expressly stipulating that making such format-only technical modifications never creates Adapted Material.",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CC BY-ND 4.0 Legal Code",
+          "clause": "Section 2(a)(5)(A)-(B) and Section 2(a)(6)",
+          "bearsOn": [
+            "text",
+            "derivatives",
+            "trademarks"
+          ],
+          "paraphrase": "Provides that every downstream recipient automatically receives the licence offer directly from the Licensor, prohibits imposing additional or different legal terms or technological measures that restrict recipients' Licensed Rights, and clarifies that the licence grants no permission to assert or imply licensor endorsement or official status.",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CC BY-ND 4.0 Legal Code",
+          "clause": "Section 2(b)(2)",
+          "bearsOn": [
+            "trademarks"
+          ],
+          "paraphrase": "Expressly states that patent and trademark rights are not licensed under the Public License.",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CC BY-ND 4.0 Legal Code",
+          "clause": "Section 3(a)(1)-(3)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "runtime_import"
+          ],
+          "paraphrase": "Requires anyone who Shares the Licensed Material to retain licensor-supplied creator identification, copyright notice, licence reference, warranty disclaimer reference, and reasonably practicable source URI; to indicate modifications; and to identify and include the text or URI of CC BY-ND 4.0 (while reiterating no permission to Share Adapted Material).",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "CC BY-ND 4.0 Legal Code",
+          "clause": "Section 4(a)-(c)",
+          "bearsOn": [
+            "identifiers",
+            "structure",
+            "derivatives",
+            "database_rights",
+            "runtime_import"
+          ],
+          "paraphrase": "Where EU Sui Generis Database Rights apply, Section 4(a) covers extracting, reusing, reproducing, and Sharing all or a substantial portion of database contents provided no Adapted Material is Shared; Section 4(b) classifies a database in which the user holds Sui Generis Database Rights containing all or a substantial portion of the licensor's database as Adapted Material; Section 4(c) applies Section 3(a) attribution when Sharing substantial contents.",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "BSI C5 FAQ (EN and DE)",
+          "clause": "Licensing Q&A and Logo Q&A",
+          "bearsOn": [
+            "text",
+            "derivatives",
+            "trademarks"
+          ],
+          "paraphrase": "Prose reads 'CC BY 4.0' in both English and German while linking to https://creativecommons.org/licenses/by-nd/4.0/ (EN) and https://creativecommons.org/licenses/by-nd/4.0/deed.de (DE), creating an apparent discrepancy with the CC BY-ND 4.0 notices inside every C5:2026 file; a separate Q&A states there is no official C5 logo.",
+          "url": "https://www.bsi.bund.de/EN/Themen/Unternehmen-und-Organisationen/Informationen-und-Empfehlungen/Empfehlungen-nach-Angriffszielen/Cloud-Computing/Kriterienkatalog-C5/C5-FAQ/kriterienkatalog-c5-faq_node.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "BSI Terms and Conditions of Use (Nutzungsbedingungen)",
+          "clause": "Section I (General information)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "trademarks"
+          ],
+          "paraphrase": "Permits free use of BSI web content only for lawful, non-commercial IT-security purposes; states that commercial or promotional use (specifically mentioning IT-Grundschutz) requires a licence agreement with BSI; and forbids giving any impression of cooperation with BSI or sovereign authority.",
+          "url": "https://www.bsi.bund.de/EN/Service/Nutzungsbedingungen/nutzungsbedingungen_node.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "BSI Terms and Conditions of Use (Nutzungsbedingungen)",
+          "clause": "Section II (Downloads) and Section IV (Links)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "derivatives",
+            "runtime_import"
+          ],
+          "paraphrase": "Limits free downloads without a separate licence (affecting C5:2020 crosswalk tables and C5:2026 Evaluation Guideline) to 'non-commercial purposes' and unchanged use (with a modification carve-out limited to IT-Grundschutz internal measures); commercial use requires prior BSI consent via poststelle@bsi.bund.de; Section IV applies Section II to links to download offers and bars framing.",
+          "url": "https://www.bsi.bund.de/EN/Service/Nutzungsbedingungen/nutzungsbedingungen_node.html",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "BSI Terms and Conditions of Use (Nutzungsbedingungen)",
+          "clause": "Section V (Logo), Section VI (Use of BSI name as reference), Section VII (Mirroring)",
+          "bearsOn": [
+            "trademarks",
+            "runtime_import"
+          ],
+          "paraphrase": "Restricts use of the BSI logo (protected federal eagle emblem under § 124 OWiG and § 145(1) no. 1 MarkenG) to written permission, requires prior consent before using the BSI name as a reference, and requires prior written consent before mirroring BSI web content.",
+          "url": "https://www.bsi.bund.de/EN/Service/Nutzungsbedingungen/nutzungsbedingungen_node.html",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "licensingProgrammes": [
+        {
+          "name": "BSI C5 Cloud Security Team (No dedicated C5 software licensing programme published)",
+          "scope": "BSI C5:2026 and C5:2020 catalogue questions, licence clarifications (including the FAQ discrepancy), and machine-readable YAML usage",
+          "channelType": "published_email",
+          "channel": "cloudsecurity@bsi.bund.de",
+          "notes": "Published inside C5_machine_readable.zip (version_and_license.yml), C5_2026_editable.xlsx, C5_2026.pdf (p. 2), and C5_2020.pdf (p. 123), alongside phone +49 22899 9582-0 and postal address P.O. Box 20 03 63, 53133 Bonn. No dedicated C5 GRC/software vendor licensing programme page was found on bsi.bund.de.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "BSI Commercial Content Licensing Inquiry Channel",
+          "scope": "Commercial and promotional licensing of BSI content (expressly highlighting IT-Grundschutz in Terms Sec. I)",
+          "channelType": "published_email",
+          "channel": "vertrieb@bsi.bund.de",
+          "notes": "Listed in the English BSI Terms and Conditions of Use Section I (the German equivalent lists it-grundschutz@bsi.bund.de for IT-Grundschutz and the BSI Service-Center for all other inquiries).",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "BSI Download Consent Channel (Poststelle)",
+          "scope": "Prior consent requests for commercial or journalistic reuse of non-CC BSI downloads (such as C5:2020 cross-reference tables)",
+          "channelType": "published_email",
+          "channel": "poststelle@bsi.bund.de",
+          "notes": "Listed in BSI Terms and Conditions of Use Section II for commercial reuse of free downloads that do not carry an explicit Creative Commons licence.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "BSI Service-Center and General Contact Directory",
+          "scope": "General BSI inquiries and routing",
+          "channelType": "contact_directory",
+          "channel": "https://www.bsi.bund.de/EN/Service-Navi/Kontakt/kontakt_node.html",
+          "notes": "Publishes service-center@bsi.bund.de, bsi@bsi.bund.de, and phone +49 (0)800 274 1000 / +49 228 9582-0; explicitly states that providing legal advice is not one of the functions of the BSI.",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "nationalBodyRoute": [],
+      "gapsAndUnestablished": [
+        "BSI C5 FAQ prose-versus-hyperlink contradiction: both English and German FAQ pages write 'CC BY 4.0' in text while linking to CC BY-ND 4.0, whereas all authoritative C5:2026 deliverables state CC BY-ND 4.0; BSI has not publicly clarified whether the FAQ wording is a clerical error.",
+        "No formal JSON Schema or YAML Schema file is included in C5_machine_readable.zip (EN v1.0.2 or DE v1.1.1), and BSI does not publish separate technical/licensing guidance explaining how GRC software tools may parse or link to C5_machine_readable.zip (particularly regarding BSI Terms Section IV's cross-reference to Section II for links to download offers).",
+        "No dedicated C5 commercial or open-source software licensing programme was found on bsi.bund.de (checked C5:2026 portal, C5:2020 portal, C5 FAQ, Terms of Use, Legal Notice, and Contact directory).",
+        "C5:2020 internal PDF notice discrepancy: C5_2020.pdf p. 123 carries BSI's standard brochure non-sale notice without printing CC BY-ND 4.0, whereas C5_2020.html and C5_2020_editable.html state CC BY-ND 4.0.",
+        "BSI's C5:2026 cross-reference table to international standards is not yet published as of 2026-12-06, so its licence (CC BY-ND 4.0 versus BSI default non-commercial Terms of Use) is unestablished.",
+        "Version divergence between English (v1.0.2) and German (v1.1.1) C5:2026 machine-readable YAML archives, both posted with landing-page date 04.11.2026."
+      ]
+    },
+    {
+      "id": "vda-enx",
+      "name": "Verband der Automobilindustrie e.V. (VDA) and ENX Association (VDA ISA / TISAX)",
+      "frameworksInScope": [
+        "VDA ISA 2027.1 (TISAX — mandatory for assessments ordered from 2027-01-01)",
+        "VDA ISA 6.0.3 (TISAX — active for 2026 orders; March 2027 cutoff for opening initial assessments)"
+      ],
+      "governingTerms": [
+        {
+          "document": "VDA ISA 2027.1 English Workbook (License tab)",
+          "versionOrDate": "Version 2027.1 | 2026-09-30 (ENX Download Center listing 2026-07-01; editorial update 2026-10-01)",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Public, ungated 280,619-byte XLSX workbook (verified byte-for-byte identical via SHA-256 to VDA's copy at https://www.vda.de/dam/jcr:8ff50436-d170-4648-b229-d3406a78c457/ISA2027_1_EN.xlsx). Embeds the full text of CC BY-ND 4.0 plus custom Section 9 ('Distribution of Derivatives'), © 2026 ENX Association copyright for the ISA, and separate VDA e.V. ownership/copyright for the 'Data Protection' tab."
+        },
+        {
+          "document": "VDA ISA 2027.1 German Workbook (Lizenz tab)",
+          "versionOrDate": "Version 2027.1 (published 2026-10-01)",
+          "url": "https://www.vda.de/dam/jcr:3cd7e259-0074-4ebe-9f01-11ba208fe5af/ISA2027_1_DE.xlsx",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Public 338,981-byte German XLSX workbook containing the German translation of the same CC BY-ND 4.0 + custom Abschnitt 9 licence structure. ENX's 2026-10-01 announcement states that the English version remains authoritative for TISAX assessments."
+        },
+        {
+          "document": "VDA ISA 6.0.3 English Workbook (License tab)",
+          "versionOrDate": "Version 6.0.3 | 2023-04-12 on Cover tab (ENX Download Center listing 2024-04-25)",
+          "url": "https://www.enx.com/isa6-en.xlsx",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Public, ungated 265,000-byte XLSX workbook (legacy VDA publication page also live at vda.de). Contains the identical CC BY-ND 4.0 + custom Section 9 text as ISA 2027.1, with '© 2023 ENX Association' and separate VDA e.V. copyright on the 'Data Protection' tab."
+        },
+        {
+          "document": "Creative Commons Attribution-NoDerivatives 4.0 International Public License (CC BY-ND 4.0) Legal Code",
+          "versionOrDate": "4.0 International",
+          "url": "https://creativecommons.org/licenses/by-nd/4.0/legalcode.en",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Embedded verbatim in cells B18–B87 of the ISA workbook's License tab as the base licence, supplemented by ENX/VDA's non-CC Section 9 addendum in cells B89–B92."
+        },
+        {
+          "document": "TISAX Participant Handbook (PDF and Online HTML)",
+          "versionOrDate": "Version 2.8 (2025-03-13, ENX doc ID 602)",
+          "url": "https://www.enx.com/handbook/TISAX%20Participant%20Handbook.pdf",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "147-page public guide (matching the online edition at https://portal.enx.com/handbook/tisax-participant-handbook.html). Asserts 'All rights reserved by ENX Association' and registered trademarks for ENX, TISAX, and their logos; directs participants to a login-gated portal ZIP for TISAX trademark and logo terms."
+        },
+        {
+          "document": "TISAX Participation General Terms and Conditions (GTC)",
+          "versionOrDate": "Version 3.0.2 (2023-07-12)",
+          "url": "https://www.enx.com/tisaxgtcen.pdf",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Binding contract for registered TISAX participants under German law (venue Frankfurt am Main). Reserves all ENX Intellectual Property and restricts use of ENX and TISAX trademarks/logos strictly to valid Assessment Reports within the 36-month validity period."
+        },
+        {
+          "document": "NIS2 fulfilment through TISAX",
+          "versionOrDate": "Version 1 (2025-04-24, ENX doc ID 260; Download Center listing 2025-06-29)",
+          "url": "https://www.enx.com/TISAX-NIS2-en.pdf",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "75-page ENX Working Group ISA analysis mapping ISA 6 to NIS2 Articles 20–29. Strictly proprietary under German law ('Any use, reproduction, or distribution of the material without prior written permission is strictly prohibited'), naming legal@enx.com for legal inquiries and wg-isa@groups.enx.com for WG ISA."
+        },
+        {
+          "document": "ENX Association Legal Notice (Imprint)",
+          "versionOrDate": "© 2026 ENX Association",
+          "url": "https://www.enx.com/en-US/imprint/",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Identifies ENX Association (French Law of 1901 association W923004198, operating office Frankfurt am Main) and states that reproduction of ENX website content, structure, texts, extracts, or imagery requires prior written agreement."
+        },
+        {
+          "document": "TISAX Trademark and Logos Terms and Conditions (ZIP)",
+          "versionOrDate": "Referenced in TISAX Participant Handbook v2.8 Sec. 6.8.2 (2025-03-13)",
+          "url": "https://www.enx.com/en-US/myenxportal/marketing/TISAX-Trademark-and-Logos-Terms-and-Conditions.zip",
+          "accessStatus": "gated",
+          "dateRead": "2026-12-06",
+          "summary": "Referenced on p. 107 of the TISAX Participant Handbook as the official guide for public TISAX references and logos; live HTTP check returned HTTP 302 redirecting to ENX Portal sign-in (http://enx.com/en-US/SignIn?ReturnUrl=...), so its terms could not be read publicly."
+        },
+        {
+          "document": "VDA Legal Notice (Impressum) and VDA General Terms and Conditions (AGB)",
+          "versionOrDate": "Live pages (no revision date stated)",
+          "url": "https://www.vda.de/de/impressum",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "VDA Impressum reserves all IP, copyright, and trademark rights on vda.de under German law. VDA AGB (https://www.vda.de/de/datenschutzhinweise/agbs, Sec. 1 & 10) governs ordered VDA publications (excluding VDA QMC) with a non-transferable single/group user licence barring reproduction or distribution — distinct from the free CC BY-ND 4.0 + Sec. 9 licence embedded in the VDA ISA workbook."
+        },
+        {
+          "document": "VDA QMC General Terms and Conditions (AGB)",
+          "versionOrDate": "Live page (no revision date stated)",
+          "url": "https://vda-qmc.de/en/agb/",
+          "accessStatus": "public",
+          "dateRead": "2026-12-06",
+          "summary": "Applies exclusively to VDA Quality Management Center deliveries and seminars (e.g., VDA 6.x, Automotive SPICE, IATF — not VDA ISA). Section 3f restricts VDA QMC e-books and apps/software to a non-transferable single-user business licence forbidding reproduction, processing, or distribution."
+        }
+      ],
+      "relevantClauses": [
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Cell B2 (Copyright and Dual-Ownership Notice)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "trademarks"
+          ],
+          "paraphrase": "Asserts '© 2026 ENX Association' (French Law of 1901 No. w923004198) for the ISA created by ENX Working Group ISA and released free of charge by VDA's Working Group Information Security and Economic Protection; separately declares that the 'Data Protection' tab is 'provided, owned and copyrighted' by VDA e.V.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Cells B5–B14 (License Summary)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "derivatives",
+            "trademarks"
+          ],
+          "paraphrase": "Introduces the licence as CC BY-ND 4.0 plus custom Section 9 ('not part of the Creative Commons license'), summarizing permission to Share in any format even commercially with attribution and 'No additional restrictions', and summarizing 'Restricted derivatives' as requiring clear marking as unapproved and removal of licensor logos/trademarks.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Section 1(a), 1(e), 1(h), 1(i) (Cells B20–B30)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "derivatives",
+            "database_rights",
+            "runtime_import"
+          ],
+          "paraphrase": "Embeds CC BY-ND 4.0 definitions of 'Adapted Material', 'Licensed Material', 'Share' (providing material to the public), and 'Sui Generis Database Rights' (EU Directive 96/9/EC and equivalent rights).",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Section 2(a)(1)(A)-(B) and Section 2(a)(2) (Cells B32–B36)",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "text",
+            "structure",
+            "derivatives",
+            "runtime_import"
+          ],
+          "paraphrase": "Grants worldwide, royalty-free rights to reproduce and Share the Licensed Material in whole or in part and to produce/reproduce (but not Share under base CC BY-ND) Adapted Material; Section 2(a)(2) confirms the licence does not apply where statutory Exceptions and Limitations cover the use.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Section 2(a)(4) (Cell B38)",
+          "bearsOn": [
+            "structure",
+            "derivatives",
+            "runtime_import"
+          ],
+          "paraphrase": "Authorizes exercising Licensed Rights in any media or format and making necessary technical modifications, explicitly providing that such format-only technical modifications never produce Adapted Material.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Section 2(a)(5)(A)-(B), Section 2(a)(6), and Section 2(b)(2) (Cells B39–B45)",
+          "bearsOn": [
+            "text",
+            "derivatives",
+            "trademarks"
+          ],
+          "paraphrase": "Establishes an automatic licensor offer to downstream recipients, prohibits imposing additional legal terms or technological measures restricting recipients' Licensed Rights, forbids implying licensor endorsement, and states that patent and trademark rights are not licensed.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Section 3(a)(1)-(3) (Cells B47–B61)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "runtime_import"
+          ],
+          "paraphrase": "Conditions any Sharing of Licensed Material on retaining creator attribution, copyright notice, licence notice, warranty disclaimer reference, and reasonably practicable URI, indicating any modifications, and providing the licence text or URI.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Section 4(a)-(c) (Cells B62–B67)",
+          "bearsOn": [
+            "identifiers",
+            "structure",
+            "derivatives",
+            "database_rights",
+            "runtime_import"
+          ],
+          "paraphrase": "Addresses EU Sui Generis Database Rights: Section 4(a) allows extracting, reusing, reproducing, and Sharing all or a substantial portion of database contents if not Sharing Adapted Material; Section 4(b) classifies a new database in which the user holds Sui Generis Database Rights containing all or a substantial portion of the ISA contents as Adapted Material; Section 4(c) requires Section 3(a) attribution when Sharing substantial contents.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License tab)",
+          "clause": "Section 9(a)(1)-(3) (Cells B89–B92)",
+          "bearsOn": [
+            "identifiers",
+            "own_titles",
+            "structure",
+            "text",
+            "derivatives",
+            "trademarks"
+          ],
+          "paraphrase": "Custom addendum ('not part of the Creative Commons license') granting a conditional right to distribute modified material (citing 'Sections 2(a)(3)' in the workbook text, an apparent clerical reference to Sec. 2(a)(1) repeated in DE and ISA 6.0.3) ONLY IF: (1) it is clearly marked as a 'modified version not approved' by the Licensor, (2) 'the license terms have not been modified', and (3) all 'logos and/or trademarks of the Licensor have been removed'.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA ISA 2027.1 Workbook (License and Welcome tabs)",
+          "clause": "Absence of software/runtime-import clause (Cells B1–B92)",
+          "bearsOn": [
+            "runtime_import",
+            "database_rights"
+          ],
+          "paraphrase": "Neither the License tab nor the Welcome tab contains an explicit clause addressing third-party or self-hosted compliance software parsing an operator's own unmodified workbook locally into an internal database; any analysis therefore rests on the general CC BY-ND 4.0 text (Sec. 1(h) Share, Sec. 2(a)(1), Sec. 2(a)(4), Sec. 4) and Section 9.",
+          "url": "https://enx.com/isa2027-en.xlsx",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "TISAX Participant Handbook v2.8",
+          "clause": "Page 2 (Copyright notice) and Section 6.8.2 (p. 107)",
+          "bearsOn": [
+            "text",
+            "trademarks"
+          ],
+          "paraphrase": "Reserves 'All rights reserved by ENX Association' over the handbook text, declares ENX, TISAX, and their logos registered trademarks of ENX Association, and places public-communication/logo terms inside a login-gated ENX Portal archive.",
+          "url": "https://www.enx.com/handbook/TISAX%20Participant%20Handbook.pdf",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "TISAX Participation General Terms and Conditions (GTC v3.0.2)",
+          "clause": "Sections II (Trademarks), IX.7, XII.1–2, XIII.1, XVII.3–4, and XX.6–7",
+          "bearsOn": [
+            "trademarks",
+            "text"
+          ],
+          "paraphrase": "Defines 'ENX' and 'TISAX' as protected Trademarks, grants registered participants only a non-exclusive, non-permanent right to use the Trademarks in valid Assessment Reports (max 36 months), forbids using ENX IP/Trademarks in other services or after expiry/termination, and selects German law and Frankfurt am Main venue.",
+          "url": "https://www.enx.com/tisaxgtcen.pdf",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "NIS2 fulfilment through TISAX (v1)",
+          "clause": "Page 2 (Legal Notices)",
+          "bearsOn": [
+            "text",
+            "structure",
+            "derivatives",
+            "trademarks"
+          ],
+          "paraphrase": "Asserts ENX Association copyright over the NIS2-to-ISA6 mapping and states that any use, reproduction, or distribution without prior written permission is 'strictly prohibited', under German law, routing legal questions to legal@enx.com.",
+          "url": "https://www.enx.com/TISAX-NIS2-en.pdf",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "ENX Association Legal Notice (Imprint)",
+          "clause": "Legal Reference",
+          "bearsOn": [
+            "text",
+            "structure"
+          ],
+          "paraphrase": "States that the content and structure of ENX web pages are protected by copyright and that reproducing information, texts, extracts, or imagery requires prior written agreement of ENX Association.",
+          "url": "https://www.enx.com/en-US/imprint/",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA Legal Notice (Impressum) and VDA AGB",
+          "clause": "Impressum Rechtliche Hinweise and AGB Sections 1 & 10",
+          "bearsOn": [
+            "text",
+            "derivatives",
+            "trademarks"
+          ],
+          "paraphrase": "VDA Impressum reserves all IP, copyright, and trademark rights on vda.de under German law. VDA AGB Section 10 restricts ordered VDA publications (excluding VDA QMC per Sec. 1) to a non-transferable single/group user right forbidding processing, reproduction, or distribution; its relationship to the free CC BY-ND 4.0 + Sec. 9 workbook is not explicitly addressed on vda.de.",
+          "url": "https://www.vda.de/de/datenschutzhinweise/agbs",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "document": "VDA QMC General Terms and Conditions (AGB)",
+          "clause": "Sections 1 and 3f (Copyright)",
+          "bearsOn": [
+            "text",
+            "derivatives"
+          ],
+          "paraphrase": "Applies only to VDA QMC publications, apps/software, and seminars (such as VDA 6.x and Automotive SPICE, separate from VDA ISA); restricts QMC e-books and apps/software to a non-transferable single-user business licence prohibiting processing, reproduction, or public availability.",
+          "url": "https://vda-qmc.de/en/agb/",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "licensingProgrammes": [
+        {
+          "name": "ENX Legal Notices Contact (No dedicated GRC software licensing programme published)",
+          "scope": "Legal and licensing inquiries regarding ENX publications, TISAX trademarks, and VDA ISA terms",
+          "channelType": "published_email",
+          "channel": "legal@enx.com",
+          "notes": "Published on p. 2 of NIS2 fulfilment through TISAX (2025-04-24) alongside operating office address Bockenheimer Landstraße 97-99, 60325 Frankfurt am Main. No public GRC/software vendor licensing programme page was found on enx.com.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "ENX TISAX Support and Hotline",
+          "scope": "TISAX scheme and assessment inquiries",
+          "channelType": "published_email",
+          "channel": "tisax@enx.com",
+          "notes": "Published in TISAX Participant Handbook v2.8 (pp. 2, 9, 110) and enx.com footer, with hotline +49 69 9866927-77.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "ENX Working Group ISA Contact",
+          "scope": "Technical/catalogue stewardship of the VDA ISA questionnaire",
+          "channelType": "published_email",
+          "channel": "wg-isa@groups.enx.com",
+          "notes": "Published on p. 2 of NIS2 fulfilment through TISAX (2025-04-24) alongside phone +49 69 9866927-79.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "ENX Association General Contact",
+          "scope": "General ENX Association correspondence",
+          "channelType": "published_email",
+          "channel": "info@enx.com",
+          "notes": "Published in ENX Imprint (https://www.enx.com/en-US/imprint/) and TISAX GTC v3.0.2 p. 7 (+49 69 9866927-0). Note that https://www.enx.com/en-US/contact/ redirects to ENX Portal SignIn.",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "ENX Portal — TISAX Marketing and Trademark Terms",
+          "scope": "TISAX trademark and logo terms for registered TISAX participants",
+          "channelType": "gated_portal",
+          "channel": "https://www.enx.com/en-US/myenxportal/marketing/TISAX-Trademark-and-Logos-Terms-and-Conditions.zip",
+          "notes": "Requires ENX Portal sign-in (HTTP 302 redirect to http://enx.com/en-US/SignIn).",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "VDA General Contact (Publisher of VDA ISA and Owner of Data Protection Tab)",
+          "scope": "VDA publishing permissions and copyright over the VDA ISA 'Data Protection' tab",
+          "channelType": "published_email",
+          "channel": "info@vda.de",
+          "notes": "Published on VDA Impressum (https://www.vda.de/de/impressum, Behrenstr. 35, 10117 Berlin, +49 30 897842-0). VDA's Information Security topic page (https://www.vda.de/de/themen/digitalisierung/daten/informationssicherheit) also lists named staff contacts (martin.lorenz@vda.de, arlina.benson@vda.de).",
+          "dateRead": "2026-12-06"
+        },
+        {
+          "name": "VDA QMC General Contact",
+          "scope": "VDA Quality Management Center (note: QMC manages VDA 6.x/IATF/Automotive SPICE, not VDA ISA, which is released by VDA's Working Group Information Security and Economic Protection)",
+          "channelType": "published_email",
+          "channel": "info@vda-qmc.de",
+          "notes": "Published on https://vda-qmc.de/en/impressum/ (+49 30 89 78 42 - 230). VDA QMC lists a worldwide training/licence partner network for QMC standards, not VDA ISA.",
+          "dateRead": "2026-12-06"
+        }
+      ],
+      "nationalBodyRoute": [],
+      "gapsAndUnestablished": [
+        "No explicit runtime-import clause in the VDA ISA workbook: the License tab (CC BY-ND 4.0 + Section 9) does not state whether a third-party/self-hosted GRC tool may parse a customer's own unmodified XLSX workbook locally into a compliance database, or whether distributing parser code/metadata triggers Section 9 or Section 4(b).",
+        "Section 9(a) drafting anomaly: cell B90 in ISA 2027.1 EN (and DE Abschnitt 9a, as well as ISA 6.0.3) cites 'Sections 2(a)(3)' ('Term' in CC BY-ND 4.0) rather than Section 2(a)(1) ('License grant'); ENX/VDA have not published a clarifying erratum.",
+        "Dual-copyright coverage of the VDA-owned 'Data Protection' tab: License tab cell B2 separately notes VDA e.V. owns and copyrights the 'Data Protection' tab before cell B5 states 'This work has been licensed under CC BY-ND 4.0 + Section 9'; vda.de does not separately confirm on its web page that VDA's Data Protection tab is licensed identically under Section 9.",
+        "TISAX Trademark and Logos Terms and Conditions ZIP (https://www.enx.com/en-US/myenxportal/marketing/TISAX-Trademark-and-Logos-Terms-and-Conditions.zip) is login-gated behind ENX Portal SignIn; exact rules on nominative reference to 'TISAX' and 'VDA ISA' in third-party GRC tools could not be inspected publicly.",
+        "No public GRC or compliance-software vendor licensing programme was found on enx.com, vda.de, or vda-qmc.de (checked ENX TISAX Downloads, ISA, FAQs, Imprint, GTC, Handbook, NIS2 PDF, VDA Infosec, VDA AGB, and VDA QMC homepage/AGB); https://www.enx.com/en-US/contact/ is also login-gated.",
+        "TISAX Participant Handbook v2.8 (2025-03-13) predates ISA 2027.1; whether an updated ISA 2027 handbook or portal-only guidance addresses compliance software tools is not publicly visible without portal sign-in."
+      ]
+    }
+  ]
+}

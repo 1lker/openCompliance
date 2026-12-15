@@ -1,0 +1,755 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "hipaa-security",
+  "sourceEdition": "45 CFR Part 164, Subpart C",
+  "targetFramework": "nist-800-53-r5",
+  "targetEdition": "NIST SP 800-53 Rev. 5 (5.1.1 as referenced in 2024 NIST OLIR submission)",
+  "mappingAuthority": "National Institute of Standards and Technology (NIST) — National Online Informative References (OLIR) Program / NIST SP 800-66 Rev. 2",
+  "sourceUrl": "https://csrc.nist.gov/csrc/media/Projects/olir/documents/submissions/SP800-53_SecurityRule_Crosswalk_2024.xlsx",
+  "companionPublicationUrl": "https://doi.org/10.6028/NIST.SP.800-66r2",
+  "readDate": "2026-12-05",
+  "licence": {
+    "verdict": "public_domain",
+    "licenceName": "U.S. Government Work (17 U.S.C. § 105) + NIST Worldwide Royalty-Free Reuse Grant",
+    "licenceUrl": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+    "attribution": "Republished courtesy of the National Institute of Standards and Technology."
+  },
+  "notes": "Extracted verbatim from all 20 control-family worksheets of NIST's SP800-53_SecurityRule_Crosswalk_2024.xlsx. Where NIST's OLIR file shortened standard citations (e.g., 164.308(a)(1) for 164.308(a)(1)(i)) or retained pre-2013 numbering (164.308(b)(4) for 164.308(b)(3)), sourceIdentifier is normalized to canonical 45 CFR eCFR numbering and the raw NIST OLIR label is preserved in nistOlirSourceIdentifiers. Informative reference only; does not guarantee HIPAA compliance.",
+  "summary": {
+    "mappedHipaaElements": 68,
+    "uniqueTargetControls": 108,
+    "totalUniquePairs": 279
+  },
+  "mappings": [
+    {
+      "sourceIdentifier": "164.308(a)(1)(i)",
+      "sourceTitle": "Security management process",
+      "targetIdentifiers": [
+        "RA-1"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.308(a)(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(1)(ii)(A)",
+      "sourceTitle": "Risk analysis",
+      "targetIdentifiers": [
+        "RA-2",
+        "RA-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(1)(ii)(B)",
+      "sourceTitle": "Risk management",
+      "targetIdentifiers": [
+        "PL-2",
+        "RA-2",
+        "RA-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(1)(ii)(C)",
+      "sourceTitle": "Sanction policy",
+      "targetIdentifiers": [
+        "PS-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(1)(ii)(D)",
+      "sourceTitle": "Information system activity review",
+      "targetIdentifiers": [
+        "AU-6",
+        "AU-7",
+        "CA-7",
+        "IR-5",
+        "IR-6",
+        "SI-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(2)",
+      "sourceTitle": "Assigned security responsibility",
+      "targetIdentifiers": [
+        "CA-6",
+        "PM-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(3)(i)",
+      "sourceTitle": "Workforce security",
+      "targetIdentifiers": [
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-5",
+        "AC-6"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.308(a)(3)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(3)(ii)(A)",
+      "sourceTitle": "Authorization and/or supervision",
+      "targetIdentifiers": [
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-4",
+        "MA-5",
+        "MP-2",
+        "PS-1",
+        "PS-6",
+        "PS-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(3)(ii)(B)",
+      "sourceTitle": "Workforce clearance procedure",
+      "targetIdentifiers": [
+        "AC-2",
+        "PS-1",
+        "PS-2",
+        "PS-3",
+        "PS-5",
+        "PS-6",
+        "PS-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(3)(ii)(C)",
+      "sourceTitle": "Termination procedures",
+      "targetIdentifiers": [
+        "PS-1",
+        "PS-4",
+        "PS-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(4)(i)",
+      "sourceTitle": "Information access management",
+      "targetIdentifiers": [
+        "AC-1",
+        "AC-2",
+        "AC-5",
+        "AC-6"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.308(a)(4)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(4)(ii)(A)",
+      "sourceTitle": "Isolating health care clearinghouse functions",
+      "targetIdentifiers": [
+        "AC-5",
+        "AC-6",
+        "CA-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(4)(ii)(B)",
+      "sourceTitle": "Access authorization",
+      "targetIdentifiers": [
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-4",
+        "PS-6",
+        "PS-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(4)(ii)(C)",
+      "sourceTitle": "Access establishment and modification",
+      "targetIdentifiers": [
+        "AC-1",
+        "AC-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(5)(i)",
+      "sourceTitle": "Security awareness and training",
+      "targetIdentifiers": [
+        "AT-1",
+        "AT-2",
+        "AT-3",
+        "AT-4"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.308(a)(5)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(5)(ii)(A)",
+      "sourceTitle": "Security reminders",
+      "targetIdentifiers": [
+        "AT-2",
+        "AT-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(5)(ii)(B)",
+      "sourceTitle": "Protection from malicious software",
+      "targetIdentifiers": [
+        "AT-2",
+        "AT-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(5)(ii)(C)",
+      "sourceTitle": "Log-in monitoring",
+      "targetIdentifiers": [
+        "AT-3",
+        "AU-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(5)(ii)(D)",
+      "sourceTitle": "Password management",
+      "targetIdentifiers": [
+        "AT-2",
+        "AT-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(6)(i)",
+      "sourceTitle": "Security incident procedures",
+      "targetIdentifiers": [
+        "IR-1",
+        "IR-2",
+        "IR-3",
+        "IR-4"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.308(a)(6)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(6)(ii)",
+      "sourceTitle": "Response and reporting",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-5",
+        "IR-6",
+        "IR-7",
+        "IR-8",
+        "IR-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(7)(i)",
+      "sourceTitle": "Contingency plan",
+      "targetIdentifiers": [
+        "CP-1",
+        "CP-2"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.308(a)(7)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(7)(ii)(A)",
+      "sourceTitle": "Data backup plan",
+      "targetIdentifiers": [
+        "CP-6",
+        "CP-9",
+        "CP-9(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(7)(ii)(B)",
+      "sourceTitle": "Disaster recovery plan",
+      "targetIdentifiers": [
+        "CP-2",
+        "CP-6",
+        "CP-7",
+        "CP-8",
+        "CP-9",
+        "CP-10"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(7)(ii)(C)",
+      "sourceTitle": "Emergency mode operation plan",
+      "targetIdentifiers": [
+        "CP-2",
+        "CP-10"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(7)(ii)(D)",
+      "sourceTitle": "Testing and revision procedures",
+      "targetIdentifiers": [
+        "CP-2",
+        "CP-3",
+        "CP-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(7)(ii)(E)",
+      "sourceTitle": "Applications and data criticality analysis",
+      "targetIdentifiers": [
+        "CP-2",
+        "CP-2(8)",
+        "RA-2",
+        "RA-2(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(a)(8)",
+      "sourceTitle": "Evaluation",
+      "targetIdentifiers": [
+        "CA-1",
+        "CA-2",
+        "CA-6",
+        "CA-7",
+        "CA-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(b)(1)",
+      "sourceTitle": "Business associate contracts and other arrangements",
+      "targetIdentifiers": [
+        "CA-3",
+        "PS-7",
+        "SA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.308(b)(3)",
+      "sourceTitle": "Written contract or other arrangement",
+      "targetIdentifiers": [
+        "CA-3",
+        "SA-4",
+        "SA-9"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.308(b)(4)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(a)(1)",
+      "sourceTitle": "Facility access controls",
+      "targetIdentifiers": [
+        "PE-1",
+        "PE-2",
+        "PE-3",
+        "PE-3(1)",
+        "PE-4",
+        "PE-5"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.310(a)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(a)(2)(i)",
+      "sourceTitle": "Contingency operations",
+      "targetIdentifiers": [
+        "CP-2",
+        "CP-6",
+        "CP-7",
+        "PE-2",
+        "PE-3",
+        "PE-17"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(a)(2)(ii)",
+      "sourceTitle": "Facility security plan",
+      "targetIdentifiers": [
+        "PE-1",
+        "PL-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(a)(2)(iii)",
+      "sourceTitle": "Access control and validation procedures",
+      "targetIdentifiers": [
+        "PE-1",
+        "PE-2",
+        "PE-3",
+        "PE-3(1)",
+        "PE-6",
+        "PE-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(a)(2)(iv)",
+      "sourceTitle": "Maintenance records",
+      "targetIdentifiers": [
+        "MA-1",
+        "MA-2",
+        "MA-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(b)",
+      "sourceTitle": "Workstation use",
+      "targetIdentifiers": [
+        "AC-3",
+        "AC-4",
+        "AC-11",
+        "AC-12",
+        "AC-16",
+        "AC-17",
+        "AC-19",
+        "PE-3",
+        "PE-5",
+        "PL-4",
+        "PS-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(c)",
+      "sourceTitle": "Workstation security",
+      "targetIdentifiers": [
+        "MP-2",
+        "MP-3",
+        "MP-4",
+        "PE-2",
+        "PE-3",
+        "PE-4",
+        "PE-5",
+        "PE-18"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(d)(1)",
+      "sourceTitle": "Device and media controls",
+      "targetIdentifiers": [
+        "CM-8",
+        "MP-1",
+        "MP-2",
+        "MP-3",
+        "MP-4",
+        "MP-5",
+        "MP-6",
+        "PE-16",
+        "PE-20"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.310(d)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(d)(2)(i)",
+      "sourceTitle": "Disposal",
+      "targetIdentifiers": [
+        "MP-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(d)(2)(ii)",
+      "sourceTitle": "Media re-use",
+      "targetIdentifiers": [
+        "MP-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(d)(2)(iii)",
+      "sourceTitle": "Accountability",
+      "targetIdentifiers": [
+        "CM-8",
+        "MP-5",
+        "PE-16",
+        "PE-20",
+        "PS-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.310(d)(2)(iv)",
+      "sourceTitle": "Data backup and storage",
+      "targetIdentifiers": [
+        "CP-9",
+        "MP-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(a)(1)",
+      "sourceTitle": "Access control",
+      "targetIdentifiers": [
+        "AC-1",
+        "AC-3",
+        "AC-5",
+        "AC-6"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.312(a)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(a)(2)(i)",
+      "sourceTitle": "Unique user identification",
+      "targetIdentifiers": [
+        "AC-2",
+        "AC-3",
+        "IA-2",
+        "IA-3",
+        "IA-4",
+        "IA-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(a)(2)(ii)",
+      "sourceTitle": "Emergency access procedure",
+      "targetIdentifiers": [
+        "AC-2",
+        "AC-3",
+        "CP-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(a)(2)(iii)",
+      "sourceTitle": "Automatic logoff",
+      "targetIdentifiers": [
+        "AC-12"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(a)(2)(iv)",
+      "sourceTitle": "Encryption and decryption",
+      "targetIdentifiers": [
+        "SC-13"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(b)",
+      "sourceTitle": "Audit controls",
+      "targetIdentifiers": [
+        "AU-1",
+        "AU-2",
+        "AU-3",
+        "AU-4",
+        "AU-6",
+        "AU-7",
+        "AU-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(c)(1)",
+      "sourceTitle": "Integrity",
+      "targetIdentifiers": [
+        "CP-9",
+        "MP-2",
+        "MP-5",
+        "SC-8",
+        "SI-1",
+        "SI-7"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.312(c)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(c)(2)",
+      "sourceTitle": "Mechanism to authenticate electronic protected health information",
+      "targetIdentifiers": [
+        "SC-8",
+        "SI-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(d)",
+      "sourceTitle": "Person or entity authentication",
+      "targetIdentifiers": [
+        "IA-2",
+        "IA-3",
+        "IA-4",
+        "IA-8",
+        "IA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(e)(1)",
+      "sourceTitle": "Transmission security",
+      "targetIdentifiers": [
+        "SC-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(e)(2)(i)",
+      "sourceTitle": "Integrity controls",
+      "targetIdentifiers": [
+        "SC-8",
+        "SI-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.312(e)(2)(ii)",
+      "sourceTitle": "Encryption",
+      "targetIdentifiers": [
+        "SC-8",
+        "SC-12",
+        "SC-13"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(a)(1)",
+      "sourceTitle": "Business associate contracts or other arrangements",
+      "targetIdentifiers": [
+        "PS-6",
+        "PS-7",
+        "SA-4",
+        "SA-9"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.314(a)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(a)(2)(i)",
+      "sourceTitle": "Business associate contracts",
+      "targetIdentifiers": [
+        "IR-6",
+        "PS-6",
+        "PS-7",
+        "SA-4",
+        "SA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(a)(2)(ii)",
+      "sourceTitle": "Other arrangements",
+      "targetIdentifiers": [
+        "CA-3",
+        "PS-6",
+        "PS-7",
+        "SA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(a)(2)(iii)",
+      "sourceTitle": "Business associate contracts with subcontractors",
+      "targetIdentifiers": [
+        "IR-6",
+        "PS-6",
+        "PS-7",
+        "SA-4",
+        "SA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(b)(1)",
+      "sourceTitle": "Requirements for group health plans",
+      "targetIdentifiers": [
+        "PL-2"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.314(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(b)(2)(i)",
+      "sourceTitle": "Group health plan sponsor safeguards for ePHI",
+      "targetIdentifiers": [
+        "PL-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(b)(2)(ii)",
+      "sourceTitle": "Adequate separation security measures",
+      "targetIdentifiers": [
+        "PL-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(b)(2)(iii)",
+      "sourceTitle": "Group health plan agent security safeguards",
+      "targetIdentifiers": [
+        "SA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.314(b)(2)(iv)",
+      "sourceTitle": "Group health plan sponsor security incident reporting",
+      "targetIdentifiers": [
+        "IR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.316(a)",
+      "sourceTitle": "Policies and procedures",
+      "targetIdentifiers": [
+        "PL-1",
+        "PL-2",
+        "RA-1",
+        "RA-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.316(b)(1)",
+      "sourceTitle": "Documentation",
+      "targetIdentifiers": [
+        "CA-2",
+        "PL-2"
+      ],
+      "nistOlirSourceIdentifiers": [
+        "164.316(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.316(b)(2)(i)",
+      "sourceTitle": "Time limit",
+      "targetIdentifiers": [
+        "SI-12"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.316(b)(2)(ii)",
+      "sourceTitle": "Availability",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CM-1",
+        "CP-1",
+        "IA-1",
+        "IR-1",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PM-1",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "SA-1",
+        "SC-1",
+        "SI-1",
+        "SR-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "164.316(b)(2)(iii)",
+      "sourceTitle": "Updates",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CM-1",
+        "CP-1",
+        "IA-1",
+        "IR-1",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PL-2",
+        "PM-1",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "SA-1",
+        "SC-1",
+        "SI-1",
+        "SR-1"
+      ]
+    }
+  ],
+  "auditCorrectionNote": "Second-pass audit fix (2026-12-05): Normalized all 95 zero-padded NIST OLIR SP 800-53 Rev. 5 target identifiers (e.g., AC-01 -> AC-1, CP-02(08) -> CP-2(8)) to canonical SP 800-53 Rev. 5 format matching out/nist-800-53-r5/requirements.json and companion reverse file out/nist-800-53-r5/crosswalk-hipaa-security.json. All 108 distinct target codes now resolve 100%."
+}

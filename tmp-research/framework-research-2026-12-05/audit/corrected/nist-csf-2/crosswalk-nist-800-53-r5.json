@@ -1,0 +1,1450 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "nist-csf-2",
+  "sourceEdition": "2.0 (NIST CSWP 29, February 26, 2024)",
+  "targetFramework": "nist-800-53-r5",
+  "targetEdition": "NIST SP 800-53 Rev. 5 (Release 5.2.0, with Rev. 5.1.1 deltas noted where different)",
+  "mappingAuthority": "National Institute of Standards and Technology (NIST) — CSF 2.0 Reference Tool / OLIR",
+  "sourceUrl": "https://csrc.nist.gov/extensions/nudp/services/json/csf/download?olirids=all",
+  "companionUrl": "https://csrc.nist.gov/Projects/cybersecurity-framework/Filters#/csf/filters",
+  "readDate": "2026-12-05",
+  "licence": {
+    "verdict": "public_domain",
+    "licenceName": "U.S. Government Work (17 U.S.C. § 105) + NIST Worldwide Royalty-Free Reuse Grant",
+    "licenceUrl": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+    "attribution": "Republished courtesy of the National Institute of Standards and Technology."
+  },
+  "notes": "Extracted from NIST's official CSF 2.0 Reference Tool OLIR export (csf-2.0-olir-all.xlsx). Primary targetIdentifiers follow NIST's SP 800-53 Rev. 5.2.0 mapping; for the 6 subcategories where Rev. 5.2.0 added or updated controls relative to Rev. 5.1.1 (DE.AE-06, GV.RM-03, PR.IR-03, PR.PS-04, PR.PS-06, RS.AN-03), targetIdentifiersRev5_1_1 preserves the Rev. 5.1.1 mapping as well.",
+  "summary": {
+    "mappedSourceSubcategories": 106,
+    "totalSourceSubcategories": 106,
+    "uniqueTargetControlsRev5_2_0": 213,
+    "totalUniquePairsRev5_2_0": 740,
+    "uniqueTargetControlsRev5_1_1": 209,
+    "totalUniquePairsRev5_1_1": 734
+  },
+  "mappings": [
+    {
+      "sourceIdentifier": "GV.OC-01",
+      "sourceTitle": "The organizational mission is understood and informs cybersecurity risk management",
+      "targetIdentifiers": [
+        "PM-11"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OC-02",
+      "sourceTitle": "Internal and external stakeholders are understood, and their needs and expectations regarding cybersecurity risk management are understood and considered",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-18",
+        "PM-30",
+        "SR-3",
+        "SR-5",
+        "SR-6",
+        "SR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OC-03",
+      "sourceTitle": "Legal, regulatory, and contractual requirements regarding cybersecurity - including privacy and civil liberties obligations - are understood and managed",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CM-1",
+        "CP-1",
+        "IA-1",
+        "IR-1",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PM-1",
+        "PM-28",
+        "PS-1",
+        "PT",
+        "PT-1",
+        "RA-1",
+        "SA-1",
+        "SC-1",
+        "SI-1",
+        "SR-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OC-04",
+      "sourceTitle": "Critical objectives, capabilities, and services that external stakeholders depend on or expect from the organization are understood and communicated",
+      "targetIdentifiers": [
+        "CP-2(8)",
+        "PM-8",
+        "PM-11",
+        "PM-30(1)",
+        "RA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OC-05",
+      "sourceTitle": "Outcomes, capabilities, and services that the organization depends on are understood and communicated",
+      "targetIdentifiers": [
+        "PM-11",
+        "PM-30",
+        "RA-7",
+        "SA-9",
+        "SR-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-01",
+      "sourceTitle": "Risk management objectives are established and agreed to by organizational stakeholders",
+      "targetIdentifiers": [
+        "PM-9",
+        "RA-7",
+        "SR-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-02",
+      "sourceTitle": "Risk appetite and risk tolerance statements are established, communicated, and maintained",
+      "targetIdentifiers": [
+        "PM-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-03",
+      "sourceTitle": "Cybersecurity risk management activities and outcomes are included in enterprise risk management processes",
+      "targetIdentifiers": [
+        "PM-3",
+        "PM-9",
+        "PM-30",
+        "RA-7",
+        "SA-24",
+        "SR-2"
+      ],
+      "targetIdentifiersRev5_1_1": [
+        "PM-3",
+        "PM-9",
+        "PM-30",
+        "RA-7",
+        "SR-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-04",
+      "sourceTitle": "Strategic direction that describes appropriate risk response options is established and communicated",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-28",
+        "PM-30",
+        "SR-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-05",
+      "sourceTitle": "Lines of communication across the organization are established for cybersecurity risks, including risks from suppliers and other third parties",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-30"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-06",
+      "sourceTitle": "A standardized method for calculating, documenting, categorizing, and prioritizing cybersecurity risks is established and communicated",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-18",
+        "PM-28",
+        "PM-30",
+        "RA-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-07",
+      "sourceTitle": "Strategic opportunities (i.e., positive risks) are characterized and are included in organizational cybersecurity risk discussions",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-18",
+        "PM-28",
+        "PM-30",
+        "RA-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RR-01",
+      "sourceTitle": "Organizational leadership is responsible and accountable for cybersecurity risk and fosters a culture that is risk-aware, ethical, and continually improving",
+      "targetIdentifiers": [
+        "PM-2",
+        "PM-19",
+        "PM-23",
+        "PM-24",
+        "PM-29"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RR-02",
+      "sourceTitle": "Roles, responsibilities, and authorities related to cybersecurity risk management are established, communicated, understood, and enforced",
+      "targetIdentifiers": [
+        "PM-2",
+        "PM-13",
+        "PM-19",
+        "PM-23",
+        "PM-24",
+        "PM-29"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RR-03",
+      "sourceTitle": "Adequate resources are allocated commensurate with the cybersecurity risk strategy, roles, responsibilities, and policies",
+      "targetIdentifiers": [
+        "PM-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RR-04",
+      "sourceTitle": "Cybersecurity is included in human resources practices",
+      "targetIdentifiers": [
+        "PM-13",
+        "PS-1",
+        "PS-7",
+        "PS-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.PO-01",
+      "sourceTitle": "Policy for managing cybersecurity risks is established based on organizational context, cybersecurity strategy, and priorities and is communicated and enforced",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CM-1",
+        "CP-1",
+        "IA-1",
+        "IR-1",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PM-1",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "SA-1",
+        "SC-1",
+        "SI-1",
+        "SR-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.PO-02",
+      "sourceTitle": "Policy for managing cybersecurity risks is reviewed, updated, communicated, and enforced to reflect changes in requirements, threats, technology, and organizational mission",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CM-1",
+        "CP-1",
+        "IA-1",
+        "IR-1",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PM-1",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "SA-1",
+        "SC-1",
+        "SI-1",
+        "SR-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OV-01",
+      "sourceTitle": "Cybersecurity risk management strategy outcomes are reviewed to inform and adjust strategy and direction",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CM-1",
+        "CP-1",
+        "IA-1",
+        "IR-1",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PM-1",
+        "PM-9",
+        "PM-18",
+        "PM-30",
+        "PM-31",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "RA-7",
+        "SA-1",
+        "SC-1",
+        "SI-1",
+        "SR-1",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OV-02",
+      "sourceTitle": "The cybersecurity risk management strategy is reviewed and adjusted to ensure coverage of organizational requirements and risks",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-19",
+        "PM-30",
+        "PM-31",
+        "RA-7",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OV-03",
+      "sourceTitle": "Organizational cybersecurity risk management performance is evaluated and reviewed for adjustments needed",
+      "targetIdentifiers": [
+        "PM-4",
+        "PM-6",
+        "RA-7",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-01",
+      "sourceTitle": "A cybersecurity supply chain risk management program, strategy, objectives, policies, and processes are established and agreed to by organizational stakeholders",
+      "targetIdentifiers": [
+        "PM-30",
+        "SR-2",
+        "SR-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-02",
+      "sourceTitle": "Cybersecurity roles and responsibilities for suppliers, customers, and partners are established, communicated, and coordinated internally and externally",
+      "targetIdentifiers": [
+        "SR-2",
+        "SR-3",
+        "SR-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-03",
+      "sourceTitle": "Cybersecurity supply chain risk management is integrated into cybersecurity and enterprise risk management, risk assessment, and improvement processes",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CM-1",
+        "CP-1",
+        "IA-1",
+        "IR-1",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PM-1",
+        "PM-9",
+        "PM-18",
+        "PM-30",
+        "PM-31",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "RA-3",
+        "RA-7",
+        "SA-1",
+        "SC-1",
+        "SI-1",
+        "SR-1",
+        "SR-2",
+        "SR-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-04",
+      "sourceTitle": "Suppliers are known and prioritized by criticality",
+      "targetIdentifiers": [
+        "RA-9",
+        "SA-9",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-05",
+      "sourceTitle": "Requirements to address cybersecurity risks in supply chains are established, prioritized, and integrated into contracts and other types of agreements with suppliers and other relevant third parties",
+      "targetIdentifiers": [
+        "SA-4",
+        "SA-9",
+        "SR-3",
+        "SR-5",
+        "SR-6",
+        "SR-10"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-06",
+      "sourceTitle": "Planning and due diligence are performed to reduce risks before entering into formal supplier or other third-party relationships",
+      "targetIdentifiers": [
+        "SA-4",
+        "SA-9",
+        "SR-5",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-07",
+      "sourceTitle": "The risks posed by a supplier, their products and services, and other third parties are understood, recorded, prioritized, assessed, responded to, and monitored over the course of the relationship",
+      "targetIdentifiers": [
+        "RA-9",
+        "SA-4",
+        "SA-9",
+        "SR-3",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-08",
+      "sourceTitle": "Relevant suppliers and other third parties are included in incident planning, response, and recovery activities",
+      "targetIdentifiers": [
+        "CP-1",
+        "IR-1",
+        "SA-4",
+        "SA-9",
+        "SR-2",
+        "SR-3",
+        "SR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-09",
+      "sourceTitle": "Supply chain security practices are integrated into cybersecurity and enterprise risk management programs, and their performance is monitored throughout the technology product and service life cycle",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-19",
+        "PM-28",
+        "PM-30",
+        "PM-31",
+        "RA-3",
+        "RA-7",
+        "SA-4",
+        "SA-9",
+        "SR-2",
+        "SR-3",
+        "SR-5",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-10",
+      "sourceTitle": "Cybersecurity supply chain risk management plans include provisions for activities that occur after the conclusion of a partnership or service agreement",
+      "targetIdentifiers": [
+        "PM-31",
+        "RA-3",
+        "RA-5",
+        "RA-7",
+        "SA-4",
+        "SA-9",
+        "SR-2",
+        "SR-3",
+        "SR-5",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-01",
+      "sourceTitle": "Inventories of hardware managed by the organization are maintained",
+      "targetIdentifiers": [
+        "CM-8",
+        "PM-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-02",
+      "sourceTitle": "Inventories of software, services, and systems managed by the organization are maintained",
+      "targetIdentifiers": [
+        "AC-20",
+        "CM-8",
+        "PM-5",
+        "SA-5",
+        "SA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-03",
+      "sourceTitle": "Representations of the organization's authorized network communication and internal and external network data flows are maintained",
+      "targetIdentifiers": [
+        "AC-4",
+        "CA-3",
+        "CA-9",
+        "PL-2",
+        "PL-8",
+        "PM-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-04",
+      "sourceTitle": "Inventories of services provided by suppliers are maintained",
+      "targetIdentifiers": [
+        "AC-20",
+        "SA-9",
+        "SR-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-05",
+      "sourceTitle": "Assets are prioritized based on classification, criticality, resources, and impact on the mission",
+      "targetIdentifiers": [
+        "RA-2",
+        "RA-3",
+        "RA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-07",
+      "sourceTitle": "Inventories of data and corresponding metadata for designated data types are maintained",
+      "targetIdentifiers": [
+        "CM-12",
+        "CM-13",
+        "SI-12"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-08",
+      "sourceTitle": "Systems, hardware, software, services, and data are managed throughout their life cycles",
+      "targetIdentifiers": [
+        "CM-9",
+        "CM-13",
+        "MA-2",
+        "MA-6",
+        "PL-2",
+        "PM-22",
+        "PM-23",
+        "SA-3",
+        "SA-4",
+        "SA-8",
+        "SA-22",
+        "SI-12",
+        "SI-18",
+        "SR-5",
+        "SR-12"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-01",
+      "sourceTitle": "Vulnerabilities in assets are identified, validated, and recorded",
+      "targetIdentifiers": [
+        "CA-2",
+        "CA-7",
+        "CA-8",
+        "RA-3",
+        "RA-5",
+        "SA-11(2)",
+        "SA-15(7)",
+        "SA-15(8)",
+        "SI-4",
+        "SI-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-02",
+      "sourceTitle": "Cyber threat intelligence is received from information sharing forums and sources",
+      "targetIdentifiers": [
+        "PM-15",
+        "PM-16",
+        "SI-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-03",
+      "sourceTitle": "Internal and external threats to the organization are identified and recorded",
+      "targetIdentifiers": [
+        "PM-12",
+        "PM-16",
+        "RA-3",
+        "SI-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-04",
+      "sourceTitle": "Potential impacts and likelihoods of threats exploiting vulnerabilities are identified and recorded",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-11",
+        "RA-2",
+        "RA-3",
+        "RA-8",
+        "RA-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-05",
+      "sourceTitle": "Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform risk response prioritization",
+      "targetIdentifiers": [
+        "PM-16",
+        "RA-2",
+        "RA-3",
+        "RA-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-06",
+      "sourceTitle": "Risk responses are chosen, prioritized, planned, tracked, and communicated",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-18",
+        "PM-30",
+        "RA-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-07",
+      "sourceTitle": "Changes and exceptions are managed, assessed for risk impact, recorded, and tracked",
+      "targetIdentifiers": [
+        "CA-7",
+        "CM-3",
+        "CM-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-08",
+      "sourceTitle": "Processes for receiving, analyzing, and responding to vulnerability disclosures are established",
+      "targetIdentifiers": [
+        "RA-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-09",
+      "sourceTitle": "The authenticity and integrity of hardware and software are assessed prior to acquisition and use",
+      "targetIdentifiers": [
+        "SA-4",
+        "SA-5",
+        "SA-10",
+        "SA-11",
+        "SA-15",
+        "SA-17",
+        "SI-7",
+        "SR-5",
+        "SR-6",
+        "SR-10",
+        "SR-11"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-10",
+      "sourceTitle": "Critical suppliers are assessed prior to acquisition",
+      "targetIdentifiers": [
+        "SR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.IM-01",
+      "sourceTitle": "Improvements are identified from evaluations",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CA-2",
+        "CA-5",
+        "CA-7",
+        "CA-8",
+        "CM-1",
+        "CP-1",
+        "CP-2",
+        "IA-1",
+        "IR-1",
+        "IR-4",
+        "IR-8",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PL-2",
+        "PM-1",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "RA-3",
+        "RA-5",
+        "RA-7",
+        "SA-1",
+        "SA-8",
+        "SA-11",
+        "SA-17(6)",
+        "SC-1",
+        "SI-1",
+        "SI-2",
+        "SI-4",
+        "SR-1",
+        "SR-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.IM-02",
+      "sourceTitle": "Improvements are identified from security tests and exercises, including those done in coordination with suppliers and relevant third parties",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CA-2",
+        "CA-5",
+        "CA-7",
+        "CA-8",
+        "CM-1",
+        "CP-1",
+        "CP-2",
+        "CP-4",
+        "IA-1",
+        "IR-1",
+        "IR-3",
+        "IR-4",
+        "IR-8",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PL-2",
+        "PM-1",
+        "PM-4",
+        "PM-31",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "RA-3",
+        "RA-5",
+        "RA-7",
+        "SA-1",
+        "SA-8",
+        "SA-11",
+        "SC-1",
+        "SI-1",
+        "SI-2",
+        "SI-4",
+        "SR-1",
+        "SR-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.IM-03",
+      "sourceTitle": "Improvements are identified from execution of operational processes, procedures, and activities",
+      "targetIdentifiers": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CA-2",
+        "CA-5",
+        "CA-7",
+        "CA-8",
+        "CM-1",
+        "CP-1",
+        "CP-2",
+        "IA-1",
+        "IR-1",
+        "IR-4",
+        "IR-8",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PL-2",
+        "PM-1",
+        "PM-4",
+        "PM-31",
+        "PS-1",
+        "PT-1",
+        "RA-1",
+        "RA-3",
+        "RA-5",
+        "RA-7",
+        "SA-1",
+        "SA-4",
+        "SA-8",
+        "SA-11",
+        "SC-1",
+        "SI-1",
+        "SI-2",
+        "SI-4",
+        "SR-1",
+        "SR-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.IM-04",
+      "sourceTitle": "Incident response plans and other cybersecurity plans that affect operations are established, communicated, maintained, and improved",
+      "targetIdentifiers": [
+        "CP-2",
+        "IR-8",
+        "PL-2",
+        "SR-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-01",
+      "sourceTitle": "Identities and credentials for authorized users, services, and hardware are managed by the organization",
+      "targetIdentifiers": [
+        "AC-1",
+        "AC-2",
+        "AC-14",
+        "IA-1",
+        "IA-2",
+        "IA-3",
+        "IA-4",
+        "IA-5",
+        "IA-6",
+        "IA-7",
+        "IA-8",
+        "IA-9",
+        "IA-10",
+        "IA-11"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-02",
+      "sourceTitle": "Identities are proofed and bound to credentials based on the context of interactions",
+      "targetIdentifiers": [
+        "IA-12"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-03",
+      "sourceTitle": "Users, services, and hardware are authenticated",
+      "targetIdentifiers": [
+        "AC-7",
+        "AC-12",
+        "IA-2",
+        "IA-3",
+        "IA-5",
+        "IA-7",
+        "IA-8",
+        "IA-9",
+        "IA-10",
+        "IA-11"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-04",
+      "sourceTitle": "Identity assertions are protected, conveyed, and verified",
+      "targetIdentifiers": [
+        "IA-13"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-05",
+      "sourceTitle": "Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",
+      "targetIdentifiers": [
+        "AC-1",
+        "AC-2",
+        "AC-3",
+        "AC-5",
+        "AC-6",
+        "AC-10",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19",
+        "AC-24",
+        "IA-13"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-06",
+      "sourceTitle": "Physical access to assets is managed, monitored, and enforced commensurate with risk",
+      "targetIdentifiers": [
+        "PE-2",
+        "PE-3",
+        "PE-4",
+        "PE-5",
+        "PE-6",
+        "PE-8",
+        "PE-18",
+        "PE-19",
+        "PE-20"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AT-01",
+      "sourceTitle": "Personnel are provided with awareness and training so that they possess the knowledge and skills to perform general tasks with cybersecurity risks in mind",
+      "targetIdentifiers": [
+        "AT-2",
+        "AT-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AT-02",
+      "sourceTitle": "Individuals in specialized roles are provided with awareness and training so that they possess the knowledge and skills to perform relevant tasks with cybersecurity risks in mind",
+      "targetIdentifiers": [
+        "AT-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.DS-01",
+      "sourceTitle": "The confidentiality, integrity, and availability of data-at-rest are protected",
+      "targetIdentifiers": [
+        "CA-3",
+        "CP-9",
+        "MP-8",
+        "SC-4",
+        "SC-7",
+        "SC-12",
+        "SC-13",
+        "SC-28",
+        "SC-32",
+        "SC-39",
+        "SC-43",
+        "SI-3",
+        "SI-4",
+        "SI-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.DS-02",
+      "sourceTitle": "The confidentiality, integrity, and availability of data-in-transit are protected",
+      "targetIdentifiers": [
+        "AU-16",
+        "CA-3",
+        "SC-4",
+        "SC-7",
+        "SC-8",
+        "SC-11",
+        "SC-12",
+        "SC-13",
+        "SC-16",
+        "SC-40",
+        "SC-43",
+        "SI-3",
+        "SI-4",
+        "SI-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.DS-10",
+      "sourceTitle": "The confidentiality, integrity, and availability of data-in-use are protected",
+      "targetIdentifiers": [
+        "AC-2",
+        "AC-3",
+        "AC-4",
+        "AU-9",
+        "AU-13",
+        "CA-3",
+        "CP-9",
+        "SA-8",
+        "SC-4",
+        "SC-7",
+        "SC-11",
+        "SC-13",
+        "SC-24",
+        "SC-32",
+        "SC-39",
+        "SC-40",
+        "SC-43",
+        "SI-3",
+        "SI-4",
+        "SI-7",
+        "SI-10",
+        "SI-16"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.DS-11",
+      "sourceTitle": "Backups of data are created, protected, maintained, and tested",
+      "targetIdentifiers": [
+        "CP-6",
+        "CP-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-01",
+      "sourceTitle": "Configuration management practices are established and applied",
+      "targetIdentifiers": [
+        "CM-1",
+        "CM-2",
+        "CM-3",
+        "CM-4",
+        "CM-5",
+        "CM-6",
+        "CM-7",
+        "CM-8",
+        "CM-9",
+        "CM-10",
+        "CM-11"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-02",
+      "sourceTitle": "Software is maintained, replaced, and removed commensurate with risk",
+      "targetIdentifiers": [
+        "CM-11",
+        "MA-3(6)",
+        "SA-10(1)",
+        "SI-2",
+        "SI-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-03",
+      "sourceTitle": "Hardware is maintained, replaced, and removed commensurate with risk",
+      "targetIdentifiers": [
+        "CM-7(9)",
+        "SA-10(3)",
+        "SC-3(1)",
+        "SC-39(1)",
+        "SC-49",
+        "SC-51"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-04",
+      "sourceTitle": "Log records are generated and made available for continuous monitoring",
+      "targetIdentifiers": [
+        "AU-2",
+        "AU-3",
+        "AU-6",
+        "AU-7",
+        "AU-11",
+        "AU-12",
+        "SA-15(13)"
+      ],
+      "targetIdentifiersRev5_1_1": [
+        "AU-2",
+        "AU-3",
+        "AU-6",
+        "AU-7",
+        "AU-11",
+        "AU-12"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-05",
+      "sourceTitle": "Installation and execution of unauthorized software are prevented",
+      "targetIdentifiers": [
+        "CM-7(2)",
+        "CM-7(4)",
+        "CM-7(5)",
+        "SC-34"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-06",
+      "sourceTitle": "Secure software development practices are integrated, and their performance is monitored throughout the software development life cycle",
+      "targetIdentifiers": [
+        "SA-3",
+        "SA-8",
+        "SA-10",
+        "SA-11",
+        "SA-15",
+        "SA-15(13)",
+        "SA-17",
+        "SA-24"
+      ],
+      "targetIdentifiersRev5_1_1": [
+        "SA-3",
+        "SA-8",
+        "SA-10",
+        "SA-11",
+        "SA-15",
+        "SA-17"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.IR-01",
+      "sourceTitle": "Networks and environments are protected from unauthorized logical access and usage",
+      "targetIdentifiers": [
+        "AC-3",
+        "AC-4",
+        "SC-4",
+        "SC-5",
+        "SC-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.IR-02",
+      "sourceTitle": "The organization's technology assets are protected from environmental threats",
+      "targetIdentifiers": [
+        "CP-2",
+        "PE-9",
+        "PE-10",
+        "PE-11",
+        "PE-12",
+        "PE-13",
+        "PE-14",
+        "PE-15",
+        "PE-18",
+        "PE-23"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.IR-03",
+      "sourceTitle": "Mechanisms are implemented to achieve resilience requirements in normal and adverse situations",
+      "targetIdentifiers": [
+        "CP",
+        "IR",
+        "SA-8",
+        "SA-24",
+        "SC-6",
+        "SC-24",
+        "SC-36",
+        "SC-39",
+        "SI-13"
+      ],
+      "targetIdentifiersRev5_1_1": [
+        "CP",
+        "IR",
+        "SA-8",
+        "SC-6",
+        "SC-24",
+        "SC-36",
+        "SC-39",
+        "SI-13"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.IR-04",
+      "sourceTitle": "Adequate resource capacity to ensure availability is maintained",
+      "targetIdentifiers": [
+        "CP-6",
+        "CP-7",
+        "CP-8",
+        "PM-3",
+        "PM-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-02",
+      "sourceTitle": "Potentially adverse events are analyzed to better understand associated activities",
+      "targetIdentifiers": [
+        "AU-6",
+        "CA-7",
+        "IR-4",
+        "SI-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-03",
+      "sourceTitle": "Information is correlated from multiple sources",
+      "targetIdentifiers": [
+        "AU-6",
+        "CA-7",
+        "IR-4",
+        "IR-5",
+        "IR-8",
+        "PM-16",
+        "SI-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-04",
+      "sourceTitle": "The estimated impact and scope of adverse events are understood",
+      "targetIdentifiers": [
+        "PM-9",
+        "PM-11",
+        "PM-18",
+        "PM-28",
+        "PM-30"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-06",
+      "sourceTitle": "Information on adverse events is provided to authorized staff and tools",
+      "targetIdentifiers": [
+        "IR-4",
+        "PM-15",
+        "PM-16",
+        "RA-3",
+        "RA-10"
+      ],
+      "targetIdentifiersRev5_1_1": [
+        "IR-4",
+        "PM-15",
+        "PM-16",
+        "RA-3",
+        "RA-10"
+      ],
+      "upstreamErratumNote": "NIST csf-2.0-olir-all.xlsx SP 800-53 Rev. 5.2.0 column listed withdrawn control RA-04 on DE.AE-06 (whereas its Rev. 5.1.1 column listed RA-03); resolved to official OSCAL incorporation target RA-3, matching out/nist-800-53-r5/crosswalk-nist-csf-2.json."
+    },
+    {
+      "sourceIdentifier": "DE.AE-07",
+      "sourceTitle": "Cyber threat intelligence and other contextual information are integrated into the analysis",
+      "targetIdentifiers": [
+        "PM-16",
+        "RA-3",
+        "RA-10"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-08",
+      "sourceTitle": "Incidents are declared when adverse events meet the defined incident criteria",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-01",
+      "sourceTitle": "Networks and network services are monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "AC-2",
+        "AU-12",
+        "CA-7",
+        "CM-3",
+        "SC-5",
+        "SC-7",
+        "SI-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-02",
+      "sourceTitle": "The physical environment is monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "CA-7",
+        "PE-3",
+        "PE-6",
+        "PE-20"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-03",
+      "sourceTitle": "Personnel activity and technology usage are monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "AC-2",
+        "AU-12",
+        "AU-13",
+        "CA-7",
+        "CM-10",
+        "CM-11"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-06",
+      "sourceTitle": "External service provider activities and services are monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "CA-7",
+        "PS-7",
+        "SA-4",
+        "SA-9",
+        "SI-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-09",
+      "sourceTitle": "Computing hardware and software, runtime environments, and their data are monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "AC-4",
+        "AC-9",
+        "AU-12",
+        "CA-7",
+        "CM-3",
+        "CM-6",
+        "CM-10",
+        "CM-11",
+        "SC-34",
+        "SC-35",
+        "SI-4",
+        "SI-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-01",
+      "sourceTitle": "The incident response plan is executed in coordination with relevant third parties once an incident is declared",
+      "targetIdentifiers": [
+        "IR-6",
+        "IR-7",
+        "IR-8",
+        "SR-3",
+        "SR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-02",
+      "sourceTitle": "Incident reports are triaged and validated",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-5",
+        "IR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-03",
+      "sourceTitle": "Incidents are categorized and prioritized",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-5",
+        "IR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-04",
+      "sourceTitle": "Incidents are escalated or elevated as needed",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-5",
+        "IR-6",
+        "IR-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-05",
+      "sourceTitle": "The criteria for initiating incident recovery are applied",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.AN-03",
+      "sourceTitle": "Analysis is performed to establish what has taken place during an incident and the root cause of the incident",
+      "targetIdentifiers": [
+        "AU-7",
+        "IR-4",
+        "SI-2(7)"
+      ],
+      "targetIdentifiersRev5_1_1": [
+        "AU-7",
+        "IR-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.AN-06",
+      "sourceTitle": "Actions performed during an investigation are recorded, and the records' integrity and provenance are preserved",
+      "targetIdentifiers": [
+        "AU-7",
+        "IR-4",
+        "IR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.AN-07",
+      "sourceTitle": "Incident data and metadata are collected, and their integrity and provenance are preserved",
+      "targetIdentifiers": [
+        "AU-7",
+        "IR-4",
+        "IR-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.AN-08",
+      "sourceTitle": "An incident's magnitude is estimated and validated",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-8",
+        "RA-3",
+        "RA-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.CO-02",
+      "sourceTitle": "Internal and external stakeholders are notified of incidents",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-6",
+        "IR-7",
+        "SR-3",
+        "SR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.CO-03",
+      "sourceTitle": "Information is shared with designated internal and external stakeholders",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-6",
+        "IR-7",
+        "SR-3",
+        "SR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MI-01",
+      "sourceTitle": "Incidents are contained",
+      "targetIdentifiers": [
+        "IR-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MI-02",
+      "sourceTitle": "Incidents are eradicated",
+      "targetIdentifiers": [
+        "IR-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.RP-01",
+      "sourceTitle": "The recovery portion of the incident response plan is executed once initiated from the incident response process",
+      "targetIdentifiers": [
+        "CP-10",
+        "IR-4",
+        "IR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.RP-02",
+      "sourceTitle": "Recovery actions are selected, scoped, prioritized, and performed",
+      "targetIdentifiers": [
+        "CP-10",
+        "IR-4",
+        "IR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.RP-03",
+      "sourceTitle": "The integrity of backups and other restoration assets is verified before using them for restoration",
+      "targetIdentifiers": [
+        "CP-2",
+        "CP-4",
+        "CP-9"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.RP-04",
+      "sourceTitle": "Critical mission functions and cybersecurity risk management are considered to establish post-incident operational norms",
+      "targetIdentifiers": [
+        "IR-1",
+        "IR-8",
+        "PM-8",
+        "PM-9",
+        "PM-11"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.RP-05",
+      "sourceTitle": "The integrity of restored assets is verified, systems and services are restored, and normal operating status is confirmed",
+      "targetIdentifiers": [
+        "CP-10"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.RP-06",
+      "sourceTitle": "The end of incident recovery is declared based on criteria, and incident-related documentation is completed",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.CO-03",
+      "sourceTitle": "Recovery activities and progress in restoring operational capabilities are communicated to designated internal and external stakeholders",
+      "targetIdentifiers": [
+        "IR-4",
+        "IR-6",
+        "SR-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.CO-04",
+      "sourceTitle": "Public updates on incident recovery are shared using approved methods and messaging",
+      "targetIdentifiers": [
+        "CP-2",
+        "IR-4"
+      ]
+    }
+  ],
+  "auditCorrectionNote": "Second-pass audit fix (2026-12-05): (1) Normalized all 132 zero-padded NIST OLIR SP 800-53 Rev. 5 target identifiers (e.g., AC-01 -> AC-1, CP-02(08) -> CP-2(8)) in targetIdentifiers and targetIdentifiersRev5_1_1 to canonical IDs matching out/nist-800-53-r5/requirements.json; (2) Resolved upstream NIST Rev. 5.2.0 erratum RA-04 -> RA-3 on DE.AE-06 (consistent with NIST's Rev. 5.1.1 column RA-03 and companion reverse file out/nist-800-53-r5/crosswalk-nist-csf-2.json). All 212 distinct target codes now resolve 100%."
+}

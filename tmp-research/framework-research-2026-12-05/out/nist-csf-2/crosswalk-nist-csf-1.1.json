@@ -1,0 +1,721 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "nist-csf-2",
+  "sourceEdition": "2.0 (NIST CSWP 29, February 26, 2024)",
+  "targetFramework": "nist-csf-1.1",
+  "targetEdition": "1.1 (April 16, 2018)",
+  "mappingAuthority": "National Institute of Standards and Technology (NIST) \u2014 CSF 2.0 Reference Tool / OLIR",
+  "sourceUrl": "https://csrc.nist.gov/extensions/nudp/services/json/csf/download?olirids=all",
+  "readDate": "2026-12-05",
+  "licence": {
+    "verdict": "public_domain",
+    "licenceName": "U.S. Government Work (17 U.S.C. \u00a7 105) + NIST Worldwide Royalty-Free Reuse Grant",
+    "licenceUrl": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+    "attribution": "Republished courtesy of the National Institute of Standards and Technology."
+  },
+  "notes": "Maps CSF 2.0 Subcategories back to predecessor CSF v1.1 Subcategories as published by NIST. The 16 CSF 2.0 Subcategories absent from this list are new outcomes introduced in CSF 2.0 without a direct CSF v1.1 predecessor.",
+  "summary": {
+    "mappedSourceSubcategories": 90,
+    "newInCsf2WithoutDirectV1_1Match": 16,
+    "uniqueTargetSubcategories": 107,
+    "totalUniquePairs": 156
+  },
+  "mappings": [
+    {
+      "sourceIdentifier": "GV.OC-01",
+      "sourceTitle": "The organizational mission is understood and informs cybersecurity risk management",
+      "targetIdentifiers": [
+        "ID.BE-2",
+        "ID.BE-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OC-02",
+      "sourceTitle": "Internal and external stakeholders are understood, and their needs and expectations regarding cybersecurity risk management are understood and considered",
+      "targetIdentifiers": [
+        "ID.GV-2",
+        "ID.SC-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OC-03",
+      "sourceTitle": "Legal, regulatory, and contractual requirements regarding cybersecurity - including privacy and civil liberties obligations - are understood and managed",
+      "targetIdentifiers": [
+        "ID.GV-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OC-04",
+      "sourceTitle": "Critical objectives, capabilities, and services that external stakeholders depend on or expect from the organization are understood and communicated",
+      "targetIdentifiers": [
+        "ID.BE-4",
+        "ID.BE-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.OC-05",
+      "sourceTitle": "Outcomes, capabilities, and services that the organization depends on are understood and communicated",
+      "targetIdentifiers": [
+        "ID.BE-1",
+        "ID.BE-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-01",
+      "sourceTitle": "Risk management objectives are established and agreed to by organizational stakeholders",
+      "targetIdentifiers": [
+        "ID.RM-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-02",
+      "sourceTitle": "Risk appetite and risk tolerance statements are established, communicated, and maintained",
+      "targetIdentifiers": [
+        "ID.RM-2",
+        "ID.RM-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-03",
+      "sourceTitle": "Cybersecurity risk management activities and outcomes are included in enterprise risk management processes",
+      "targetIdentifiers": [
+        "ID.GV-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-04",
+      "sourceTitle": "Strategic direction that describes appropriate risk response options is established and communicated",
+      "targetIdentifiers": [
+        "ID.RM-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-05",
+      "sourceTitle": "Lines of communication across the organization are established for cybersecurity risks, including risks from suppliers and other third parties",
+      "targetIdentifiers": [
+        "ID.SC-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RM-06",
+      "sourceTitle": "A standardized method for calculating, documenting, categorizing, and prioritizing cybersecurity risks is established and communicated",
+      "targetIdentifiers": [
+        "ID.RM-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RR-02",
+      "sourceTitle": "Roles, responsibilities, and authorities related to cybersecurity risk management are established, communicated, understood, and enforced",
+      "targetIdentifiers": [
+        "DE.DP-1",
+        "ID.AM-6",
+        "ID.GV-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RR-03",
+      "sourceTitle": "Adequate resources are allocated commensurate with the cybersecurity risk strategy, roles, responsibilities, and policies",
+      "targetIdentifiers": [
+        "ID.RM-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.RR-04",
+      "sourceTitle": "Cybersecurity is included in human resources practices",
+      "targetIdentifiers": [
+        "PR.IP-11"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.PO-01",
+      "sourceTitle": "Policy for managing cybersecurity risks is established based on organizational context, cybersecurity strategy, and priorities and is communicated and enforced",
+      "targetIdentifiers": [
+        "ID.GV-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.PO-02",
+      "sourceTitle": "Policy for managing cybersecurity risks is reviewed, updated, communicated, and enforced to reflect changes in requirements, threats, technology, and organizational mission",
+      "targetIdentifiers": [
+        "ID.GV-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-01",
+      "sourceTitle": "A cybersecurity supply chain risk management program, strategy, objectives, policies, and processes are established and agreed to by organizational stakeholders",
+      "targetIdentifiers": [
+        "ID.SC-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-02",
+      "sourceTitle": "Cybersecurity roles and responsibilities for suppliers, customers, and partners are established, communicated, and coordinated internally and externally",
+      "targetIdentifiers": [
+        "ID.AM-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-03",
+      "sourceTitle": "Cybersecurity supply chain risk management is integrated into cybersecurity and enterprise risk management, risk assessment, and improvement processes",
+      "targetIdentifiers": [
+        "ID.SC-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-04",
+      "sourceTitle": "Suppliers are known and prioritized by criticality",
+      "targetIdentifiers": [
+        "ID.SC-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-05",
+      "sourceTitle": "Requirements to address cybersecurity risks in supply chains are established, prioritized, and integrated into contracts and other types of agreements with suppliers and other relevant third parties",
+      "targetIdentifiers": [
+        "ID.SC-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-06",
+      "sourceTitle": "Planning and due diligence are performed to reduce risks before entering into formal supplier or other third-party relationships",
+      "targetIdentifiers": [
+        "ID.SC-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-07",
+      "sourceTitle": "The risks posed by a supplier, their products and services, and other third parties are understood, recorded, prioritized, assessed, responded to, and monitored over the course of the relationship",
+      "targetIdentifiers": [
+        "ID.SC-2",
+        "ID.SC-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-08",
+      "sourceTitle": "Relevant suppliers and other third parties are included in incident planning, response, and recovery activities",
+      "targetIdentifiers": [
+        "ID.SC-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-09",
+      "sourceTitle": "Supply chain security practices are integrated into cybersecurity and enterprise risk management programs, and their performance is monitored throughout the technology product and service life cycle",
+      "targetIdentifiers": [
+        "ID.SC-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "GV.SC-10",
+      "sourceTitle": "Cybersecurity supply chain risk management plans include provisions for activities that occur after the conclusion of a partnership or service agreement",
+      "targetIdentifiers": [
+        "ID.SC-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-01",
+      "sourceTitle": "Inventories of hardware managed by the organization are maintained",
+      "targetIdentifiers": [
+        "ID.AM-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-02",
+      "sourceTitle": "Inventories of software, services, and systems managed by the organization are maintained",
+      "targetIdentifiers": [
+        "ID.AM-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-03",
+      "sourceTitle": "Representations of the organization's authorized network communication and internal and external network data flows are maintained",
+      "targetIdentifiers": [
+        "DE.AE-1",
+        "ID.AM-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-04",
+      "sourceTitle": "Inventories of services provided by suppliers are maintained",
+      "targetIdentifiers": [
+        "ID.AM-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-05",
+      "sourceTitle": "Assets are prioritized based on classification, criticality, resources, and impact on the mission",
+      "targetIdentifiers": [
+        "ID.AM-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.AM-08",
+      "sourceTitle": "Systems, hardware, software, services, and data are managed throughout their life cycles",
+      "targetIdentifiers": [
+        "PR.DS",
+        "PR.DS-3",
+        "PR.IP-2",
+        "PR.IP-6",
+        "PR.MA-1",
+        "PR.MA-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-01",
+      "sourceTitle": "Vulnerabilities in assets are identified, validated, and recorded",
+      "targetIdentifiers": [
+        "DE.CM-8",
+        "ID.RA-1",
+        "PR.IP-12"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-02",
+      "sourceTitle": "Cyber threat intelligence is received from information sharing forums and sources",
+      "targetIdentifiers": [
+        "ID.RA-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-03",
+      "sourceTitle": "Internal and external threats to the organization are identified and recorded",
+      "targetIdentifiers": [
+        "ID.RA-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-04",
+      "sourceTitle": "Potential impacts and likelihoods of threats exploiting vulnerabilities are identified and recorded",
+      "targetIdentifiers": [
+        "ID.RA-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-05",
+      "sourceTitle": "Threats, vulnerabilities, likelihoods, and impacts are used to understand inherent risk and inform risk response prioritization",
+      "targetIdentifiers": [
+        "ID.RA-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-06",
+      "sourceTitle": "Risk responses are chosen, prioritized, planned, tracked, and communicated",
+      "targetIdentifiers": [
+        "ID.RA-6",
+        "RS.MI-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-07",
+      "sourceTitle": "Changes and exceptions are managed, assessed for risk impact, recorded, and tracked",
+      "targetIdentifiers": [
+        "PR.IP-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-08",
+      "sourceTitle": "Processes for receiving, analyzing, and responding to vulnerability disclosures are established",
+      "targetIdentifiers": [
+        "RS.AN-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-09",
+      "sourceTitle": "The authenticity and integrity of hardware and software are assessed prior to acquisition and use",
+      "targetIdentifiers": [
+        "PR.DS-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.RA-10",
+      "sourceTitle": "Critical suppliers are assessed prior to acquisition",
+      "targetIdentifiers": [
+        "ID.SC-2",
+        "ID.SC-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.IM-02",
+      "sourceTitle": "Improvements are identified from security tests and exercises, including those done in coordination with suppliers and relevant third parties",
+      "targetIdentifiers": [
+        "DE.DP-3",
+        "ID.SC-5",
+        "PR.IP-10"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.IM-03",
+      "sourceTitle": "Improvements are identified from execution of operational processes, procedures, and activities",
+      "targetIdentifiers": [
+        "DE.DP-5",
+        "PR.IP-7",
+        "PR.IP-8",
+        "RC.IM-1",
+        "RC.IM-2",
+        "RS.IM-1",
+        "RS.IM-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "ID.IM-04",
+      "sourceTitle": "Incident response plans and other cybersecurity plans that affect operations are established, communicated, maintained, and improved",
+      "targetIdentifiers": [
+        "PR.IP-10",
+        "PR.IP-9",
+        "RC.IM-1",
+        "RS.IM-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-01",
+      "sourceTitle": "Identities and credentials for authorized users, services, and hardware are managed by the organization",
+      "targetIdentifiers": [
+        "PR.AC-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-02",
+      "sourceTitle": "Identities are proofed and bound to credentials based on the context of interactions",
+      "targetIdentifiers": [
+        "PR.AC-6"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-03",
+      "sourceTitle": "Users, services, and hardware are authenticated",
+      "targetIdentifiers": [
+        "PR.AC-3",
+        "PR.AC-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-05",
+      "sourceTitle": "Access permissions, entitlements, and authorizations are defined in a policy, managed, enforced, and reviewed, and incorporate the principles of least privilege and separation of duties",
+      "targetIdentifiers": [
+        "PR.AC-1",
+        "PR.AC-3",
+        "PR.AC-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AA-06",
+      "sourceTitle": "Physical access to assets is managed, monitored, and enforced commensurate with risk",
+      "targetIdentifiers": [
+        "PR.AC-2",
+        "PR.PT-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AT-01",
+      "sourceTitle": "Personnel are provided with awareness and training so that they possess the knowledge and skills to perform general tasks with cybersecurity risks in mind",
+      "targetIdentifiers": [
+        "PR.AT-1",
+        "PR.AT-3",
+        "RS.CO-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.AT-02",
+      "sourceTitle": "Individuals in specialized roles are provided with awareness and training so that they possess the knowledge and skills to perform relevant tasks with cybersecurity risks in mind",
+      "targetIdentifiers": [
+        "PR.AT-2",
+        "PR.AT-3",
+        "PR.AT-4",
+        "PR.AT-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.DS-01",
+      "sourceTitle": "The confidentiality, integrity, and availability of data-at-rest are protected",
+      "targetIdentifiers": [
+        "PR.DS-1",
+        "PR.DS-5",
+        "PR.DS-6",
+        "PR.PT-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.DS-02",
+      "sourceTitle": "The confidentiality, integrity, and availability of data-in-transit are protected",
+      "targetIdentifiers": [
+        "PR.DS-2",
+        "PR.DS-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.DS-10",
+      "sourceTitle": "The confidentiality, integrity, and availability of data-in-use are protected",
+      "targetIdentifiers": [
+        "PR.DS-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.DS-11",
+      "sourceTitle": "Backups of data are created, protected, maintained, and tested",
+      "targetIdentifiers": [
+        "PR.IP-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-01",
+      "sourceTitle": "Configuration management practices are established and applied",
+      "targetIdentifiers": [
+        "PR.IP-1",
+        "PR.IP-3",
+        "PR.PT-2",
+        "PR.PT-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-02",
+      "sourceTitle": "Software is maintained, replaced, and removed commensurate with risk",
+      "targetIdentifiers": [
+        "PR.IP-12",
+        "PR.MA-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-03",
+      "sourceTitle": "Hardware is maintained, replaced, and removed commensurate with risk",
+      "targetIdentifiers": [
+        "PR.DS-3",
+        "PR.MA-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-04",
+      "sourceTitle": "Log records are generated and made available for continuous monitoring",
+      "targetIdentifiers": [
+        "PR.PT-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.PS-06",
+      "sourceTitle": "Secure software development practices are integrated, and their performance is monitored throughout the software development life cycle",
+      "targetIdentifiers": [
+        "PR.IP-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.IR-01",
+      "sourceTitle": "Networks and environments are protected from unauthorized logical access and usage",
+      "targetIdentifiers": [
+        "PR.AC-3",
+        "PR.AC-5",
+        "PR.DS-7",
+        "PR.PT-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.IR-02",
+      "sourceTitle": "The organization's technology assets are protected from environmental threats",
+      "targetIdentifiers": [
+        "PR.IP-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.IR-03",
+      "sourceTitle": "Mechanisms are implemented to achieve resilience requirements in normal and adverse situations",
+      "targetIdentifiers": [
+        "PR.PT-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "PR.IR-04",
+      "sourceTitle": "Adequate resource capacity to ensure availability is maintained",
+      "targetIdentifiers": [
+        "PR.DS-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-02",
+      "sourceTitle": "Potentially adverse events are analyzed to better understand associated activities",
+      "targetIdentifiers": [
+        "DE.AE-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-03",
+      "sourceTitle": "Information is correlated from multiple sources",
+      "targetIdentifiers": [
+        "DE.AE-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-04",
+      "sourceTitle": "The estimated impact and scope of adverse events are understood",
+      "targetIdentifiers": [
+        "DE.AE-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-06",
+      "sourceTitle": "Information on adverse events is provided to authorized staff and tools",
+      "targetIdentifiers": [
+        "DE.DP-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-07",
+      "sourceTitle": "Cyber threat intelligence and other contextual information are integrated into the analysis",
+      "targetIdentifiers": [
+        "DE.AE-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.AE-08",
+      "sourceTitle": "Incidents are declared when adverse events meet the defined incident criteria",
+      "targetIdentifiers": [
+        "DE.AE-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-01",
+      "sourceTitle": "Networks and network services are monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "DE.CM-1",
+        "DE.CM-4",
+        "DE.CM-5",
+        "DE.CM-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-02",
+      "sourceTitle": "The physical environment is monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "DE.CM-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-03",
+      "sourceTitle": "Personnel activity and technology usage are monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "DE.CM-3",
+        "DE.CM-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-06",
+      "sourceTitle": "External service provider activities and services are monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "DE.CM-6",
+        "DE.CM-7"
+      ]
+    },
+    {
+      "sourceIdentifier": "DE.CM-09",
+      "sourceTitle": "Computing hardware and software, runtime environments, and their data are monitored to find potentially adverse events",
+      "targetIdentifiers": [
+        "DE.CM-4",
+        "DE.CM-5",
+        "DE.CM-7",
+        "PR.DS-6",
+        "PR.DS-8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-01",
+      "sourceTitle": "The incident response plan is executed in coordination with relevant third parties once an incident is declared",
+      "targetIdentifiers": [
+        "RS.CO-4",
+        "RS.RP-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-02",
+      "sourceTitle": "Incident reports are triaged and validated",
+      "targetIdentifiers": [
+        "RS.AN-1",
+        "RS.AN-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-03",
+      "sourceTitle": "Incidents are categorized and prioritized",
+      "targetIdentifiers": [
+        "RS.AN-2",
+        "RS.AN-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MA-04",
+      "sourceTitle": "Incidents are escalated or elevated as needed",
+      "targetIdentifiers": [
+        "RS.AN-2",
+        "RS.CO-4"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.AN-03",
+      "sourceTitle": "Analysis is performed to establish what has taken place during an incident and the root cause of the incident",
+      "targetIdentifiers": [
+        "RS.AN-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.AN-06",
+      "sourceTitle": "Actions performed during an investigation are recorded, and the records' integrity and provenance are preserved",
+      "targetIdentifiers": [
+        "RS.AN-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.CO-02",
+      "sourceTitle": "Internal and external stakeholders are notified of incidents",
+      "targetIdentifiers": [
+        "RS.CO-2",
+        "RS.CO-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.CO-03",
+      "sourceTitle": "Information is shared with designated internal and external stakeholders",
+      "targetIdentifiers": [
+        "RS.CO-3",
+        "RS.CO-5"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MI-01",
+      "sourceTitle": "Incidents are contained",
+      "targetIdentifiers": [
+        "RS.MI-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "RS.MI-02",
+      "sourceTitle": "Incidents are eradicated",
+      "targetIdentifiers": [
+        "RS.MI-2"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.RP-01",
+      "sourceTitle": "The recovery portion of the incident response plan is executed once initiated from the incident response process",
+      "targetIdentifiers": [
+        "RC.RP-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.RP-02",
+      "sourceTitle": "Recovery actions are selected, scoped, prioritized, and performed",
+      "targetIdentifiers": [
+        "RC.RP-1"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.CO-03",
+      "sourceTitle": "Recovery activities and progress in restoring operational capabilities are communicated to designated internal and external stakeholders",
+      "targetIdentifiers": [
+        "RC.CO-3"
+      ]
+    },
+    {
+      "sourceIdentifier": "RC.CO-04",
+      "sourceTitle": "Public updates on incident recovery are shared using approved methods and messaging",
+      "targetIdentifiers": [
+        "RC.CO-1",
+        "RS.CO-2"
+      ]
+    }
+  ]
+}

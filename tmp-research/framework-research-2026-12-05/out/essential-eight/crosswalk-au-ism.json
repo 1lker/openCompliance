@@ -1,0 +1,1284 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "essential-eight",
+  "targetFramework": "au-ism",
+  "targetEdition": "September 2026 (2026.09.4)",
+  "publisher": "Australian Signals Directorate (ASD) / Australian Cyber Security Centre (ACSC)",
+  "sourceUrl": "https://github.com/AustralianCyberSecurityCentre/ism-oscal",
+  "authoritativeUrl": "https://www.cyber.gov.au/ism/oscal",
+  "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0), © Commonwealth of Australia",
+  "readDate": "2026-12-05",
+  "counts": {
+    "ML1": 46,
+    "ML2": 87,
+    "ML3": 123,
+    "uniqueControlsAcrossAllLevels": 126
+  },
+  "note": "Exact official mapping extracted directly from ASD's ISM_E8_ML1/ML2/ML3-baseline-resolved-profile_catalog.json (v2026.09.4, last-modified 2026-09-03). Three controls (ISM-1691, ISM-1695 in ML1/ML2; ISM-1873 in ML2) are replaced by stricter counterparts at ML3 (ISM-1692/ISM-1901, ISM-1696/ISM-1902, ISM-1874).",
+  "mappings": [
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-0109",
+      "ismSection": "Guidelines for security assurance > Security monitoring > Event log monitoring",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-0123",
+      "ismSection": "Guidelines for cyber security incidents > Managing cyber security incidents > Reporting cyber security incidents",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-23"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-0140",
+      "ismSection": "Guidelines for cyber security incidents > Managing cyber security incidents > Reporting cyber security incidents to ASD",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-23"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-0304",
+      "ismSection": "Guidelines for system management > System maintenance > Cessation of support",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-0445",
+      "ismSection": "Guidelines for system access > Identity and access management > Privileged access to systems",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-0843",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-0974",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1173",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1175",
+      "ismSection": "Guidelines for system access > Identity and access management > Privileged access to systems",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-24"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-1228",
+      "ismSection": "Guidelines for security assurance > Security monitoring > Event log monitoring",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Mar-22"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1380",
+      "ismSection": "Guidelines for system management > System administration > Separate privileged operating environments",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1387",
+      "ismSection": "Guidelines for system management > System administration > Administrative infrastructure",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1401",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1407",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Operating system releases and versions",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-22"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1412",
+      "ismSection": "Guidelines for system hardening > User application hardening > Web browsers",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1485",
+      "ismSection": "Guidelines for system hardening > User application hardening > Web browsers",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1486",
+      "ismSection": "Guidelines for system hardening > User application hardening > Web browsers",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1487",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1488",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1489",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1490",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1501",
+      "ismSection": "Guidelines for system management > System maintenance > Cessation of support",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1504",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1505",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1507",
+      "ismSection": "Guidelines for system access > Identity and access management > Privileged access to systems",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1508",
+      "ismSection": "Guidelines for system access > Identity and access management > Privileged access to systems",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1509",
+      "ismSection": "Guidelines for system access > Identity and access management > Privileged access to systems",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1511",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Performing and retaining backups",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1515",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Testing restoration of backups",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1542",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jan-19"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1544",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1582",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-26"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1585",
+      "ismSection": "Guidelines for system hardening > User application hardening > Web browsers",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1621",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > PowerShell",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1622",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > PowerShell",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Oct-20"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1623",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > PowerShell",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1647",
+      "ismSection": "Guidelines for system access > Identity and access management > Suspension of access to systems",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1648",
+      "ismSection": "Guidelines for system access > Identity and access management > Suspension of access to systems",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1649",
+      "ismSection": "Guidelines for system access > Identity and access management > Privileged access to systems",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1650",
+      "ismSection": "Guidelines for system access > Identity and access management > Privileged access to systems",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-24"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1654",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Hardening operating system configurations",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1655",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Hardening operating system configurations",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1656",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1657",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-25"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1658",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1659",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1660",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1667",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1668",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1669",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1670",
+      "ismSection": "Guidelines for system hardening > User application hardening > Portable Document Format applications",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1671",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1672",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1673",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1674",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1675",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1676",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Jun-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1679",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1680",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1681",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1682",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1683",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1685",
+      "ismSection": "Guidelines for system access > Credential management > Setting credentials for built-in Administrator accounts, break glass accounts, local administrator accounts and service accounts",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-23"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1686",
+      "ismSection": "Guidelines for system access > Credential management > Protecting credentials",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1687",
+      "ismSection": "Guidelines for system management > System administration > Separate privileged operating environments",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-21"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1688",
+      "ismSection": "Guidelines for system management > System administration > Separate privileged operating environments",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1689",
+      "ismSection": "Guidelines for system management > System administration > Separate privileged operating environments",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1690",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1691",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML1",
+        "ML2"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1692",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1693",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1694",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1695",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML1",
+        "ML2"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1696",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1697",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1698",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-23"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1699",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1700",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1701",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1702",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1703",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1704",
+      "ismSection": "Guidelines for system management > System maintenance > Cessation of support",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1705",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Backup access",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-24"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1706",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Backup access",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-24"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1707",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Backup modification and deletion",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-24"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1708",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Backup modification and deletion",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-1807",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-22"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-1808",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-22"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1810",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Performing and retaining backups",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1811",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Performing and retaining backups",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1812",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Backup access",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-24"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1813",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Backup access",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-24"
+    },
+    {
+      "strategy": "E8-RB",
+      "ismControlId": "ISM-1814",
+      "ismSection": "Guidelines for system management > Data backup and restoration > Backup modification and deletion",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-24"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-1815",
+      "ismSection": "Guidelines for security assurance > Security monitoring > Centralised event logging facility",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-1819",
+      "ismSection": "Guidelines for cyber security incidents > Responding to cyber security incidents > Enacting cyber security incident response plans",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1823",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1824",
+      "ismSection": "Guidelines for system hardening > User application hardening > Portable Document Format applications",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1859",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1860",
+      "ismSection": "Guidelines for system hardening > User application hardening > Portable Document Format applications",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1861",
+      "ismSection": "Guidelines for system access > Credential management > Protecting credentials",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1870",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-23"
+    },
+    {
+      "strategy": "E8-AC",
+      "ismControlId": "ISM-1871",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Application control",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-23"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1872",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1873",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML2"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1874",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1876",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1877",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1879",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1883",
+      "ismSection": "Guidelines for system access > Identity and access management > Privileged access to systems",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-UH",
+      "ismControlId": "ISM-1889",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Command Shell",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1890",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-OM",
+      "ismControlId": "ISM-1891",
+      "ismSection": "Guidelines for system hardening > User application hardening > Office productivity suites",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1892",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1893",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-MFA",
+      "ismControlId": "ISM-1894",
+      "ismSection": "Guidelines for system access > Identity and access management > Multi-factor authentication",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Sep-26"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1896",
+      "ismSection": "Guidelines for system hardening > Operating system hardening > Hardening operating system configurations",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1897",
+      "ismSection": "Guidelines for system access > Credential management > Protecting credentials",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-RA",
+      "ismControlId": "ISM-1898",
+      "ismSection": "Guidelines for system management > System administration > Separate privileged operating environments",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1900",
+      "ismSection": "Guidelines for security assurance > Security assessments > Vulnerability scanning",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1901",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Jun-25"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1902",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1903",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PO",
+      "ismControlId": "ISM-1904",
+      "ismSection": "Guidelines for system management > System maintenance > Mitigating known vulnerabilities",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-PA",
+      "ismControlId": "ISM-1905",
+      "ismSection": "Guidelines for system management > System maintenance > Cessation of support",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-1906",
+      "ismSection": "Guidelines for security assurance > Security monitoring > Event log monitoring",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    },
+    {
+      "strategy": "E8-CC",
+      "ismControlId": "ISM-1907",
+      "ismSection": "Guidelines for security assurance > Security monitoring > Event log monitoring",
+      "maturityLevels": [
+        "ML3"
+      ],
+      "ismUpdated": "Dec-23"
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+{
+  "id": "pci-dss-4",
+  "issue": "IAN-190",
+  "name": "PCI DSS v4.0.1",
+  "edition": "v4.0.1 (published June 2024; v4.0 retired 31 December 2024; all future-dated requirements effective 31 March 2025)",
+  "issuer": "PCI Security Standards Council, LLC (PCI SSC)",
+  "jurisdictionOrSector": "Global — payment card industry (contractually mandated via payment brands and acquirers across all sectors handling payment cards)",
+  "whoNeedsIt": "Any entity that stores, processes, or transmits payment cardholder data (CHD) or sensitive authentication data (SAD), or whose systems can impact the security of a cardholder data environment (CDE) — including merchants, payment processors, acquirers, issuers, e-commerce platforms, and third-party service providers (TPSPs).",
+  "requirementStructure": {
+    "summary": "Organized into 6 overarching control objectives and 12 Principal Requirements (Requirements 1–12), broken down into multi-level numbered sub-requirements (each with Defined Approach Requirements, Testing Procedures, Customized Approach Objectives, and Guidance), plus 3 additional requirement appendices (Appendix A1: Multi-Tenant Service Providers; Appendix A2: Entities using SSL/Early TLS for Card-Present POS/POI Terminal Connections; Appendix A3: Designated Entities Supplemental Validation) and 6 informative/procedural appendices (Appendices B–G). PCI DSS v4.0 introduced 64 new requirements (53 for all entities, 11 for service providers only; 13 effective immediately and 51 future-dated until 31 March 2025); v4.0.1 added or deleted zero requirements.",
+    "principalRequirementsCount": 12,
+    "additionalAppendicesCount": 3,
+    "newInV4Count": {
+      "total": 64,
+      "allEntities": 53,
+      "serviceProvidersOnly": 11,
+      "immediateInV4": 13,
+      "effective20250331": 51
+    },
+    "exactLeafSubRequirementCount": "gated",
+    "exactLeafCountNote": "Full PCI DSS v4.0.1 PDF in the PCI SSC Document Library sits behind a mandatory clickwrap Standards License Agreement gate (not accepted per research rules). PCI SSC's public Summary of Changes (r1, May 2022) and June 11, 2024 v4.0.1 announcement confirm 12 principal requirements, Appendices A1–A3, and 64 new v4.x requirements; secondary industry counts commonly cite roughly 280–300+ granular sub-requirements depending on counting granularity."
+  },
+  "licence": {
+    "verdict": "copyrighted_no_text_reuse",
+    "licenceName": "PCI SSC All Rights Reserved Copyright, Terms and Conditions, and Materials License Agreement",
+    "summary": "All PCI SSC standards, specifications, assessment procedures, and Document Library files are copyrighted property of PCI Security Standards Council, LLC with all rights reserved. PCI SSC Terms and Conditions (Last Updated 12 August 2020) limit access and downloads to personal, non-commercial review, study, and informational use and prohibit publishing, distributing, copying, licensing, selling, preparing derivative works of, or using Content for any non-personal purpose without a separate written agreement. Document Library downloads require accepting a clickwrap Standards License Agreement, and PCI SSC's Materials License Agreement Request page explicitly states that materials may not be copied or otherwise used outside that agreement without separate permission from PCI SSC in each instance. Official PCI DSS requirement text, testing procedures, guidance, SAQs, and ROC templates must NOT be shipped.",
+    "shortQuote": "personal, non-commercial, review, study and informational purposes",
+    "additionalQuote": "may not be copied or otherwise used without the separate permission of PCI SSC",
+    "url": "https://www.pcisecuritystandards.org/terms_and_conditions/",
+    "materialsLicenseUrl": "https://programs.pcissc.org/mla_registration.aspx",
+    "documentLibraryUrl": "https://www.pcisecuritystandards.org/document_library/",
+    "readDate": "2026-12-05",
+    "allowsRequirementList": false,
+    "canShipFullText": false,
+    "canShipCodesOnly": true,
+    "canShipOwnWordsTitles": true,
+    "commercialToolCaution": "Any reproduction of PCI SSC wording, SAQ questions, or commercial use of PCI SSC trademarks/materials requires applying for a separate PCI SSC Materials License Agreement (programs.pcissc.org/mla_registration.aspx)."
+  },
+  "officialSource": {
+    "url": "https://www.pcisecuritystandards.org/document_library/?category=pcidss",
+    "overviewUrl": "https://www.pcisecuritystandards.org/standards/pci-dss/",
+    "v401ReleaseBlogUrl": "https://blog.pcisecuritystandards.org/just-published-pci-dss-v4-0-1",
+    "access": "gated",
+    "gateDetails": "Document Library PDF downloads (including PCI DSS v4.0.1, Summary of Changes v4.0 to v4.0.1, ROC, SAQs, Prioritized Approach) require clicking Accept on PCI SSC's clickwrap Standards License Agreement.",
+    "readDate": "2026-12-05"
+  },
+  "machineReadableSource": {
+    "status": "not_found",
+    "details": "PCI SSC distributes PCI DSS v4.0.1, ROC templates, SAQs, and the Prioritized Approach Tool via its gated Document Library primarily as PDF/Word/Excel documents under PCI SSC copyright. No official, openly licensed machine-readable JSON/OSCAL/CSV catalog of PCI DSS v4.0.1 requirements was found on pcisecuritystandards.org. NIST's OLIR catalog lists an Informative Reference (#183) mapping NIST CSF 2.0 to PCI DSS v4.0.1 Defined Approach Requirements, but it is a CSF mapping rather than a standalone open PCI DSS catalog and its licence metadata was not readable via static HTML.",
+    "checkedUrls": [
+      "https://www.pcisecuritystandards.org/standards/pci-dss/",
+      "https://www.pcisecuritystandards.org/document_library/?category=pcidss",
+      "https://csrc.nist.gov/projects/olir/informative-reference-catalog/details?referenceId=183"
+    ],
+    "readDate": "2026-12-05"
+  },
+  "crosswalks": [
+    {
+      "name": "PCI SSC Mapping of PCI DSS v4.0.1 to the NIST Cybersecurity Framework 2.0",
+      "publisher": "PCI Security Standards Council, LLC (Board of Advisors)",
+      "targetFramework": "NIST CSF 2.0",
+      "publishedDate": "2026-07-23",
+      "format": "PDF / Document Library bundle (Full mapping document, At-A-Glance Summary, Executive Brief)",
+      "url": "https://blog.pcisecuritystandards.org/mapping-pci-dss-v4.0.1-to-the-nist-cybersecurity-framework-2.0",
+      "access": "gated",
+      "gateDetails": "Full mapping document sits behind PCI SSC Document Library clickwrap License Agreement.",
+      "licence": "Copyrighted by PCI Security Standards Council, LLC; all rights reserved; redistribution requires separate permission",
+      "canReuse": false,
+      "readDate": "2026-12-05"
+    },
+    {
+      "name": "NIST OLIR Informative Reference #183: PCI DSS v4.0.1 Defined Approach Requirements to NIST CSF 2.0",
+      "publisher": "Hosted on NIST CSRC OLIR Catalog (referenced in NIST's CSF 2.0 two-year blog, Feb 2026)",
+      "targetFramework": "NIST CSF 2.0",
+      "format": "NIST OLIR catalog entry / downloadable mapping (Angular SPA)",
+      "url": "https://csrc.nist.gov/projects/olir/informative-reference-catalog/details?referenceId=183",
+      "access": "public",
+      "licence": "Unclear / not verified for open redistribution: OLIR entry details rendered via Angular SPA could not be fetched statically, and PCI DSS requirement text referenced in OLIR submissions remains subject to PCI SSC copyright",
+      "canReuse": false,
+      "readDate": "2026-12-05"
+    }
+  ],
+  "starterLibraryFit": {
+    "isJudgement": true,
+    "evaluatedAgainst": "context/product/library.json (66 starter controls, version 8)",
+    "estimatedCoveredProportion": "~50%–60% of general security themes across Principal Requirements 1–12; ~40%–50% requires payment-specific or PCI-prescriptive new controls (and Appendices A1–A3 have ~20% coverage)",
+    "requirementAreaFit": {
+      "strongestFit": "Requirement 7 (access restriction, ~80%), Requirement 5 (malware protection, ~75%), Requirement 12 (policies/risk/TPSP governance, ~70%), Requirement 8 (authentication & MFA, ~65%).",
+      "partialFit": "Requirement 2 (secure configs, ~60%), Requirement 4 (crypto in transit, ~60%), Requirement 6 (secure SDLC & patching, ~55%), Requirement 10 (logging & monitoring, ~55%), Requirement 1 (network security controls, ~50%), Requirement 9 (physical access, ~50%).",
+      "weakestFit": "Requirement 11 (ASV scans, segmentation & pen-testing, payment-page tamper detection, ~35%), Requirement 3 (PAN/SAD storage, truncation, split-knowledge key management, ~30%), Appendices A1–A3 (multi-tenant isolation pen-testing, POS SSL/early TLS migration, DESV, ~20%)."
+    },
+    "newControlsNeeded": [
+      "Cardholder Data Environment (CDE) scope confirmation and network/data-flow diagrams (Req 1.2.4, 12.5.2, 12.5.2.1)",
+      "Targeted Risk Analyses (TRAs) for flexible-frequency and Customized Approach controls (Req 12.3.1, 12.3.2)",
+      "Stored account data (PAN/SAD) prohibition, discovery, retention purge, masking, and cryptographic key lifecycle with split knowledge/dual control (Req 3.2–3.7)",
+      "Payment-page e-skimming client-side script authorization, integrity, and HTTP header tamper-detection monitoring (Req 6.4.3, 11.6.1)",
+      "Web application firewall / automated technical web-attack detection and 30-day critical vulnerability patching SLA (Req 6.3.3, 6.4.1, 6.4.2)",
+      "CDE-wide MFA, interactive system/application account management, and prohibition on hardcoded credentials (Req 8.4.2, 8.6.1–8.6.3)",
+      "POI/POS device inventory and periodic physical tamper inspections (Req 9.5.1)",
+      "Automated daily audit log review, 12-month log retention, and critical security control failure alerting (Req 10.4.1.1, 10.5.1, 10.7.2–10.7.3)",
+      "Quarterly ASV external scans, authenticated internal vulnerability scans, annual penetration & segmentation testing, wireless rogue-AP detection, and FIM (Req 11.2–11.5)",
+      "TPSP PCI DSS responsibility matrix and annual cipher-suite & EOL hardware/software reviews (Req 12.3.3, 12.3.4, 12.8–12.9)",
+      "Multi-tenant logical separation controls and semi-annual isolation penetration testing (Appendix A1)"
+    ]
+  },
+  "demandEvidence": {
+    "note": "Secondary compliance tool pages used as demand leads only, not primary sources.",
+    "leads": [
+      "Vanta, Drata, Secureframe, Sprinto, and Hyperproof all prominently offer PCI DSS v4.0 / v4.0.1 readiness and compliance tracking.",
+      "Mandatory globally for e-commerce, SaaS billing platforms, fintechs, payment facilitators, and service providers touching cardholder data."
+    ]
+  },
+  "datesToCome": [
+    {
+      "date": "2025-03-31",
+      "event": "Past milestone (already effective as of Dec 2026): all 51 future-dated PCI DSS v4.0/v4.0.1 requirements became mandatory on 31 March 2025 (PCI DSS v4.0 itself retired on 31 December 2024, leaving v4.0.1 as the sole active version).",
+      "sourceUrl": "https://blog.pcisecuritystandards.org/just-published-pci-dss-v4-0-1"
+    },
+    {
+      "date": "TBD (post-July 2026 RFC)",
+      "event": "Next iteration of PCI DSS: PCI SSC conducted an initial stakeholder Request for Comments (RFC) on PCI DSS v4.0.1 from 3 June to 20 July 2026 to shape the next iteration of PCI DSS (including future technology, AI innovation, and potential roadmap consolidation such as integrating PCI 3DS Core). No next version number or release date had been published as of 5 December 2026.",
+      "sourceUrl": "https://blog.pcisecuritystandards.org/request-for-comments-pci-data-security-standard-pci-dss-v4.0.1"
+    }
+  ],
+  "recommendation": "codes_only",
+  "recommendationReason": "PCI SSC strictly reserves all copyright in PCI DSS v4.0.1, requires clickwrap acceptance for Document Library downloads, and requires a separate Materials License Agreement to copy or reuse PCI SSC content outside personal non-commercial review — so Open Compliance must NEVER ship PCI DSS requirement text, testing procedures, or SAQ wording. Shipping a codes-only pack (identifiers for Principal Requirements 1–12, key sub-requirement codes, and optional Appendices A1–A3 with independently written short project paraphrases and strict sourceNote/licenceNote disclaimers, matching Open Compliance's ISO 27001 and SOC 2 pattern) is viable and high-demand for fintech/SaaS users. Note two caveats: (1) PCI DSS has ~280–300+ granular sub-requirements and SAQ subsets (SAQ A, A-EP, D, etc.) requiring substantial payment-specific starter controls (~11 new control families) to be operationally useful, and (2) verify with legal counsel that nominative reference to 'PCI DSS' and bare requirement numbers avoids triggering PCI SSC's Materials License Agreement or trademark restrictions."
+}

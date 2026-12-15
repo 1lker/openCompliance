@@ -1,0 +1,951 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "nist-800-53-r5",
+  "sourceEdition": "Revision 5",
+  "targetFramework": "hipaa-security",
+  "targetEdition": "45 CFR Part 164, Subpart C",
+  "mappingAuthority": "National Institute of Standards and Technology (NIST) \u2014 National Online Informative References (OLIR) Program / NIST SP 800-66 Rev. 2",
+  "sourceUrl": "https://csrc.nist.gov/csrc/media/Projects/olir/documents/submissions/SP800-53_SecurityRule_Crosswalk_2024.xlsx",
+  "readDate": "2026-12-05",
+  "licence": {
+    "verdict": "public_domain",
+    "licenceName": "U.S. Government Work (17 U.S.C. \u00a7 105) + NIST Worldwide Royalty-Free Reuse Grant",
+    "licenceUrl": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+    "attribution": "Republished courtesy of the National Institute of Standards and Technology."
+  },
+  "notes": "Extracted from NIST's SP800-53_SecurityRule_Crosswalk_2024.xlsx with SP 800-53 identifiers normalized to canonical Rev. 5 format and HIPAA identifiers normalized to authoritative eCFR 45 CFR Part 164 Subpart C citations.",
+  "summary": {
+    "mappedSourceControls": 108,
+    "uniqueTargetHipaaElements": 68,
+    "totalUniquePairs": 279
+  },
+  "mappings": [
+    {
+      "sourceIdentifier": "AC-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.308(a)(3)(i)",
+        "164.308(a)(3)(ii)(A)",
+        "164.308(a)(4)(i)",
+        "164.308(a)(4)(ii)(B)",
+        "164.308(a)(4)(ii)(C)",
+        "164.312(a)(1)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-2",
+      "sourceTitle": "Account Management",
+      "targetIdentifiers": [
+        "164.308(a)(3)(i)",
+        "164.308(a)(3)(ii)(A)",
+        "164.308(a)(3)(ii)(B)",
+        "164.308(a)(4)(i)",
+        "164.308(a)(4)(ii)(B)",
+        "164.308(a)(4)(ii)(C)",
+        "164.312(a)(2)(i)",
+        "164.312(a)(2)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-3",
+      "sourceTitle": "Access Enforcement",
+      "targetIdentifiers": [
+        "164.308(a)(3)(i)",
+        "164.308(a)(3)(ii)(A)",
+        "164.308(a)(4)(ii)(B)",
+        "164.310(b)",
+        "164.312(a)(1)",
+        "164.312(a)(2)(i)",
+        "164.312(a)(2)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-4",
+      "sourceTitle": "Information Flow Enforcement",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(A)",
+        "164.308(a)(4)(ii)(B)",
+        "164.310(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-5",
+      "sourceTitle": "Separation of Duties",
+      "targetIdentifiers": [
+        "164.308(a)(3)(i)",
+        "164.308(a)(4)(i)",
+        "164.308(a)(4)(ii)(A)",
+        "164.312(a)(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-6",
+      "sourceTitle": "Least Privilege",
+      "targetIdentifiers": [
+        "164.308(a)(3)(i)",
+        "164.308(a)(4)(i)",
+        "164.308(a)(4)(ii)(A)",
+        "164.312(a)(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-11",
+      "sourceTitle": "Device Lock",
+      "targetIdentifiers": [
+        "164.310(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-12",
+      "sourceTitle": "Session Termination",
+      "targetIdentifiers": [
+        "164.310(b)",
+        "164.312(a)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-16",
+      "sourceTitle": "Security and Privacy Attributes",
+      "targetIdentifiers": [
+        "164.310(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-17",
+      "sourceTitle": "Remote Access",
+      "targetIdentifiers": [
+        "164.310(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-19",
+      "sourceTitle": "Access Control for Mobile Devices",
+      "targetIdentifiers": [
+        "164.310(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AT-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.308(a)(5)(i)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AT-2",
+      "sourceTitle": "Literacy Training and Awareness",
+      "targetIdentifiers": [
+        "164.308(a)(5)(i)",
+        "164.308(a)(5)(ii)(A)",
+        "164.308(a)(5)(ii)(B)",
+        "164.308(a)(5)(ii)(D)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AT-3",
+      "sourceTitle": "Role-based Training",
+      "targetIdentifiers": [
+        "164.308(a)(5)(i)",
+        "164.308(a)(5)(ii)(A)",
+        "164.308(a)(5)(ii)(B)",
+        "164.308(a)(5)(ii)(C)",
+        "164.308(a)(5)(ii)(D)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AT-4",
+      "sourceTitle": "Training Records",
+      "targetIdentifiers": [
+        "164.308(a)(5)(i)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.312(b)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-2",
+      "sourceTitle": "Event Logging",
+      "targetIdentifiers": [
+        "164.312(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-3",
+      "sourceTitle": "Content of Audit Records",
+      "targetIdentifiers": [
+        "164.312(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-4",
+      "sourceTitle": "Audit Log Storage Capacity",
+      "targetIdentifiers": [
+        "164.312(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-6",
+      "sourceTitle": "Audit Record Review, Analysis, and Reporting",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(D)",
+        "164.308(a)(5)(ii)(C)",
+        "164.312(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-7",
+      "sourceTitle": "Audit Record Reduction and Report Generation",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(D)",
+        "164.312(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-8",
+      "sourceTitle": "Time Stamps",
+      "targetIdentifiers": [
+        "164.312(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.308(a)(8)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-2",
+      "sourceTitle": "Control Assessments",
+      "targetIdentifiers": [
+        "164.308(a)(8)",
+        "164.316(b)(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-3",
+      "sourceTitle": "Information Exchange",
+      "targetIdentifiers": [
+        "164.308(a)(4)(ii)(A)",
+        "164.308(b)(1)",
+        "164.308(b)(3)",
+        "164.314(a)(2)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-6",
+      "sourceTitle": "Authorization",
+      "targetIdentifiers": [
+        "164.308(a)(2)",
+        "164.308(a)(8)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-7",
+      "sourceTitle": "Continuous Monitoring",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(D)",
+        "164.308(a)(8)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-8",
+      "sourceTitle": "Penetration Testing",
+      "targetIdentifiers": [
+        "164.308(a)(8)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-8",
+      "sourceTitle": "System Component Inventory",
+      "targetIdentifiers": [
+        "164.310(d)(1)",
+        "164.310(d)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.308(a)(7)(i)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-2",
+      "sourceTitle": "Contingency Plan",
+      "targetIdentifiers": [
+        "164.308(a)(7)(i)",
+        "164.308(a)(7)(ii)(B)",
+        "164.308(a)(7)(ii)(C)",
+        "164.308(a)(7)(ii)(D)",
+        "164.308(a)(7)(ii)(E)",
+        "164.310(a)(2)(i)",
+        "164.312(a)(2)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-2(8)",
+      "sourceTitle": "Identify Critical Assets",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(E)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-3",
+      "sourceTitle": "Contingency Training",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(D)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-4",
+      "sourceTitle": "Contingency Plan Testing",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(D)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-6",
+      "sourceTitle": "Alternate Storage Site",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(A)",
+        "164.308(a)(7)(ii)(B)",
+        "164.310(a)(2)(i)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-7",
+      "sourceTitle": "Alternate Processing Site",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(B)",
+        "164.310(a)(2)(i)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-8",
+      "sourceTitle": "Telecommunications Services",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(B)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-9",
+      "sourceTitle": "System Backup",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(A)",
+        "164.308(a)(7)(ii)(B)",
+        "164.310(d)(2)(iv)",
+        "164.312(c)(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-9(1)",
+      "sourceTitle": "Testing for Reliability and Integrity",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(A)"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-10",
+      "sourceTitle": "System Recovery and Reconstitution",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(B)",
+        "164.308(a)(7)(ii)(C)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-2",
+      "sourceTitle": "Identification and Authentication (Organizational Users)",
+      "targetIdentifiers": [
+        "164.312(a)(2)(i)",
+        "164.312(d)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-3",
+      "sourceTitle": "Device Identification and Authentication",
+      "targetIdentifiers": [
+        "164.312(a)(2)(i)",
+        "164.312(d)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-4",
+      "sourceTitle": "Identifier Management",
+      "targetIdentifiers": [
+        "164.312(a)(2)(i)",
+        "164.312(d)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-8",
+      "sourceTitle": "Identification and Authentication (Non-organizational Users)",
+      "targetIdentifiers": [
+        "164.312(a)(2)(i)",
+        "164.312(d)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-9",
+      "sourceTitle": "Service Identification and Authentication",
+      "targetIdentifiers": [
+        "164.312(d)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.308(a)(6)(i)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-2",
+      "sourceTitle": "Incident Response Training",
+      "targetIdentifiers": [
+        "164.308(a)(6)(i)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-3",
+      "sourceTitle": "Incident Response Testing",
+      "targetIdentifiers": [
+        "164.308(a)(6)(i)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-4",
+      "sourceTitle": "Incident Handling",
+      "targetIdentifiers": [
+        "164.308(a)(6)(i)",
+        "164.308(a)(6)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-5",
+      "sourceTitle": "Incident Monitoring",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(D)",
+        "164.308(a)(6)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-6",
+      "sourceTitle": "Incident Reporting",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(D)",
+        "164.308(a)(6)(ii)",
+        "164.314(a)(2)(i)",
+        "164.314(a)(2)(iii)",
+        "164.314(b)(2)(iv)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-7",
+      "sourceTitle": "Incident Response Assistance",
+      "targetIdentifiers": [
+        "164.308(a)(6)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-8",
+      "sourceTitle": "Incident Response Plan",
+      "targetIdentifiers": [
+        "164.308(a)(6)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-9",
+      "sourceTitle": "Information Spillage Response",
+      "targetIdentifiers": [
+        "164.308(a)(6)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.310(a)(2)(iv)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-2",
+      "sourceTitle": "Controlled Maintenance",
+      "targetIdentifiers": [
+        "164.310(a)(2)(iv)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-5",
+      "sourceTitle": "Maintenance Personnel",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(A)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-6",
+      "sourceTitle": "Timely Maintenance",
+      "targetIdentifiers": [
+        "164.310(a)(2)(iv)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.310(d)(1)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-2",
+      "sourceTitle": "Media Access",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(A)",
+        "164.310(c)",
+        "164.310(d)(1)",
+        "164.312(c)(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-3",
+      "sourceTitle": "Media Marking",
+      "targetIdentifiers": [
+        "164.310(c)",
+        "164.310(d)(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-4",
+      "sourceTitle": "Media Storage",
+      "targetIdentifiers": [
+        "164.310(c)",
+        "164.310(d)(1)",
+        "164.310(d)(2)(iv)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-5",
+      "sourceTitle": "Media Transport",
+      "targetIdentifiers": [
+        "164.310(d)(1)",
+        "164.310(d)(2)(iii)",
+        "164.312(c)(1)"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-6",
+      "sourceTitle": "Media Sanitization",
+      "targetIdentifiers": [
+        "164.310(d)(1)",
+        "164.310(d)(2)(i)",
+        "164.310(d)(2)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.310(a)(1)",
+        "164.310(a)(2)(ii)",
+        "164.310(a)(2)(iii)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-2",
+      "sourceTitle": "Physical Access Authorizations",
+      "targetIdentifiers": [
+        "164.310(a)(1)",
+        "164.310(a)(2)(i)",
+        "164.310(a)(2)(iii)",
+        "164.310(c)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-3",
+      "sourceTitle": "Physical Access Control",
+      "targetIdentifiers": [
+        "164.310(a)(1)",
+        "164.310(a)(2)(i)",
+        "164.310(a)(2)(iii)",
+        "164.310(b)",
+        "164.310(c)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-3(1)",
+      "sourceTitle": "System Access",
+      "targetIdentifiers": [
+        "164.310(a)(1)",
+        "164.310(a)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-4",
+      "sourceTitle": "Access Control for Transmission",
+      "targetIdentifiers": [
+        "164.310(a)(1)",
+        "164.310(c)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-5",
+      "sourceTitle": "Access Control for Output Devices",
+      "targetIdentifiers": [
+        "164.310(a)(1)",
+        "164.310(b)",
+        "164.310(c)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-6",
+      "sourceTitle": "Monitoring Physical Access",
+      "targetIdentifiers": [
+        "164.310(a)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-8",
+      "sourceTitle": "Visitor Access Records",
+      "targetIdentifiers": [
+        "164.310(a)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-16",
+      "sourceTitle": "Delivery and Removal",
+      "targetIdentifiers": [
+        "164.310(d)(1)",
+        "164.310(d)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-17",
+      "sourceTitle": "Alternate Work Site",
+      "targetIdentifiers": [
+        "164.310(a)(2)(i)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-18",
+      "sourceTitle": "Location of System Components",
+      "targetIdentifiers": [
+        "164.310(c)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-20",
+      "sourceTitle": "Asset Monitoring and Tracking",
+      "targetIdentifiers": [
+        "164.310(d)(1)",
+        "164.310(d)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PL-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.316(a)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PL-2",
+      "sourceTitle": "System Security and Privacy Plans",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(B)",
+        "164.310(a)(2)(ii)",
+        "164.314(b)(1)",
+        "164.314(b)(2)(i)",
+        "164.314(b)(2)(ii)",
+        "164.316(a)",
+        "164.316(b)(1)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PL-4",
+      "sourceTitle": "Rules of Behavior",
+      "targetIdentifiers": [
+        "164.310(b)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-1",
+      "sourceTitle": "Information Security Program Plan",
+      "targetIdentifiers": [
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-2",
+      "sourceTitle": "Information Security Program Leadership Role",
+      "targetIdentifiers": [
+        "164.308(a)(2)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(A)",
+        "164.308(a)(3)(ii)(B)",
+        "164.308(a)(3)(ii)(C)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-2",
+      "sourceTitle": "Position Risk Designation",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(B)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-3",
+      "sourceTitle": "Personnel Screening",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(B)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-4",
+      "sourceTitle": "Personnel Termination",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(C)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-5",
+      "sourceTitle": "Personnel Transfer",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(B)",
+        "164.308(a)(3)(ii)(C)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-6",
+      "sourceTitle": "Access Agreements",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(A)",
+        "164.308(a)(3)(ii)(B)",
+        "164.308(a)(4)(ii)(B)",
+        "164.310(b)",
+        "164.310(d)(2)(iii)",
+        "164.314(a)(1)",
+        "164.314(a)(2)(i)",
+        "164.314(a)(2)(ii)",
+        "164.314(a)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-7",
+      "sourceTitle": "External Personnel Security",
+      "targetIdentifiers": [
+        "164.308(a)(3)(ii)(A)",
+        "164.308(a)(3)(ii)(B)",
+        "164.308(a)(4)(ii)(B)",
+        "164.308(b)(1)",
+        "164.314(a)(1)",
+        "164.314(a)(2)(i)",
+        "164.314(a)(2)(ii)",
+        "164.314(a)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-8",
+      "sourceTitle": "Personnel Sanctions",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(C)"
+      ]
+    },
+    {
+      "sourceIdentifier": "PT-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.308(a)(1)(i)",
+        "164.316(a)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-2",
+      "sourceTitle": "Security Categorization",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(A)",
+        "164.308(a)(1)(ii)(B)",
+        "164.308(a)(7)(ii)(E)"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-2(1)",
+      "sourceTitle": "Impact-level Prioritization",
+      "targetIdentifiers": [
+        "164.308(a)(7)(ii)(E)"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-3",
+      "sourceTitle": "Risk Assessment",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(A)",
+        "164.308(a)(1)(ii)(B)",
+        "164.316(a)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-4",
+      "sourceTitle": "Acquisition Process",
+      "targetIdentifiers": [
+        "164.308(b)(3)",
+        "164.314(a)(1)",
+        "164.314(a)(2)(i)",
+        "164.314(a)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-9",
+      "sourceTitle": "External System Services",
+      "targetIdentifiers": [
+        "164.308(b)(1)",
+        "164.308(b)(3)",
+        "164.314(a)(1)",
+        "164.314(a)(2)(i)",
+        "164.314(a)(2)(ii)",
+        "164.314(a)(2)(iii)",
+        "164.314(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-8",
+      "sourceTitle": "Transmission Confidentiality and Integrity",
+      "targetIdentifiers": [
+        "164.312(c)(1)",
+        "164.312(c)(2)",
+        "164.312(e)(1)",
+        "164.312(e)(2)(i)",
+        "164.312(e)(2)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-12",
+      "sourceTitle": "Cryptographic Key Establishment and Management",
+      "targetIdentifiers": [
+        "164.312(e)(2)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-13",
+      "sourceTitle": "Cryptographic Protection",
+      "targetIdentifiers": [
+        "164.312(a)(2)(iv)",
+        "164.312(e)(2)(ii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.312(c)(1)",
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-4",
+      "sourceTitle": "System Monitoring",
+      "targetIdentifiers": [
+        "164.308(a)(1)(ii)(D)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-7",
+      "sourceTitle": "Software, Firmware, and Information Integrity",
+      "targetIdentifiers": [
+        "164.312(c)(1)",
+        "164.312(c)(2)",
+        "164.312(e)(2)(i)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-12",
+      "sourceTitle": "Information Management and Retention",
+      "targetIdentifiers": [
+        "164.316(b)(2)(i)"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "164.316(b)(2)(ii)",
+        "164.316(b)(2)(iii)"
+      ]
+    }
+  ]
+}

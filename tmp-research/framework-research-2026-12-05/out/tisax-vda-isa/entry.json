@@ -1,0 +1,192 @@
+{
+  "id": "tisax-vda-isa",
+  "issue": "IAN-195",
+  "name": "TISAX (ENX) and VDA ISA Catalogue",
+  "edition": "VDA ISA 6.0.3 (in force for assessments ordered in 2026; published 25 April 2024) transitioning to VDA ISA 2027.1 (published 1 July 2026 / 2027.1 editorial & German update 1 October 2026; mandatory for assessments ordered from 1 January 2027); TISAX Participant Handbook v2.8 (13 March 2025); TISAX Participation GTC v3.0.2 (12 July 2023)",
+  "issuer": "ENX Association (French Law of 1901 association, No. W923004198, Boulogne-Billancourt / Frankfurt) — develops and maintains the ISA catalogue via ENX Working Group ISA and governs the TISAX exchange mechanism; Verband der Automobilindustrie e.V. (VDA, Berlin) — publishes the catalogue as VDA ISA and owns/copyrights the Data Protection tab",
+  "jurisdictionOrSector": "European and global automotive industry supply chain (OEMs, Tier-1/Tier-2 suppliers, engineering partners, IT/cloud and service providers exchanging sensitive data or handling prototypes for automotive manufacturers)",
+  "whoNeedsIt": "Automotive suppliers, engineering service providers, software/cloud vendors, and prototype-handling facilities doing business with European (especially German) automotive OEMs and Tier-1 suppliers who require mutually recognised TISAX assessment labels via the ENX portal rather than separate bilateral security audits. Over 21,000 locations have been assessed under TISAX as of July 2026.",
+  "requirementStructure": {
+    "summary": "VDA ISA is structured into three assessment modules inside a single Excel workbook, evaluated on a 0–5 process maturity scale (target maturity level 3 'Established') for Information Security and Prototype Protection, and fulfilled/not-fulfilled for Data Protection. TISAX maps 12 Assessment Objectives across three protection-need tiers (normal, high, very high) to three Assessment Levels: AL1 (internal self-assessment, not used in TISAX exchange), AL2 (plausibility check and remote interview by an ENX-accredited audit provider; optional 'AL 2.5' full remote assessment upgradeable to AL3), and AL3 (comprehensive on-site verification including site inspection and unplanned interviews). TISAX labels remain valid for 36 months.",
+    "modules": [
+      {
+        "name": "Information Security (Groups 1–7)",
+        "activeControlsISA2027_1": 45,
+        "supersededPlaceholderRows": 1,
+        "activeControlsISA6_0_3": 45,
+        "note": "Control 3.1.2 is retained as a superseded placeholder referencing 1.6.3, 5.2.8, and 5.2.9 (46 numbered rows total). Covers IS Policies & Organization (1), Human Resources (2), Physical Security (3), Identity & Access Management (4), IT/Cyber Security including OT and cloud (5), Supplier Relationships (6), and Compliance (7), with 'must', 'should', 'high', 'very high', and Simplified Group Assessment (SGA) requirements."
+      },
+      {
+        "name": "Prototype Protection (Group 8)",
+        "activeControlsISA2027_1": 20,
+        "activeControlsISA6_0_3": 22,
+        "note": "Substantially restructured in ISA 2027 from 5 subgroups (8.1–8.5) into 2 subgroups: 8.1 Organizational requirements (13 controls) and 8.2 Physical and Environmental Security (7 controls), adding prototype lifecycle traceability and disposal/return controls."
+      },
+      {
+        "name": "Data Protection (Group 9, owned by VDA)",
+        "activeControlsISA2027_1": 12,
+        "activeControlsISA6_0_3": 12,
+        "note": "GDPR Art. 28 processor requirements across 8 subgroups (9.1–9.8). Supplements Information Security and cannot be assessed standalone for TISAX."
+      }
+    ],
+    "totalActiveControls": 77,
+    "totalActiveControlsISA6_0_3": 79,
+    "assessmentLevels": [
+      "AL1 (Self-assessment existence check; not used in TISAX exchange)",
+      "AL2 (Plausibility check + remote interview; optional AL 2.5 full remote assessment)",
+      "AL3 (Comprehensive verification including on-site inspection and unplanned interviews)"
+    ],
+    "assessmentObjectivesCount": 12,
+    "assessmentObjectives": [
+      "1. Info high (AL2)",
+      "2. Info very high (AL3)",
+      "3. Confidential (AL2)",
+      "4. Strictly confidential (AL3)",
+      "5. High availability (AL2)",
+      "6. Very high availability (AL3)",
+      "7. Proto parts (AL3)",
+      "8. Proto vehicles (AL3)",
+      "9. Test vehicles (AL2)",
+      "10. Proto events (AL2)",
+      "11. Data — GDPR Art. 28 processor (AL2)",
+      "12. Special data — GDPR Art. 28 special categories (AL3)"
+    ]
+  },
+  "licence": {
+    "verdict": "conditional_restricted_derivatives",
+    "licenceName": "Creative Commons Attribution-NoDerivatives 4.0 International (CC BY-ND 4.0) + ENX/VDA custom Section 9 ('Distribution of Derivatives') for VDA ISA workbook; All Rights Reserved for TISAX Participant Handbook, ENX website, and TISAX-NIS2 mapping",
+    "summary": "Established directly from the 'License' sheet of the ungated official VDA ISA 2027.1 (and ISA 6.0.3) workbook published by ENX/VDA. Main catalogue is © 2026 ENX Association; the 'Data Protection' tab is owned and copyrighted by VDA e.V. The workbook is licensed under CC BY-ND 4.0 (allowing worldwide royalty-free copying and sharing, including commercially, plus technical format conversions under Section 2(a)(4), with attribution and no downstream restrictions) PLUS a custom Section 9 ('not part of the Creative Commons license') that allows distributing modified derivatives ONLY if: (1) clearly marked as a modified version not approved by the Licensor, (2) the licence terms are not modified, and (3) all logos and/or trademarks of the Licensor (including ENX, TISAX, VDA) are removed. Because CC BY-ND 4.0 + Section 9 prevents relicensing derivatives under Apache 2.0, triggers database-right adaptation rules (Section 4(b)), and requires stripping Licensor trademarks on modified derivatives, Open Compliance should NOT copy VDA ISA requirement text into an Apache-2.0 pack; instead ship control identifiers with original project-written short titles (codes_only) or seek legal sign-off before bundling unmodified verbatim ISA data under a separate CC BY-ND 4.0 + Section 9 notice. Separate ENX documents (TISAX Participant Handbook v2.8, TISAX-NIS2 mapping) are strictly All Rights Reserved.",
+    "shortQuote": "Creative Commons Attribution - No Derivative Works 4.0 International Public License",
+    "shortQuoteSecondary": "marked as a modified version not approved by the Licensor",
+    "url": "https://enx.com/isa2027-en.xlsx",
+    "additionalLicenceUrls": [
+      "https://www.enx.com/en-US/TISAX/downloads/",
+      "https://www.enx.com/isa6-en.xlsx",
+      "https://www.enx.com/handbook/TISAX%20Participant%20Handbook.pdf",
+      "https://www.enx.com/tisaxgtcen.pdf",
+      "https://www.enx.com/TISAX-NIS2-en.pdf",
+      "https://www.enx.com/en-US/imprint/"
+    ],
+    "readDate": "2026-12-05",
+    "allowsRequirementList": false,
+    "allowsRequirementListNote": "No Apache-2.0-compatible permissive licence for adapted/summarised requirement text; verbatim sharing is permitted under CC BY-ND 4.0 + Section 9 only under unmodified licence terms and trademark-removal constraints for derivatives. Therefore no requirements.json or crosswalk-*.json is written in this research pass."
+  },
+  "officialSource": [
+    {
+      "title": "VDA ISA 2027.1 (English, authoritative version, released 1 October 2026; ISA 2027 released 1 July 2026)",
+      "url": "https://enx.com/isa2027-en.xlsx",
+      "licence": "CC BY-ND 4.0 + Section 9 (© 2026 ENX Association; Data Protection tab © VDA e.V.)"
+    },
+    {
+      "title": "VDA ISA 6.0.3 (English, 25 April 2024 — in force for 2026 assessments)",
+      "url": "https://www.enx.com/isa6-en.xlsx",
+      "licence": "CC BY-ND 4.0 + Section 9 (© 2023 ENX Association; Data Protection tab © VDA e.V.)"
+    },
+    {
+      "title": "ENX TISAX Downloads portal (public, ungated)",
+      "url": "https://www.enx.com/en-US/TISAX/downloads/",
+      "licence": "ENX website copyright"
+    },
+    {
+      "title": "ENX Information Security Assessment (ISA) overview and timeline",
+      "url": "https://www.enx.com/en-US/TISAX/ISA/",
+      "licence": "ENX website copyright"
+    },
+    {
+      "title": "TISAX Participant Handbook v2.8 (13 March 2025)",
+      "url": "https://www.enx.com/handbook/TISAX%20Participant%20Handbook.pdf",
+      "licence": "All rights reserved by ENX Association; ENX and TISAX are registered trademarks"
+    },
+    {
+      "title": "TISAX Participation General Terms and Conditions v3.0.2 (12 July 2023)",
+      "url": "https://www.enx.com/tisaxgtcen.pdf",
+      "licence": "ENX Association proprietary terms"
+    },
+    {
+      "title": "VDA Information Security page (German)",
+      "url": "https://www.vda.de/de/themen/digitalisierung/daten/informationssicherheit",
+      "licence": "© VDA"
+    }
+  ],
+  "machineReadableSource": {
+    "available": true,
+    "url": "https://enx.com/isa2027-en.xlsx",
+    "format": "Microsoft Excel (.xlsx) — directly downloadable from enx.com without login or form",
+    "licence": "CC BY-ND 4.0 + Section 9 restricted derivatives (© 2026 ENX Association; Data Protection tab © VDA e.V.)"
+  },
+  "crosswalks": {
+    "officialCrosswalksAvailable": true,
+    "entries": [
+      {
+        "target": "ISO/IEC 27001:2022, NIST CSF 2.0, ISA/IEC 62443-2-1, ISO/IEC 27017, BSI IT-Grundschutz, NIST SP 800-53 Rev. 5",
+        "source": "Embedded in VDA ISA 2027.1 'Information Security' tab (Columns O 'Reference to other standards' and P 'Reference to implementation guidance'): 44 of 45 active IS controls reference ISO/IEC 27001:2022, 34 reference NIST CSF 2.0, 30 reference ISA/IEC 62443-2-1, and 3 reference ISO/IEC 27017. ISO/IEC 27001:2013 references were removed in ISA 2027.",
+        "url": "https://enx.com/isa2027-en.xlsx",
+        "licence": "CC BY-ND 4.0 + Section 9 (not extracted into an Apache-2.0 crosswalk-*.json due to Section 9 derivative/licence-preservation and database-right conditions)"
+      },
+      {
+        "target": "NIS2 Directive (EU) 2022/2555",
+        "source": "ENX WG ISA 'NIS2 fulfilment through TISAX' (v1, 24 April 2025, based on ISA 6)",
+        "url": "https://www.enx.com/TISAX-NIS2-en.pdf",
+        "licence": "All rights reserved by ENX Association ('Any use, reproduction, or distribution of the material without prior written permission is strictly prohibited.') — NOT reusable."
+      }
+    ]
+  },
+  "starterLibraryFit": {
+    "isJudgement": true,
+    "judgementNote": "Project judgement comparing the 66 starter controls in context/product/library.json against the 77 active controls of VDA ISA 2027.1 (45 Information Security + 20 Prototype Protection + 12 Data Protection).",
+    "estimatedCoverage": "High coverage for Information Security (~40 of 45 controls, ~89%, since 44 of 45 map to ISO/IEC 27001:2022) and Data Protection (~10 of 12 controls, ~83%, matching Open Compliance's GDPR starter controls), but near-zero coverage for Prototype Protection (~2 of 20 controls, ~10%). Overall ~52 of 77 active controls (~68%) across all three modules, or ~88% for non-prototype scopes (Information Security + Data Protection).",
+    "coveredAreas": [
+      "Core ISMS governance, risk management, internal audits, policies, roles, and incident/crisis management (ISA Groups 1.1–1.6)",
+      "HR screening, employment terms, awareness training, and remote work (ISA Group 2)",
+      "General office physical access and off-site equipment protection (ISA Group 3)",
+      "IAM, authentication, privileged access, and access reviews (ISA Group 4)",
+      "Cryptography, operations, malware, logging, vulnerability management, network security, continuity/backups, SDLC, and cloud controls (ISA Group 5)",
+      "Supplier security, NDAs, and legal/privacy compliance (ISA Groups 6–7)",
+      "GDPR Art. 28 processor data protection controls: DPO, RoPA, DPIA, transfers, DSR/breach handling, staff confidentiality (ISA Group 9)"
+    ],
+    "newControlsNeeded": [
+      "Full Prototype Protection module (ISA 8.1.1–8.1.13 & 8.2.1–8.2.7): prototype classification, secure workshops/garages, vehicle camouflage, test-drive rules, photo/film/event controls, prototype lifecycle traceability, and customer-specified disposal/return",
+      "Operational Technology (OT) / production-environment availability and ISA/IEC 62443-aligned resilience for High / Very High Availability objectives",
+      "Tiered protection-need differentiation (normal vs high vs very high additional requirements) and 0–5 maturity-level self-assessment scoring (target level 3)",
+      "Dedicated executive/senior-management information security awareness training (highlighted in ISA 2027 control 2.1.3)",
+      "Enhanced supplier assurance and compliance verification for high/very-high protection needs (ISA 2027 control 6.1.1 & 6.1.3)",
+      "GDPR Art. 28 processor-specific instruction tracking (ISA 9.8.1) and TISAX scope/label lifecycle management (ENX Scope ID, 36-month label expiry, AL2/AL2.5/AL3 audit prep)"
+    ]
+  },
+  "demandEvidence": {
+    "note": "Leads only — secondary compliance-tool coverage observed via web search on 2026-12-05, not primary sources for framework facts.",
+    "toolsOfferingIt": [
+      "Vanta",
+      "Drata",
+      "Secureframe",
+      "Sprinto",
+      "Hyperproof",
+      "Scrut Automation",
+      "OneTrust"
+    ]
+  },
+  "datesToCome": [
+    {
+      "date": "2027-01-01",
+      "status": "upcoming_mandatory",
+      "description": "VDA ISA 2027 (currently v2027.1) becomes mandatory for all TISAX assessments ordered in 2027 (per ENX news 2026-07-01 and ENX ISA page)."
+    },
+    {
+      "date": "2027-03",
+      "status": "upcoming_cutoff",
+      "description": "ENX ISA page states March is the final month to open an initial assessment under the former ISA version (ISA 6.0.3) once the annual cycle takes effect in 2027."
+    },
+    {
+      "date": "2027-summer",
+      "status": "planned",
+      "description": "ENX announced that VDA ISA 2028 will be published in summer 2027 and take effect for assessments ordered in 2028, starting a permanent annual summer-publication / 1-January-effective cycle."
+    },
+    {
+      "date": "36-month_cycle",
+      "status": "recurring",
+      "description": "TISAX assessment results and labels remain valid for a maximum of 36 months (3 years), unaffected by annual ISA catalogue updates (TISAX Participation GTC Section XII.1)."
+    }
+  ],
+  "recommendation": "codes_only",
+  "recommendationReason": "VDA ISA 2027.1 is publicly downloadable and licensed under CC BY-ND 4.0 plus ENX/VDA's custom Section 9 ('Distribution of Derivatives'), which permits commercial sharing of unmodified material and allows modified derivatives only if marked unapproved, kept under unmodified licence terms (incompatible with Apache 2.0 relicensing), and stripped of all ENX/TISAX/VDA logos and trademarks. Shipping control identifiers (1.1.1–9.8.1) with original project-written short titles (matching Open Compliance's ISO 27001 and SOC 2 packs) cleanly avoids Section 9 derivative/trademark friction and Apache 2.0 incompatibility while serving high European automotive demand. If the product owner later wants verbatim VDA ISA wording or embedded ISO/NIST mappings, legal counsel should review bundling an isolated verbatim file under CC BY-ND 4.0 + Section 9 without ENX/TISAX trademarks."
+}

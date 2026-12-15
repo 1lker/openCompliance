@@ -1,0 +1,753 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "nist-800-171-r3",
+  "targetFramework": "nist-800-53-r5",
+  "publisher": "National Institute of Standards and Technology (NIST)",
+  "sourceTitle": "NIST SP 800-171 Rev. 3 CUI Overlay (sp800-171r3-cui-overlay.xlsx)",
+  "sourceUrl": "https://csrc.nist.gov/files/pubs/sp/800/171/r3/final/docs/sp800-171r3-cui-overlay.xlsx",
+  "readDate": "2026-12-05",
+  "licence": "U.S. Government public domain (17 U.S.C. 105); NIST worldwide royalty-free grant for foreign copyright.",
+  "mappingCount": 97,
+  "mappings": [
+    {
+      "sourceRequirement": "03.01.01",
+      "sourceTitle": "Account Management",
+      "targetRequirements": [
+        "AC-2",
+        "AC-2(13)",
+        "AC-2(3)",
+        "AC-2(5)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.02",
+      "sourceTitle": "Access Enforcement",
+      "targetRequirements": [
+        "AC-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.03",
+      "sourceTitle": "Information Flow Enforcement",
+      "targetRequirements": [
+        "AC-4"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.04",
+      "sourceTitle": "Separation of Duties",
+      "targetRequirements": [
+        "AC-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.05",
+      "sourceTitle": "Least Privilege",
+      "targetRequirements": [
+        "AC-6",
+        "AC-6(1)",
+        "AC-6(7)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.06",
+      "sourceTitle": "Least Privilege – Privileged Accounts",
+      "targetRequirements": [
+        "AC-6(2)",
+        "AC-6(5)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.07",
+      "sourceTitle": "Least Privilege – Privileged Functions",
+      "targetRequirements": [
+        "AC-6(10)",
+        "AC-6(9)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.08",
+      "sourceTitle": "Unsuccessful Logon Attempts",
+      "targetRequirements": [
+        "AC-7"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.09",
+      "sourceTitle": "System Use Notification",
+      "targetRequirements": [
+        "AC-8"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.10",
+      "sourceTitle": "Device Lock",
+      "targetRequirements": [
+        "AC-11",
+        "AC-11(1)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.11",
+      "sourceTitle": "Session Termination",
+      "targetRequirements": [
+        "AC-12"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.12",
+      "sourceTitle": "Remote Access",
+      "targetRequirements": [
+        "AC-17",
+        "AC-17(3)",
+        "AC-17(4)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.16",
+      "sourceTitle": "Wireless Access",
+      "targetRequirements": [
+        "AC-18",
+        "AC-18(1)",
+        "AC-18(3)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.18",
+      "sourceTitle": "Access Control for Mobile Devices",
+      "targetRequirements": [
+        "AC-19",
+        "AC-19(5)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.20",
+      "sourceTitle": "Use of External Systems",
+      "targetRequirements": [
+        "AC-20",
+        "AC-20(1)",
+        "AC-20(2)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.01.22",
+      "sourceTitle": "Publicly Accessible Content",
+      "targetRequirements": [
+        "AC-22"
+      ]
+    },
+    {
+      "sourceRequirement": "03.02.01",
+      "sourceTitle": "Literacy Training and Awareness",
+      "targetRequirements": [
+        "AT-2",
+        "AT-2(2)",
+        "AT-2(3)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.02.02",
+      "sourceTitle": "Role-Based Training",
+      "targetRequirements": [
+        "AT-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.03.01",
+      "sourceTitle": "Event Logging",
+      "targetRequirements": [
+        "AU-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.03.02",
+      "sourceTitle": "Audit Record Content",
+      "targetRequirements": [
+        "AU-3",
+        "AU-3(1)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.03.03",
+      "sourceTitle": "Audit Record Generation",
+      "targetRequirements": [
+        "AU-11",
+        "AU-12"
+      ]
+    },
+    {
+      "sourceRequirement": "03.03.04",
+      "sourceTitle": "Response to Audit Logging Process Failures",
+      "targetRequirements": [
+        "AU-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.03.05",
+      "sourceTitle": "Audit Record Review, Analysis, and Reporting",
+      "targetRequirements": [
+        "AU-6",
+        "AU-6(3)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.03.06",
+      "sourceTitle": "Audit Record Reduction and Report Generation",
+      "targetRequirements": [
+        "AU-7"
+      ]
+    },
+    {
+      "sourceRequirement": "03.03.07",
+      "sourceTitle": "Time Stamps",
+      "targetRequirements": [
+        "AU-8"
+      ]
+    },
+    {
+      "sourceRequirement": "03.03.08",
+      "sourceTitle": "Protection of Audit Information",
+      "targetRequirements": [
+        "AU-9",
+        "AU-9(4)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.01",
+      "sourceTitle": "Baseline Configuration",
+      "targetRequirements": [
+        "CM-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.02",
+      "sourceTitle": "Configuration Settings",
+      "targetRequirements": [
+        "CM-6"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.03",
+      "sourceTitle": "Configuration Change Control",
+      "targetRequirements": [
+        "CM-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.04",
+      "sourceTitle": "Impact Analyses",
+      "targetRequirements": [
+        "CM-4",
+        "CM-4(2)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.05",
+      "sourceTitle": "Access Restrictions for Change",
+      "targetRequirements": [
+        "CM-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.06",
+      "sourceTitle": "Least Functionality",
+      "targetRequirements": [
+        "CM-7",
+        "CM-7(1)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.08",
+      "sourceTitle": "Authorized Software – Allow by Exception",
+      "targetRequirements": [
+        "CM-7(5)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.10",
+      "sourceTitle": "System Component Inventory",
+      "targetRequirements": [
+        "CM-8",
+        "CM-8(1)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.11",
+      "sourceTitle": "Information Location",
+      "targetRequirements": [
+        "CM-12"
+      ]
+    },
+    {
+      "sourceRequirement": "03.04.12",
+      "sourceTitle": "System and Component Configuration for High-Risk Areas",
+      "targetRequirements": [
+        "CM-2(7)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.05.01",
+      "sourceTitle": "User Identification and Authentication",
+      "targetRequirements": [
+        "IA-11",
+        "IA-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.05.02",
+      "sourceTitle": "Device Identification and Authentication",
+      "targetRequirements": [
+        "IA-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.05.03",
+      "sourceTitle": "Multi-Factor Authentication",
+      "targetRequirements": [
+        "IA-2(1)",
+        "IA-2(2)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.05.04",
+      "sourceTitle": "Replay-Resistant Authentication",
+      "targetRequirements": [
+        "IA-2(8)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.05.05",
+      "sourceTitle": "Identifier Management",
+      "targetRequirements": [
+        "IA-4",
+        "IA-4(4)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.05.07",
+      "sourceTitle": "Password Management",
+      "targetRequirements": [
+        "IA-5(1)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.05.11",
+      "sourceTitle": "Authentication Feedback",
+      "targetRequirements": [
+        "IA-6"
+      ]
+    },
+    {
+      "sourceRequirement": "03.05.12",
+      "sourceTitle": "Authenticator Management",
+      "targetRequirements": [
+        "IA-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.06.01",
+      "sourceTitle": "Incident Handling",
+      "targetRequirements": [
+        "IR-4"
+      ]
+    },
+    {
+      "sourceRequirement": "03.06.02",
+      "sourceTitle": "Incident Monitoring, Reporting, and Response Assistance",
+      "targetRequirements": [
+        "IR-5",
+        "IR-6",
+        "IR-7"
+      ]
+    },
+    {
+      "sourceRequirement": "03.06.03",
+      "sourceTitle": "Incident Response Testing",
+      "targetRequirements": [
+        "IR-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.06.04",
+      "sourceTitle": "Incident Response Training",
+      "targetRequirements": [
+        "IR-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.06.05",
+      "sourceTitle": "Incident Response Plan",
+      "targetRequirements": [
+        "IR-8"
+      ]
+    },
+    {
+      "sourceRequirement": "03.07.04",
+      "sourceTitle": "Maintenance Tools",
+      "targetRequirements": [
+        "MA-3",
+        "MA-3(1)",
+        "MA-3(2)",
+        "MA-3(3)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.07.05",
+      "sourceTitle": "Nonlocal Maintenance",
+      "targetRequirements": [
+        "MA-4"
+      ]
+    },
+    {
+      "sourceRequirement": "03.07.06",
+      "sourceTitle": "Maintenance Personnel",
+      "targetRequirements": [
+        "MA-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.08.01",
+      "sourceTitle": "Media Storage",
+      "targetRequirements": [
+        "MP-4"
+      ]
+    },
+    {
+      "sourceRequirement": "03.08.02",
+      "sourceTitle": "Media Access",
+      "targetRequirements": [
+        "MP-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.08.03",
+      "sourceTitle": "Media Sanitization",
+      "targetRequirements": [
+        "MP-6"
+      ]
+    },
+    {
+      "sourceRequirement": "03.08.04",
+      "sourceTitle": "Media Marking",
+      "targetRequirements": [
+        "MP-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.08.05",
+      "sourceTitle": "Media Transport",
+      "targetRequirements": [
+        "MP-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.08.07",
+      "sourceTitle": "Media Use",
+      "targetRequirements": [
+        "MP-7"
+      ]
+    },
+    {
+      "sourceRequirement": "03.08.09",
+      "sourceTitle": "System Backup – Cryptographic Protection",
+      "targetRequirements": [
+        "CP-9",
+        "CP-9(8)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.09.01",
+      "sourceTitle": "Personnel Screening",
+      "targetRequirements": [
+        "PS-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.09.02",
+      "sourceTitle": "Personnel Termination and Transfer",
+      "targetRequirements": [
+        "PS-4",
+        "PS-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.10.01",
+      "sourceTitle": "Physical Access Authorizations",
+      "targetRequirements": [
+        "PE-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.10.02",
+      "sourceTitle": "Monitoring Physical Access",
+      "targetRequirements": [
+        "PE-6"
+      ]
+    },
+    {
+      "sourceRequirement": "03.10.06",
+      "sourceTitle": "Alternate Work Site",
+      "targetRequirements": [
+        "PE-17"
+      ]
+    },
+    {
+      "sourceRequirement": "03.10.07",
+      "sourceTitle": "Physical Access Control",
+      "targetRequirements": [
+        "PE-3",
+        "PE-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.10.08",
+      "sourceTitle": "Access Control for Transmission",
+      "targetRequirements": [
+        "PE-4"
+      ]
+    },
+    {
+      "sourceRequirement": "03.11.01",
+      "sourceTitle": "Risk Assessment",
+      "targetRequirements": [
+        "RA-3",
+        "RA-3(1)",
+        "SR-6"
+      ]
+    },
+    {
+      "sourceRequirement": "03.11.02",
+      "sourceTitle": "Vulnerability Monitoring and Scanning",
+      "targetRequirements": [
+        "RA-5",
+        "RA-5(2)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.11.04",
+      "sourceTitle": "Risk Response",
+      "targetRequirements": [
+        "RA-7"
+      ]
+    },
+    {
+      "sourceRequirement": "03.12.01",
+      "sourceTitle": "Security Assessment",
+      "targetRequirements": [
+        "CA-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.12.02",
+      "sourceTitle": "Plan of Action and Milestones",
+      "targetRequirements": [
+        "CA-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.12.03",
+      "sourceTitle": "Continuous Monitoring",
+      "targetRequirements": [
+        "CA-7"
+      ]
+    },
+    {
+      "sourceRequirement": "03.12.05",
+      "sourceTitle": "Information Exchange",
+      "targetRequirements": [
+        "CA-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.01",
+      "sourceTitle": "Boundary Protection",
+      "targetRequirements": [
+        "SC-7"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.04",
+      "sourceTitle": "Information in Shared System Resources",
+      "targetRequirements": [
+        "SC-4"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.06",
+      "sourceTitle": "Network Communications – Deny by Default – Allow by Exception",
+      "targetRequirements": [
+        "SC-7(5)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.08",
+      "sourceTitle": "Transmission and Storage Confidentiality",
+      "targetRequirements": [
+        "AC-17(2)",
+        "SC-28",
+        "SC-28(1)",
+        "SC-8",
+        "SC-8(1)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.09",
+      "sourceTitle": "Network Disconnect",
+      "targetRequirements": [
+        "SC-10"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.10",
+      "sourceTitle": "Cryptographic Key Establishment and Management",
+      "targetRequirements": [
+        "SC-12"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.11",
+      "sourceTitle": "Cryptographic Protection",
+      "targetRequirements": [
+        "SC-13"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.12",
+      "sourceTitle": "Collaborative Computing Devices and Applications",
+      "targetRequirements": [
+        "SC-15"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.13",
+      "sourceTitle": "Mobile Code",
+      "targetRequirements": [
+        "SC-18"
+      ]
+    },
+    {
+      "sourceRequirement": "03.13.15",
+      "sourceTitle": "Session Authenticity",
+      "targetRequirements": [
+        "SC-23"
+      ]
+    },
+    {
+      "sourceRequirement": "03.14.01",
+      "sourceTitle": "Flaw Remediation",
+      "targetRequirements": [
+        "SI-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.14.02",
+      "sourceTitle": "Malicious Code Protection",
+      "targetRequirements": [
+        "SI-3"
+      ]
+    },
+    {
+      "sourceRequirement": "03.14.03",
+      "sourceTitle": "Security Alerts, Advisories, and Directives",
+      "targetRequirements": [
+        "SI-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.14.06",
+      "sourceTitle": "System Monitoring",
+      "targetRequirements": [
+        "SI-4",
+        "SI-4(4)"
+      ]
+    },
+    {
+      "sourceRequirement": "03.14.08",
+      "sourceTitle": "Information Management and Retention",
+      "targetRequirements": [
+        "SI-12"
+      ]
+    },
+    {
+      "sourceRequirement": "03.15.01",
+      "sourceTitle": "Policy and Procedures",
+      "targetRequirements": [
+        "AC-1",
+        "AT-1",
+        "AU-1",
+        "CA-1",
+        "CM-1",
+        "IA-1",
+        "IR-1",
+        "MA-1",
+        "MP-1",
+        "PE-1",
+        "PL-1",
+        "PS-1",
+        "RA-1",
+        "SA-1",
+        "SC-1",
+        "SI-1",
+        "SR-1"
+      ]
+    },
+    {
+      "sourceRequirement": "03.15.02",
+      "sourceTitle": "System Security Plan",
+      "targetRequirements": [
+        "PL-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.15.03",
+      "sourceTitle": "Rules of Behavior",
+      "targetRequirements": [
+        "PL-4"
+      ]
+    },
+    {
+      "sourceRequirement": "03.16.01",
+      "sourceTitle": "Security Engineering Principles",
+      "targetRequirements": [
+        "SA-8"
+      ]
+    },
+    {
+      "sourceRequirement": "03.16.02",
+      "sourceTitle": "Unsupported System Components",
+      "targetRequirements": [
+        "SA-22"
+      ]
+    },
+    {
+      "sourceRequirement": "03.16.03",
+      "sourceTitle": "External System Services",
+      "targetRequirements": [
+        "SA-9"
+      ]
+    },
+    {
+      "sourceRequirement": "03.17.01",
+      "sourceTitle": "Supply Chain Risk Management Plan",
+      "targetRequirements": [
+        "SR-2"
+      ]
+    },
+    {
+      "sourceRequirement": "03.17.02",
+      "sourceTitle": "Acquisition Strategies, Tools, and Methods",
+      "targetRequirements": [
+        "SR-5"
+      ]
+    },
+    {
+      "sourceRequirement": "03.17.03",
+      "sourceTitle": "Supply Chain Requirements and Processes",
+      "targetRequirements": [
+        "SR-3"
+      ]
+    }
+  ],
+  "errataNote": "Self-check fix (2026-12-05): Corrected 03.05.11 (IA-6(6) -> IA-6) and 03.14.03 (SI-5(5) -> SI-5), caused by upstream NIST Column A sort-ID typos (IA-06-06-00 and SI-05-05-00) in sp800-171r3-cui-overlay.xlsx where Column B explicitly specifies base controls IA-06 and SI-05.",
+  "auditCorrectionNote": "Second-pass audit fix (2026-12-05): Removed spurious 'AU-12' from 03.03.01 (Event Logging) and 03.03.02 (Audit Record Content). In official NIST sp800-171r3-cui-overlay.xlsx, Column D maps AU-12 exclusively to 03.03.03 (03-03-03: / 03-03-03a.); 03.03.01 and 03.03.02 appeared only as prose cross-references inside 03.03.03a."
+}

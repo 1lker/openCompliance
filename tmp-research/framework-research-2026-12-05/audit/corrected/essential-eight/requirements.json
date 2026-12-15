@@ -1,0 +1,1184 @@
+{
+  "formatVersion": 1,
+  "framework": "essential-eight",
+  "name": "ASD Essential Eight Maturity Model",
+  "edition": "November 2023 Maturity Model / September 2026 ISM OSCAL Baselines (v2026.09.4)",
+  "sourceNote": "Identifiers are the 126 official Australian Signals Directorate (ASD) Information Security Manual (ISM) control identifiers mapped to Essential Eight Maturity Levels 1, 2, and 3 in ASD's official ISM OSCAL resolved profiles (version 2026.09.4, last modified 2026-09-03, mirrored at github.com/AustralianCyberSecurityCentre/ism-oscal from cyber.gov.au/ism/oscal), grouped into the 8 Essential Eight mitigation strategies plus a cross-cutting logging/discovery/incident section. Titles are concise paraphrases written for this project; maturityLevels records ASD's official essential-eight-applicability tags (ML1: 46 controls, ML2: 87 controls, ML3: 123 controls; 126 unique total). Consult cyber.gov.au for the authoritative Essential Eight Maturity Model and ISM wording.",
+  "licenceNote": "Derived from Australian Signals Directorate (ASD) ISM OSCAL Essential Eight baseline profiles. Copyright © Commonwealth of Australia, licensed under Creative Commons Attribution 4.0 International (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), excluding the Commonwealth Coat of Arms and ASD logo.",
+  "requirements": [
+    {
+      "identifier": "E8-AC",
+      "title": "Application control"
+    },
+    {
+      "identifier": "ISM-0843",
+      "title": "Application control on workstations",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1490",
+      "title": "Application control on internet-facing servers",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1544",
+      "title": "Microsoft recommended application blocklist implemented",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1582",
+      "title": "Annual validation of application control rulesets",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1656",
+      "title": "Application control on non-internet-facing servers",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1657",
+      "title": "Restrict execution of executables, libraries, scripts, installers, compiled HTML, HTML applications, and control panel applets to approved set",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1658",
+      "title": "Restrict driver execution to approved set",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1659",
+      "title": "Microsoft vulnerable driver blocklist implemented",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1660",
+      "title": "Centralised logging of allowed and blocked application control events",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1870",
+      "title": "Application control applied to user profiles and temporary folders",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1871",
+      "title": "Application control applied outside user profiles and temporary folders",
+      "parent": "E8-AC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "E8-PA",
+      "title": "Patch applications"
+    },
+    {
+      "identifier": "ISM-0304",
+      "title": "Remove unsupported non-core applications",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1690",
+      "title": "Patch non-critical vulnerabilities in online services within two weeks",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1691",
+      "title": "Patch office suites, browsers, email, PDF, and security products within two weeks (ML1–ML2)",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML1",
+        "ML2"
+      ]
+    },
+    {
+      "identifier": "ISM-1692",
+      "title": "Patch critical or exploited vulnerabilities in browsers, office, email, PDF, and security apps within 48 hours (ML3)",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1693",
+      "title": "Patch vulnerabilities in other applications within one month",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1698",
+      "title": "Daily vulnerability scanning of online services",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1699",
+      "title": "Weekly vulnerability scanning of browsers, office suites, email, PDF, and security products",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1700",
+      "title": "Fortnightly vulnerability scanning of other applications",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1704",
+      "title": "Remove unsupported browsers, office suites, email clients, PDF apps, Flash, and security products",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1876",
+      "title": "Patch critical or exploited vulnerabilities in online services within 48 hours",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1901",
+      "title": "Patch non-critical vulnerabilities in browsers, office, email, PDF, and security apps within two weeks (ML3)",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1905",
+      "title": "Remove unsupported online services",
+      "parent": "E8-PA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "E8-OM",
+      "title": "Configure Microsoft Office macro settings"
+    },
+    {
+      "identifier": "ISM-1487",
+      "title": "Restrict write access to Microsoft Office Trusted Locations to authorised privileged reviewers",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1488",
+      "title": "Block Microsoft Office macros in files from the internet",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1489",
+      "title": "Prevent users from changing Microsoft Office macro security settings",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1671",
+      "title": "Disable Microsoft Office macros for users without business need",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1672",
+      "title": "Enable antivirus scanning for Microsoft Office macros",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1673",
+      "title": "Block Microsoft Office macros from making Win32 API calls",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1674",
+      "title": "Allow only sandboxed, Trusted Location, or trusted-publisher signed Office macros",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1675",
+      "title": "Block enabling untrusted-publisher signed macros via Message Bar or Backstage View",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1676",
+      "title": "Validate Microsoft Office trusted publishers list at least annually",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1890",
+      "title": "Vet Office macros for malicious code before signing or placing in Trusted Locations",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1891",
+      "title": "Block enabling Office macros signed with non-V3 signatures via Message Bar or Backstage View",
+      "parent": "E8-OM",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "E8-UH",
+      "title": "User application hardening"
+    },
+    {
+      "identifier": "ISM-1412",
+      "title": "Harden web browsers using ASD and vendor guidance",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1485",
+      "title": "Block web advertisements in web browsers",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1486",
+      "title": "Block Java processing from the internet in web browsers",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1542",
+      "title": "Block activation of OLE packages in Microsoft Office",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1585",
+      "title": "Prevent users from changing web browser security settings",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1621",
+      "title": "Disable or remove Windows PowerShell 2.0",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1622",
+      "title": "Configure PowerShell to use Constrained Language Mode",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1623",
+      "title": "Centrally log PowerShell module, script block, and transcription events",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1654",
+      "title": "Disable or remove Internet Explorer 11",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1655",
+      "title": "Disable or remove .NET Framework 3.5 (incl. 2.0 and 3.0)",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1667",
+      "title": "Block Microsoft Office from creating child processes",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1668",
+      "title": "Block Microsoft Office from creating executable content",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1669",
+      "title": "Block Microsoft Office from injecting code into other processes",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1670",
+      "title": "Block PDF applications from creating child processes",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1823",
+      "title": "Prevent users from changing office productivity suite security settings",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1824",
+      "title": "Prevent users from changing PDF application security settings",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1859",
+      "title": "Harden office productivity suites using ASD and vendor guidance",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1860",
+      "title": "Harden PDF applications using ASD and vendor guidance",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1889",
+      "title": "Centrally log command-line process creation events",
+      "parent": "E8-UH",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "E8-RA",
+      "title": "Restrict administrative privileges"
+    },
+    {
+      "identifier": "ISM-0445",
+      "title": "Assign dedicated privileged accounts solely for privileged duties",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1175",
+      "title": "Block privileged accounts from internet, email, and web services unless explicitly authorised",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1380",
+      "title": "Separate privileged and unprivileged operating environments",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1387",
+      "title": "Conduct administrative activities through jump servers",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1507",
+      "title": "Validate requests for privileged access when first requested",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1508",
+      "title": "Restrict privileged access strictly to required duties (least privilege)",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1509",
+      "title": "Centrally log privileged access events",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1647",
+      "title": "Disable privileged access after 12 months unless revalidated",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1648",
+      "title": "Disable privileged access after 45 days of inactivity",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1649",
+      "title": "Use just-in-time administration for systems and resources",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1650",
+      "title": "Centrally log privileged account and security group management events",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1685",
+      "title": "Manage long, unique, unpredictable credentials for break-glass, local admin, and service accounts",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1686",
+      "title": "Enable Credential Guard functionality",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1687",
+      "title": "Do not virtualise privileged operating environments within unprivileged environments",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1688",
+      "title": "Block unprivileged accounts from logging on to privileged operating environments",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1689",
+      "title": "Block privileged accounts (except local admin) from logging on to unprivileged environments",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1861",
+      "title": "Enable Local Security Authority (LSA) protection",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1883",
+      "title": "Strictly limit privileged accounts authorised for online services to required duties",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1896",
+      "title": "Enable Memory Integrity (HVCI) functionality",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1897",
+      "title": "Enable Remote Credential Guard functionality",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1898",
+      "title": "Use Secure Admin Workstations for administrative activities",
+      "parent": "E8-RA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "E8-PO",
+      "title": "Patch operating systems"
+    },
+    {
+      "identifier": "ISM-1407",
+      "title": "Use latest or previous operating system release",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1501",
+      "title": "Replace vendor-unsupported operating systems",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1694",
+      "title": "Patch non-critical OS vulnerabilities on internet-facing servers and network devices within two weeks",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1695",
+      "title": "Patch OS vulnerabilities on workstations and internal servers/network devices within one month (ML1–ML2)",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML1",
+        "ML2"
+      ]
+    },
+    {
+      "identifier": "ISM-1696",
+      "title": "Patch critical or exploited OS vulnerabilities on workstations and internal systems within 48 hours (ML3)",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1697",
+      "title": "Patch non-critical driver vulnerabilities within one month",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1701",
+      "title": "Daily vulnerability scanning of internet-facing server and network device operating systems",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1702",
+      "title": "Fortnightly vulnerability scanning of workstation and internal server/network device operating systems",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1703",
+      "title": "Fortnightly vulnerability scanning of drivers",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1877",
+      "title": "Patch critical or exploited OS vulnerabilities on internet-facing servers and network devices within 48 hours",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1879",
+      "title": "Patch critical or exploited driver vulnerabilities within 48 hours",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1900",
+      "title": "Fortnightly vulnerability scanning of firmware",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1902",
+      "title": "Patch non-critical OS vulnerabilities on workstations and internal systems within one month (ML3)",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1903",
+      "title": "Patch critical or exploited firmware vulnerabilities within 48 hours",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1904",
+      "title": "Patch non-critical firmware vulnerabilities within one month",
+      "parent": "E8-PO",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "E8-MFA",
+      "title": "Multi-factor authentication"
+    },
+    {
+      "identifier": "ISM-0974",
+      "title": "Require MFA for unprivileged human users of systems",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1173",
+      "title": "Require MFA for privileged human users of systems",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1401",
+      "title": "Use possession + knowledge or biometric-unlocked possession factors for MFA",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1504",
+      "title": "Require MFA for human users of organisation online services handling sensitive data",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1505",
+      "title": "Require MFA for human users of data repositories",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1679",
+      "title": "Require MFA for human users of third-party online services handling sensitive data",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1680",
+      "title": "Require MFA (where available) for third-party online services handling non-sensitive data",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1681",
+      "title": "Require MFA for customers accessing online services handling sensitive customer data",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1682",
+      "title": "Require phishing-resistant MFA for human users of systems",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1683",
+      "title": "Centrally log successful and unsuccessful MFA events",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1872",
+      "title": "Require phishing-resistant MFA for human users of online services",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1873",
+      "title": "Provide a phishing-resistant MFA option for customers of online customer services (ML2)",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML2"
+      ]
+    },
+    {
+      "identifier": "ISM-1874",
+      "title": "Require phishing-resistant MFA for customers of online customer services (ML3)",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1892",
+      "title": "Require MFA for human users accessing organisation online customer services with sensitive data",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1893",
+      "title": "Require MFA for human users accessing third-party online customer services with sensitive data",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1894",
+      "title": "Require phishing-resistant MFA for human users of data repositories",
+      "parent": "E8-MFA",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "E8-RB",
+      "title": "Regular backups"
+    },
+    {
+      "identifier": "ISM-1511",
+      "title": "Perform and retain backups of data, applications, and settings per business criticality",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1515",
+      "title": "Test common-point-in-time restoration from backups during disaster recovery exercises",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1705",
+      "title": "Block non-backup privileged accounts from accessing other users' backups",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1706",
+      "title": "Block non-backup privileged accounts from accessing their own backups",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1707",
+      "title": "Prevent non-backup privileged accounts from modifying or deleting backups",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1708",
+      "title": "Prevent backup administrator accounts from modifying or deleting backups during retention",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1810",
+      "title": "Synchronise backups of data, applications, and settings to a common restore point",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1811",
+      "title": "Retain backups in a secure and resilient manner",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1812",
+      "title": "Block unprivileged accounts from accessing other users' backups",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1813",
+      "title": "Block unprivileged accounts from accessing their own backups",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1814",
+      "title": "Prevent unprivileged accounts from modifying or deleting backups",
+      "parent": "E8-RB",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "E8-CC",
+      "title": "Cross-cutting asset discovery, event log monitoring and incident response"
+    },
+    {
+      "identifier": "ISM-0109",
+      "title": "Timely analysis of workstation event logs for security events",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-0123",
+      "title": "Report cyber security incidents promptly to CISO or delegate",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-0140",
+      "title": "Report cyber security incidents promptly to ASD",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1228",
+      "title": "Timely analysis of cyber security events to identify incidents",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1807",
+      "title": "Fortnightly automated asset discovery to support vulnerability scanning",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1808",
+      "title": "Maintain an up-to-date vulnerability scanner database",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML1",
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1815",
+      "title": "Protect event logs from unauthorised modification and deletion",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1819",
+      "title": "Enact cyber security incident response plan upon identifying an incident",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1906",
+      "title": "Timely analysis of internet-facing server event logs for security events",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML2",
+        "ML3"
+      ]
+    },
+    {
+      "identifier": "ISM-1907",
+      "title": "Timely analysis of non-internet-facing server event logs for security events",
+      "parent": "E8-CC",
+      "maturityLevels": [
+        "ML3"
+      ]
+    }
+  ]
+}

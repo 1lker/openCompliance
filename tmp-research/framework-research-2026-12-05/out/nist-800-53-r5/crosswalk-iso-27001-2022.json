@@ -1,0 +1,1990 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "nist-800-53-r5",
+  "sourceEdition": "Revision 5 (mapped against Rev. 5.1.1 / 5.2.0 controls)",
+  "targetFramework": "iso-iec-27001-2022",
+  "targetEdition": "ISO/IEC 27001:2022 (Clause and Annex A codes only)",
+  "mappingAuthority": "National Institute of Standards and Technology (NIST) \u2014 National Online Informative References (OLIR) Program (Reference #548, authored by NIST federal staff)",
+  "sourceUrl": "https://csrc.nist.gov/csrc/media/Projects/olir/documents/submissions/sp800-53r5-to-iso-27001-mapping-2022-OLIR-2023-10-12-UPDATED.xlsx",
+  "catalogUrl": "https://csrc.nist.gov/Projects/olir/informative-reference-catalog#/cs-reference-details/548",
+  "readDate": "2026-12-05",
+  "licence": {
+    "verdict": "public_domain",
+    "licenceName": "U.S. Government Work (17 U.S.C. \u00a7 105) + NIST Worldwide Royalty-Free Reuse Grant (ISO/IEC 27001:2022 codes only \u2014 zero ISO copyrighted text reproduced)",
+    "licenceUrl": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+    "attribution": "Republished courtesy of the National Institute of Standards and Technology."
+  },
+  "notes": "Extracted from all 20 control-family worksheets of NIST's official SP 800-53 Rev. 5 to ISO/IEC 27001:2022 OLIR workbook (workbook creator: Brewer, Jeffrey (Fed), last modified 2025-04-09). Contains ISO/IEC 27001:2022 Clause (4.1\u201310.2) and Annex A (A.5.1\u2013A.8.34) codes ONLY; zero copyrighted ISO text is reproduced. Every Annex A code was verified against context/product/framework-packs/iso-iec-27001-2022.json; Excel IEEE-754 floating-point artifacts on two-level clause numbers (e.g., 4.0999999999999996 -> 4.1) were cleaned.",
+  "summary": {
+    "mappedSourceControls": 220,
+    "uniqueTargetIsoCodes": 121,
+    "uniqueTargetAnnexACodes": 91,
+    "uniqueTargetClauseSubclauses": 30,
+    "totalUniquePairs": 643
+  },
+  "mappings": [
+    {
+      "sourceIdentifier": "AC-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.15",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-2",
+      "sourceTitle": "Account Management",
+      "targetIdentifiers": [
+        "A.5.16",
+        "A.5.18",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-2(12)",
+      "sourceTitle": "Account Monitoring for Atypical Usage",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-3",
+      "sourceTitle": "Access Enforcement",
+      "targetIdentifiers": [
+        "A.5.15",
+        "A.5.33",
+        "A.8.18",
+        "A.8.20",
+        "A.8.26",
+        "A.8.3",
+        "A.8.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-3(11)",
+      "sourceTitle": "Restrict Access to Specific Information Types",
+      "targetIdentifiers": [
+        "A.8.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-4",
+      "sourceTitle": "Information Flow Enforcement",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.8.22",
+        "A.8.23"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-4(23)",
+      "sourceTitle": "Modify Non-releasable Information",
+      "targetIdentifiers": [
+        "A.8.11"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-4(25)",
+      "sourceTitle": "Data Sanitization",
+      "targetIdentifiers": [
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-5",
+      "sourceTitle": "Separation of Duties",
+      "targetIdentifiers": [
+        "A.5.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-6",
+      "sourceTitle": "Least Privilege",
+      "targetIdentifiers": [
+        "A.5.15",
+        "A.8.18",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-7",
+      "sourceTitle": "Unsuccessful Logon Attempts",
+      "targetIdentifiers": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-7(2)",
+      "sourceTitle": "Purge or Wipe Mobile Device",
+      "targetIdentifiers": [
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-8",
+      "sourceTitle": "System Use Notification",
+      "targetIdentifiers": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-9",
+      "sourceTitle": "Previous Logon Notification",
+      "targetIdentifiers": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-11",
+      "sourceTitle": "Device Lock",
+      "targetIdentifiers": [
+        "A.7.7",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-17",
+      "sourceTitle": "Remote Access",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.6.7"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-17(1)",
+      "sourceTitle": "Monitoring and Control",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-18",
+      "sourceTitle": "Wireless Access",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-19",
+      "sourceTitle": "Access Control for Mobile Devices",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.7.9",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-20",
+      "sourceTitle": "Use of External Systems",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.7.9",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceIdentifier": "AC-24",
+      "sourceTitle": "Access Control Decisions",
+      "targetIdentifiers": [
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "AT-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "AT-2",
+      "sourceTitle": "Literacy Training and Awareness",
+      "targetIdentifiers": [
+        "7.3",
+        "A.6.3",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceIdentifier": "AT-3",
+      "sourceTitle": "Role-based Training",
+      "targetIdentifiers": [
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-2",
+      "sourceTitle": "Event Logging",
+      "targetIdentifiers": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-3",
+      "sourceTitle": "Content of Audit Records",
+      "targetIdentifiers": [
+        "A.5.28",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-4",
+      "sourceTitle": "Audit Log Storage Capacity",
+      "targetIdentifiers": [
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-6",
+      "sourceTitle": "Audit Record Review, Analysis, and Reporting",
+      "targetIdentifiers": [
+        "A.5.25",
+        "A.6.8",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-6(6)",
+      "sourceTitle": "Correlation with Physical Monitoring",
+      "targetIdentifiers": [
+        "A.7.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-8",
+      "sourceTitle": "Time Stamps",
+      "targetIdentifiers": [
+        "A.8.17"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-9",
+      "sourceTitle": "Protection of Audit Information",
+      "targetIdentifiers": [
+        "A.5.33",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-10(3)",
+      "sourceTitle": "Chain of Custody",
+      "targetIdentifiers": [
+        "A.5.28"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-11",
+      "sourceTitle": "Audit Record Retention",
+      "targetIdentifiers": [
+        "A.5.28",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-12",
+      "sourceTitle": "Audit Record Generation",
+      "targetIdentifiers": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-13",
+      "sourceTitle": "Monitoring for Information Disclosure",
+      "targetIdentifiers": [
+        "A.8.12",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "AU-14",
+      "sourceTitle": "Session Audit",
+      "targetIdentifiers": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "9.2.2",
+        "9.3.1",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-2",
+      "sourceTitle": "Control Assessments",
+      "targetIdentifiers": [
+        "9.2",
+        "9.2.1",
+        "9.2.2",
+        "A.5.30",
+        "A.5.36",
+        "A.8.29"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-2(1)",
+      "sourceTitle": "Independent Assessors",
+      "targetIdentifiers": [
+        "9.2.2",
+        "A.5.35"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-3",
+      "sourceTitle": "Information Exchange",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-5",
+      "sourceTitle": "Plan of Action and Milestones",
+      "targetIdentifiers": [
+        "10.2",
+        "8.3",
+        "9.3.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-6",
+      "sourceTitle": "Authorization",
+      "targetIdentifiers": [
+        "9.3.1",
+        "9.3.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-7",
+      "sourceTitle": "Continuous Monitoring",
+      "targetIdentifiers": [
+        "9.1",
+        "9.3.2",
+        "9.3.3",
+        "A.5.36"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-7(1)",
+      "sourceTitle": "Independent Assessment",
+      "targetIdentifiers": [
+        "9.2.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-7(3)",
+      "sourceTitle": "Trend Analyses",
+      "targetIdentifiers": [
+        "9.3.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "CA-7(4)",
+      "sourceTitle": "Risk Monitoring",
+      "targetIdentifiers": [
+        "9.3.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-2",
+      "sourceTitle": "Baseline Configuration",
+      "targetIdentifiers": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-2(3)",
+      "sourceTitle": "Retention of Previous Configurations",
+      "targetIdentifiers": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-3",
+      "sourceTitle": "Configuration Change Control",
+      "targetIdentifiers": [
+        "8.1",
+        "9.3.3",
+        "A.8.32",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-3(7)",
+      "sourceTitle": "Review System Changes",
+      "targetIdentifiers": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-3(8)",
+      "sourceTitle": "Prevent or Restrict Configuration Changes",
+      "targetIdentifiers": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-4",
+      "sourceTitle": "Impact Analyses",
+      "targetIdentifiers": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-4(1)",
+      "sourceTitle": "Separate Test Environments",
+      "targetIdentifiers": [
+        "A.8.31"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-5",
+      "sourceTitle": "Access Restrictions for Change",
+      "targetIdentifiers": [
+        "A.8.19",
+        "A.8.2",
+        "A.8.31",
+        "A.8.32",
+        "A.8.4",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-6",
+      "sourceTitle": "Configuration Settings",
+      "targetIdentifiers": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-7",
+      "sourceTitle": "Least Functionality",
+      "targetIdentifiers": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-7(4)",
+      "sourceTitle": "Unauthorized Software \u2014 Deny-by-exception",
+      "targetIdentifiers": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-7(5)",
+      "sourceTitle": "Authorized Software \u2014 Allow-by-exception",
+      "targetIdentifiers": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-8",
+      "sourceTitle": "System Component Inventory",
+      "targetIdentifiers": [
+        "A.5.9",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-9",
+      "sourceTitle": "Configuration Management Plan",
+      "targetIdentifiers": [
+        "A.5.2",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-9(1)",
+      "sourceTitle": "Assignment of Responsibility",
+      "targetIdentifiers": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-10",
+      "sourceTitle": "Software Usage Restrictions",
+      "targetIdentifiers": [
+        "A.5.32"
+      ]
+    },
+    {
+      "sourceIdentifier": "CM-11",
+      "sourceTitle": "User-installed Software",
+      "targetIdentifiers": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-2",
+      "sourceTitle": "Contingency Plan",
+      "targetIdentifiers": [
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.2",
+        "A.5.29",
+        "A.8.14"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-2(1)",
+      "sourceTitle": "Coordinate with Related Plans",
+      "targetIdentifiers": [
+        "A.5.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-2(2)",
+      "sourceTitle": "Capacity Planning",
+      "targetIdentifiers": [
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-2(8)",
+      "sourceTitle": "Identify Critical Assets",
+      "targetIdentifiers": [
+        "A.5.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-3",
+      "sourceTitle": "Contingency Training",
+      "targetIdentifiers": [
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-4",
+      "sourceTitle": "Contingency Plan Testing",
+      "targetIdentifiers": [
+        "A.5.29",
+        "A.5.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-4(1)",
+      "sourceTitle": "Coordinate with Related Plans",
+      "targetIdentifiers": [
+        "A.5.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-6",
+      "sourceTitle": "Alternate Storage Site",
+      "targetIdentifiers": [
+        "A.5.29",
+        "A.7.5",
+        "A.8.14"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-7",
+      "sourceTitle": "Alternate Processing Site",
+      "targetIdentifiers": [
+        "A.5.29",
+        "A.7.5",
+        "A.8.14"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-8",
+      "sourceTitle": "Telecommunications Services",
+      "targetIdentifiers": [
+        "A.5.29",
+        "A.7.11"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-9",
+      "sourceTitle": "System Backup",
+      "targetIdentifiers": [
+        "A.5.29",
+        "A.5.33",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-10",
+      "sourceTitle": "System Recovery and Reconstitution",
+      "targetIdentifiers": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-11",
+      "sourceTitle": "Alternate Communications Protocols",
+      "targetIdentifiers": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceIdentifier": "CP-13",
+      "sourceTitle": "Alternative Security Mechanisms",
+      "targetIdentifiers": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-2",
+      "sourceTitle": "Identification and Authentication (Organizational Users)",
+      "targetIdentifiers": [
+        "A.5.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-4",
+      "sourceTitle": "Identifier Management",
+      "targetIdentifiers": [
+        "A.5.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-5",
+      "sourceTitle": "Authenticator Management",
+      "targetIdentifiers": [
+        "A.5.16",
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-6",
+      "sourceTitle": "Authentication Feedback",
+      "targetIdentifiers": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceIdentifier": "IA-8",
+      "sourceTitle": "Identification and Authentication (Non-organizational Users)",
+      "targetIdentifiers": [
+        "A.5.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-2",
+      "sourceTitle": "Incident Response Training",
+      "targetIdentifiers": [
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-4",
+      "sourceTitle": "Incident Handling",
+      "targetIdentifiers": [
+        "A.5.25",
+        "A.5.26",
+        "A.5.27"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-4(13)",
+      "sourceTitle": "Behavior Analysis",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-6",
+      "sourceTitle": "Incident Reporting",
+      "targetIdentifiers": [
+        "A.5.5",
+        "A.6.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "IR-8",
+      "sourceTitle": "Incident Response Plan",
+      "targetIdentifiers": [
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.24"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-2",
+      "sourceTitle": "Controlled Maintenance",
+      "targetIdentifiers": [
+        "A.7.10",
+        "A.7.13",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-3(3)",
+      "sourceTitle": "Prevent Unauthorized Removal",
+      "targetIdentifiers": [
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-4(1)",
+      "sourceTitle": "Logging and Review",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-4(3)",
+      "sourceTitle": "Comparable Security and Sanitization",
+      "targetIdentifiers": [
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "MA-6",
+      "sourceTitle": "Timely Maintenance",
+      "targetIdentifiers": [
+        "A.7.13"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-2",
+      "sourceTitle": "Media Access",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.7.10",
+        "A.7.7"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-3",
+      "sourceTitle": "Media Marking",
+      "targetIdentifiers": [
+        "A.5.13"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-4",
+      "sourceTitle": "Media Storage",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.7.10",
+        "A.7.7",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-5",
+      "sourceTitle": "Media Transport",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.7.10",
+        "A.7.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-6",
+      "sourceTitle": "Media Sanitization",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.7.10",
+        "A.7.14",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-6(1)",
+      "sourceTitle": "Review, Approve, Track, Document, and Verify",
+      "targetIdentifiers": [
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "MP-7",
+      "sourceTitle": "Media Use",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-2",
+      "sourceTitle": "Physical Access Authorizations",
+      "targetIdentifiers": [
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-3",
+      "sourceTitle": "Physical Access Control",
+      "targetIdentifiers": [
+        "A.7.1",
+        "A.7.2",
+        "A.7.3",
+        "A.7.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-3(2)",
+      "sourceTitle": "Facility and Systems",
+      "targetIdentifiers": [
+        "A.8.12"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-3(3)",
+      "sourceTitle": "Continuous Guards",
+      "targetIdentifiers": [
+        "A.7.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-4",
+      "sourceTitle": "Access Control for Transmission",
+      "targetIdentifiers": [
+        "A.7.12",
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-5",
+      "sourceTitle": "Access Control for Output Devices",
+      "targetIdentifiers": [
+        "A.7.2",
+        "A.7.3",
+        "A.7.7"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-6",
+      "sourceTitle": "Monitoring Physical Access",
+      "targetIdentifiers": [
+        "A.7.4",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-6(1)",
+      "sourceTitle": "Intrusion Alarms and Surveillance Equipment",
+      "targetIdentifiers": [
+        "A.7.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-6(3)",
+      "sourceTitle": "Video Surveillance",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-6(4)",
+      "sourceTitle": "Monitoring Physical Access to Systems",
+      "targetIdentifiers": [
+        "A.7.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-9",
+      "sourceTitle": "Power Equipment and Cabling",
+      "targetIdentifiers": [
+        "A.7.11",
+        "A.7.12",
+        "A.7.5",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-10",
+      "sourceTitle": "Emergency Shutoff",
+      "targetIdentifiers": [
+        "A.7.11"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-11",
+      "sourceTitle": "Emergency Power",
+      "targetIdentifiers": [
+        "A.7.11"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-12",
+      "sourceTitle": "Emergency Lighting",
+      "targetIdentifiers": [
+        "A.7.11"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-13",
+      "sourceTitle": "Fire Protection",
+      "targetIdentifiers": [
+        "A.7.5",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-14",
+      "sourceTitle": "Environmental Controls",
+      "targetIdentifiers": [
+        "A.7.11",
+        "A.7.5",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-15",
+      "sourceTitle": "Water Damage Protection",
+      "targetIdentifiers": [
+        "A.7.11",
+        "A.7.5",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-16",
+      "sourceTitle": "Delivery and Removal",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.7.10",
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-17",
+      "sourceTitle": "Alternate Work Site",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.6.7",
+        "A.7.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-18",
+      "sourceTitle": "Location of System Components",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.7.5",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-19",
+      "sourceTitle": "Information Leakage",
+      "targetIdentifiers": [
+        "A.7.5",
+        "A.7.8",
+        "A.8.12"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-20",
+      "sourceTitle": "Asset Monitoring and Tracking",
+      "targetIdentifiers": [
+        "A.5.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-22",
+      "sourceTitle": "Component Marking",
+      "targetIdentifiers": [
+        "A.5.13"
+      ]
+    },
+    {
+      "sourceIdentifier": "PE-23",
+      "sourceTitle": "Facility Location",
+      "targetIdentifiers": [
+        "A.7.5",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PL-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PL-2",
+      "sourceTitle": "System Security and Privacy Plans",
+      "targetIdentifiers": [
+        "10.2",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.34",
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PL-4",
+      "sourceTitle": "Rules of Behavior",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.5.4",
+        "A.6.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PL-7",
+      "sourceTitle": "Concept of Operations",
+      "targetIdentifiers": [
+        "8.1",
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PL-8",
+      "sourceTitle": "Security and Privacy Architectures",
+      "targetIdentifiers": [
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-1",
+      "sourceTitle": "Information Security Program Plan",
+      "targetIdentifiers": [
+        "10.1",
+        "4.1",
+        "4.2",
+        "4.3",
+        "4.4",
+        "5.2",
+        "5.3",
+        "6.1.1",
+        "6.2",
+        "7.4",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "8.1",
+        "9.3.1",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-2",
+      "sourceTitle": "Information Security Program Leadership Role",
+      "targetIdentifiers": [
+        "5.1",
+        "5.3",
+        "A.5.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-3",
+      "sourceTitle": "Information Security and Privacy Resources",
+      "targetIdentifiers": [
+        "5.1",
+        "6.2",
+        "7.1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-4",
+      "sourceTitle": "Plan of Action and Milestones Process",
+      "targetIdentifiers": [
+        "10.2",
+        "6.1.1",
+        "6.2",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "8.3",
+        "9.3.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-6",
+      "sourceTitle": "Measures of Performance",
+      "targetIdentifiers": [
+        "5.3",
+        "6.1.1",
+        "6.2",
+        "9.1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-9",
+      "sourceTitle": "Risk Management Strategy",
+      "targetIdentifiers": [
+        "10.1",
+        "4.3",
+        "4.4",
+        "6.1.1",
+        "6.1.2",
+        "6.2",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-10",
+      "sourceTitle": "Authorization Process",
+      "targetIdentifiers": [
+        "A.5.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-11",
+      "sourceTitle": "Mission and Business Process Definition",
+      "targetIdentifiers": [
+        "4.1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-13",
+      "sourceTitle": "Security and Privacy Workforce",
+      "targetIdentifiers": [
+        "7.2",
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-14",
+      "sourceTitle": "Testing, Training, and Monitoring",
+      "targetIdentifiers": [
+        "6.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-15",
+      "sourceTitle": "Security and Privacy Groups and Associations",
+      "targetIdentifiers": [
+        "7.4",
+        "A.5.6"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-16",
+      "sourceTitle": "Threat Awareness Program",
+      "targetIdentifiers": [
+        "A.5.7"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-16(1)",
+      "sourceTitle": "Automated Means for Sharing Threat Intelligence",
+      "targetIdentifiers": [
+        "A.5.7"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-18",
+      "sourceTitle": "Privacy Program Plan",
+      "targetIdentifiers": [
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-28",
+      "sourceTitle": "Risk Framing",
+      "targetIdentifiers": [
+        "4.3",
+        "6.1.2",
+        "6.2",
+        "7.4",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-29",
+      "sourceTitle": "Risk Management Program Leadership Roles",
+      "targetIdentifiers": [
+        "5.1",
+        "5.2",
+        "5.3",
+        "9.3.1",
+        "A.5.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-30",
+      "sourceTitle": "Supply Chain Risk Management Strategy",
+      "targetIdentifiers": [
+        "4.4",
+        "6.2",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "PM-31",
+      "sourceTitle": "Continuous Monitoring Strategy",
+      "targetIdentifiers": [
+        "10.1",
+        "10.2",
+        "4.4",
+        "6.2",
+        "7.4",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "9.1",
+        "9.2.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-3",
+      "sourceTitle": "Personnel Screening",
+      "targetIdentifiers": [
+        "A.6.1"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-4",
+      "sourceTitle": "Personnel Termination",
+      "targetIdentifiers": [
+        "A.5.11",
+        "A.6.5"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-5",
+      "sourceTitle": "Personnel Transfer",
+      "targetIdentifiers": [
+        "A.5.11",
+        "A.6.5"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-6",
+      "sourceTitle": "Access Agreements",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.5.4",
+        "A.6.2",
+        "A.6.6"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-7",
+      "sourceTitle": "External Personnel Security",
+      "targetIdentifiers": [
+        "A.5.2",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-8",
+      "sourceTitle": "Personnel Sanctions",
+      "targetIdentifiers": [
+        "7.3",
+        "A.6.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "PS-9",
+      "sourceTitle": "Position Descriptions",
+      "targetIdentifiers": [
+        "A.5.2"
+      ]
+    },
+    {
+      "sourceIdentifier": "PT-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceIdentifier": "PT-3",
+      "sourceTitle": "Personally Identifiable Information Processing Purposes",
+      "targetIdentifiers": [
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceIdentifier": "PT-7",
+      "sourceTitle": "Specific Categories of Personally Identifiable Information",
+      "targetIdentifiers": [
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-2",
+      "sourceTitle": "Security Categorization",
+      "targetIdentifiers": [
+        "A.5.12"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-3",
+      "sourceTitle": "Risk Assessment",
+      "targetIdentifiers": [
+        "6.1.2",
+        "8.2",
+        "9.3.2",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-5",
+      "sourceTitle": "Vulnerability Monitoring and Scanning",
+      "targetIdentifiers": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-7",
+      "sourceTitle": "Risk Response",
+      "targetIdentifiers": [
+        "10.2",
+        "6.1.3",
+        "8.3"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-9",
+      "sourceTitle": "Criticality Analysis",
+      "targetIdentifiers": [
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceIdentifier": "RA-10",
+      "sourceTitle": "Threat Hunting",
+      "targetIdentifiers": [
+        "A.5.7"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "8.1",
+        "A.5.1",
+        "A.5.2",
+        "A.5.23",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-3",
+      "sourceTitle": "System Development Life Cycle",
+      "targetIdentifiers": [
+        "A.5.2",
+        "A.5.8",
+        "A.8.25",
+        "A.8.31"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-3(2)",
+      "sourceTitle": "Use of Live or Operational Data",
+      "targetIdentifiers": [
+        "A.8.33"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-4",
+      "sourceTitle": "Acquisition Process",
+      "targetIdentifiers": [
+        "8.1",
+        "A.5.20",
+        "A.5.23",
+        "A.5.8",
+        "A.8.29",
+        "A.8.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-4(3)",
+      "sourceTitle": "Development Methods, Techniques, and Practices",
+      "targetIdentifiers": [
+        "A.8.28"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-5",
+      "sourceTitle": "System Documentation",
+      "targetIdentifiers": [
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.37"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-8",
+      "sourceTitle": "Security and Privacy Engineering Principles",
+      "targetIdentifiers": [
+        "A.8.27",
+        "A.8.28"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-9",
+      "sourceTitle": "External System Services",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.5.2",
+        "A.5.22",
+        "A.5.23",
+        "A.5.4",
+        "A.5.8",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-9(3)",
+      "sourceTitle": "Establish and Maintain Trust Relationship with Providers",
+      "targetIdentifiers": [
+        "A.5.23"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-10",
+      "sourceTitle": "Developer Configuration Management",
+      "targetIdentifiers": [
+        "A.8.28",
+        "A.8.30",
+        "A.8.32",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-11",
+      "sourceTitle": "Developer Testing and Evaluation",
+      "targetIdentifiers": [
+        "A.8.29",
+        "A.8.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-11(1)",
+      "sourceTitle": "Static Code Analysis",
+      "targetIdentifiers": [
+        "A.8.28"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-15",
+      "sourceTitle": "Development Process, Standards, and Tools",
+      "targetIdentifiers": [
+        "A.5.8",
+        "A.8.25",
+        "A.8.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-15(5)",
+      "sourceTitle": "Attack Surface Reduction",
+      "targetIdentifiers": [
+        "A.8.28"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-17",
+      "sourceTitle": "Developer Security and Privacy Architecture and Design",
+      "targetIdentifiers": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceIdentifier": "SA-21",
+      "sourceTitle": "Developer Screening",
+      "targetIdentifiers": [
+        "A.6.1"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-5(2)",
+      "sourceTitle": "Capacity, Bandwidth, and Redundancy",
+      "targetIdentifiers": [
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-7",
+      "sourceTitle": "Boundary Protection",
+      "targetIdentifiers": [
+        "A.5.14",
+        "A.8.16",
+        "A.8.20",
+        "A.8.22",
+        "A.8.23"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-7(8)",
+      "sourceTitle": "Route Traffic to Authenticated Proxy Servers",
+      "targetIdentifiers": [
+        "A.8.23"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-7(10)",
+      "sourceTitle": "Prevent Exfiltration",
+      "targetIdentifiers": [
+        "A.8.12"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-8",
+      "sourceTitle": "Transmission Confidentiality and Integrity",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.5.14",
+        "A.5.33",
+        "A.8.20",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-10",
+      "sourceTitle": "Network Disconnect",
+      "targetIdentifiers": [
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-12",
+      "sourceTitle": "Cryptographic Key Establishment and Management",
+      "targetIdentifiers": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-13",
+      "sourceTitle": "Cryptographic Protection",
+      "targetIdentifiers": [
+        "A.8.24",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-15",
+      "sourceTitle": "Collaborative Computing Devices and Applications",
+      "targetIdentifiers": [
+        "A.5.14"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-17",
+      "sourceTitle": "Public Key Infrastructure Certificates",
+      "targetIdentifiers": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-28",
+      "sourceTitle": "Protection of Information at Rest",
+      "targetIdentifiers": [
+        "A.5.10",
+        "A.5.33"
+      ]
+    },
+    {
+      "sourceIdentifier": "SC-28(1)",
+      "sourceTitle": "Cryptographic Protection",
+      "targetIdentifiers": [
+        "A.5.33"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-2",
+      "sourceTitle": "Flaw Remediation",
+      "targetIdentifiers": [
+        "A.6.8",
+        "A.8.32",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-3",
+      "sourceTitle": "Malicious Code Protection",
+      "targetIdentifiers": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-4",
+      "sourceTitle": "System Monitoring",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-4(4)",
+      "sourceTitle": "Inbound and Outbound Communications Traffic",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-4(13)",
+      "sourceTitle": "Analyze Traffic and Event Patterns",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-4(16)",
+      "sourceTitle": "Correlate Monitoring Information",
+      "targetIdentifiers": [
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-5",
+      "sourceTitle": "Security Alerts, Advisories, and Directives",
+      "targetIdentifiers": [
+        "A.5.6",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-19(4)",
+      "sourceTitle": "Removal, Masking, Encryption, Hashing, or Replacement of Direct Identifiers",
+      "targetIdentifiers": [
+        "A.8.11"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-20",
+      "sourceTitle": "Tainting",
+      "targetIdentifiers": [
+        "A.8.12"
+      ]
+    },
+    {
+      "sourceIdentifier": "SI-21",
+      "sourceTitle": "Information Refresh",
+      "targetIdentifiers": [
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-1",
+      "sourceTitle": "Policy and Procedures",
+      "targetIdentifiers": [
+        "5.2",
+        "5.3",
+        "7.5.1",
+        "7.5.2",
+        "7.5.3",
+        "A.5.1",
+        "A.5.19",
+        "A.5.2",
+        "A.5.31",
+        "A.5.36",
+        "A.5.37",
+        "A.5.4"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-2",
+      "sourceTitle": "Supply Chain Risk Management Plan",
+      "targetIdentifiers": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21",
+        "A.8.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-3",
+      "sourceTitle": "Supply Chain Controls and Processes",
+      "targetIdentifiers": [
+        "A.5.20",
+        "A.5.21"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-4",
+      "sourceTitle": "Provenance",
+      "targetIdentifiers": [
+        "A.5.21",
+        "A.8.30"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-5",
+      "sourceTitle": "Acquisition Strategies, Tools, and Methods",
+      "targetIdentifiers": [
+        "A.5.20",
+        "A.5.21",
+        "A.5.23"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-5(2)",
+      "sourceTitle": "Assessments Prior to Selection, Acceptance, Modification, or Update",
+      "targetIdentifiers": [
+        "A.8.29"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-6",
+      "sourceTitle": "Supplier Assessments and Reviews",
+      "targetIdentifiers": [
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceIdentifier": "SR-7",
+      "sourceTitle": "Supply Chain Operations Security",
+      "targetIdentifiers": [
+        "A.5.22"
+      ]
+    }
+  ]
+}

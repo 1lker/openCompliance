@@ -1,0 +1,220 @@
+{
+  "id": "soc2-other-tsc",
+  "issue": "IAN-184",
+  "name": "SOC 2 Availability, Confidentiality, Processing Integrity and Privacy",
+  "edition": "2017 Trust Services Criteria (With Revised Points of Focus — 2022)",
+  "issuer": "American Institute of Certified Public Accountants (AICPA) — Assurance Services Executive Committee (ASEC), published via AICPA & CIMA",
+  "jurisdictionOrSector": "Global (US-originated attestation standard widely requested across SaaS, cloud, fintech, healthcare, and B2B service organizations)",
+  "whoNeedsIt": "Service organizations whose customers or contracts ask for SOC 2 attestation beyond the mandatory Security (Common Criteria) category — for example, uptime and disaster-recovery commitments (Availability), protection and disposal of proprietary or NDA-covered customer data (Confidentiality), accurate and complete transaction or pipeline processing (Processing Integrity), or lifecycle handling of personal information (Privacy). Extends Open Compliance's existing aicpa-soc2-security-2017 pack.",
+  "requirementStructure": {
+    "summary": "The 2017 Trust Services Criteria (TSP Section 100, with Revised Points of Focus — 2022) comprise 61 criteria across 5 categories: 33 mandatory Security (Common Criteria, CC1.1–CC9.2, already shipped in aicpa-soc2-security-2017.json) plus 28 additional criteria across the 4 optional categories covered here. Each criterion is accompanied by non-binding illustrative Points of Focus revised in 2022.",
+    "totalCount": 28,
+    "fullFrameworkCount": 61,
+    "breakdown": {
+      "availability": {
+        "series": [
+          "A1"
+        ],
+        "identifiers": [
+          "A1.1",
+          "A1.2",
+          "A1.3"
+        ],
+        "count": 3
+      },
+      "confidentiality": {
+        "series": [
+          "C1"
+        ],
+        "identifiers": [
+          "C1.1",
+          "C1.2"
+        ],
+        "count": 2
+      },
+      "processingIntegrity": {
+        "series": [
+          "PI1"
+        ],
+        "identifiers": [
+          "PI1.1",
+          "PI1.2",
+          "PI1.3",
+          "PI1.4",
+          "PI1.5"
+        ],
+        "count": 5
+      },
+      "privacy": {
+        "series": [
+          "P1.0",
+          "P2.0",
+          "P3.0",
+          "P4.0",
+          "P5.0",
+          "P6.0",
+          "P7.0",
+          "P8.0"
+        ],
+        "identifiers": [
+          "P1.1",
+          "P2.1",
+          "P3.1",
+          "P3.2",
+          "P4.1",
+          "P4.2",
+          "P4.3",
+          "P5.1",
+          "P5.2",
+          "P6.1",
+          "P6.2",
+          "P6.3",
+          "P6.4",
+          "P6.5",
+          "P6.6",
+          "P6.7",
+          "P7.1",
+          "P8.1"
+        ],
+        "count": 18
+      }
+    },
+    "verificationNote": "Official AICPA TSC PDF sits behind a free AICPA & CIMA account login (gated); exact 28-criterion identifier structure (A1.1–A1.3, C1.1–C1.2, PI1.1–PI1.5, P1.1–P8.1 with P1.0–P8.0 series headings) was cross-verified via the NIST Privacy Framework Resource Repository AICPA 2017 TSC crosswalk workbook (covering the 2022 Revised Points of Focus) and matches AICPA's 61-criterion total (33 CC + 28 additional)."
+  },
+  "licence": {
+    "verdict": "copyrighted_no_text_reuse",
+    "licenceName": "AICPA & CIMA All Rights Reserved Copyright / Commercial IP Licensing",
+    "summary": "The Trust Services Criteria text and Points of Focus are copyrighted by the Association of International Certified Professional Accountants / AICPA with all rights reserved. AICPA & CIMA Terms & Conditions (Version 4, Clauses 2.1–2.3) restrict site content to personal, non-commercial use and forbid reproduction, distribution, derivative works, or commercial exploitation without written permission. AICPA explicitly operates a commercial IP licensing program for software companies wanting to include the Trust Services Criteria and SOC 1®/SOC 2®/SOC 3® trademarks in products marketed to help prepare for SOC 2 examinations. No official requirement text may be shipped. As in Open Compliance's existing aicpa-soc2-security-2017.json pack, shipping only factual criterion identifiers with independently written short titles avoids reproducing copyrighted prose, but legal review of trademark nominative fair use (SOC 2®) and AICPA licensing expectations is advisable.",
+    "shortQuote": "personal, non-commercial use only",
+    "additionalQuote": "All rights are reserved by the copyright holder",
+    "url": "https://www.aicpa-cima.com/help/terms-and-conditions",
+    "licensingUrl": "https://www.aicpa-cima.com/resources/landing/licensing-for-teams",
+    "readDate": "2026-12-05",
+    "allowsRequirementList": false,
+    "canShipFullText": false,
+    "canShipCodesOnly": true,
+    "canShipOwnWordsTitles": true,
+    "trademarkCaution": "AICPA registers SOC 1®, SOC 2®, SOC 3®, and AICPA® as trademarks and states it licenses SOC-formative trademarks to software companies building SOC 2 preparation tools."
+  },
+  "officialSource": {
+    "url": "https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022",
+    "access": "gated",
+    "gateDetails": "PDF download (Trust-services-criteria.pdf, 554.3 KB, posted Sep 30, 2023) requires logging in to a free AICPA & CIMA account; legacy us.aicpa.org PDF URL redirects (301) to this gated page.",
+    "socLandingUrl": "https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services",
+    "readDate": "2026-12-05"
+  },
+  "machineReadableSource": {
+    "status": "not_found",
+    "details": "AICPA publishes the 2017 TSC primarily as a PDF behind a free account gate (Trust-services-criteria.pdf); official AICPA framework mappings are distributed as Excel (.xlsx) files behind AICPA account/member gates under AICPA copyright. No openly licensed, official machine-readable JSON/OSCAL/CSV catalog of the AICPA Trust Services Criteria was found on aicpa-cima.com or NIST CSRC.",
+    "checkedUrls": [
+      "https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022",
+      "https://www.aicpa-cima.com/resources/landing/system-and-organization-controls-soc-suite-of-services",
+      "https://www.aicpa-cima.com/resources/article/get-mappings-relevant-to-the-soc-suite-of-services"
+    ],
+    "readDate": "2026-12-05"
+  },
+  "crosswalks": [
+    {
+      "name": "AICPA Mapping: 2017 Trust Services Criteria to ISO 27001",
+      "publisher": "AICPA & CIMA",
+      "targetFramework": "ISO/IEC 27001 (2013 era; page dated May 4, 2018, noting March 2020 TSC updates; no ISO/IEC 27001:2022 update found publicly)",
+      "format": "xlsx (trust-services-map-to-iso-27001.xlsx, 137.8 KB)",
+      "url": "https://www.aicpa-cima.com/resources/download/mapping-2017-trust-services-criteria-to-iso-27001",
+      "access": "gated",
+      "gateDetails": "Reserved for AICPA & CIMA Members",
+      "licence": "Copyrighted by AICPA & CIMA; all rights reserved; redistribution requires permission",
+      "canReuse": false,
+      "readDate": "2026-12-05"
+    },
+    {
+      "name": "AICPA Mapping: 2017 Trust Services Criteria to NIST CSF",
+      "publisher": "AICPA & CIMA",
+      "targetFramework": "NIST CSF (v1.1 era; page dated May 4, 2018, noting March 2020 TSC updates; no NIST CSF 2.0 update found publicly)",
+      "format": "xlsx (trust-services-map-to-nist-csf.xlsx, 80.5 KB)",
+      "url": "https://www.aicpa-cima.com/resources/download/mapping-2017-trust-services-criteria-to-nist-csf",
+      "access": "gated",
+      "gateDetails": "Free AICPA & CIMA account login required",
+      "licence": "Copyrighted by AICPA & CIMA; all rights reserved; redistribution requires permission",
+      "canReuse": false,
+      "readDate": "2026-12-05"
+    },
+    {
+      "name": "AICPA Mapping: 2017 Trust Services Criteria to NIST 800-53",
+      "publisher": "AICPA & CIMA",
+      "targetFramework": "NIST SP 800-53 (page dated Jan 22, 2020; description notes 2017 TSC with Revised Points of Focus — 2022)",
+      "format": "xlsx (tsc_to_nist_800-53.xlsx, 137.4 KB)",
+      "url": "https://www.aicpa-cima.com/resources/download/mapping-2017-trust-services-criteria-to-nist-800-53",
+      "access": "gated",
+      "gateDetails": "Free AICPA & CIMA account login required",
+      "licence": "Copyrighted by AICPA & CIMA; all rights reserved; redistribution requires permission",
+      "canReuse": false,
+      "readDate": "2026-12-05"
+    },
+    {
+      "name": "AICPA Mapping: 2017 Trust Services Criteria to GDPR",
+      "publisher": "AICPA & CIMA",
+      "targetFramework": "EU GDPR (page dated Oct 7, 2020, noting March 2020 TSC updates)",
+      "format": "xlsx (2017-tsc-mapping-to-gdpr.xlsx, 178.1 KB)",
+      "url": "https://www.aicpa-cima.com/resources/download/mapping-2017-trust-services-criteria-to-gdpr",
+      "access": "gated",
+      "gateDetails": "Free AICPA & CIMA account login required",
+      "licence": "Copyrighted by AICPA & CIMA; all rights reserved; redistribution requires permission",
+      "canReuse": false,
+      "readDate": "2026-12-05"
+    },
+    {
+      "name": "NIST Privacy Framework Resource Repository — AICPA 2017 Trust Services Criteria Crosswalk (community contribution)",
+      "publisher": "Community contributor (Nandita Rao Narla, @nandita-rao), hosted by NIST Privacy Engineering Program",
+      "targetFramework": "NIST Privacy Framework v1.0 to 2017 TSC (with 2022 Revised Points of Focus)",
+      "format": "xlsx",
+      "url": "https://www.nist.gov/itl/applied-cybersecurity/privacy-engineering/american-institute-certified-public-accountants-aicpa",
+      "access": "public",
+      "licence": "Unclear / not openly licensed for redistribution: personal-capacity community contribution (not US government work), no LICENSE file in usnistgov/PrivacyFrmwkResources repository, and contains AICPA criterion wording",
+      "canReuse": false,
+      "readDate": "2026-12-05"
+    }
+  ],
+  "starterLibraryFit": {
+    "isJudgement": true,
+    "evaluatedAgainst": "context/product/library.json (66 starter controls, version 8)",
+    "estimatedCoveredCriteria": "19–21 of 28 additional criteria (~68%–75%) substantially covered",
+    "categoryBreakdown": {
+      "availability": "3 of 3 well covered by capacity-and-redundancy, backups, backup-policy, equipment-protection, business-continuity, business-continuity-policy, and logging-and-monitoring.",
+      "confidentiality": "2 of 2 well covered by information-classification, confidentiality-terms, access-control-rules, encryption, data-leakage-prevention, deletion-and-disposal, and records-protection.",
+      "processingIntegrity": "1–2 of 5 partially covered (secure-development, security-testing, change-approval, backups, records-protection touch adjacent areas, but core operational input validation, transaction processing completeness, and output reconciliation controls are missing).",
+      "privacy": "14 of 18 well covered by the 13 existing GDPR starter controls (privacy-notices, lawful-basis, privacy-by-design, processing-records, data-subject-requests, processing-arrangements, breach-notification, international-transfers, privacy-accountability, data-protection-policy, impact-assessments, data-protection-officer, automated-decisions) plus deletion-and-disposal, records-protection, information-classification, and supplier-security; 4 criteria (P6.2, P6.7, P7.1, P8.1) and third-party collection verification in P3.2 need dedicated or expanded controls."
+    },
+    "newControlsNeeded": [
+      "Processing integrity specifications and data-quality SLAs (PI1.1)",
+      "System input validation, authorization, and error-handling controls (PI1.2)",
+      "Processing completeness, accuracy, timeliness, and exception reconciliation controls (PI1.3)",
+      "System output verification and authorized delivery controls (PI1.4)",
+      "Data storage integrity and archival verification checks (PI1.5)",
+      "Individualized third-party personal data disclosure log and accounting of disclosures (P6.2, P6.7)",
+      "Personal information accuracy and quality verification review (P7.1)",
+      "Privacy inquiry, complaint, and dispute resolution workflow (P8.1)"
+    ]
+  },
+  "demandEvidence": {
+    "note": "Secondary compliance tool pages used as demand leads only, not primary sources.",
+    "leads": [
+      "Vanta offers scoping across all five SOC 2 Trust Services Categories (Security, Availability, Confidentiality, Processing Integrity, Privacy).",
+      "Drata, Secureframe, Sprinto, and Hyperproof all support toggling optional SOC 2 Trust Services Categories alongside Security.",
+      "Availability and Confidentiality are the most frequently requested add-ons in B2B SaaS SOC 2 reports; Processing Integrity is commonly requested for fintech and data pipelines, and Privacy for PII-intensive services."
+    ]
+  },
+  "datesToCome": [
+    {
+      "date": "2027-01-15",
+      "event": "Public comment deadline for AICPA Exposure Drafts: Proposed 2027 SOC 2 Trust Services Criteria (announced Oct 28, 2026) and Proposed 2027 SOC 2 Description Criteria (announced Nov 17, 2026; combined download page dated Nov 16, 2026).",
+      "sourceUrl": "https://www.aicpa-cima.com/news/article/aicpa-proposes-update-of-soc-2-r-trust-services-criteria-to-enhance-the-relevance-usability-and-value-of-cpas-reports"
+    },
+    {
+      "date": "2027-12-31",
+      "event": "Proposed effective date for the 2027 SOC 2 Trust Services Criteria (if approved by ASEC in 2027): applies to examination engagements beginning on or after December 31, 2027, with early adoption permitted. Expected changes include restructuring/consolidating criteria and adding Points of Focus for AI governance, model monitoring, prompt manipulation, data poisoning, training data management, and automated decision-making.",
+      "sourceUrl": "https://www.aicpa-cima.com/news/article/aicpa-proposes-update-of-soc-2-r-trust-services-criteria-to-enhance-the-relevance-usability-and-value-of-cpas-reports"
+    }
+  ],
+  "recommendation": "codes_only",
+  "recommendationReason": "AICPA holds all copyrights over the Trust Services Criteria and sells commercial IP licenses for the text and SOC® trademarks, so Open Compliance must not ship official AICPA criterion text or Points of Focus. However, extending the existing aicpa-soc2-security-2017.json pattern by shipping the 28 additional 2017 TSC identifiers (A1.1–A1.3, C1.1–C1.2, PI1.1–PI1.5, P1.1–P8.1) with independently written short project titles and strict sourceNote/licenceNote disclaimers is high-value and consistent with existing packs (strongest immediate ROI on Availability and Confidentiality, which already achieve ~100% starter-control coverage). Before publishing, confirm nominative fair use of 'SOC 2' with legal counsel (given AICPA's software-vendor trademark licensing stance) and keep the pack editioned as '2017' so a separate '2027' pack can be added if ASEC finalizes the proposed 2027 Trust Services Criteria (effective Dec 31, 2027)."
+}

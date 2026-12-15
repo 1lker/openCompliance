@@ -1,0 +1,5277 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "tr-bilgi-guvenligi-rehberi",
+  "sourceEdition": "1.1-2026-03",
+  "targetFramework": "iso-iec-27001",
+  "targetEdition": "2022",
+  "name": "TS ISO/IEC 27001:2022 to Bilgi ve İletişim Güvenliği Rehberi v1.1 Official Crosswalk",
+  "issuer": "T.C. Cumhurbaşkanlığı Siber Güvenlik Başkanlığı (Cybersecurity Presidency of the Republic of Turkey)",
+  "edition": "Version 1.1 (1 March 2026)",
+  "sourceUrl": "https://cdn.siberguvenlik.gov.tr/dokuman/26/05/260518113633_ISO27001-REHBER%202026-small2.pdf",
+  "sourcePageUrl": "https://siberguvenlik.gov.tr/faydali-dokumanlar/detay/ts-isoiec-27001-kontrolleri-ile-bilgi-ve-iletisim-guvenligi-rehberi-eslestirme-tablosu",
+  "readDate": "2026-12-05",
+  "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+  "licenceNote": "Explicitly licensed under Creative Commons Atıf 4.0 Uluslararası (CC BY 4.0) on page 2 of the official Siber Güvenlik Başkanlığı PDF. Attribution: T.C. Cumhurbaşkanlığı Siber Güvenlik Başkanlığı (https://siberguvenlik.gov.tr). To respect ISO/IEC copyright, this file contains ISO/IEC 27001:2022 Annex A identifiers only (A.5.1 to A.8.34) and reproduces no ISO control titles or text. Per the official introduction (p. 4), mappings indicate aligned security objectives rather than 1:1 equivalence.",
+  "summary": {
+    "totalSourceMeasures": 661,
+    "mappedSourceMeasures": 656,
+    "unmappedSourceMeasures": [
+      "3.1.14.13",
+      "3.1.14.14",
+      "3.1.14.16",
+      "4.5.1.1",
+      "5.2.1.12"
+    ],
+    "totalEdges": 1285,
+    "uniqueTargetControlsCovered": 92,
+    "totalTargetAnnexAControls": 93
+  },
+  "mappings": [
+    {
+      "sourceRequirement": "3.1.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.1.4",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.1.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.1.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.10",
+        "A.7.14"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.1.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.1.8",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.1.9",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.2.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.2.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.2.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.2.6",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.2.7",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.32"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.32",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.9",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.3.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.20",
+        "A.8.21",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.14",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.15",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.16",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.17",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.24",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.18",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.17",
+        "A.6.7",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.4.19",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.5.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.21",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.5.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.5.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.5.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.5.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.5.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.15",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.5.7",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.5.8",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.21",
+        "A.8.32"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20",
+        "A.8.21",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.22",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.13",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.14",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.15",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.16",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.37"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.17",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.18",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.19",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.20",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.5",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.21",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.22",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.23",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.24",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.25",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.26",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.27",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.28",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.29",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.30",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.31",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.32",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.7",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.33",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.34",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.35",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.6.36",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.14",
+        "A.6.6"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.5.12",
+        "A.5.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21",
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.9",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.24",
+        "A.8.3",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.7.10",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.10",
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.8.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.8.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.8.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.8.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.8.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.8.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.8.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.25",
+        "A.5.28"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.8.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.25",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.10",
+        "A.8.10",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.19",
+        "A.8.7",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.13",
+        "A.8.32"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20",
+        "A.8.31"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.9",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.11",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.12",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.9.13",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.10.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.24",
+        "A.5.26"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.10.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.2",
+        "A.5.24",
+        "A.5.26"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.10.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.10.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.10.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.10.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.10.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.10.8",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.25",
+        "A.5.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.33",
+        "A.5.36",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.36",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.36",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.16",
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.3",
+        "A.5.36",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.36",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.34"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.36",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.9",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.36",
+        "A.6.8",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.11.10",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.16",
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17",
+        "A.8.31"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.18",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.7",
+        "A.8.15",
+        "A.8.21",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.11",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.18",
+        "A.8.15",
+        "A.8.2",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.12",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.13",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.14",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.15",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.7",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.16",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.17",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.18",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.18",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.18",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.19",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.20",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.16",
+        "A.5.18",
+        "A.8.15",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.12.21",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.29",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.29",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.29",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.10",
+        "A.7.14",
+        "A.8.10",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.2",
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.9",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.11",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.12",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.13",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.2",
+        "A.5.29",
+        "A.5.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.14",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.15",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.16",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.29",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.17",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.30",
+        "A.8.14"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.13.18",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.30",
+        "A.8.14"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.7",
+        "A.7.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.3",
+        "A.6.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.7",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.7",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.7",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.13",
+      "criticalityLevel": "1",
+      "targetRequirements": []
+    },
+    {
+      "sourceRequirement": "3.1.14.14",
+      "criticalityLevel": "1",
+      "targetRequirements": []
+    },
+    {
+      "sourceRequirement": "3.1.14.15",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.7",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.16",
+      "criticalityLevel": "2",
+      "targetRequirements": []
+    },
+    {
+      "sourceRequirement": "3.1.14.17",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.6.7",
+        "A.8.12"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.18",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.7",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.1.14.19",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.7",
+        "A.8.1",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.16",
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.16",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.26",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.11",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.12",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.16",
+        "A.5.18",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.1.13",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.27",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.26",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.2.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.2.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.2.5",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.18",
+        "A.8.2",
+        "A.8.26",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.3.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.18",
+        "A.8.2",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.3.4",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.4.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.4.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.4.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.4.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.4.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.26",
+        "A.8.27",
+        "A.8.28",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.4.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27",
+        "A.8.3",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.4.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.4"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.32"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.1",
+        "A.8.2",
+        "A.8.3",
+        "A.8.4"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.18",
+        "A.8.2",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.32",
+        "A.8.4"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.9",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.17",
+        "A.8.19",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.5.11",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.21",
+        "A.8.24",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.6.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.8",
+        "A.8.25",
+        "A.8.27",
+        "A.8.28",
+        "A.8.30"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.6.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.31",
+        "A.8.33"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.6.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.5.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.6.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.6.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.32",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.6.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.8.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.6.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.6.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.25",
+        "A.8.28"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.23"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.31",
+        "A.8.33"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.15",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.32",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.24",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.7",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.29",
+        "A.5.8",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.14",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.13",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.15",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.16",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.17",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.18",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.19",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.20",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.11",
+        "A.8.27",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.21",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.7.22",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.24",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.8.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.8.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.8.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.27",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.8.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.8.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.8.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.9.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.9.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.9.3",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.24",
+        "A.8.25"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.9.4",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.9.5",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.9.6",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.9.7",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.14",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.15",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.16",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.10.17",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.18",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.3",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.2",
+        "A.8.25",
+        "A.8.27",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.9",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "3.2.11.10",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.29",
+        "A.8.24",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.6.7",
+        "A.7.10",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.8.18"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.10",
+        "A.8.1",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.8",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.1",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.9",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.10",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.10",
+        "A.6.7",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.11",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.17",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.12",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.1",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.13",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.9",
+        "A.8.3",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.14",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.1",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.1.15",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.6.7",
+        "A.7.10",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.2.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.10",
+        "A.8.1",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.2.4",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.2.5",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.1",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.2.6",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.2.7",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.1",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.2.8",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.3.3",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.10",
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.3.4",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.3.3.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.10",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.36",
+        "A.8.20",
+        "A.8.21",
+        "A.8.29",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.37"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20",
+        "A.8.21",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20",
+        "A.8.21",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.1.9",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.2.3",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.7.10",
+        "A.7.14",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.3",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.3.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.3.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.3.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.4.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.4.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.4.3",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.4.4",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.5.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.5.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.2",
+        "A.7.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.5.3",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.20",
+        "A.8.30",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.5.4",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.5.5",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.27",
+        "A.8.29"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.5.6",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "3.4.5.7",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.1"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10",
+        "A.6.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.7"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.6.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.4"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.11",
+        "A.6.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.1.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.6.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.2.3",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.4",
+        "A.6.3"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.5.19",
+        "A.5.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20",
+        "A.6.6"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.20",
+        "A.5.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.21"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.22",
+        "A.8.29",
+        "A.8.30"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.5.3.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.21",
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.1",
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.35",
+        "A.7.1",
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.24"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.12"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.11",
+        "A.7.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.33",
+        "A.7.1",
+        "A.7.3",
+        "A.7.6",
+        "A.7.8",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.1",
+        "A.7.3",
+        "A.7.6"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.11",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.11"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.12",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.13",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.1.14",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.7.2",
+        "A.7.3",
+        "A.7.6"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.7.1",
+        "A.7.3",
+        "A.7.6"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.10",
+        "A.7.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.7.1",
+        "A.7.3",
+        "A.7.6"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.11",
+        "A.7.5",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.33",
+        "A.7.1",
+        "A.7.3",
+        "A.7.6",
+        "A.7.8",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.11",
+        "A.7.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.1",
+        "A.7.11",
+        "A.7.3",
+        "A.7.6",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.13",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.12"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.2",
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.12",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.11",
+        "A.7.5"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.13",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.14",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.7.2"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.2.15",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.7.11",
+        "A.7.13"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.3.2",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.9",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceRequirement": "3.6.3.3",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.7.3",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.34",
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14",
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.33",
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27",
+        "A.8.29"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.34",
+        "A.8.25",
+        "A.8.27",
+        "A.8.29"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.34",
+        "A.8.25",
+        "A.8.27",
+        "A.8.29"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31",
+        "A.5.33",
+        "A.5.34",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.34",
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.1.11",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.25"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.34",
+        "A.8.15",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.34",
+        "A.8.13",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.2.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.2.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.2.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.2.6",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.34",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.34",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.34",
+        "A.8.26",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.3.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.3.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.3.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.3.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.3.7",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.4.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.20",
+        "A.8.21",
+        "A.8.22",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.4.2",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.33",
+        "A.5.34",
+        "A.8.11"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.4.3",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.4.4",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.14",
+        "A.8.21",
+        "A.8.24",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.5.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.13",
+        "A.8.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.5.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.10",
+        "A.7.14",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.5.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.5.18",
+        "A.5.34",
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.5.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.5.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.13",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.5.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.10",
+        "A.7.14",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.6.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31",
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.6.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31",
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.6.3",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.7.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31",
+        "A.5.34"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.7.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.7.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.7.4",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.7.5",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.5.33"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.7.6",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.7.7",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.33"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.8.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.8.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.8.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.8.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31",
+        "A.5.33"
+      ]
+    },
+    {
+      "sourceRequirement": "4.1.8.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.14"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.3",
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.24",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.8",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.2.1.9",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.23",
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.20"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.19",
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.22",
+        "A.5.30",
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.19"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.7.10",
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.12",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.19"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.13",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.33",
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.3.1.14",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.1.4",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.7.2",
+        "A.8.15",
+        "A.8.16",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.2",
+        "A.8.15",
+        "A.8.16",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.15",
+        "A.8.16",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.15",
+        "A.8.16",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.28",
+        "A.8.15",
+        "A.8.16"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.9",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.14",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.15",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.16",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.17",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.18",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.19",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.20",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.16",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.21",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.22",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.23",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.24",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.25",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.2.26",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.3.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.3.4",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.3.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.3.6",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.3.7",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.4.3.8",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.1.1",
+      "criticalityLevel": "1,2,3",
+      "targetRequirements": []
+    },
+    {
+      "sourceRequirement": "4.5.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.6.7",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.1",
+        "A.7.2",
+        "A.7.3",
+        "A.7.4",
+        "A.7.5"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.7"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.21",
+        "A.8.26"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.6"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.14",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.5"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.2.15",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.14"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.29"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.20"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.25",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.22",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.22",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.11",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.7.1",
+        "A.7.3",
+        "A.7.6",
+        "A.7.8"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.6",
+        "A.5.7"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.5"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.31"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.22",
+        "A.8.23"
+      ]
+    },
+    {
+      "sourceRequirement": "4.5.3.14",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.31",
+        "A.8.20",
+        "A.8.21",
+        "A.8.22",
+        "A.8.23"
+      ]
+    },
+    {
+      "sourceRequirement": "4.6.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.22",
+        "A.5.9"
+      ]
+    },
+    {
+      "sourceRequirement": "4.6.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.6.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.10"
+      ]
+    },
+    {
+      "sourceRequirement": "4.6.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.8"
+      ]
+    },
+    {
+      "sourceRequirement": "4.6.1.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.19",
+        "A.5.22"
+      ]
+    },
+    {
+      "sourceRequirement": "4.6.1.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.28",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.3",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.8",
+        "A.8.19",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.21",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.21",
+        "A.8.7"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.17"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.13",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.14",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.15",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.16",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.17",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.18",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.19",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.20",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.21",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.1.22",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.5",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.2.3",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.3",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.2.4",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.2.5",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.2.6",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.33",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.2.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.5"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.2.8",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.1",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.1",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.7",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.8",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.9",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.18"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.11",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.12",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.18",
+        "A.8.2",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.1.3.13",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.18",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19",
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.1",
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.17"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.7",
+        "A.8.20",
+        "A.8.21",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.6.1"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.33"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.13",
+        "A.8.24",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.12",
+      "criticalityLevel": "1",
+      "targetRequirements": []
+    },
+    {
+      "sourceRequirement": "5.2.1.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.14",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.10"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.15",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.33"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.16",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.17",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.18",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20",
+        "A.8.21",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.19",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.5.18"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.20",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.2.1.21",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.21",
+        "A.8.22",
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.8"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.5.17",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.12"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.10",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.3"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.11",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.12",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.13",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.14",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.15",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.26",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.16",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.22"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.17",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.18",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.19",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.1.20",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.20"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.1",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.8",
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.2",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.9"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.3",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.17"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.4",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.21"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.5",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.25",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.6",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.7",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.8",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.8.20",
+        "A.8.6"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.9",
+      "criticalityLevel": "1",
+      "targetRequirements": [
+        "A.5.15",
+        "A.8.2"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.10",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.19"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.11",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.15"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.12",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.7.10"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.13",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.27"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.14",
+      "criticalityLevel": "2",
+      "targetRequirements": [
+        "A.8.13"
+      ]
+    },
+    {
+      "sourceRequirement": "5.3.2.15",
+      "criticalityLevel": "3",
+      "targetRequirements": [
+        "A.8.24"
+      ]
+    }
+  ]
+}

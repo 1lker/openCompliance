@@ -1,0 +1,646 @@
+{
+  "formatVersion": 1,
+  "sourceFramework": "eu-nis2",
+  "sourceEdition": "2022-2555+2024-2690",
+  "authority": "European Union Agency for Cybersecurity (ENISA)",
+  "sourceDocument": "ENISA Technical Implementation Guidance on Commission Implementing Regulation (EU) 2024/2690 — Mapping Table v1.2 (21 August 2025)",
+  "sourceUrl": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
+  "machineReadableUrl": "https://www.enisa.europa.eu/sites/default/files/2025-09/ENISA_Technical_Implementation_Guidance_Mapping_table_version_1.2.xlsx",
+  "licence": "Creative Commons Attribution 4.0 International (CC BY 4.0) / ENISA Legal Notice (reproduction authorised with source attribution)",
+  "licenceUrl": "https://www.enisa.europa.eu/about-enisa/legal-notice",
+  "readDate": "2026-12-05",
+  "advisoryNote": "Per ENISA's disclaimer, this mapping table is advisory, not legally binding, and should not be interpreted as a measure of equivalency. Normalised only Unicode Greek Alpha homoglyphs (U+0391 -> Latin 'A') and stray spaces inside ISO codes; no ISO copyrighted text is reproduced.",
+  "targetFramework": "nist-csf",
+  "targetEdition": "2.0",
+  "mappingCount": 49,
+  "mappings": [
+    {
+      "sourceRequirement": "CIR-1.1",
+      "enisaPointNo": "1.1",
+      "sourceTitle": "Policy on the security of network and information systems",
+      "targetRequirements": [
+        "PR.AT-02",
+        "GV.PO-01",
+        "GV.PO-02",
+        "GV.OC-03",
+        "GV.RM-03",
+        "GV.OC-02",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-1.2",
+      "enisaPointNo": "1.2",
+      "sourceTitle": "Roles, responsibilities and authorities",
+      "targetRequirements": [
+        "GV.RR-02",
+        "GV.SC-02",
+        "PR.AT-02",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-2.1",
+      "enisaPointNo": "2.1",
+      "sourceTitle": "Risk management framework",
+      "targetRequirements": [
+        "ID.RA-01",
+        "ID.RA-02",
+        "ID.RA-03",
+        "ID.RA-04",
+        "ID.RA-05",
+        "ID.RA-06",
+        "GV.RM-03",
+        "ID.RM-01",
+        "GV.RM-06",
+        "GV.RR-03",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ],
+      "sourceDataNote": "Preserved verbatim from ENISA Mapping Table v1.2; note non-standard/legacy CSF token(s): ID.RM-01."
+    },
+    {
+      "sourceRequirement": "CIR-2.2",
+      "enisaPointNo": "2.2",
+      "sourceTitle": "Compliance monitoring",
+      "targetRequirements": [
+        "GV.OV-02",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-2.3",
+      "enisaPointNo": "2.3",
+      "sourceTitle": "Independent review of information and network security",
+      "targetRequirements": [
+        "GV.OV-02",
+        "ID.IM-01"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.1",
+      "enisaPointNo": "3.1",
+      "sourceTitle": "Incident handling policy",
+      "targetRequirements": [
+        "GV.SC-08",
+        "RS.MA-01",
+        "RS.MA-05",
+        "RS.MI-01",
+        "RS.MI-02",
+        "ID.IM-01",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.2",
+      "enisaPointNo": "3.2",
+      "sourceTitle": "Monitoring and logging",
+      "targetRequirements": [
+        "RS.AN-06",
+        "RS.AN-07",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.3",
+      "enisaPointNo": "3.3",
+      "sourceTitle": "Event reporting",
+      "targetRequirements": [
+        "RS.MI-01",
+        "RS.CO-02"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.4",
+      "enisaPointNo": "3.4",
+      "sourceTitle": "Event assessment and classification",
+      "targetRequirements": [
+        "DE.AE-04",
+        "RS.MA-02",
+        "RS.MA-03",
+        "RS.MA-04",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.5",
+      "enisaPointNo": "3.5",
+      "sourceTitle": "Incident response",
+      "targetRequirements": [
+        "RS.MA-01",
+        "RS.MA-02",
+        "RS.MA-03",
+        "RS.MA-04",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04",
+        "RS.CO-02",
+        "RS.CO-03",
+        "RS.AN-03",
+        "RS.MI-01",
+        "RS.MI-02",
+        "RC.CO-03",
+        "RC.CO-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-3.6",
+      "enisaPointNo": "3.6",
+      "sourceTitle": "Post-incident reviews",
+      "targetRequirements": [
+        "ID.IM-01",
+        "ID.IM-04",
+        "RS.AN-08"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-4.1",
+      "enisaPointNo": "4.1",
+      "sourceTitle": "Business continuity and disaster recovery plan",
+      "targetRequirements": [
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04",
+        "GV.OC-04",
+        "GV.SC-08",
+        "RC.RP-01",
+        "RC.RP-02"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-4.2",
+      "enisaPointNo": "4.2",
+      "sourceTitle": "Backup management",
+      "targetRequirements": [
+        "PR.DS-11",
+        "RC.RP-01",
+        "RC.RP-02",
+        "ID.IM-03"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-4.3",
+      "enisaPointNo": "4.3",
+      "sourceTitle": "Crisis management",
+      "targetRequirements": [
+        "RS.CO-02",
+        "RS.CO-03",
+        "PR.IR-03",
+        "DE.CM-01",
+        "ID.AM-03",
+        "DE.AE-02",
+        "DE.AE-03",
+        "DE.AE-04",
+        "DE.AE-06",
+        "DE.AE-07",
+        "DE.AE-08"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-5.1",
+      "enisaPointNo": "5.1",
+      "sourceTitle": "Supply chain security policy",
+      "targetRequirements": [
+        "GV.OC-03",
+        "GV.OC-05",
+        "GV.SC-01",
+        "GV.SC-04",
+        "GV.SC-06",
+        "GV.SC-05",
+        "GV.SC-07",
+        "GV.SC-09",
+        "GV.SC-10",
+        "ID.RA-10",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-5.2",
+      "enisaPointNo": "5.2",
+      "sourceTitle": "Directory of suppliers and service providers",
+      "targetRequirements": [
+        "GV.OC-05",
+        "GV.SC-04",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.1",
+      "enisaPointNo": "6.1",
+      "sourceTitle": "Security in acquisition of ICT services, ICT systems or ICT products",
+      "targetRequirements": [
+        "GV.PO-02",
+        "GV.SC-06",
+        "ID.RA-09",
+        "ID.RA-10",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.2",
+      "enisaPointNo": "6.2",
+      "sourceTitle": "Secure development life cycle",
+      "targetRequirements": [
+        "ID.AM-08",
+        "PR.PS-06",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.3",
+      "enisaPointNo": "6.3",
+      "sourceTitle": "Configuration management",
+      "targetRequirements": [
+        "PR.PS-01",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.4",
+      "enisaPointNo": "6.4",
+      "sourceTitle": "Change management, repairs and maintenance",
+      "targetRequirements": [
+        "ID.RA-07",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.5",
+      "enisaPointNo": "6.5",
+      "sourceTitle": "Security testing",
+      "targetRequirements": [
+        "ID.RA-01",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.6",
+      "enisaPointNo": "6.6",
+      "sourceTitle": "Security patch management",
+      "targetRequirements": [
+        "PR.PS-02",
+        "DE.CM-09",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.7",
+      "enisaPointNo": "6.7",
+      "sourceTitle": "Network security",
+      "targetRequirements": [
+        "DE.CM-01",
+        "PR.IR-01",
+        "PR.PS-05",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.8",
+      "enisaPointNo": "6.8",
+      "sourceTitle": "Network segmentation",
+      "targetRequirements": [
+        "PR.IR-01",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.9",
+      "enisaPointNo": "6.9",
+      "sourceTitle": "Protection against malicious and unauthorised software",
+      "targetRequirements": [
+        "DE.CM-01",
+        "DE.CM-09",
+        "PR.PS-05",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-6.10",
+      "enisaPointNo": "6.10",
+      "sourceTitle": "Vulnerability handling and disclosure",
+      "targetRequirements": [
+        "ID.RA-01",
+        "ID.RA-02",
+        "ID.RA-04",
+        "ID.RA-05",
+        "ID.RA-06",
+        "PR.PS-02",
+        "PR.PS-03",
+        "ID.RA-08",
+        "ID.RA-06",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-7.1",
+      "enisaPointNo": "7.1",
+      "sourceTitle": "Policies and procedures to assess the effectiveness of cybersecurity risk-management measures",
+      "targetRequirements": [
+        "ID.IM-03",
+        "GV.RM-06",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-8.1",
+      "enisaPointNo": "8.1",
+      "sourceTitle": "Awareness raising and basic cyber hygiene practices",
+      "targetRequirements": [
+        "PR.AT-01",
+        "PR.AT-02",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-8.2",
+      "enisaPointNo": "8.2",
+      "sourceTitle": "Security training",
+      "targetRequirements": [
+        "PR.AT-01",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-9.1",
+      "enisaPointNo": "9.1",
+      "sourceTitle": "Cryptography",
+      "targetRequirements": [
+        "PR.DS-01",
+        "PR.DS-02",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-10.1",
+      "enisaPointNo": "10.1",
+      "sourceTitle": "Human resources security",
+      "targetRequirements": [
+        "PR.AT-02",
+        "GV.RR-04",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-10.2",
+      "enisaPointNo": "10.2",
+      "sourceTitle": "Verification of Background",
+      "targetRequirements": [
+        "GV.RR-04",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-10.3",
+      "enisaPointNo": "10.3",
+      "sourceTitle": "Termination or change of employment procedures",
+      "targetRequirements": [
+        "GV.RR-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-10.4",
+      "enisaPointNo": "10.4",
+      "sourceTitle": "Disciplinary process",
+      "targetRequirements": [
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.1",
+      "enisaPointNo": "11.1",
+      "sourceTitle": "Access control policy",
+      "targetRequirements": [
+        "PR.AA-05",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.2",
+      "enisaPointNo": "11.2",
+      "sourceTitle": "Management of access rights",
+      "targetRequirements": [
+        "PR.AA-05",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.3",
+      "enisaPointNo": "11.3",
+      "sourceTitle": "Privileged accounts and system administration accounts",
+      "targetRequirements": [
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.4",
+      "enisaPointNo": "11.4",
+      "sourceTitle": "Administration systems",
+      "targetRequirements": []
+    },
+    {
+      "sourceRequirement": "CIR-11.5",
+      "enisaPointNo": "11.5",
+      "sourceTitle": "Identification",
+      "targetRequirements": [
+        "PR.AA-01",
+        "PR.AA-05",
+        "PR.AC-02"
+      ],
+      "sourceDataNote": "Preserved verbatim from ENISA Mapping Table v1.2; note non-standard/legacy CSF token(s): PR.AC-02."
+    },
+    {
+      "sourceRequirement": "CIR-11.6",
+      "enisaPointNo": "11.6",
+      "sourceTitle": "Authentication",
+      "targetRequirements": [
+        "PR.AA-05",
+        "PR.AA-03",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-11.7",
+      "enisaPointNo": "11.7",
+      "sourceTitle": "Multi-factor authentication",
+      "targetRequirements": [
+        "PR.AA-03"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.1",
+      "enisaPointNo": "12.1",
+      "sourceTitle": "Asset classification",
+      "targetRequirements": [
+        "ID.AM-05"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.2",
+      "enisaPointNo": "12.2",
+      "sourceTitle": "Handling of assets",
+      "targetRequirements": [
+        "ID.IM-01"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.3",
+      "enisaPointNo": "12.3",
+      "sourceTitle": "Removable media policy",
+      "targetRequirements": [
+        "PR.DS-01",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.4",
+      "enisaPointNo": "12.4",
+      "sourceTitle": "Asset inventory",
+      "targetRequirements": [
+        "ID.AM-01",
+        "ID.AM-02",
+        "ID.AM-03",
+        "ID.AM-04",
+        "ID.AM-07",
+        "ID.AM-08",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-12.5",
+      "enisaPointNo": "12.5",
+      "sourceTitle": "Deposit, return or deletion of assets upon termination of employment",
+      "targetRequirements": []
+    },
+    {
+      "sourceRequirement": "CIR-13.1",
+      "enisaPointNo": "13.1",
+      "sourceTitle": "Supporting utilities",
+      "targetRequirements": [
+        "DE.CM-02",
+        "DE.CM-06",
+        "GV.OC-03",
+        "GV.OC-05",
+        "GV.OC-07",
+        "ID.RA-10",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ],
+      "sourceDataNote": "Preserved verbatim from ENISA Mapping Table v1.2; note non-standard/legacy CSF token(s): GV.OC-07."
+    },
+    {
+      "sourceRequirement": "CIR-13.2",
+      "enisaPointNo": "13.2",
+      "sourceTitle": "Protection against physical and environmental threats",
+      "targetRequirements": [
+        "PR.IR-02",
+        "ID.IM-01",
+        "ID.IM-02",
+        "ID.IM-03",
+        "ID.IM-04"
+      ]
+    },
+    {
+      "sourceRequirement": "CIR-13.3",
+      "enisaPointNo": "13.3",
+      "sourceTitle": "Perimeter and physical access control",
+      "targetRequirements": [
+        "PR.AA-06",
+        "DE.CM-02"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2465 @@
+{
+  "formatVersion": 1,
+  "framework": "fedramp",
+  "name": "FedRAMP (Consolidated Rules for 2026 — 20x & Rev. 5)",
+  "edition": "Consolidated Rules for 2026 (CR26, Version 33, last updated December 3, 2026)",
+  "sourceNote": "Identifiers, titles, roles, classes, and effective dates follow the official GSA FedRAMP Consolidated Rules for 2026 dataset (fedramp-consolidated-rules.json, Version 33, updated 2026-12-03, from https://github.com/FedRAMP/rules and https://www.fedramp.gov/2026/). Covers all 46 active FedRAMP 20x Key Security Indicators (KSI across 10 thematic areas) and all 243 active FedRAMP Rules (FRR across 17 rule domains, including all 31 class-varying FRR rules whose statements sit under varies_by_class) = 289 FedRAMP-specific requirements (318 total entries including section and domain headers), with per-rule varies_by_class.applicable overrides and non-CSO subset applicability resolved per FedRAMP/rules README. Underlying NIST SP 800-53 Rev. 5 controls for Rev. 5 baselines (155 Class B/Low, 322 Class C/Moderate, 409 Class D/High) and KSI control mappings are provided in crosswalk-nist-800-53-r5.json to avoid duplicating the nist-800-53-r5 pack.",
+  "licenceNote": "Published by the U.S. General Services Administration (GSA) FedRAMP Program Management Office. Pursuant to 17 U.S.C. 105 and GSA Website Policies (https://www.gsa.gov/website-information/website-policies), works of the U.S. Federal Government are generally not protected by copyright and are in the public domain in the United States.",
+  "requirements": [
+    {
+      "identifier": "KSI",
+      "title": "FedRAMP 20x Key Security Indicators (46 indicators across 10 themes)"
+    },
+    {
+      "identifier": "KSI-CED",
+      "title": "Cybersecurity Education",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-CED-RAT",
+      "title": "Reviewing All Training",
+      "parent": "KSI-CED",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CMT",
+      "title": "Change Management",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-CMT-LMC",
+      "title": "Logging Changes",
+      "parent": "KSI-CMT",
+      "role": "Providers",
+      "riskClass": "20x MUST: A,B,C,D",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CMT-RMV",
+      "title": "Redeploying vs Modifying",
+      "parent": "KSI-CMT",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CMT-RVP",
+      "title": "Reviewing Change Procedures",
+      "parent": "KSI-CMT",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CMT-VTD",
+      "title": "Validating Throughout Deployment",
+      "parent": "KSI-CMT",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CNA",
+      "title": "Cloud Native Architecture",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-CNA-DFP",
+      "title": "Defining Functionality and Privileges",
+      "parent": "KSI-CNA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CNA-EIS",
+      "title": "Enforcing Intended State",
+      "parent": "KSI-CNA",
+      "role": "Providers",
+      "riskClass": "20x MUST: C,D; MAY: A,B",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CNA-IBP",
+      "title": "Implementing Best Practices",
+      "parent": "KSI-CNA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CNA-MAT",
+      "title": "Minimizing Attack Surface",
+      "parent": "KSI-CNA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CNA-OFA",
+      "title": "Optimizing for Availability",
+      "parent": "KSI-CNA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CNA-RNT",
+      "title": "Restricting Network Traffic",
+      "parent": "KSI-CNA",
+      "role": "Providers",
+      "riskClass": "20x MUST: A,B,C,D",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CNA-RVP",
+      "title": "Reviewing Protections",
+      "parent": "KSI-CNA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-CNA-ULN",
+      "title": "Using Logical Networking",
+      "parent": "KSI-CNA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-IAM",
+      "title": "Identity and Access Management",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-IAM-AAM",
+      "title": "Automating Account Management",
+      "parent": "KSI-IAM",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-IAM-APM",
+      "title": "Adopting Passwordless Methods",
+      "parent": "KSI-IAM",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-IAM-ELP",
+      "title": "Ensuring Least Privilege",
+      "parent": "KSI-IAM",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-IAM-JIT",
+      "title": "Authorizing Just-in-Time",
+      "parent": "KSI-IAM",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-IAM-SNU",
+      "title": "Securing Non-User Authentication",
+      "parent": "KSI-IAM",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-IAM-SUS",
+      "title": "Responding to Suspicious Activity",
+      "parent": "KSI-IAM",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-INR",
+      "title": "Incident Response",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-INR-AAR",
+      "title": "Generating After Action Reports",
+      "parent": "KSI-INR",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-INR-RIR",
+      "title": "Reviewing Incident Response Procedures",
+      "parent": "KSI-INR",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-INR-RPI",
+      "title": "Reviewing Past Incidents",
+      "parent": "KSI-INR",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-MLA",
+      "title": "Monitoring, Logging, and Auditing",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-MLA-ALA",
+      "title": "Authorizing Log Access",
+      "parent": "KSI-MLA",
+      "role": "Providers",
+      "riskClass": "20x MUST: C,D; MAY: A,B",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-MLA-EVC",
+      "title": "Evaluating Configurations",
+      "parent": "KSI-MLA",
+      "role": "Providers",
+      "riskClass": "20x MUST: C,D; MAY: A,B",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-MLA-LET",
+      "title": "Logging Event Types",
+      "parent": "KSI-MLA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-MLA-OSM",
+      "title": "Operating SIEM Capability",
+      "parent": "KSI-MLA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-MLA-RVL",
+      "title": "Reviewing Logs",
+      "parent": "KSI-MLA",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-PIY",
+      "title": "Policy and Inventory",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-PIY-GIV",
+      "title": "Generating Inventories",
+      "parent": "KSI-PIY",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-PIY-RES",
+      "title": "Reviewing Executive Support",
+      "parent": "KSI-PIY",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-PIY-RIS",
+      "title": "Reviewing Investments in Security",
+      "parent": "KSI-PIY",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-PIY-RSD",
+      "title": "Reviewing Security in the SDLC",
+      "parent": "KSI-PIY",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-PIY-RVD",
+      "title": "Reviewing Vulnerability Disclosures",
+      "parent": "KSI-PIY",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-RPL",
+      "title": "Recovery Planning",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-RPL-ABO",
+      "title": "Aligning Backups with Objectives",
+      "parent": "KSI-RPL",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-RPL-ARP",
+      "title": "Aligning Recovery Plan",
+      "parent": "KSI-RPL",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-RPL-RRO",
+      "title": "Reviewing Recovery Objectives",
+      "parent": "KSI-RPL",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-RPL-TRC",
+      "title": "Testing Recovery Capabilities",
+      "parent": "KSI-RPL",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SCR",
+      "title": "Supply Chain Risk",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-SCR-MIT",
+      "title": "Mitigating Supply Chain Risk",
+      "parent": "KSI-SCR",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SCR-MON",
+      "title": "Monitoring Supply Chain Risk",
+      "parent": "KSI-SCR",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SVC",
+      "title": "Service Configuration",
+      "parent": "KSI"
+    },
+    {
+      "identifier": "KSI-SVC-ACM",
+      "title": "Automating Configuration Management",
+      "parent": "KSI-SVC",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SVC-ASM",
+      "title": "Automating Secret Management",
+      "parent": "KSI-SVC",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SVC-EIS",
+      "title": "Evaluating and Improving Security",
+      "parent": "KSI-SVC",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SVC-PRR",
+      "title": "Preventing Residual Risk",
+      "parent": "KSI-SVC",
+      "role": "Providers",
+      "riskClass": "20x MUST: C,D; MAY: A,B",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SVC-RUD",
+      "title": "Removing Unwanted Data",
+      "parent": "KSI-SVC",
+      "role": "Providers",
+      "riskClass": "20x MUST: C,D; MAY: A,B",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SVC-SIN",
+      "title": "Securing Information",
+      "parent": "KSI-SVC",
+      "role": "Providers",
+      "riskClass": "20x MUST: A,B,C,D",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SVC-VCM",
+      "title": "Validating Communications",
+      "parent": "KSI-SVC",
+      "role": "Providers",
+      "riskClass": "20x MUST: C,D; MAY: A,B",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "KSI-SVC-VRI",
+      "title": "Validating Resource Integrity",
+      "parent": "KSI-SVC",
+      "role": "Providers",
+      "riskClass": "20x MUST: B,C,D; MAY: A",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR",
+      "title": "FedRAMP Consolidated Rules (243 rules across 17 domains)"
+    },
+    {
+      "identifier": "FRR-AFC",
+      "title": "Addressing FedRAMP Communication",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "AFC-FRP-VRE",
+      "title": "Verified Emails",
+      "parent": "FRR-AFC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-FRP-CDS",
+      "title": "Criticality Designators",
+      "parent": "FRR-AFC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-FRP-UFS",
+      "title": "Use FedRAMP_Security Email in Emergencies",
+      "parent": "FRR-AFC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-FRP-PNT",
+      "title": "Public Notice of Emergency Tests",
+      "parent": "FRR-AFC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-FRP-RQA",
+      "title": "Required Actions",
+      "parent": "FRR-AFC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-FRP-ERT",
+      "title": "Elevated Reaction Timeframes",
+      "parent": "FRR-AFC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-FRP-COR",
+      "title": "Explain Corrective Actions",
+      "parent": "FRR-AFC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-FRP-RPM",
+      "title": "Reaction Metrics",
+      "parent": "FRR-AFC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-CSO-INB",
+      "title": "Maintain a FedRAMP Security Inbox",
+      "parent": "FRR-AFC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-CSO-NOC",
+      "title": "Notification of Changes",
+      "parent": "FRR-AFC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-CSO-TFG",
+      "title": "Trust @fedramp.gov and @gsa.gov",
+      "parent": "FRR-AFC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-CSO-RCV",
+      "title": "Receive Email Without Disruption",
+      "parent": "FRR-AFC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-CSO-CRA",
+      "title": "Complete Required Actions",
+      "parent": "FRR-AFC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-CSO-EMR",
+      "title": "Emergency Message Routing",
+      "parent": "FRR-AFC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-CSO-IMA",
+      "title": "Important Message Actions",
+      "parent": "FRR-AFC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "AFC-CSO-ACK",
+      "title": "Acknowledge Receipt",
+      "parent": "FRR-AFC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-01-05"
+    },
+    {
+      "identifier": "FRR-AGU",
+      "title": "Agency Use of FedRAMP Certified Cloud Services",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "AGU-AGC-AIP",
+      "title": "Agency Internal Policies",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-AGC-NAA",
+      "title": "Notify FedRAMP After Authorization",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-AGC-GRC",
+      "title": "Governance, Risk, and Compliance Tools",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-AGC-NAI",
+      "title": "Notify Additional Information Requests",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-AGC-NAR",
+      "title": "No Additional Security Requirements",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-AGC-TPP",
+      "title": "No Certification Type or Path Preferences",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-AGC-WKG",
+      "title": "FedRAMP Working Groups",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-AGC-LIA",
+      "title": "Agency Liaison Program",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-AGC-SIN",
+      "title": "Shared FedRAMP Inbox",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-ABU",
+      "title": "Authorization Before Use",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-RCF",
+      "title": "Resolve Certification Package Conflicts",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-RSG",
+      "title": "Review Secure Configuration Guides",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-AFR",
+      "title": "Accept FedRAMP Rules",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-NFC",
+      "title": "Notify FedRAMP of Monitoring Concerns",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-ROR",
+      "title": "Review Ongoing Certification Reports",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-DSO",
+      "title": "Designate Senior Official",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-NPC",
+      "title": "Notify Provider of Concerns",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-RIR",
+      "title": "Review All Information Resources",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-USE-CLA",
+      "title": "Using FedRAMP Class A Certifications",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "AGU-SPN-MRC",
+      "title": "Most Recent Consolidated Rules",
+      "parent": "FRR-AGU",
+      "role": "Agencies",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "FRR-CCM",
+      "title": "Collaborative Continuous Monitoring",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "CCM-AGM-ROR",
+      "title": "Review Ongoing Reports",
+      "parent": "FRR-CCM",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-AGM-CSC",
+      "title": "Consider Security Category",
+      "parent": "FRR-CCM",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-OCR-AVL",
+      "title": "Report Availability",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-OCR-NRD",
+      "title": "Next Report Date",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-OCR-FBM",
+      "title": "Feedback Mechanism",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-OCR-AFS",
+      "title": "Anonymized Feedback Summary",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-OCR-LSI",
+      "title": "Limit Sensitive Information",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-OCR-SOR",
+      "title": "Spread Out Reports",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-OCR-RPS",
+      "title": "Responsible Public Certification Report Sharing",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-MTG",
+      "title": "Quarterly Review Meeting",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-REG",
+      "title": "Meeting Registration Info",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-NRD",
+      "title": "Next Review Date",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-NID",
+      "title": "No Irresponsible Disclosure",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-SAR",
+      "title": "Schedule Around Reports",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-ACT",
+      "title": "Additional Content",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-RTR",
+      "title": "Record/Transcribe Reviews",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-RTP",
+      "title": "Restrict Third Parties",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-SRR",
+      "title": "Share Recordings Responsibly",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CCM-QTR-SCR",
+      "title": "Share Content Responsibly",
+      "parent": "FRR-CCM",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-CDS",
+      "title": "Certification Data Sharing",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "CDS-CSO-PUB",
+      "title": "Public Information",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-SVC",
+      "title": "Public Service List",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-FID",
+      "title": "Always Include FedRAMP ID",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-FRC",
+      "title": "FedRAMP Certification Reports",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-AVR",
+      "title": "Availability Reporting",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-UTC",
+      "title": "Use Trust Centers",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-CBF",
+      "title": "Consistency Between Formats",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-RIS",
+      "title": "Responsible Information Sharing",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-IRP",
+      "title": "Include Relevant Policies",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-HAD",
+      "title": "Historical FedRAMP Certification Data",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-PSM",
+      "title": "Per-Service Certification Materials",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSO-RPS",
+      "title": "Responsible Public Package Sharing",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-TRC-USH",
+      "title": "Uninterrupted Sharing",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-TRC-PAC",
+      "title": "Programmatic Access",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-TRC-AAI",
+      "title": "Agency Access Inventory",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-TRC-ACL",
+      "title": "Access Logging",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-TRC-NDA",
+      "title": "No Required Agreements for FedRAMP",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-TRC-HMR",
+      "title": "Human and Machine-Readable Certification Data",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-TRC-SSM",
+      "title": "Self-Service Access Management",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-TRC-NAA",
+      "title": "No Required Agreements for Agencies",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-UTC-AGA",
+      "title": "Agency Access",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CDS-CSF-TCM",
+      "title": "Trust Center Migration",
+      "parent": "FRR-CDS",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-CMU",
+      "title": "Cryptographic Module Use",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "CMU-CSO-CMD",
+      "title": "Cryptographic Module Documentation",
+      "parent": "FRR-CMU",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CMU-CSO-UVM",
+      "title": "Using Validated Cryptographic Modules",
+      "parent": "FRR-CMU",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CMU-CSO-CAT",
+      "title": "Configuration of Agency Tenants",
+      "parent": "FRR-CMU",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-CPO",
+      "title": "Certification Package Overview",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "CPO-CSO-OVR",
+      "title": "Overview of the Cloud Service Offering",
+      "parent": "FRR-CPO",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CPO-CSO-MTD",
+      "title": "Certification Package Overview Metadata",
+      "parent": "FRR-CPO",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CPO-CSO-OSA",
+      "title": "Overall Summary of Assessment in Certification Package",
+      "parent": "FRR-CPO",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CPO-CSX-CPM",
+      "title": "Certification Package Maintenance for 20x",
+      "parent": "FRR-CPO",
+      "role": "Providers",
+      "riskClass": "20x (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "CPO-CSF-CPM",
+      "title": "Certification Package Maintenance for Rev5",
+      "parent": "FRR-CPO",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-FRC",
+      "title": "FedRAMP Certification",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "FRC-CSO-FCP",
+      "title": "FedRAMP Certification Profile",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSO-PKG",
+      "title": "FedRAMP Certification Package",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSO-JSN",
+      "title": "FedRAMP JSON Schemas",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSO-MRA",
+      "title": "Maintain Responsibility and Accountability",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSO-POP",
+      "title": "Pick One Program Certification Type",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CLA-ASF",
+      "title": "Approved Alternative Security Frameworks",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x (A)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CLA-EAM",
+      "title": "External Assessment Materials",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x (A)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CLA-KSI",
+      "title": "Class A Key Security Indicators",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x (A)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-APP-MLF",
+      "title": "Marketplace Listing First",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-APP-AFC",
+      "title": "Applying for FedRAMP Certification",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-APP-FCP",
+      "title": "Fresh FedRAMP Certification Package",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-APP-FIA",
+      "title": "Fresh Independent Assessment",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-APP-NTP",
+      "title": "No Third-Party Applicants",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-APP-USA",
+      "title": "Updating Stale Assessments",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-APS-ATO",
+      "title": "Agency Authorization to Operate",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CCL-UCC",
+      "title": "Upgrading Certification Class",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CCL-DCC",
+      "title": "Downgrading Certification Class",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CCL-DNP",
+      "title": "Downgrade Notification Period",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSX-VVK",
+      "title": "Automated Verification and Validation of Key Security Indicators",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSX-VVR",
+      "title": "Automated Verification and Validation of FedRAMP Rules",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSX-MAS",
+      "title": "Application within MAS",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "20x (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSF-BSL",
+      "title": "FedRAMP Rev5 Baselines",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSF-ACP",
+      "title": "Assign Control Parameters",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSF-FFG",
+      "title": "Follow FedRAMP Rev5 Controls Guidance",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRC-CSF-RDY",
+      "title": "FedRAMP Ready Conversion",
+      "parent": "FRR-FRC",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-IEC",
+      "title": "Incident Evaluation and Communication",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "IEC-FRP-ORV",
+      "title": "Ongoing Review",
+      "parent": "FRR-IEC",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IEC-CSO-EFR",
+      "title": "Evaluate FedRAMP Reportability",
+      "parent": "FRR-IEC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IEC-CSO-DPR",
+      "title": "Default PAIN Rating",
+      "parent": "FRR-IEC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IEC-CSO-IIR",
+      "title": "Initial Incident Report",
+      "parent": "FRR-IEC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IEC-CSO-OIR",
+      "title": "Ongoing Incident Reports",
+      "parent": "FRR-IEC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IEC-CSO-FIR",
+      "title": "Final Incident Report",
+      "parent": "FRR-IEC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IEC-CSO-EFI",
+      "title": "Estimate Federal Impact",
+      "parent": "FRR-IEC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IEC-CSO-AIR",
+      "title": "Automated Incident Reporting",
+      "parent": "FRR-IEC",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-IVV",
+      "title": "Independent Verification and Validation",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "IVV-CSO-FIA",
+      "title": "FedRAMP Independent Assessments",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSO-SEI",
+      "title": "Supply Evidence of Implementation",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSO-SEE",
+      "title": "Supply Evidence of Effectiveness",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSO-ICP",
+      "title": "Inclusion in Certification Package",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSO-DUS",
+      "title": "Document Use of Representative Samples",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSO-STE",
+      "title": "Supply Technical Explanations",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSO-USR",
+      "title": "Use Representative Samples",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSO-RAA",
+      "title": "Receiving Assessor Advice",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-IAS-VIM",
+      "title": "Verify Implementation",
+      "parent": "FRR-IVV",
+      "role": "Assessors",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-IAS-VEF",
+      "title": "Validate Effectiveness",
+      "parent": "FRR-IVV",
+      "role": "Assessors",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-IAS-SUM",
+      "title": "Assessment Summary",
+      "parent": "FRR-IVV",
+      "role": "Assessors",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-IAS-OSA",
+      "title": "Overall Summary of Assessment",
+      "parent": "FRR-IVV",
+      "role": "Assessors",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-IAS-VIP",
+      "title": "Verify Inclusion in Certification Package",
+      "parent": "FRR-IVV",
+      "role": "Assessors",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-IAS-EPX",
+      "title": "Engage Provider Experts",
+      "parent": "FRR-IVV",
+      "role": "Assessors",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-IAS-SHA",
+      "title": "Sharing Advice",
+      "parent": "FRR-IVV",
+      "role": "Assessors",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSX-AIA",
+      "title": "Annual Independent Assessments for 20x",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "20x (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSF-AIA",
+      "title": "Annual Independent Assessments for Rev5",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSF-MCA",
+      "title": "Mandatory Control Assessment",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSF-ACF",
+      "title": "Assessment of Rev5 Controls with Findings",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "IVV-CSF-PCA",
+      "title": "Preferred Control Assessment",
+      "parent": "FRR-IVV",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-MAS",
+      "title": "Minimum Assessment Scope",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "MAS-CSO-IIR",
+      "title": "Identify Information Resources",
+      "parent": "FRR-MAS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "MAS-CSO-FLO",
+      "title": "Information Flows and Security Categories",
+      "parent": "FRR-MAS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "MAS-CSO-TPR",
+      "title": "Third-Party Information Resources",
+      "parent": "FRR-MAS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "MAS-CSO-MDI",
+      "title": "Metadata Inclusion",
+      "parent": "FRR-MAS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "MAS-CSO-SUP",
+      "title": "Supplemental Information",
+      "parent": "FRR-MAS",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-MKT",
+      "title": "Marketplace Listing",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "MKT-FRP-SOF",
+      "title": "Scope of FedRAMP",
+      "parent": "FRR-MKT",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-CSO-MLR",
+      "title": "Marketplace Listing Requirements",
+      "parent": "FRR-MKT",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-CSO-PML",
+      "title": "Provider Marketplace Listing Requests",
+      "parent": "FRR-MKT",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-IAS-OFR",
+      "title": "Only FedRAMP Recognized Assessors",
+      "parent": "FRR-MKT",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-IAS-WEB",
+      "title": "Website Requirements for Assessors",
+      "parent": "FRR-MKT",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-IAS-LRQ",
+      "title": "Listing Requests for Assessors",
+      "parent": "FRR-MKT",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-CAS-WEB",
+      "title": "Website Requirements for Advisors",
+      "parent": "FRR-MKT",
+      "role": "Advisors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-CAS-LRQ",
+      "title": "Listing Requests for Advisors",
+      "parent": "FRR-MKT",
+      "role": "Advisors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-CAS-RFR",
+      "title": "Advisor Responses to FedRAMP",
+      "parent": "FRR-MKT",
+      "role": "Advisors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-IIP-AGU",
+      "title": "Agency Use Cases",
+      "parent": "FRR-MKT",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-IIP-DCP",
+      "title": "Demonstrating Continuous Progress",
+      "parent": "FRR-MKT",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "MKT-IIP-DLA",
+      "title": "Deadline for Assessment",
+      "parent": "FRR-MKT",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "FRR-REC",
+      "title": "FedRAMP Recognition of Independent Assessment Services",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "REC-FRP-FOC",
+      "title": "Foreign Ownership Collection",
+      "parent": "FRR-REC",
+      "role": "FedRAMP",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-FRP-RAO",
+      "title": "Recognized Assessors Only",
+      "parent": "FRR-REC",
+      "role": "FedRAMP",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-FRP-DRD",
+      "title": "Double Revocation Disqualification",
+      "parent": "FRR-REC",
+      "role": "FedRAMP",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-ACC",
+      "title": "A2LA Accreditation",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-ADA",
+      "title": "Actually Do Assessments",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-PSC",
+      "title": "Policy and Standards Compliance",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-ANR",
+      "title": "Annual Surveillance Assessment",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-RAS",
+      "title": "Full A2LA Reassessment",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-RAR",
+      "title": "Re-entry after Revocation",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-RQU",
+      "title": "Roles and Qualifications",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-AFI",
+      "title": "Annual Foreign Interest Reports",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-CFI",
+      "title": "Changes in Foreign Interest",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-PST",
+      "title": "Performance Standards",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-CAP",
+      "title": "Corrective Action Plan",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-INV",
+      "title": "Invalid Deliverables",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "REC-IAS-SEP",
+      "title": "Advisory Separation",
+      "parent": "FRR-REC",
+      "role": "Assessors",
+      "riskClass": "Program-wide (no CSO class)",
+      "appliesFrom": "2026-07-04"
+    },
+    {
+      "identifier": "FRR-SCG",
+      "title": "Secure Configuration Guide",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "SCG-CSO-RSC",
+      "title": "Recommended Secure Configuration",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "SCG-CSO-AUP",
+      "title": "Use Instructions",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "SCG-CSO-PUB",
+      "title": "Public Secure Configuration Guidance",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "SCG-CSO-SDF",
+      "title": "Secure Defaults",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "SCG-ENH-CMP",
+      "title": "Comparison Capability",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "SCG-ENH-EXP",
+      "title": "Export Capability",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "SCG-ENH-API",
+      "title": "API Capability",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "SCG-ENH-MRG",
+      "title": "Machine-Readable Guidance",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "SCG-ENH-VRH",
+      "title": "Versioning and Release History",
+      "parent": "FRR-SCG",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-03-01"
+    },
+    {
+      "identifier": "FRR-SCN",
+      "title": "Significant Change Notification",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "SCN-FRP-CAP",
+      "title": "Corrective Action Plan Conditions",
+      "parent": "FRR-SCN",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-CSO-EVA",
+      "title": "Evaluate Changes",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-CSO-MAR",
+      "title": "Maintain Audit Records",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-CSO-INF",
+      "title": "Required Information",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-CSO-HIS",
+      "title": "Historical Notifications",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-CSO-HRM",
+      "title": "Human and Machine-Readable Notifications",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-CSO-ARI",
+      "title": "Additional Relevant Information",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-CSO-NOM",
+      "title": "Notification Mechanisms",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-CSO-EMG",
+      "title": "Emergency Changes",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-ADP-NTF",
+      "title": "Notification Requirements",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-RTR-NNR",
+      "title": "No Notification Requirements",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-TRF-NIP",
+      "title": "Notification of Initial Plans",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-TRF-NFP",
+      "title": "Notification of Final Plans",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-TRF-NAF",
+      "title": "Notification After Finishing",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-TRF-NAV",
+      "title": "Notification After Verification",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-TRF-UPD",
+      "title": "Update Documentation",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SCN-TRF-TPR",
+      "title": "Third-Party Review",
+      "parent": "FRR-SCN",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-SDR",
+      "title": "Security Decision Record",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "SDR-CSO-FRR",
+      "title": "FedRAMP Rules",
+      "parent": "FRR-SDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SDR-CSO-MTD",
+      "title": "Security Decision Record Metadata",
+      "parent": "FRR-SDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SDR-CSX-KSI",
+      "title": "Key Security Indicators",
+      "parent": "FRR-SDR",
+      "role": "Providers",
+      "riskClass": "20x (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SDR-CSX-KMT",
+      "title": "Key Security Indicator Metrics",
+      "parent": "FRR-SDR",
+      "role": "Providers",
+      "riskClass": "20x (A,B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "SDR-CSF-CTF",
+      "title": "Rev5 Controls",
+      "parent": "FRR-SDR",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2027-01-01"
+    },
+    {
+      "identifier": "FRR-VDR",
+      "title": "Vulnerability Detection and Response",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "VDR-CSO-DET",
+      "title": "Vulnerability Detection",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-CSO-RES",
+      "title": "Vulnerability Response",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-CSO-FAV",
+      "title": "Failures Are Vulnerabilities",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-CSO-DFR",
+      "title": "Design For Resilience",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-CSO-ADT",
+      "title": "Automate Detection",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-CSO-DAC",
+      "title": "Detect After Changes",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-CSO-MSP",
+      "title": "Maintain Security",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-CSO-AKE",
+      "title": "Avoid KEVs",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-CSO-SIR",
+      "title": "Sampling",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-NMV",
+      "title": "Non-Machine Verification and Validation",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-PDD",
+      "title": "Persistent Drift Detection",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-PCD",
+      "title": "Persistently Complete Detection",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-PVR",
+      "title": "Mitigation and Remediation Expectations",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-RMN",
+      "title": "Remaining Vulnerabilities",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-KEV",
+      "title": "Remediate KEVs",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-PSD",
+      "title": "Persistent Sample Detection",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-MVX",
+      "title": "Persistent Machine Verification and Validation for 20x",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "20x (A,B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VDR-TFR-MVF",
+      "title": "Persistent Machine Verification and Validation for Rev5",
+      "parent": "FRR-VDR",
+      "role": "Providers",
+      "riskClass": "Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "FRR-VER",
+      "title": "Vulnerability Evaluation and Reporting",
+      "parent": "FRR"
+    },
+    {
+      "identifier": "VER-FRP-ARP",
+      "title": "Additional Requirements",
+      "parent": "FRR-VER",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-FRP-ADV",
+      "title": "Sensitive Details",
+      "parent": "FRR-VER",
+      "role": "FedRAMP",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-AGM-RVR",
+      "title": "Review Vulnerability Reports",
+      "parent": "FRR-VER",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-AGM-MAP",
+      "title": "Maintain Agency Plans of Action and Milestones",
+      "parent": "FRR-VER",
+      "role": "Agencies",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-EVA-ELX",
+      "title": "Evaluate Exploitability",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-EVA-EIR",
+      "title": "Evaluate Internet-Reachability",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-EVA-EPA",
+      "title": "Estimate Potential Agency Impact",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-EVA-AIA",
+      "title": "Assume It's Automatable",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-EVA-GRV",
+      "title": "Group Vulnerabilities",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-EVA-EFP",
+      "title": "Evaluate False Positives",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-EVA-EFA",
+      "title": "Evaluation Factors",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-RPT-PER",
+      "title": "Persistent Reporting",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-RPT-VDT",
+      "title": "Vulnerability Details",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-RPT-AVI",
+      "title": "Accepted Vulnerability Info",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-RPT-NID",
+      "title": "Responsible Disclosure",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-RPT-HLO",
+      "title": "High-Level Overviews",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-RPT-RPD",
+      "title": "Responsible Public Disclosure",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-TFR-MHR",
+      "title": "Monthly Activity Report",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-TFR-MAV",
+      "title": "Mark Accepted Vulnerabilities",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-TFR-MRH",
+      "title": "Historical Activity",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-TFR-EVU",
+      "title": "Evaluate Vulnerabilities Quickly",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-TFR-IRI",
+      "title": "Internet-Reachable Incidents",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    },
+    {
+      "identifier": "VER-TFR-NRI",
+      "title": "Non-Internet-Reachable Incidents",
+      "parent": "FRR-VER",
+      "role": "Providers",
+      "riskClass": "20x/Rev5 (B,C,D)",
+      "appliesFrom": "2026-12-07"
+    }
+  ]
+}
