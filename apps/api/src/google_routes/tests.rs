@@ -29,6 +29,7 @@ async fn record_consent(
             member: &member.member_id,
         },
         collection,
+        &Err(SourceError::Unavailable),
         &fake_google::all_scopes(),
         collect::health_after(collection),
         chrono::Utc::now(),

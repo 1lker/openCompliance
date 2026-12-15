@@ -1108,9 +1108,9 @@ pub struct ErasureTarget {
     /// `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
     /// `gitlab_mr_author:<project_id>:<mr_iid>`,
     /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
-    /// `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` (with
-    /// deterministic `:sha256:<64-hex>` compact form when a code-host key exceeds 256 characters
-    /// or starts with `sha256:`).
+    /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or
+    /// `account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a
+    /// code-host key exceeds 256 characters or starts with `sha256:`).
     #[schema(min_length = 1, max_length = 256)]
     pub record_id: String,
 }

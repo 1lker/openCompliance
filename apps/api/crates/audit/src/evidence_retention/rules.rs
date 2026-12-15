@@ -107,6 +107,7 @@ async fn class_stats(
                  + (SELECT count(*) FROM training_completion_snapshots WHERE workspace_id = $1)
                  + (SELECT count(*) FROM people_joins_screening_imports WHERE workspace_id = $1)
                  + (SELECT count(*) FROM people_joins_training_imports WHERE workspace_id = $1)
+                 + (SELECT count(*) FROM assets WHERE workspace_id = $1 AND kind = 'account')
              )::bigint AS record_count,
              (SELECT min(due_at) FROM (
                  SELECT retention_due_at AS due_at FROM workspace_member_profiles
@@ -145,6 +146,9 @@ async fn class_stats(
                  UNION ALL
                  SELECT retention_due_at AS due_at FROM people_joins_training_imports
                  WHERE workspace_id = $1 AND retention_due_at IS NOT NULL
+                 UNION ALL
+                 SELECT retention_due_at AS due_at FROM assets
+                 WHERE workspace_id = $1 AND kind = 'account' AND retention_due_at IS NOT NULL
              ) combined) AS next_due_at"
         }
         EvidenceRetentionClass::ActivityLog => {
@@ -245,6 +249,9 @@ async fn max_class_anchor(
                  UNION ALL
                  SELECT max(imported_at) AS anchor FROM people_joins_training_imports
                  WHERE workspace_id = $1
+                 UNION ALL
+                 SELECT max(last_seen_at) AS anchor FROM assets
+                 WHERE workspace_id = $1 AND kind = 'account'
              ) anchors"
         }
         EvidenceRetentionClass::ActivityLog => {
@@ -627,6 +634,28 @@ async fn bulk_update_retention_due_at(
             .await?
             .rows_affected();
 
+            let account_assets = sqlx::query(
+                "WITH locked AS MATERIALIZED (
+                     SELECT id
+                     FROM assets
+                     WHERE workspace_id = $1 AND kind = 'account'
+                     ORDER BY id ASC
+                     FOR NO KEY UPDATE
+                 )
+                 UPDATE assets t
+                 SET retention_due_at = CASE
+                     WHEN $2::integer IS NULL THEN NULL
+                     ELSE t.last_seen_at + make_interval(days => $2)
+                 END
+                 FROM locked
+                 WHERE t.workspace_id = $1 AND t.id = locked.id",
+            )
+            .bind(workspace_id)
+            .bind(retention_days)
+            .execute(&mut *connection)
+            .await?
+            .rows_affected();
+
             Ok((profiles
                 + google
                 + hr
@@ -638,7 +667,8 @@ async fn bulk_update_retention_due_at(
                 + gl_approvals
                 + training_snapshots
                 + pj_screening
-                + pj_training) as i64)
+                + pj_training
+                + account_assets) as i64)
         }
         EvidenceRetentionClass::ActivityLog => {
             let result = sqlx::query(
