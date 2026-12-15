@@ -51731,7 +51731,7 @@
         },
         "responses": {
           "201": {
-            "description": "System added; it applies to everyone who left on or after today and to earlier leavers until it is archived",
+            "description": "Checklist items apply only to new departures from creation until archive. Manual systems also apply to earlier departures.",
             "content": {
               "application/json": {
                 "schema": {
@@ -51833,7 +51833,7 @@
         },
         "responses": {
           "200": {
-            "description": "System archived; it no longer applies to people who leave from today, and its confirmations stay",
+            "description": "Checklist items stop applying to new departures immediately. Manual systems apply through today UTC. Confirmations stay.",
             "content": {
               "application/json": {
                 "schema": {
@@ -52007,7 +52007,7 @@
         },
         "responses": {
           "201": {
-            "description": "Removal confirmed; the leaver's record as it stands now",
+            "description": "Item confirmed; the leaver's record as it stands now",
             "content": {
               "application/json": {
                 "schema": {
@@ -52067,7 +52067,7 @@
             }
           },
           "500": {
-            "description": "Removal could not be confirmed",
+            "description": "Item could not be confirmed",
             "content": {
               "application/json": {
                 "schema": {
@@ -89143,8 +89143,7 @@
           "workspaceId",
           "memberId",
           "itemKey",
-          "removedOn",
-          "reference"
+          "removedOn"
         ],
         "properties": {
           "itemKey": {
@@ -89156,12 +89155,12 @@
           },
           "reference": {
             "type": "string",
-            "description": "A ticket number, a link or another reference, up to 300 characters."
+            "description": "A ticket number, link or other reference. Optional only when the checklist permits it."
           },
           "removedOn": {
             "type": "string",
             "format": "date",
-            "description": "The day access was removed (UTC), not in the future."
+            "description": "The day access was removed or the item completed (UTC), not in the future."
           },
           "workspaceId": {
             "type": "string"
@@ -93671,9 +93670,23 @@
           "kind"
         ],
         "properties": {
+          "dueOffsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Calendar days after the end date, 0 through 365."
+          },
+          "evidenceRequired": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/OffboardingSystemKind",
-            "description": "`system` or `shared_account`."
+            "description": "`system`, `shared_account` or `checklist`. Checklist items require ownerMemberId, dueOffsetDays and evidenceRequired. Omit these for access removals."
           },
           "memberId": {
             "type": "string"
@@ -93681,6 +93694,12 @@
           "name": {
             "type": "string",
             "description": "Up to 160 characters, unique among the active systems."
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "workspaceId": {
             "type": "string"
@@ -132306,7 +132325,7 @@
       },
       "OffboardingCounts": {
         "type": "object",
-        "description": "How many of a leaver's systems stand where.",
+        "description": "Counts across access removals and checklist items.",
         "required": [
           "systems",
           "onTime",
@@ -132349,7 +132368,7 @@
       },
       "OffboardingItem": {
         "type": "object",
-        "description": "One system of one leaver.",
+        "description": "One access removal or checklist task for a leaver.",
         "required": [
           "key",
           "kind",
@@ -132357,6 +132376,11 @@
           "targetName",
           "provider",
           "systemId",
+          "owner",
+          "ownerEligible",
+          "dueOffsetDays",
+          "evidenceRequired",
+          "deadlineOn",
           "state",
           "evidence",
           "removedOn",
@@ -132376,8 +132400,22 @@
               }
             ]
           },
+          "deadlineOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOffsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
           "evidence": {
             "$ref": "#/components/schemas/OffboardingEvidence"
+          },
+          "evidenceRequired": {
+            "type": "boolean"
           },
           "key": {
             "type": "string",
@@ -132412,6 +132450,23 @@
             ],
             "description": "The check recorded for that run."
           },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerEligible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the named owner still has program management access."
+          },
           "provider": {
             "oneOf": [
               {
@@ -132428,7 +132483,7 @@
               "null"
             ],
             "format": "date",
-            "description": "The day the removal counts on."
+            "description": "The day the removal or checklist completion counts on."
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState"
@@ -132693,6 +132748,10 @@
           "id",
           "name",
           "kind",
+          "owner",
+          "ownerEligible",
+          "dueOffsetDays",
+          "evidenceRequired",
           "createdAt",
           "archivedAt"
         ],
@@ -132708,6 +132767,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "dueOffsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "evidenceRequired": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -132716,6 +132785,23 @@
           },
           "name": {
             "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerEligible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the named owner still has program management access."
           }
         }
       },
@@ -132725,7 +132811,8 @@
         "enum": [
           "connector",
           "system",
-          "shared_account"
+          "shared_account",
+          "checklist"
         ]
       },
       "OffboardingSystemResponse": {
