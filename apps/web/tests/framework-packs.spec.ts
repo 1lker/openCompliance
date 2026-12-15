@@ -730,7 +730,7 @@ test("readiness and missing lists render policy gap states, unknown fallbacks, s
   await excludedItem.click();
   await expect(a59Row).toContainText("Not counted");
   await readiness.getByRole("link", { name: "Checks passing: 0 of 0", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Checks not passing" }).getByText("Nothing to count yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Checks not passing" }).getByRole("heading", { name: "Nothing to count yet" })).toBeVisible();
 
   // Scenario 3: Due-soon requirement counts as met with due-soon count and hides Requirements not met when notMet === 0.
   const dueSoonView = judgedGaps();
@@ -885,7 +885,7 @@ test("lists frameworks as a register with search, a status filter and a result c
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("gdpr");
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("nothing like this");
-  await expect(page.getByText("No frameworks match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No frameworks match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
 
@@ -2027,7 +2027,7 @@ test("gap view clears a stale requirement on mismatched URL load, reload, and af
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(page.getByRole("region", { name: /A\.5\.16 Identity management/ })).toHaveCount(0);
-  await expect(page.getByText("No requirements match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("treeitem", { name: /A\.5\.16/ })).toBeVisible();
 });
@@ -2310,7 +2310,7 @@ test("gap view keeps a visible non-section parent requirement open from tree and
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(parentDetail).toHaveCount(0);
-  await expect(page.getByText("No requirements match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
 });
 
 test("a requirement with nothing above it leads back to its framework's requirements from the breadcrumb", async ({ page }) => {
@@ -2363,7 +2363,7 @@ test("gap view keeps an open non-section parent requirement across filter update
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).not.toHaveURL(/requirement=/);
   await expect(parentDetail).toHaveCount(0);
-  await expect(page.getByText("No requirements match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
 });
 
 const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -2566,7 +2566,7 @@ test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserv
 
   // Search yielding 0 matches offers Clear filters, which resets state, q and baseline.
   await page.getByRole("textbox", { name: "Search requirements" }).fill("no-match");
-  await expect(page.getByText("No requirements match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).not.toHaveURL(/baseline=|state=|q=/);
   await expect(count).toHaveText("4 requirements");
@@ -2588,7 +2588,7 @@ test("SP 800-53 baseline picker filters Low, Moderate, High and Privacy, preserv
   await expect(page).toHaveURL(/baseline=moderate/);
   await expect(page).toHaveURL(/state=no_control/);
   await expect(page).not.toHaveURL(/requirement=/);
-  await expect(page.getByText("No requirements match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
 });
 
 test("CMMC level picker filters L1, L2 and L3, persists across reload, clears filters, and renders Level in detail", async ({ page }) => {
@@ -2684,7 +2684,7 @@ test("FedRAMP role, risk class and applies-from pickers combine without splittin
   // Switching Role to Agencies drops the stale provider requirement and yields 0 matches under the provider riskClass.
   await chooseFacet(page, "Role", "Agencies");
   await expect(page).not.toHaveURL(/requirement=/);
-  await expect(page.getByText("No requirements match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No requirements match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page).not.toHaveURL(/role=|riskClass=|appliesFrom=/);
   await expect(count).toHaveText("3 requirements");

@@ -364,7 +364,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
     return route.fulfill({ status: 201, json: { access: operator, risk: report(body) } });
   });
   await page.goto("/?view=risk-register");
-  await expect(page.getByText("No open risks", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No open risks" })).toBeVisible();
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Replication can fall behind");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A lagging copy can lose recent changes.");
@@ -646,14 +646,14 @@ test("closing the last risk on a later page shows the page before it while the l
     await expect(notifications(page).getByText("Risk closed.")).toBeVisible();
     // The emptied page is not shown while the list is read again: the page before it stays, never the empty register.
     await expect(table.getByRole("link", { name: first.title, exact: true })).toBeVisible();
-    await expect(page.getByText("No open risks", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No open risks" })).toHaveCount(0);
   } finally {
     release();
   }
   await expect(page).not.toHaveURL(/[?&]page=/);
   await expect(table.getByRole("link", { name: first.title, exact: true })).toBeVisible();
   await expect(table.getByRole("link", { name: last.title, exact: true })).toHaveCount(0);
-  await expect(page.getByText("No open risks", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No open risks" })).toHaveCount(0);
 });
 
 test("ignores a held risk receipt after an operator changes", async ({ page }) => {
@@ -1383,7 +1383,7 @@ test("a risk moves from Open to Closed after Close and back after Reopen", async
   await expect(lists.getByRole("link", { name: "Closed", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(row).toBeVisible();
   await lists.getByRole("link", { name: "Open", exact: true }).click();
-  await expect(page.getByText("No open risks", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No open risks" })).toBeVisible();
   await expect(row).toHaveCount(0);
 
   // Reopening it from the Closed list moves it back.
@@ -1398,7 +1398,7 @@ test("a risk moves from Open to Closed after Close and back after Reopen", async
   await expect(peek.getByRole("button", { name: "Reassess risk", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toHaveCount(0);
-  await expect(page.getByText("No closed risks", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
   await lists.getByRole("link", { name: "Open", exact: true }).click();
   await expect(row).toBeVisible();
 });
@@ -1484,7 +1484,7 @@ test("reconciles filtered register caches after create and reassessment without 
   // 1. On the Closed list (0 rows), create a new open risk -> must NOT inject into the Closed list.
   const lists = page.getByRole("navigation", { name: "Risk lists", exact: true });
   await lists.getByRole("link", { name: "Closed", exact: true }).click();
-  await expect(page.getByText("No closed risks", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
 
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Newly opened API timeout");
@@ -1503,7 +1503,7 @@ test("reconciles filtered register caches after create and reassessment without 
   // The Open list refetches its cached page and shows the newly created risk, while the Closed list stays empty.
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Newly opened API timeout");
   await lists.getByRole("link", { name: "Closed", exact: true }).click();
-  await expect(page.getByText("No closed risks", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No closed risks" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toHaveCount(0);
   await lists.getByRole("link", { name: "Open", exact: true }).click();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toContainText("Newly opened API timeout");
@@ -1521,7 +1521,7 @@ test("reconciles filtered register caches after create and reassessment without 
   await editForm.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(notifications(page).getByText("Risk reassessment saved.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByText("No risks match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No risks match" })).toBeVisible();
 });
 
 test("sends expectedRevision on treatment item cancel, withdraws on ControlScopeError, and maps 400 reason_required on close", async ({ page }) => {

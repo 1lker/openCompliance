@@ -152,7 +152,7 @@ test("a needs-work review names the owner and severity of the fix", async ({ pag
 
   await openControl(page);
   const reviews = page.getByRole("region", { name: "Reviews", exact: true });
-  await expect(reviews.getByText("No reviews recorded yet", { exact: true })).toBeVisible();
+  await expect(reviews.getByRole("heading", { name: "No reviews recorded yet" })).toBeVisible();
   await reviews.getByRole("button", { name: "Record review" }).click();
   const drawer = page.getByRole("dialog", { name: "Record review" });
   await drawer.getByRole("radio", { name: /Needs work/ }).check();

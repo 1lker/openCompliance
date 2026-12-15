@@ -370,7 +370,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByRole("button", { name: "Export handoff" }).focus();
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "Export handoff package" });
-  await expect(panel.getByText("No package exported yet", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toBeVisible();
   const exportButton = panel.getByRole("button", { name: "Export package" });
   await expect(exportButton).toBeEnabled();
   const [download] = await Promise.all([

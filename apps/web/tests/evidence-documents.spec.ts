@@ -211,7 +211,7 @@ test("uploads a document, pins it to a control on upload and from the peek, retr
   });
 
   await page.goto("/?view=evidence&section=documents");
-  await expect(page.getByText("No documents yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No documents yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "page");
 
   const first = Buffer.from("%PDF-1.7 Northwind access review, first quarter");
@@ -371,7 +371,7 @@ test("says document storage is not set up instead of offering an upload that wou
   await page.goto("/?view=evidence&section=documents");
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
-  await expect(page.getByText("No documents yet", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open setup guide" })).toHaveAttribute("href", /\/docs\/evidence-documents\.md$/);
   // The operator gets the steps that turn it on, with the Compose file to add.
@@ -381,7 +381,7 @@ test("says document storage is not set up instead of offering an upload that wou
 
   // Reaching Documents from Evidence likewise opens no upload form when storage is not set up.
   await page.goto("/?view=evidence");
-  await expect(page.getByText("No checks yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
   await expect(page).toHaveURL(/[?&]section=documents/);
   await expectNotSetUp(page.getByRole("group", { name: "Document storage" }), { isOperator: true });
@@ -483,7 +483,7 @@ test("a 403 on Documents isolates the refusal to the tab and leaves Checks and R
 
   await checksTab.click();
   await expect(page).toHaveURL(/\/evidence(?:\?|$)/);
-  await expect(page.getByText("No checks yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
 
   await page.getByRole("link", { name: "Requests", exact: true }).click();
   await expect(page).toHaveURL(/[?&]section=requests/);
@@ -642,9 +642,9 @@ test("operators reach documents from Evidence and upload there when the workspac
   const api = documentApi(page);
   await api.install();
   await page.goto("/?view=evidence");
-  await expect(page.getByText("No checks yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText("No documents yet", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
   // DESIGN.md 4.6: uploading belongs to the Documents section; the checks section has no such action.
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
 

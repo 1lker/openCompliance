@@ -479,7 +479,7 @@ test("shows the Overview header description and empty state in public demo when 
   await page.goto("/");
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "Overview", exact: true }) });
   await expect(header).toBeVisible();
-  await expect(page.getByText("No checks yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "No checks yet", exact: true })).toBeVisible();
   await expect(queue(page)).toHaveCount(0);
 });
 

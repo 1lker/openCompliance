@@ -1346,7 +1346,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   }
 
   requiredRelease.resolve();
-  await expect(page.getByText("No required policies yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No required policies yet", level: 2 })).toBeVisible();
 });
 
 test("filtered empty states on Frameworks and Tests offer a way back and recover", async ({ page }) => {

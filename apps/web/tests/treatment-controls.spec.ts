@@ -136,7 +136,7 @@ test("links each treatment control by title without an ID chip and unlinks via M
   expect(unlinkWrites[1]).toEqual(unlinkWrites[0]);
 
   await expect(section.getByRole("list", { name: "Linked treatment controls", exact: true })).toHaveCount(0);
-  await expect(section.getByText("No treatment controls linked", { exact: true })).toBeVisible();
+  await expect(section.getByRole("heading", { name: "No treatment controls linked" })).toBeVisible();
   const earlier = page.getByRole("list", { name: "Unlinked treatment controls" });
   await expect(earlier).toContainText(historical.title);
   await expect(earlier).toContainText("Priya Shah");
@@ -476,7 +476,7 @@ test("paged links count the risk's active links, claim none on no page while som
   await expect(earlier).toContainText("Encrypt backups");
   await expect(linked).toHaveCount(0);
   await expect(count).toHaveText(/\D3$/);
-  await expect(section.getByText("No treatment controls linked", { exact: true })).toHaveCount(0);
+  await expect(section.getByRole("heading", { name: "No treatment controls linked" })).toHaveCount(0);
   expect(await follows(earlier, pager)).toBe(true);
 
   await next.click();

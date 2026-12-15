@@ -442,7 +442,7 @@ test("register filters show selected labels and keep workspace-wide owner option
 
   // Direct empty-search URL still offers the Owner filter with workspace-wide owners.
   await page.goto("/policies?q=nonexistent");
-  await expect(page.getByText("No policies match", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No policies match" })).toBeVisible();
   const ownerTrigger = page.getByRole("combobox", { name: "Owner" });
   await expect(ownerTrigger).toBeVisible();
   await ownerTrigger.click();

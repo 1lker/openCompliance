@@ -390,11 +390,11 @@ test("shows loading until the request completes, then shows the empty workspace"
   try {
     await page.goto(evidencePath, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("status").filter({ hasText: "Loading workspace" })).toHaveCount(1);
-    await expect(page.getByText("No checks yet", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toHaveCount(0);
   } finally {
     releaseResponse();
   }
-  await expect(page.getByText("No checks yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
 });
 
 test("retries the request after a temporary server error", async ({ page }) => {

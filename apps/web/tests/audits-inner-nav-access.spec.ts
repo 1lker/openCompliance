@@ -335,7 +335,7 @@ test("control owner and contributor without program management see Corrective ac
 
     await page.goto("/audits/access-reviews");
     await expect(sections.getByRole("link", { name: "Access reviews", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("No open access reviews", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No open access reviews", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Start review", exact: true })).toHaveCount(0);
 
     await page.goto("/audits/engagements");

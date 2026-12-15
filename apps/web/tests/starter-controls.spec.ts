@@ -396,7 +396,7 @@ test("Step 2 with no remaining starter controls hides selection controls, never 
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   const closeButton = drawer.getByRole("button", { name: "Close", exact: true }).filter({ hasText: "Close" });
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByText("Nothing left to add", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
   await expect(drawer.getByRole("button", { name: /^Create 0 controls/ })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
@@ -415,7 +415,7 @@ test("Step 2 with no remaining starter controls hides selection controls, never 
   allActive = true;
   await page.goto("/controls?starter=controls");
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByText("Nothing left to add", { exact: true })).toBeVisible();
+  await expect(drawer.getByRole("heading", { name: "Nothing left to add" })).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Select all", exact: true })).toHaveCount(0);
   await expect(drawer.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
   await expect(drawer.getByText(/\d+ of \d+ selected/)).toHaveCount(0);

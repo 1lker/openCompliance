@@ -395,7 +395,7 @@ test("before any framework is active the view says so and links to Frameworks on
   });
   await page.goto("/connector-coverage");
   const frameworks = page.getByRole("region", { name: "Frameworks" });
-  await expect(frameworks.getByText("No framework is active", { exact: true })).toBeVisible();
+  await expect(frameworks.getByRole("heading", { name: "No framework is active" })).toBeVisible();
   await expect(frameworks.getByRole("link")).toHaveCount(1);
   await expect(frameworks.getByRole("link")).toHaveAttribute("href", "/frameworks");
   await expect(frameworks).not.toContainText(COUNTING_RULE);

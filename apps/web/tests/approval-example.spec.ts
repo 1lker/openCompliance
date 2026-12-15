@@ -133,7 +133,7 @@ test("enters every example role from the browser and records each switch", async
 
   await switchFromAccountArea("Operator");
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText("No checks yet", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toHaveCount(0);
 
   await page.goto("/?view=activity");
   await expect(page.getByText("Example role switched").first()).toBeVisible();

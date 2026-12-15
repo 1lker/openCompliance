@@ -344,7 +344,7 @@ test("a run cut off by a restart no longer reads as running, and Run again start
 
 test("a configured connection with no run yet says the first run records the results", async ({ page }) => {
   await openConnection(page, { ...configured, health: "configured", lastRun: null, results: [] });
-  await expect(page.getByText("No results yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No results yet" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Run now" })).toBeEnabled();
   await expect(page.getByRole("region", { name: "Connection" })).toContainText("No run yet");
 });
