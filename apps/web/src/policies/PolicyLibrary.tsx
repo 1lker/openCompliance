@@ -11,7 +11,7 @@ import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { peopleSearch } from "../people-register/route";
 import { hrefForViewSearch, viewForPath, workspaceHref } from "../routes/paths";
-import { TITLE_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
@@ -701,6 +701,7 @@ export default function PolicyLibrary({
               notice={skippedBanner}
               pagination={(
                 <RecordPages label="Policy pages" page={records.pageNumber} hasMore={records.hasNext}
+                  pageSize={REGISTER_PAGE_SIZE} itemCount={policies.length}
                   isDisabled={records.busy || vm.writing || vm.creating} onChange={records.goTo}
                   failure={records.pageFailed
                     ? { title: "Could not load this page of policies.", onRetry: records.retryPage, isRetrying: records.busy }

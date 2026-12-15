@@ -169,6 +169,15 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     rule: noPackYet,
     checkedOn: "2026-12-04",
   },
+  "ca-pipeda": {
+    decision: "monogram",
+    text: "PIPEDA",
+    owner: "Government of Canada",
+    sourceUrl: "https://laws-lois.justice.gc.ca/eng/acts/p-8.6/",
+    guidelinesUrl: "https://www.canada.ca/en/canadian-heritage/services/commercial-use-symbols-canada.html",
+    rule: "Canada reserves its wordmark for government use, so the pack uses a plain text tile.",
+    checkedOn: "2026-12-15",
+  },
   "pci-dss": {
     decision: "monogram",
     text: "PCI DSS",

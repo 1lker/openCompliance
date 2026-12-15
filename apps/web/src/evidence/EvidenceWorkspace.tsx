@@ -8,6 +8,7 @@ import { hrefForViewSearch } from "../routes/paths";
 import { COMPACT_MEDIA_QUERY } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Page, PageFailure, SplitView } from "../ui/layout";
+import { RecordNotFound } from "../ui/states";
 import { CheckDetail } from "./CheckDetail";
 import { CheckFilters, CheckTable, type CheckSearchBridge } from "./CheckTable";
 import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, hasActiveEvidenceFilters, type EvidenceFilters } from "./route";
@@ -28,6 +29,7 @@ export default function EvidenceWorkspace({
   openingId,
   detailFailed = false,
   failedCheckId,
+  missingCheckId,
   onRetryDetail,
   followUpId,
   access,
@@ -60,6 +62,8 @@ export default function EvidenceWorkspace({
   detailFailed?: boolean;
   /** The check whose detail failed to load, kept selected in the list beside the Retry banner. */
   failedCheckId?: string;
+  /** The check the URL names whose detail read answered 404: the list stays and the detail says it was not found. */
+  missingCheckId?: string;
   /** Retries reading the failed check detail. */
   onRetryDetail?: () => void;
   /** Optional auditor follow-up ID deep-linked from My work or a shared URL. */
@@ -85,7 +89,7 @@ export default function EvidenceWorkspace({
   const detailId = check?.id;
   const [listCollapsed, setListCollapsed] = useState(false);
   const searchBridge = useRef<CheckSearchBridge | null>(null);
-  useRecordTitle(openDetail ? check?.title : undefined);
+  useRecordTitle(missingCheckId ? "Check not found" : openDetail ? check?.title : undefined);
 
   const detailData = useCheckDetailData({
     check,
@@ -146,7 +150,7 @@ export default function EvidenceWorkspace({
   const checksHref = hrefForViewSearch(evidencePageSearch(cursor, filters));
 
   // The filters act on the list, so they leave the tabs row while a check stands in the list's place.
-  const checkFilters = onFiltersChange && !(listCollapsed && (check || openingId || detailFailed)) ? (
+  const checkFilters = onFiltersChange && !(listCollapsed && (check || openingId || detailFailed || missingCheckId)) ? (
     <CheckFilters
       cursor={cursor}
       filters={filters}
@@ -214,12 +218,14 @@ export default function EvidenceWorkspace({
               onRetry={onRetryDetail}
             />
           </ContentStack>
+        ) : missingCheckId ? (
+          <RecordNotFound title="Check not found" back={{ href: checksHref, label: "Back to checks" }} />
         ) : hasActiveEvidenceFilters(filters) && checks.length === 0 && !listCollapsed ? (
           <ContentStack as="section" aria-label="No check selected">
             <Text color="secondary">Adjust or clear the filters to inspect a check.</Text>
           </ContentStack>
         ) : undefined}
-        detailKey={openingId ?? check?.id ?? failedCheckId}
+        detailKey={openingId ?? check?.id ?? failedCheckId ?? missingCheckId}
         detailLabel="Selected check"
         compactLayout="replace"
         onCollapsedChange={setListCollapsed}

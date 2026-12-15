@@ -444,7 +444,7 @@ test("framework requirements and readiness handle 404, 409 pack_inactive, initia
 
   // /requirements 404 and 409 pack_inactive show unavailable / not-active with no tree or Retry.
   await page.goto("/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements&baseline=low");
-  await expect(page.getByRole("heading", { name: "Framework unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Framework not found", exact: true })).toBeVisible();
   await expect(page.getByRole("tree")).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: /^Baseline/ })).toHaveCount(0);
 
@@ -459,7 +459,7 @@ test("framework requirements and readiness handle 404, 409 pack_inactive, initia
   reqMode = "ok";
   readinessMode = "404";
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&section=requirements");
-  await expect(page.getByRole("heading", { name: "Framework unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Framework not found", exact: true })).toBeVisible();
   await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
 
   readinessMode = "409";
@@ -556,7 +556,7 @@ test("malformed readiness responses and missing-list items show framework unavai
 
   for (const [, build, search] of cases) {
     await refuseReadiness(page, 200, { access: operator, pack: iso, readiness: build(), ...TODAY_READING }, search);
-    await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     await expect(page.getByLabel("Loading readiness")).toHaveCount(0);
   }
 });
@@ -1169,7 +1169,7 @@ test("tests of mapped controls answered 404 or 409 hand the framework back to th
     await expect.poll(() => gapReads).toBe(2);
     await expect(page.getByRole("region", { name: "Tests of mapped controls" })).toHaveCount(0);
     if (status === 404) {
-      await expect(page.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Framework not found" })).toBeVisible();
     } else {
       // The page keeps the requirements it loaded and offers to read them again.
       await expect(page.getByRole("main").getByRole("button", { name: "Retry" })).toHaveCount(1);
@@ -1373,7 +1373,7 @@ test("a refused pack file names each problem by line, requirement, policy and fi
   expect(imports).toEqual([]);
 });
 
-test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", async ({ page }) => {
+test("a publisher's own file is sent unchanged as base64, a refusal names the part, and a readable file imports as a custom pack", { tag: ["@matrix"] }, async ({ page }) => {
   await mockSession(page);
   const previews: Record<string, unknown>[] = [];
   const imports: Record<string, unknown>[] = [];
@@ -1395,7 +1395,14 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
     return route.fulfill({ status: 201, json: { access: operator, pack: { ...custom, framework: "vda-isa", edition: "2027.1-en", name: "VDA ISA" } } });
   });
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "Import custom pack" }).click();
+  await expect(page.getByRole("region", { name: "All frameworks", exact: true })).toBeVisible();
+  const open = page.getByRole("button", { name: "Import custom pack", exact: true });
+  if (await open.isVisible()) {
+    await open.click();
+  } else {
+    await page.getByRole("button", { name: "More framework actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Import custom pack", exact: true }).click();
+  }
   const drawer = page.getByRole("dialog", { name: "Import custom pack" });
 
   // A C5 archive goes as base64 bytes, and a part the API cannot read is named.
@@ -1410,6 +1417,20 @@ test("a publisher's own file is sent unchanged as base64, a refusal names the pa
   await expect(listed.first()).toContainText("not the publisher's file");
   await expect(listed.first()).toContainText("Part version_and_license.yml");
   expect(previews[0]).toMatchObject({ format: "publisher", publisher: "bsi_c5", content: archive.toString("base64") });
+
+  const iso = drawer.getByRole("radio", { name: "ISO/IEC 42001 EPUB" });
+  await iso.check();
+  await expect(iso).toBeChecked();
+  await expect.poll(() => drawer.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(drawer.getByText(/licensed English ISO/)).toBeVisible();
+  const epub = Buffer.from([0x50, 0x4b, 0x00, 0xff]);
+  const input = drawer.locator('input[type="file"]');
+  await expect(input).toHaveAttribute("accept", /\.epub/);
+  await input.setInputFiles({ name: "sample.epub", mimeType: "application/epub+zip", buffer: epub });
+  problems = [{ code: "unreadable_publisher_file", line: null, identifier: null, field: "EPUB container" }];
+  await drawer.getByRole("button", { name: "Check file" }).click();
+  await expect(listed.first()).toContainText("Part EPUB container");
+  expect(previews[1]).toMatchObject({ format: "publisher", publisher: "iso_iec_42001", content: epub.toString("base64") });
 
   // A readable ISA workbook previews and imports as is.
   problems = [];
@@ -1743,7 +1764,7 @@ test("a period that is no closed audit period keeps the page and offers today's 
   await page.goto("/?view=frameworks&pack=shipped%2Fiso-iec-27001%2F2022&period=99");
   await expect(showToday).toBeVisible();
   await expect(page.getByRole("tree")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Framework unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Framework not found" })).toHaveCount(0);
   expect(reads).toContain("99");
   expect(reads).not.toContain(null);
   await showToday.click();
@@ -3068,9 +3089,9 @@ test("keeps Frameworks catalog mounted and focused across search, filter, clear,
     route.fulfill({ status: 404, json: { error: "not_found" } }),
   );
 
-  // Start on an unavailable pack page and follow "All frameworks" so Back has a prior history entry to unwind to.
+  // Start on an unavailable pack page and follow "Back to frameworks" so Back has a prior history entry to unwind to.
   await page.goto("/frameworks?pack=shipped%2Fmissing-pack%2F2026");
-  await page.getByRole("link", { name: "All frameworks", exact: true }).click();
+  await page.getByRole("link", { name: "Back to frameworks", exact: true }).click();
   const table = page.getByRole("region", { name: "All frameworks" }).getByRole("table");
   await expect(table).toBeVisible();
   await table.evaluate((el) => { el.dataset.mountToken = "frameworks-catalog-mounted"; });

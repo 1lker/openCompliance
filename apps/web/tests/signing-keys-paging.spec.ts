@@ -97,8 +97,8 @@ test("pages older signing keys with Pagination across pages and back", async ({ 
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const list = signing.getByRole("list", { name: "Signing keys" });
   const pager = signing.getByRole("navigation", { name: "Signing key pages" });
-  const previous = pager.getByRole("button", { name: "Go to previous page" });
-  const next = pager.getByRole("button", { name: "Go to next page" });
+  const previous = pager.getByRole("button", { name: "Previous page" });
+  const next = pager.getByRole("button", { name: "Next page" });
 
   await expect(list.getByRole("listitem")).toHaveCount(2);
   await expect(list.getByText(keyNewest.fingerprint, { exact: true })).toBeVisible();
@@ -161,14 +161,14 @@ test("keeps already-shown signing keys when a later page fails and retries that 
   await expect(list.getByText(keySecond.fingerprint, { exact: true })).toBeVisible();
   await expect(signing.getByRole("button", { name: /^(Rotate|Create) key$/ })).toHaveCount(0);
 
-  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await pager.getByRole("button", { name: "Next page" }).click();
   const statusBanner = page.getByRole("main").getByRole("status").filter({ hasText: "Signing keys could not be loaded" });
   await expect(statusBanner).toBeVisible();
   await expect(statusBanner.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(list.getByText(keySecond.fingerprint, { exact: true })).toBeVisible();
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
-  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeDisabled();
 
   failPageTwo = false;
   await statusBanner.getByRole("button", { name: "Retry", exact: true }).click();
@@ -177,7 +177,7 @@ test("keeps already-shown signing keys when a later page fails and retries that 
   await expect(list.getByText(keyThird.fingerprint, { exact: true })).toBeVisible();
   expect(reads).toEqual([null, "3", "3"]);
 
-  await pager.getByRole("button", { name: "Go to previous page" }).click();
+  await pager.getByRole("button", { name: "Previous page" }).click();
   await expect(list.getByText(keySecond.fingerprint, { exact: true })).toBeVisible();
 });
 
@@ -229,11 +229,11 @@ test("keeps Pagination when a later page is empty and returns to page 1 after ro
   const signing = page.getByRole("region", { name: "Audit handoff signing" });
   const pager = signing.getByRole("navigation", { name: "Signing key pages" });
 
-  await pager.getByRole("button", { name: "Go to next page" }).click();
+  await pager.getByRole("button", { name: "Next page" }).click();
   await expect(signing.getByRole("list", { name: "Signing keys" })).toHaveCount(0);
   await expect(signing.getByRole("button", { name: "Rotate key", exact: true })).toBeVisible();
   await expect(signing.getByRole("button", { name: "Create key", exact: true })).toHaveCount(0);
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeEnabled();
 
   await signing.getByRole("button", { name: "Rotate key", exact: true }).click();
   const dialog = page.getByRole("alertdialog", { name: "Rotate the signing key?" });
@@ -242,8 +242,8 @@ test("keeps Pagination when a later page is empty and returns to page 1 after ro
 
   const list = signing.getByRole("list", { name: "Signing keys" });
   await expect(list.getByText(keyRotated.fingerprint, { exact: true })).toBeVisible();
-  await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeDisabled();
-  await expect(pager.getByRole("button", { name: "Go to next page" })).toBeEnabled();
+  await expect(pager.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  await expect(pager.getByRole("button", { name: "Next page" })).toBeEnabled();
 });
 
 const outOfScopeSigningKeyReplies: ReadonlyArray<{

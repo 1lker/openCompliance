@@ -1,4 +1,3 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
 import { createContext, useContext } from "react";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
@@ -6,7 +5,7 @@ import { StoredFile } from "../evidence-documents/StoredFile";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { InlineFacts, InlineRow, TightStack } from "../ui/layout";
+import { InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { DispositionText } from "../ui/status/DispositionText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { ManualEvidence, StoredEvidenceFile } from "./manualEvidenceTransport";
@@ -104,9 +103,9 @@ export default function ManualEvidenceDetails({
         <>
           <Text type="supporting" color="secondary">
             Document reference{" "}
-            <Code size="inherit">
+            <MachineText as="span" type="supporting" color="secondary">
               <BreakAtSeparators value={documentReference} />
-            </Code>
+            </MachineText>
           </Text>
           {documentDigest && (
             <InlineRow>

@@ -33,7 +33,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 174] {
+fn writers() -> [Writer; 175] {
     [
         Writer {
             name: "record a remediation fix",
@@ -1389,6 +1389,21 @@ fn writers() -> [Writer; 174] {
                 })
             },
             event: Some("iso27001_soa_exported"),
+        },
+        Writer {
+            name: "save a company profile step",
+            method: Method::PUT,
+            path: "/api/program/profile",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 0,
+                    "step": "company",
+                    "answers": {"markets": ["eu"]},
+                })
+            },
+            event: Some("program_profile_updated"),
         },
         Writer {
             name: "update the risk assessment method",

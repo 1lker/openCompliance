@@ -38,6 +38,10 @@ async function mockSettingsWorkspace(page: Page, access: WorkspaceAccess = opera
   await page.route("**/api/program/responsibilities", (route) =>
     route.fulfill({ json: { access, responsibilities: [], history: [] } }),
   );
+  await page.route("**/api/program/profile", (route) =>
+    route.fulfill({ json: { access, profile: null } }),
+  );
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access, packs: [], nextBefore: null } }));
   await page.route("**/api/program/scope*", (route) =>
     route.fulfill({ json: { access, entries: [], nextBefore: null } }),
   );
@@ -62,6 +66,7 @@ const DIALOG_SECTIONS = [
 
 /** The sections that open as their own page, from the foot of the list. */
 const PAGE_SECTIONS = [
+  { label: "Company profile", path: "/settings/company", heading: "Company profile" },
   { label: "Import", path: "/settings/import", heading: "Import" },
   { label: "Activity log", path: "/settings/activity", heading: "Activity log" },
 ] as const;
@@ -93,7 +98,7 @@ test("/settings redirects to the first allowed section by capability for operato
   await expect(innerNav.getByRole("link", { name: "API tokens", exact: true })).toHaveCount(0);
 });
 
-test("Settings sections open in the dialog at their own URLs, and Import and the Activity log open as pages from the foot of the list", async ({ page }) => {
+test("Settings sections open at their own URLs in the dialog, while Company profile, Import and Activity log open as separate pages", async ({ page }) => {
   await mockSettingsWorkspace(page, operator, false);
 
   await page.goto("/settings/workspace");

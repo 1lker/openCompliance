@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -18,6 +17,7 @@ import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   DividerRows,
+  EmptyState,
   Facts,
   MachineText,
   Page,
@@ -515,12 +515,9 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         meta={connection.projects.length === 1 ? "1 project" : `${connection.projects.length} projects`}
       >
         {connection.projects.length === 0 ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title="No results yet"
-            description="Choose Run now to read every project."
-          />
+          <EmptyState variant="first-use" placement="region" hint="Choose Run now to read every project.">
+            No results yet
+          </EmptyState>
         ) : (
           <ContentStack>
             {connection.projects.map((project) => (

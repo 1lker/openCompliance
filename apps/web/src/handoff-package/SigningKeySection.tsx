@@ -4,13 +4,15 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Fingerprint } from "../ui/Fingerprint";
-import { ContentStack, CursorPagination, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { useWorkspaceRead } from "../settings/workspaceReads";
@@ -120,8 +122,10 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
             />
           )}
           {(page > 1 || hasMore) && (
-            <CursorPagination
+            <Pager
               page={page}
+              pageSize={REGISTER_PAGE_SIZE}
+              itemCount={keys.keys.length}
               hasMore={hasMore}
               onChange={goTo}
               isDisabled={!settled}

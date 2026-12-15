@@ -1,7 +1,7 @@
 <h1 align="center">Open Compliance</h1>
 
 <p align="center">
-  Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 19 more frameworks.<br>
+  Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 21 more frameworks.<br>
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
@@ -38,7 +38,7 @@
 
 ## Features
 
-- **23 frameworks.** SOC 2 (all five Trust Services Categories), ISO/IEC 27001, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and more. Starter controls come mapped to each framework.
+- **24 frameworks.** SOC 2 (all five Trust Services Categories), ISO/IEC 27001, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and more. Starter controls come mapped to each framework.
 - **40 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
 - **Your whole program.** Controls, tests, evidence and requests, policies with acknowledgements, risks, vendors, incidents, changes, vulnerabilities, access reviews, privacy records and the Statement of Applicability.
 - **Audits.** Invite auditors with scoped, time-boxed access, track their follow-ups and findings, and export a signed handoff package they can verify offline. Internal audits too.

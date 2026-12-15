@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useMemo, type ReactNode } from "react";
@@ -14,6 +13,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
+  EmptyState,
   Facts,
   MachineText,
   Page,
@@ -405,11 +405,12 @@ export default function DigitalOceanConnection({ access }: {
       >
         {!isConnected && latestRun === null ? (
           <EmptyState
-            isCompact
-            headingLevel={3}
-            title={disconnected ? "Reconnect DigitalOcean" : "Connect DigitalOcean"}
-            description="Connect verifies the server's custom-scoped read-only Personal Access Token against your DigitalOcean team and enables all 32 automated posture tests."
-          />
+            variant="first-use"
+            placement="region"
+            hint="Connect verifies the server's custom-scoped read-only Personal Access Token against your DigitalOcean team and enables all 32 automated posture tests."
+          >
+            {disconnected ? "Reconnect DigitalOcean" : "Connect DigitalOcean"}
+          </EmptyState>
         ) : (
           <DigitalOceanTestsTable
             rows={testRows}

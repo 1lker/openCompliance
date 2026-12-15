@@ -1,11 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, Region, RegisterTable, TightStack } from "../ui/layout";
+import { Actions, ContentStack, EmptyState, Region, RegisterTable, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import GoogleAccountName from "./GoogleAccountName";
@@ -247,11 +246,12 @@ export default function GoogleRosterSection({
     >
       {empty ? (
         <EmptyState
-          title="No administrators confirmed yet"
-          description="The first collection lists every administrator Google reports as a difference to accept or exclude."
-          headingLevel={3}
-          isCompact
-        />
+          variant="first-use"
+          placement="region"
+          hint="The first collection lists every administrator Google reports as a difference to accept or exclude."
+        >
+          No administrators confirmed yet
+        </EmptyState>
       ) : (
         <>
           {roster.differences.length > 0 && (
