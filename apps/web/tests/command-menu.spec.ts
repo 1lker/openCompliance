@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
+import { DEFAULT_ART33_CHECKLIST, DEFAULT_ART34_CHECKLIST, DEFAULT_SEVERITY_TIERS } from "../src/incidents/constants";
 import { person } from "./support/people";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
@@ -240,4 +241,83 @@ test("training visits do not promote unrelated people with the same ID", async (
   await expect(people.first()).toContainText("Alex North");
   await people.nth(1).click();
   await expect(page).toHaveURL(/\/people\?.*peek=2/);
+});
+
+test("signing out clears recent records without clearing unrelated preferences", async ({ page }) => {
+  await openTrustCenter(page);
+  await page.evaluate(() => {
+    localStorage.setItem("command-recent:previous", '["record:control:42"]');
+    localStorage.setItem("other-preference", "keep");
+  });
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("button", { name: "Operator" }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("command-recent:previous"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("other-preference"))).toBe("keep");
+});
+
+async function openInboxSearch(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/me/inbox*", (route) => route.fulfill({ json: { access, items: [], unread: 0 } }));
+  await page.goto("/inbox");
+  await expect(page.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+  await openRecordSearch(page);
+  return page.getByRole("dialog", { name: "Search and go to" }).getByRole("combobox");
+}
+
+test("a reviewer searches shared checks and incidents without querying restricted registers", async ({ page }) => {
+  const access = { ...operator, role: "reviewer" } satisfies WorkspaceAccess;
+  const paths: string[] = [];
+  const at = "2026-12-10T12:00:00Z";
+  await page.route("**/api/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.search.includes("sample")) paths.push(url.pathname);
+    if (url.pathname === "/api/check-summaries") return route.fulfill({ json: {
+      access, checks: [{ id: "shared", title: "Sample shared", repository: "demo", checkedAt: at, status: "passed" }],
+      nextCursor: null,
+    } });
+    if (url.pathname === "/api/incidents") return route.fulfill({ json: {
+      access, asOf: at, total: 1, nextBefore: null,
+      settings: { breachDueSoonHours: null, severityTiers: DEFAULT_SEVERITY_TIERS,
+        art33Checklist: DEFAULT_ART33_CHECKLIST, art34Checklist: DEFAULT_ART34_CHECKLIST },
+      summary: { totalIncidents: 1, openIncidents: 1, criticalOrHighOpen: 1, openBreaches: 0,
+        breachDecisionPending: 0, breachesPastDeadline: 0, breachesDueSoon: 0, exerciseCount: 0 },
+      incidents: [{
+        id: "102", reference: "INC-0002", kind: "security", isExercise: false, title: "Sample incident",
+        description: "Service outage", severity: "high", state: "open", csfFunction: "detect",
+        detectedAt: at, reportedAt: at, containedAt: null, resolvedAt: null, closedAt: null,
+        ownerMemberId: "omar", owner: person("omar", "Omar"), ownerActive: true,
+        reporterMemberId: "omar", reporter: person("omar", "Omar"), affectedSystemsCount: 1,
+        timelineCount: 1, openFollowUpCount: 0, engagementCount: 0, breach: null, createdAt: at, updatedAt: at,
+      }],
+    } });
+    return route.fulfill({ status: 500, json: {} });
+  });
+  const query = await openInboxSearch(page, access);
+  await query.fill("sample");
+  await expect(page.getByRole("option", { name: /Sample shared/ })).toBeVisible();
+  expect(paths.sort()).toEqual(["/api/check-summaries", "/api/incidents", "/api/vendors"]);
+  await page.getByRole("option", { name: /Sample incident/ }).click();
+  await expect(page).toHaveURL(/\/incidents\?peek=incident(?:%3A|:)102$/);
+});
+
+test("a tester can open assigned findings but cannot reuse another member's result", async ({ page }) => {
+  const access = { ...operator, role: "tester" } satisfies WorkspaceAccess;
+  await page.route("**/api/**", (route) => route.fulfill({ status: 500, json: {} }));
+  await page.route("**/api/external-findings?*", (route) => {
+    const other = new URL(route.request().url()).searchParams.get("q") === "foreign";
+    return route.fulfill({ json: {
+      access: other ? { ...access, memberId: "other" } : access, total: 1, nextAfter: null,
+      findings: [{ id: "sample-1", title: "Sample finding", workspaceId: access.workspaceId, scope: "Example",
+        createdByMemberId: "omar", testerMemberId: access.memberId, remediationOwnerMemberId: "omar",
+        createdAt: "2026-12-01T10:00:00Z" }],
+    } });
+  });
+  const query = await openInboxSearch(page, access);
+  await query.fill("foreign");
+  await expect(page.getByText("No page, record or command matches")).toBeVisible();
+  await query.fill("sample");
+  await page.getByRole("option", { name: /Sample finding/ }).click();
+  await expect(page).toHaveURL(/\/audits\/findings\?peek=sample-1$/);
 });

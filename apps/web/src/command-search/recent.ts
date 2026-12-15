@@ -7,6 +7,7 @@ import { isValidId } from "../shared/decoders";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import type { RecordCommand } from "../ui/CommandMenu";
+import { RECENT_PREFIX } from "./recentStorage";
 
 const LIMIT = 8;
 
@@ -48,7 +49,7 @@ function readRecent(key: string): string[] {
 
 export function useRecentKey(access: WorkspaceAccess | undefined) {
   const { search, verifyingNavigation } = useWorkspaceRoute();
-  const key = access ? `command-recent:${JSON.stringify(sessionScopeKey(access))}` : undefined;
+  const key = access ? `${RECENT_PREFIX}${JSON.stringify(sessionScopeKey(access))}` : undefined;
   const id = openedRecord(search);
   useEffect(() => {
     if (!key || !id || verifyingNavigation) return;
@@ -70,7 +71,7 @@ export function groupRecent(key: string, records: RecordCommand[]): RecordComman
     const record = remaining.get(id);
     if (!record) continue;
     remaining.delete(id);
-    recent.push({ ...record, group: "Recently opened", hint: record.group });
+    recent.push({ ...record, group: "Recently opened", hint: record.hint ? `${record.group} · ${record.hint}` : record.group });
   }
   return [...recent, ...remaining.values()];
 }
