@@ -32,6 +32,7 @@ use crate::{
     validation::{positive_id, text},
 };
 
+pub mod ad_hoc;
 pub mod constants;
 pub mod control_reviews;
 pub mod store;
@@ -137,6 +138,11 @@ pub struct CloseRemediationTask {
     /// Why the task can close, up to 2,000 characters.
     #[schema(max_length = 2000)]
     note: String,
+    /// Close the task as not relevant, with the note as its justification. Allowed on vendor
+    /// finding, control review and data subject request tasks only, and not by the task's own
+    /// assignee while another member manages the program.
+    #[serde(default)]
+    not_relevant: bool,
 }
 
 #[utoipa::path(
@@ -548,7 +554,7 @@ pub async fn close(
     let note = text(&input.note, TEXT_MAX)?;
     let (mut tx, member) =
         close_mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
-    let task = store::close(&mut tx, &member, id, &note)
+    let task = store::close(&mut tx, &member, id, &note, input.not_relevant)
         .await
         .map_err(store_error)?;
     tx.commit().await.map_err(errors::database_unavailable)?;

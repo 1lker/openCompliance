@@ -200,6 +200,8 @@ const labels = new Map<string, string>([
   ["asset_recorded", "Asset recorded"],
   ["asset_updated", "Asset updated"],
   ["asset_retired", "Asset retired"],
+  ["ad_hoc_task_recorded", "Task recorded"],
+  ["work_marked_not_relevant", "Marked not relevant"],
   ["snowflake_collected", "Snowflake check run"],
   ["snowflake_schedule_configured", "Snowflake schedule updated"],
   ["tenable_vm_collected", "Tenable VM check run"],

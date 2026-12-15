@@ -50,6 +50,27 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
+            "/work-items/ad-hoc",
+            route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::ad_hoc::create)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/work-items/ad-hoc/{id}",
+            route_guard::get(Members(ASSIGNED_WORK), remediation_tasks::ad_hoc::read)
+                .put(Members(MANAGE_PROGRAM), remediation_tasks::ad_hoc::update)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/work-items/ad-hoc/{id}/complete",
+            route_guard::post(Members(ASSIGNED_WORK), remediation_tasks::ad_hoc::complete)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/work-items/ad-hoc/{id}/not-relevant",
+            route_guard::post(Members(MANAGE_PROGRAM), remediation_tasks::ad_hoc::not_relevant)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
             "/controls/{id}/reviews",
             route_guard::get(Members(OWN_CONTROLS), control_register::reviews::list)
                 .post(

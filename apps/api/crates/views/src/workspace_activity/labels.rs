@@ -557,6 +557,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("asset_recorded", "Asset recorded"),
     ("asset_updated", "Asset updated"),
     ("asset_retired", "Asset retired"),
+    ("ad_hoc_task_recorded", "Task recorded"),
+    ("work_marked_not_relevant", "Marked not relevant"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),

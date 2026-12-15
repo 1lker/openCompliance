@@ -117,6 +117,15 @@ impl SourceKind {
         self.supports_fix_document() || self.is_retrospective_connector_check(source_id)
     }
 
+    /// Whether a task of this source may be closed as not relevant: only sources that close by a
+    /// decision and are not a check, so a failing check never stops failing by that closure.
+    pub(crate) const fn may_be_not_relevant(self) -> bool {
+        matches!(
+            self,
+            Self::VendorFinding | Self::ControlReview | Self::DataSubjectRequest
+        )
+    }
+
     /// Whether this specific task supports closing by a recorded operator decision with a note
     /// regardless of connector connection state.
     pub(crate) fn supports_decision_close_for(self, source_id: &str) -> bool {
@@ -247,6 +256,8 @@ pub(crate) enum ClosedBy {
     Evidence,
     /// An operator recorded the decision to close with a note.
     Decision,
+    /// Program management closed it as not relevant, with the note as its justification.
+    NotRelevant,
     /// An independent reviewer recorded an effective review on the nonconformity.
     EffectivenessReview,
     /// Program management closed a disconnected connector's task with a written reason and no
