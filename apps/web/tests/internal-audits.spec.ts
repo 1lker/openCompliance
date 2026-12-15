@@ -1632,7 +1632,7 @@ test("pages through three register pages, searches past page one, and loads ever
   const pager = page.getByRole("navigation", { name: "Internal audit pages" });
   const nextPage = pager.getByRole("button", { name: /next/i }).or(pager.getByRole("link", { name: /next/i }));
   const previousPage = pager.getByRole("button", { name: /previous/i }).or(pager.getByRole("link", { name: /previous/i }));
-  const currentRows = pager.locator("xpath=..").getByRole("status");
+  const currentRows = pager.locator("xpath=..").getByRole("status").filter({ hasText: /\d/ });
 
   await nextPage.click();
   await expect(table.getByRole("link", { name: "Synthetic audit 35", exact: true })).toBeVisible();
@@ -2167,7 +2167,7 @@ test("pages through revision history past thirty revisions using numbered pagina
   const pager = page.getByRole("navigation", { name: "Internal audit revision pages" });
   const nextPage = pager.getByRole("button", { name: /next/i }).or(pager.getByRole("link", { name: /next/i }));
   const previousPage = pager.getByRole("button", { name: /previous/i }).or(pager.getByRole("link", { name: /previous/i }));
-  const currentRows = pager.locator("xpath=..").getByRole("status");
+  const currentRows = pager.locator("xpath=..").getByRole("status").filter({ hasText: /\d/ });
   await expect(currentRows).toHaveText(/^1-30\b/);
 
   await nextPage.click();
