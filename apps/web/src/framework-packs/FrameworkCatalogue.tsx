@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import type { ReactNode } from "react";
 import { CatalogueCard, InlineFacts, InlineRow, Region, TileGrid } from "../ui/layout";
@@ -83,7 +84,7 @@ export function FrameworkCatalogue({
           {packs.map((pack) => (
             <CatalogueCard
               key={packKey(pack)}
-              mark={<Mark kind="framework" id={pack.framework} />}
+              mark={<Mark kind="framework" id={pack.framework}>{null}</Mark>}
               name={pack.name}
               meta={formatPackEdition(pack)}
               description={(
