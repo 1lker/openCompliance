@@ -503,7 +503,7 @@ pub(crate) async fn load_workspace_snapshot_for(
              WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
              ORDER BY a.id DESC LIMIT 1
          ) latest ON TRUE
-         WHERE p.workspace_id = $1",
+         WHERE p.workspace_id = $1 AND NOT p.superseded",
     )
     .bind(&member.workspace_id)
     .fetch_all(&mut *connection)

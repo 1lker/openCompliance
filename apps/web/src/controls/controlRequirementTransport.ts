@@ -17,6 +17,7 @@ function decodeRequirement(value: unknown): ControlRequirement {
     controlRevision, mappedByMemberId, mappedAt,
   } = value;
   if ((origin !== "shipped" && origin !== "custom") || !isNonEmptyString(framework) || !isNonEmptyString(edition) || !isNonEmptyString(packName)
+    || (value.superseded !== undefined && typeof value.superseded !== "boolean")
     || typeof packActive !== "boolean"
     || (legacyFramework !== null && (typeof legacyFramework !== "string" || !Object.hasOwn(frameworkLabels, legacyFramework)))
     || !isNonEmptyString(requirementIdentifier) || typeof requirementTitle !== "string"
@@ -24,7 +25,7 @@ function decodeRequirement(value: unknown): ControlRequirement {
     || !isValidMemberId(mappedByMemberId)
     || !isTimestamp(mappedAt)) throw new ControlScopeError();
   return {
-    origin, framework, edition, packName, packActive,
+    origin, framework, edition, packName, packActive, superseded: value.superseded === true,
     legacyFramework: legacyFramework as ControlRequirement["legacyFramework"],
     requirementIdentifier, requirementTitle, controlRevision, mappedByMemberId, mappedAt,
   };

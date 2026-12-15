@@ -38489,6 +38489,177 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/framework-packs/editor": {
+      "get": {
+        "tags": [
+          "framework_packs::editor"
+        ],
+        "operationId": "readFrameworkEditor",
+        "parameters": [
+          {
+            "name": "framework",
+            "in": "query",
+            "description": "Custom framework to resume or revise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Framework choices or current working copy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid editor data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Framework or control not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "framework_packs::editor"
+        ],
+        "operationId": "saveFrameworkEditor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditorWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Draft saved, discarded or new edition activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid editor data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Framework or control not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, ID taken, request ID reused, duplicate edition or retired control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/framework-packs/imports": {
       "post": {
         "tags": [
@@ -93659,6 +93830,9 @@
           },
           "requirementTitle": {
             "type": "string"
+          },
+          "superseded": {
+            "type": "boolean"
           }
         }
       },
@@ -105570,6 +105744,192 @@
           "in_progress"
         ]
       },
+      "EditorChoice": {
+        "type": "object",
+        "required": [
+          "framework",
+          "name",
+          "draft"
+        ],
+        "properties": {
+          "draft": {
+            "type": "boolean"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EditorDocument": {
+        "type": "object",
+        "required": [
+          "framework",
+          "name",
+          "edition",
+          "sourceNote",
+          "licenceNote",
+          "items"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditorItem"
+            }
+          },
+          "licenceNote": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceNote": {
+            "type": "string"
+          }
+        }
+      },
+      "EditorItem": {
+        "type": "object",
+        "required": [
+          "identifier",
+          "title",
+          "section",
+          "controlIds"
+        ],
+        "properties": {
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/RequirementDetails"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "section": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "EditorSaved": {
+        "type": "object",
+        "required": [
+          "access",
+          "revision"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EditorView": {
+        "type": "object",
+        "required": [
+          "access",
+          "choices",
+          "revision"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "baseEdition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditorChoice"
+            }
+          },
+          "document": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditorDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EditorWrite": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision",
+              "publish",
+              "document"
+            ],
+            "properties": {
+              "baseEdition": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "discard": {
+                "type": "boolean",
+                "description": "Discard the saved draft at this revision. Mutually exclusive with publish."
+              },
+              "document": {
+                "$ref": "#/components/schemas/EditorDocument"
+              },
+              "publish": {
+                "type": "boolean"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
       "EffectivenessEvidenceDocument": {
         "type": "object",
         "required": [
@@ -107572,6 +107932,7 @@
           "fleet_run_in_progress",
           "follow_up_already_completed",
           "follow_up_resolved",
+          "framework_id_taken",
           "framework_pack_not_active",
           "github_code_refused",
           "github_window_incomplete",
@@ -107827,6 +108188,7 @@
           "out_of_scope_reason_too_long",
           "pack_edition_exists",
           "pack_inactive",
+          "pack_superseded",
           "pagerduty_run_in_progress",
           "pause_interval_overlaps",
           "payload_too_large",
@@ -112990,6 +113352,9 @@
               "$ref": "#/components/schemas/Requirement"
             },
             "description": "Requirements in pack order after filters; the ancestors of each match are kept for context."
+          },
+          "superseded": {
+            "type": "boolean"
           },
           "unmappedCitations": {
             "type": "array",
@@ -138654,6 +139019,9 @@
           },
           "sourceNote": {
             "type": "string"
+          },
+          "superseded": {
+            "type": "boolean"
           }
         }
       },
