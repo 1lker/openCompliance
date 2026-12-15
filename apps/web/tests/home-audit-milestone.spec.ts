@@ -102,6 +102,31 @@ test("names the nearest open audit engagement milestone on Home", async ({ page 
   await expect(main).not.toContainText(operator.workspaceId);
 });
 
+test("counts down to the inclusive period end and uses the matching review totals", { tag: "@narrow" }, async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-30T23:59:00Z"));
+  const milestone = {
+    engagementId: "eng-dec", engagementTitle: "December review", kind: "period_ends", date: "2027-01-01",
+  } as const;
+  await routeHome(page, operator, milestone);
+  const audit = {
+    id: milestone.engagementId, title: milestone.engagementTitle, workspaceId: operator.workspaceId,
+    state: "in_review", periodState: "in_progress", periodFrom: "2026-12-01", periodUntil: milestone.date,
+    createdByMemberId: operator.memberId, createdBy: { id: operator.memberId, displayName: "Priya Shah" },
+    createdAt: "2026-12-01T10:00:00Z", accessStartsOn: null, accessEndsOn: null,
+    releasedAt: null, completedAt: null, activeReviewers: 1, removedReviewers: 0, invitedByDisplayName: null,
+    reviewItems: 4, itemsToReview: 1, reviewedItems: 2, flaggedItems: 1,
+  };
+  await page.route("**/api/audit-engagements?*", (route) => route.fulfill({
+    json: { access: operator, engagements: [{ ...audit, id: "other", reviewedItems: 0 }, audit], nextAfter: null },
+  }));
+  await page.goto("/");
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage).toContainText("1 day left");
+  await expect(coverage).toContainText("1 Dec 2026 – 31 Dec 2026");
+  await expect(coverage).toContainText("2 of 3 reviewed");
+  await expect(coverage).toContainText("1 flagged");
+});
+
 test("formats a point-in-time audit milestone and updates when access end is nearest", async ({ page }) => {
   let milestone: NextAuditMilestone = {
     engagementId: "eng-type1",
@@ -140,7 +165,7 @@ test("opens the engagement from the Next audit tile for a member who can open en
   await routeHome(page, operator, milestone);
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  await expect(coverage.getByRole("link", { name: "Next audit: 2026 SOC 2 Type 2, Period ends 31 Dec 2026", exact: true }))
+  await expect(coverage.getByRole("link", { name: /^Next audit: 2026 SOC 2 Type 2, Period ends 31 Dec 2026/ }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-2026-soc2");
   // A click anywhere on the tile opens the engagement.
   await coverage.getByText("2026 SOC 2 Type 2", { exact: true }).click();

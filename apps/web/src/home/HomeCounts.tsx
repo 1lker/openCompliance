@@ -3,15 +3,20 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, type ReactNode } from "react";
 import { ApiError, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
+import { dayBefore } from "../audit-engagements/assurance";
+import { auditEngagementKeys } from "../audit-engagements/queries";
+import { listAuditEngagements } from "../audit-engagements/transport";
 import { packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
 import { ReadinessFigure, readinessWords } from "../framework-packs/Readiness";
 import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
-import { sessionScopeKey } from "../shared/access";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Region, RingStatCard, StatTile, Tile, TileGrid, WideTile } from "../ui/layout";
+import { formatDate } from "../ui/format";
+import { ContentStack, EmptyState, InlineFacts, Region, RingStatCard, StatTile, Tile, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -161,25 +166,62 @@ function FrameworkTile({ access, pack }: { access: WorkspaceAccess; pack: PackSu
   );
 }
 
-/**
- * The next date of an open audit engagement as one tile across the readiness row, under the framework tiles, so it
- * never sits alone beside empty cells; the tile opens the engagement when the member may.
- */
+/** Compare UTC calendar days, including the last day of an audit period in its displayed range. */
+function milestoneCountdown(milestone: NextAuditMilestone) {
+  const day = milestone.kind === "period_ends" ? dayBefore(milestone.date) : milestone.date;
+  const today = new Date().toISOString().slice(0, 10);
+  const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
+  if (!Number.isFinite(days) || days < 0) return null;
+  if (days === 0) return "Today";
+  const duration = days === 1 ? "1 day" : `${days} days`;
+  if (milestone.kind === "period_starts") return `Starts in ${duration}`;
+  return milestone.kind === "period_ends" || milestone.kind === "access_ends" ? `${duration} left` : `In ${duration}`;
+}
+
 function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
   const title = milestone.engagementTitle.trim();
+  const canOpen = !isRoleRestricted(access, "engagements");
+  // Read only register summaries. An engagement's pinned evidence does not belong on Home.
+  const summary = useQuery({
+    queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],
+    enabled: canOpen,
+    queryFn: async ({ signal }) => {
+      let after: string | undefined;
+      do {
+        const page = await listAuditEngagements(after, withRequestTimeout(signal), { q: title });
+        if (!sameMemberScope(access, page.access)) return null;
+        const match = page.engagements.find((row) => row.id === milestone.engagementId && row.workspaceId === access.workspaceId);
+        if (match) return match;
+        after = page.nextAfter ?? undefined;
+      } while (after);
+      return null;
+    },
+  });
+  const audit = canOpen && !summary.isError ? summary.data : null;
   const when = milestoneDate(milestone);
-  const tile = {
-    label: <Text type="supporting" color="secondary">Next audit</Text>,
-    value: <Text>{title}</Text>,
-    facts: [<Text key="when" type="supporting" color="secondary">{when}</Text>] as const,
-  };
-  if (isRoleRestricted(access, "engagements")) return <WideTile {...tile} />;
+  const countdown = milestoneCountdown(milestone);
+  const period = audit && (audit.asOfOn
+    ? `As of ${formatDate(audit.asOfOn)}`
+    : `${formatDate(audit.periodFrom)} – ${formatDate(dayBefore(audit.periodUntil))}`);
+  const showPeriod = period && milestone.kind !== "as_of";
+  const periodMilestone = milestone.kind === "period_ends" || milestone.kind === "period_starts";
+  const reviewed = audit && (audit.reviewedItems ?? Math.max(0, audit.reviewItems - audit.itemsToReview));
+  const progress = audit && reviewed != null
+    ? audit.reviewItems === 0 ? "No review items" : `${reviewed} of ${reviewed + audit.itemsToReview} reviewed`
+    : null;
+  const flagged = audit?.flaggedItems ? `${audit.flaggedItems} flagged` : null;
+  const link = canOpen ? {
+    href: workspaceHref("engagements", { engagement: milestone.engagementId }),
+    linkLabel: [`Next audit: ${title}`, when, showPeriod && period, countdown, progress, flagged].filter(Boolean).join(", "),
+  } : {};
   return (
-    <WideTile
-      {...tile}
-      href={workspaceHref("engagements", { engagement: milestone.engagementId })}
-      linkLabel={`Next audit: ${title}, ${when}`}
-    />
+    <Tile {...link}>
+      <InlineFacts items={["Next audit", countdown]} />
+      <Text>{title}</Text>
+      {showPeriod && <Text type="supporting" color="secondary">{period}</Text>}
+      {(!showPeriod || !periodMilestone) && <Text type="supporting" color="secondary">{when}</Text>}
+      {progress && <InlineFacts items={[progress, flagged]} />}
+    </Tile>
   );
 }
 
