@@ -31,6 +31,7 @@ pub(crate) const BIGQUERY: &str = "https://bigquery.googleapis.com/bigquery/v2";
 pub(crate) const APP_ENGINE: &str = "https://appengine.googleapis.com/v1";
 pub(crate) const CONTAINER: &str = "https://container.googleapis.com/v1";
 pub(crate) const ESSENTIAL_CONTACTS: &str = "https://essentialcontacts.googleapis.com/v1";
+pub(crate) const MONITORING: &str = "https://monitoring.googleapis.com/v3";
 pub(crate) const SECURITY_CENTER_MANAGEMENT: &str =
     "https://securitycentermanagement.googleapis.com/v1";
 
@@ -55,6 +56,7 @@ const ALLOWED_HOSTS: &[&str] = &[
     "container.googleapis.com",
     "essentialcontacts.googleapis.com",
     "securitycentermanagement.googleapis.com",
+    "monitoring.googleapis.com",
 ];
 
 /// The read POST methods; any other POST is refused before it is sent.

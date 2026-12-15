@@ -12030,6 +12030,24 @@
       ]
     },
     {
+      "rule": "google-cloud.logging-sinks-and-alerts",
+      "source": {
+        "file": "tests-google-cloud.json",
+        "test": "gcp-logging-sinks-and-alerts"
+      },
+      "review": "Provides partial automated Google Cloud evidence for ISM-1906 (internet-facing servers) and ISM-1907 (non-internet-facing servers) by verifying, while Compute Engine VMs run, that an enabled project or aggregated (includeChildren) Cloud Logging sink routes Linux syslog and Windows System and Security event logs to a destination the operator approved as their central log store or SIEM, or that every log-based Cloud Monitoring alert policy the operator requires is enabled and notifies a channel. Ops Agent installation on each VM, SIEM correlation quality, and human SOC review remain manual evidence.",
+      "mappings": [
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1906",
+            "ISM-1907"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "google-cloud.no-default-network",
       "source": {
         "file": "tests-google-cloud.json",

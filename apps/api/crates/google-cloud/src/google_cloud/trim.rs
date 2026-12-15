@@ -135,6 +135,10 @@ pub(crate) const GAP_LABELS: &[&str] = &[
     "Unmapped threat severity",
     "Threat finding time unreadable",
     "Triage setting unset",
+    // Central log sinks and log-based alerts (`essential_eight/log_sinks_and_alerts.rs`)
+    "Log alert policy not read",
+    "Log alert policy state unknown",
+    "Log analysis setting unset",
 ];
 
 /// Closed list of passing, exempt, and informational observation labels trimmed first.
@@ -161,6 +165,8 @@ pub(crate) const PASSING_OR_INFO_LABELS: &[&str] = &[
     "Threat detectors on",
     "No open threat findings",
     "Open threat findings",
+    "Central log sink",
+    "Log alert policy",
 ];
 
 pub(crate) fn priority(obs: &Observation) -> Priority {

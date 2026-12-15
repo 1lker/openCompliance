@@ -96,6 +96,8 @@ fn empty_snapshot() -> Snapshot {
         essential_contacts: Listing::default(),
         scc_services: Listing::default(),
         scc_threat_findings: Listing::default(),
+        ancestor_sinks: Listing::default(),
+        alert_policies: Listing::default(),
     }
 }
 
@@ -371,6 +373,9 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "Unmapped threat severity",
         "Threat finding time unreadable",
         "Triage setting unset",
+        "Log alert policy not read",
+        "Log alert policy state unknown",
+        "Log analysis setting unset",
     ];
     for label in expected_gap_labels {
         assert_eq!(
@@ -403,6 +408,8 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "Threat detectors on",
         "No open threat findings",
         "Open threat findings",
+        "Central log sink",
+        "Log alert policy",
     ];
     for label in expected_passing_labels {
         assert_eq!(
@@ -430,6 +437,14 @@ fn priority_classification_pins_all_gap_passing_failing_and_unknown_labels() {
         "No valid security contact",
         "Threat detection off",
         "Overdue threat finding",
+        "Central log sink disabled",
+        "Central log sink drops server logs",
+        "No central log sink",
+        "Log alert policy missing",
+        "Log alert policy disabled",
+        "Alert policy not log-based",
+        "Log alert policy notifies no one",
+        "No log analysis declared",
         "Future unknown failing label",
     ] {
         assert_eq!(
@@ -1820,7 +1835,53 @@ fn run_group_c_security_operations_rules() -> BTreeSet<&'static str> {
         record_verified_rule(&mut verified_rules, &res);
     }
 
-    assert_eq!(verified_rules.len(), 3);
+    // #36: LOGGING_SINKS_AND_ALERTS (400 disabled central sinks and 60 disabled required alert
+    // policies with long names, plus an alert-policy listing gap)
+    {
+        const DESTINATION: &str =
+            "pubsub.googleapis.com/projects/northwind-sec/topics/siem-central-feed";
+        let alert_names: Vec<String> = (0..60)
+            .map(|i| format!("alert-{LONG_NAME_PAD}-{i:03}"))
+            .collect();
+        let alert_refs: Vec<&str> = alert_names.iter().map(String::as_str).collect();
+        let e8 = full_e8_settings()
+            .with_siem_sink_destinations(&[DESTINATION])
+            .with_log_alert_policies(&alert_refs);
+        let mut snap = empty_snapshot();
+        for i in 0..400 {
+            snap.logging_sinks.items.push(json!({
+                "name": format!("projects/{PROJECT}/sinks/sink-{LONG_NAME_PAD}-{i:03}"),
+                "destination": DESTINATION,
+                "disabled": true
+            }));
+        }
+        for name in &alert_names {
+            snap.alert_policies.items.push(json!({
+                "name": format!("projects/{PROJECT}/alertPolicies/{name}"),
+                "displayName": name,
+                "enabled": false,
+                "conditions": [{ "conditionMatchedLog": { "filter": "logName:\"syslog\"" } }],
+                "notificationChannels": [format!("projects/{PROJECT}/notificationChannels/9")]
+            }));
+        }
+        snap.compute_instances.items.push(json!({
+            "name": "vm-1",
+            "status": "RUNNING"
+        }));
+        snap.alert_policies.gaps.push(SourceError::PaginationGap);
+        let res = evaluate_rule(rules::LOGGING_SINKS_AND_ALERTS, &snap, &params, &e8);
+        assert_fits_and_replays(&res, Outcome::Failed);
+        assert!(count_omitted_rows(&res) >= 1);
+        assert!(res.observations().iter().any(|o| o.label == "Not read"));
+        assert!(
+            res.observations()
+                .iter()
+                .any(|o| o.label == "Central log sink disabled")
+        );
+        record_verified_rule(&mut verified_rules, &res);
+    }
+
+    assert_eq!(verified_rules.len(), 4);
     verified_rules
 }
 
@@ -1831,7 +1892,7 @@ fn group_c_verified_rules() -> &'static BTreeSet<&'static str> {
 
 #[test]
 fn security_operations_rules_fit_retain_gaps_and_replay() {
-    assert_eq!(group_c_verified_rules().len(), 3);
+    assert_eq!(group_c_verified_rules().len(), 4);
 }
 
 #[test]

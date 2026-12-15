@@ -84,6 +84,8 @@ APIS=(
   # Essential Contacts API (no charge): needed by google-cloud.essential-contacts-security to read
   # the security contacts Google resolves for the project, its folders and its organization.
   essentialcontacts.googleapis.com
+  # Cloud Monitoring API: needed by google-cloud.logging-sinks-and-alerts to list alert policies.
+  monitoring.googleapis.com
 )
 PROJECT_APIS=(
   serviceusage.googleapis.com
@@ -103,6 +105,8 @@ PROJECT_APIS=(
   # Essential Contacts API (no charge): needed by google-cloud.essential-contacts-security to read
   # the security contacts Google resolves for the project, its folders and its organization.
   essentialcontacts.googleapis.com
+  # Cloud Monitoring API: needed by google-cloud.logging-sinks-and-alerts to list alert policies.
+  monitoring.googleapis.com
 )
 
 projects=""
