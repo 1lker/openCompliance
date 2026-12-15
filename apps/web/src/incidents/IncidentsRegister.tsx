@@ -178,11 +178,10 @@ export default function IncidentsRegister({
   const searchBox = useDebouncedSearch(route.search, (committed) => {
     setCursorTrail({ key: filterKey, cursors: [] });
     updateRoute({ search: committed, before: null, page: 1 }, { replace: true, settled: true });
-  });
+  }, { discardOn: `${route.before}|${route.page}|${route.peekId}` });
 
-  function updateFilters(patch: Partial<IncidentsRegisterRoute>) {
-    const nextSearch = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
-    if ("search" in patch) searchBox.reset(nextSearch);
+  function updateFilters(patch: Partial<Omit<IncidentsRegisterRoute, "search">>) {
+    const nextSearch = searchBox.takeCommittedDraft();
     setCursorTrail({ key: filterKey, cursors: [] });
     updateRoute({ ...patch, search: nextSearch, before: null, page: 1 }, { replace: true, settled: true });
   }
@@ -194,7 +193,6 @@ export default function IncidentsRegister({
   }
 
   function openPeek(id: string, replace = route.peekId !== null) {
-    searchBox.discardPending();
     setDrawer(null);
     updateRoute({ peekId: id }, { replace, settled: true });
   }
@@ -204,7 +202,6 @@ export default function IncidentsRegister({
   }
 
   function goToPage(targetPage: number) {
-    searchBox.discardPending();
     if (sorted) {
       updateRoute({ before: null, page: Math.max(targetPage, 1) }, { replace: true, settled: true });
       return;
@@ -753,10 +750,7 @@ export default function IncidentsRegister({
               <Button
                 label="Go to the first page"
                 variant="secondary"
-                onClick={() => {
-                  searchBox.discardPending();
-                  updateRoute({ before: null, page: 1 }, { replace: true, settled: true });
-                }}
+                onClick={() => updateRoute({ before: null, page: 1 }, { replace: true, settled: true })}
               />
             }
           />

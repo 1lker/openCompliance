@@ -278,17 +278,8 @@ export default function ControlRegister({
   const searchBox = useDebouncedSearch(
     route.q,
     (committed) => navigateRoute({ ...route, q: committed, page: 1 }, true),
-    { maxLength: TITLE_MAX },
+    { maxLength: TITLE_MAX, discardOn: String(route.page) },
   );
-  const { discardPending } = searchBox;
-  const shownSearch = useRef({ q: route.q, page: route.page });
-  useEffect(() => {
-    const previous = shownSearch.current;
-    shownSearch.current = { q: route.q, page: route.page };
-    // A search that goes back to page 1 changes the page along with the text; what is typed after it is
-    // still on its way, so only a page change on its own (Next, Previous) drops the pending text.
-    if (previous.page !== route.page && previous.q === route.q) discardPending();
-  }, [discardPending, route.page, route.q]);
 
   function updateFilters(
     patch: Partial<Pick<ControlsRegisterRoute, "framework" | "owner" | "review" | "applicability" | "evidence" | "freshness" | "sort">>,
