@@ -1643,7 +1643,7 @@ test("filter risks by likelihood and impact across reloads", async ({ page }) =>
   // The matrix stays closed until asked for.
   const inherentEmpty = page.getByRole("button", { name: "Inherent: Possible likelihood, Negligible impact, 1 risk", exact: true });
   await expect(inherentEmpty).toHaveCount(0);
-  await page.getByRole("button", { name: "Risk matrix", exact: true }).click();
+  await page.getByRole("button", { name: /^Risk matrix/ }).click();
   // A risk from before scores existed reads at its band's score: medium 3, low 1.
   await inherentEmpty.click();
   await expect(table.getByRole("link")).toHaveCount(1);
