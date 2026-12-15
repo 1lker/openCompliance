@@ -50,6 +50,9 @@ const CELL_PADDING: Record<RegisterTableKind, string> = {
   log: "var(--spacing-2)",
 };
 
+/** How long a stacked register's box must stay the same size before it tries its columns again. */
+const RESIZE_SETTLE_MS = 120;
+
 /**
  * The one header cell of a stacked list keeps naming its column for screen readers but takes no height: the cell drops
  * its block padding and borders, and its name moves into an Astryx `VisuallyHidden` (the clip pattern screen readers,
@@ -473,6 +476,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const forcedNarrow = viewportNarrow || narrowPane;
   // While the register is stacked: the box width at which the wide table did not fit.
   const [stackedAt, setStackedAt] = useState<number | null>(null);
+  const stackedAtRef = useRef(stackedAt);
+  stackedAtRef.current = stackedAt;
   const retryWidthRef = useRef(0);
   // Stacked table text recorded right after stacking; if content changes (e.g. shrinks after an
   // async query settles or filters narrow), the register tries the wide layout again at the same width.
@@ -560,7 +565,17 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const observeContainer = useCallback((container: HTMLDivElement | null) => {
     containerRef.current = container;
     if (!container || !canStack || typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(() => relayoutRef.current());
+    // A stacked register tries its columns again once its box has stopped growing, not at every step of a window
+    // being dragged wider, where each try would render the wide table and stack it again before the next step.
+    let settle: number | undefined;
+    const observer = new ResizeObserver(() => {
+      if (stackedAtRef.current === null) {
+        relayoutRef.current();
+        return;
+      }
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => relayoutRef.current(), RESIZE_SETTLE_MS);
+    });
     if (container.parentElement) observer.observe(container.parentElement);
     observer.observe(container);
     const onFocusOut = (event: FocusEvent) => {
@@ -577,6 +592,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
     fonts?.addEventListener("loadingdone", onFontsLoaded);
     return () => {
       observer.disconnect();
+      window.clearTimeout(settle);
       container.removeEventListener("focusout", onFocusOut);
       fonts?.removeEventListener("loadingdone", onFontsLoaded);
       if (containerRef.current === container) containerRef.current = null;
