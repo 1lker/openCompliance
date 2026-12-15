@@ -111,6 +111,13 @@ export const LIFECYCLES = {
     fixed: progress("Awaiting verification"),
     verified: done("Verified"),
     closed: done("Closed"),
+    not_relevant: plain("Not relevant"),
+  },
+  /** A free-form task: open until its owner completes it, or program management closes it as not relevant. */
+  task: {
+    open: progress("Open"),
+    done: done("Done"),
+    not_relevant: plain("Not relevant"),
   },
   treatment_item: {
     open: progress("Open"),
