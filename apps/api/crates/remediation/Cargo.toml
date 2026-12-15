@@ -15,6 +15,3 @@ open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
 open-compliance-controls.workspace = true
 open-compliance-github.workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true

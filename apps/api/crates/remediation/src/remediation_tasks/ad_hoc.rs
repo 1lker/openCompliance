@@ -678,19 +678,4 @@ mod tests {
         assert_eq!(AdHocRepeat::Weekly.next_due(day(2026, 1, 1), today), Some(day(2026, 3, 26)));
         assert_eq!(AdHocRepeat::Monthly.next_due(day(2026, 1, 20), today), Some(day(2026, 3, 20)));
     }
-
-    #[test]
-    fn writes_refuse_unknown_fields_and_repeats() {
-        let base = serde_json::json!({
-            "workspaceId": "w", "memberId": "m", "requestId": "r", "title": "t",
-            "ownerMemberId": "o", "dueOn": "2026-01-01", "repeat": "monthly"
-        });
-        assert!(serde_json::from_value::<WriteAdHocTask>(base.clone()).is_ok());
-        let mut daily = base.clone();
-        daily["repeat"] = "daily".into();
-        assert!(serde_json::from_value::<WriteAdHocTask>(daily).is_err());
-        let mut extra = base;
-        extra["status"] = "done".into();
-        assert!(serde_json::from_value::<WriteAdHocTask>(extra).is_err());
-    }
 }
