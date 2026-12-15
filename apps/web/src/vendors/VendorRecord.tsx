@@ -225,7 +225,10 @@ export function VendorRecord({
       href={vendorQuestionnaireHref(route, vendor.id)}
     />
   ) : null;
-  const headerMenu = menu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={menu} /> : null;
+  // The record assesses risk from its Risk region, so its menu does not repeat that action.
+  const assessesRisk = menu.some((item) => item.label === "Assess risk");
+  const recordMenu = menu.filter((item) => item.label !== "Assess risk");
+  const headerMenu = recordMenu.length > 0 ? <PageHeaderMenu label={`More actions for ${vendor.name}`} items={recordMenu} /> : null;
   const secondaryActions = questionnaireLink && headerMenu ? (
     <Actions>
       {questionnaireLink}
@@ -265,7 +268,6 @@ export function VendorRecord({
               </Text>
             ),
           },
-          ...(vendor.risk?.treatment ? [{ label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> }] : []),
           { label: "Next review", value: <ReviewDue vendor={vendor} /> },
           { label: "Certificate", value: <CertificateText vendor={vendor} showDocument={false} /> },
         ]}
@@ -325,7 +327,10 @@ export function VendorRecord({
           onAccessChange={onAccessChange}
         />
       )}
-      {tab === "details" && <Details access={access} vendor={vendor} tiering={detail.tiering} />}
+      {tab === "details" && (
+        <Details access={access} vendor={vendor} tiering={detail.tiering}
+          onAssessRisk={assessesRisk ? () => runTask("risk") : undefined} />
+      )}
       {tab === "signals" && (
         <VendorSignals key={`signals:${vendor.id}`} access={access} vendor={vendor} onAccessChange={onAccessChange} />
       )}
@@ -524,7 +529,9 @@ function CatalogReference({ access, catalogVendorId }: { access: WorkspaceAccess
   );
 }
 
-function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor: Vendor; tiering: Tiering }) {
+function Details({ access, vendor, tiering, onAssessRisk }: {
+  access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onAssessRisk?: () => void;
+}) {
   const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
   const answers = tiering.questions
     .filter((question) => {
@@ -577,28 +584,30 @@ function Details({ access, vendor, tiering }: { access: WorkspaceAccess; vendor:
       }]
       : []),
   ];
-  // Grouped the way a reviewer reads a vendor: what it does with our data, what is agreed with it, how its tier was
-  // answered and its risk assessed, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
+  // Grouped the way a reviewer reads a vendor: what it does with our data and how risky that is, what is agreed with it,
+  // how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
     <ContentStack>
       <DetailRegion title="Service">
         <WrittenText as="p" dir="auto">{vendor.service}</WrittenText>
         <Facts placement="pane" aria-label="Service" items={serviceItems} />
       </DetailRegion>
+      <Region title="Risk"
+        actions={onAssessRisk ? <Button label="Assess risk" variant="secondary" onClick={onAssessRisk} /> : undefined}>
+        {vendor.risk?.inherentScores ? (
+          <Facts placement="pane" aria-label="Risk" items={[
+            { label: "Inherent risk", value: <VendorRiskText vendor={vendor} assessment="inherent" /> },
+            { label: "Residual risk", value: <VendorRiskText vendor={vendor} assessment="residual" /> },
+            { label: "Treatment", value: <VendorTreatmentText vendor={vendor} /> },
+          ]} />
+        ) : <Text color="secondary">Not assessed</Text>}
+      </Region>
       <Region title="Approval and contracts">
         <Facts placement="pane" aria-label="Approval and contracts" items={agreementItems} />
       </Region>
       {answers.length > 0 && (
         <Region title="Tier answers">
           <Facts placement="stack" aria-label="Tier answers" items={answers} />
-        </Region>
-      )}
-      {vendor.risk?.inherentScores && (
-        <Region title="Risk">
-          <Facts placement="pane" aria-label="Risk" items={[
-            { label: "Inherent risk", value: <VendorRiskText vendor={vendor} assessment="inherent" /> },
-            { label: "Residual risk", value: <VendorRiskText vendor={vendor} assessment="residual" /> },
-          ]} />
         </Region>
       )}
       <VendorLinks vendor={vendor} />

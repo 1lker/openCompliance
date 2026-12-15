@@ -161,8 +161,7 @@ test("vendor detail uses a summary region with five facts, H1->H2->H3 headings w
   await page.goto(`/?view=vendors&vendor=${activeVendor.id}`);
   await expect(page.getByRole("heading", { level: 1, name: activeVendor.name })).toBeVisible();
 
-  // Summary strip lives in a named region with 5 facts (Status, Owner, Tier, Next review, Certificate), never a Card;
-  // Treatment joins them once the vendor's risk has one.
+  // Summary strip lives in a named region with 5 facts (Status, Owner, Tier, Next review, Certificate), never a Card.
   const summary = page.getByRole("region", { name: "Vendor summary" });
   await expect(summary).toBeVisible();
   await expect(summary.getByRole("term")).toHaveCount(5);
@@ -594,13 +593,11 @@ test("assessing a vendor's risk records inherent and residual scores and the tre
 
   await page.goto("/?view=vendors&vendor=21&tab=details");
   await expect(page.getByRole("heading", { level: 1, name: "Scored Cloud" })).toBeVisible();
-  const summary = page.getByRole("region", { name: "Vendor summary" });
-  await expect(summary.getByRole("term").filter({ hasText: "Treatment" })).toHaveCount(0);
-  const risk = page.getByRole("list", { name: "Risk" }).or(page.getByRole("region", { name: "Risk" })).first();
-  await expect(risk).toContainText("Almost certain (5) × Severe (5)");
+  const risk = page.getByRole("region", { name: "Risk", exact: true });
+  await expect(risk).toContainText("High risk (5 × 5)");
+  await expect(factValue(risk, "Treatment")).toHaveText("No treatment");
 
-  await page.getByRole("button", { name: "More actions for Scored Cloud", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Assess risk", exact: true }).click();
+  await risk.getByRole("button", { name: "Assess risk", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Assess risk", exact: true });
   await expect(drawer.getByRole("combobox", { name: /^Inherent likelihood/ })).toContainText("5 Almost certain");
 
@@ -635,9 +632,9 @@ test("assessing a vendor's risk records inherent and residual scores and the tre
       treatment: "mitigate",
     },
   });
-  await expect(factValue(summary, "Treatment")).toHaveText("Mitigate");
-  await expect(risk).toContainText("Likely (4) × Moderate (3)");
-  await expect(risk).toContainText("Unlikely (2) × Minor (2)");
+  await expect(factValue(risk, "Treatment")).toHaveText("Mitigate");
+  await expect(risk).toContainText("High risk (4 × 3)");
+  await expect(risk).toContainText("Low risk (2 × 2)");
 });
 
 test("details tab for a minimal untiered unapproved vendor shows unanswered tier questions, no stale values, and zero links", async ({ page }) => {

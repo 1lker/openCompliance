@@ -3,7 +3,7 @@ import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
-import { impactScores, likelihoodScores, treatmentStrategies, type RiskScore } from "../risk-register/transport";
+import { riskLevels, scoreLevel, treatmentStrategies, type RiskLevel, type RiskScore } from "../risk-register/transport";
 import type { Vendor, VendorRiskScores, VendorStatus } from "./transport";
 
 /** The `Person` input for a record that carries a member ID and, when known, a name. */
@@ -11,12 +11,13 @@ export function person(id: string, name: string | null) {
   return { id, displayName: name ?? "", active: true };
 }
 
-/** One likelihood × impact assessment in words with its scores, as the risk register writes it. */
+/** One assessment as the risk register's rows read it: its rating and its scores, `High risk (4 × 3)`. */
 export function riskScoresText(scores: VendorRiskScores | null | undefined): string | null {
   if (!scores) return null;
-  const likelihood = scores.likelihood as RiskScore;
-  const impact = scores.impact as RiskScore;
-  return `${likelihoodScores[likelihood]} (${likelihood}) × ${impactScores[impact]} (${impact})`;
+  const order: RiskLevel[] = ["low", "medium", "high"];
+  const bands = [scoreLevel(scores.likelihood as RiskScore), scoreLevel(scores.impact as RiskScore)];
+  const band = order[Math.max(...bands.map((level) => order.indexOf(level)))];
+  return `${riskLevels[band]} risk (${scores.likelihood} × ${scores.impact})`;
 }
 
 /** The vendor's inherent or residual risk, or a muted "Not assessed". */
@@ -25,10 +26,10 @@ export function VendorRiskText({ vendor, assessment }: { vendor: Vendor; assessm
   return <Text color={text ? undefined : "secondary"}>{text ?? "Not assessed"}</Text>;
 }
 
-/** How the vendor's risk is treated, read beside its tier; shown only once a treatment is chosen. */
+/** How the vendor's risk is treated, or a muted "No treatment". */
 export function VendorTreatmentText({ vendor }: { vendor: Vendor }) {
   const treatment = vendor.risk?.treatment;
-  return treatment ? <Text>{treatmentStrategies[treatment]}</Text> : null;
+  return <Text color={treatment ? undefined : "secondary"}>{treatment ? treatmentStrategies[treatment] : "No treatment"}</Text>;
 }
 
 export function VendorStatusText({ status }: { status: VendorStatus }) {

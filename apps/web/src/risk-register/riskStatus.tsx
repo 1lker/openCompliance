@@ -30,11 +30,12 @@ export function formatLevelPair(
   return `${left} × ${right}`;
 }
 
-/** Concise rating phrase for single-fact slots, in the peek's `Likelihood × Impact` form. */
-export function riskRatingCompact(risk: Pick<Risk, "likelihood" | "impact">): string | null {
-  if (risk.likelihood && risk.impact) return `${riskLevels[risk.likelihood]} × ${riskLevels[risk.impact]}`;
-  if (risk.likelihood) return `Likelihood ${riskLevels[risk.likelihood]}`;
-  if (risk.impact) return `Impact ${riskLevels[risk.impact]}`;
+/** Concise rating phrase for single-fact slots: the likelihood and impact scores, `3 × 4`, as the matrix reads them. */
+export function riskRatingCompact(risk: Partial<Risk>): string | null {
+  const { likelihood, impact } = riskScoresOf(risk);
+  if (likelihood && impact) return `${likelihood} × ${impact}`;
+  if (likelihood) return `Likelihood ${likelihood}`;
+  if (impact) return `Impact ${impact}`;
   return null;
 }
 

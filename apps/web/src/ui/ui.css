@@ -1997,3 +1997,20 @@ a:has(.oc-break-at-separators) {
   row-gap: var(--spacing-1);
   min-inline-size: 0;
 }
+
+/* Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. */
+.oc-severity-cell {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--size-element-lg);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-muted);
+}
+
+.oc-severity-cell[data-severity="medium"] {
+  background-color: var(--color-warning-muted);
+}
+
+.oc-severity-cell[data-severity="high"] {
+  background-color: var(--color-error-muted);
+}

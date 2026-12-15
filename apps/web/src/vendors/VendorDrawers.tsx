@@ -543,9 +543,9 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
     <Shell task="risk" subtitle={vendor.name} busy={write.busy} error={write.error}
       missing={missing ?? (!isDirty ? "Make a change to save." : null)} isDirty={isDirty} onClose={onClose} onSubmit={save}>
       {scoreFields("Inherent", inherent, setInherent)}
-      {scoreFields("Residual", residual, setResidual)}
       <Selector label="Treatment" placeholder="Choose treatment" options={treatmentOptions} value={treatment}
         hasClear isOptional isDisabled={write.busy} onChange={setTreatment} />
+      {scoreFields("Residual", residual, setResidual)}
     </Shell>
   );
 }
