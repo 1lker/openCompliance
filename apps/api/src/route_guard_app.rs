@@ -3,9 +3,9 @@
 
 use std::path::Path;
 
-use axum::{Extension, Router};
 #[cfg(test)]
 use axum::http::Method;
+use axum::{Extension, Router};
 use open_compliance_core::outbound_mail::Mailer;
 
 use crate::AppState;
