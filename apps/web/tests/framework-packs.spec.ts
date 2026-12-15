@@ -1362,6 +1362,37 @@ test("a failed activation stays in the confirmation, Try again sends the same re
   }
 });
 
+test("an activation or deactivation answered 404 closes its confirmation and marks the workspace's data stale", async ({ page }) => {
+  await mockSession(page);
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, { ...custom, active: true }], nextBefore: null },
+  }));
+  const writes: string[] = [];
+  await page.route(/\/api\/framework-packs\/(shipped|custom)\/[^/]+\/[^/]+\/activation$/, (route) => {
+    writes.push(route.request().url());
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.goto("/?view=frameworks");
+  const region = page.getByRole("region", { name: "All frameworks" });
+
+  await region.getByRole("button", { name: "Actions for ISO/IEC 27001" }).click();
+  const refresh = page.getByRole("region", { name: "Workspace refresh status" });
+  await expect(refresh).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Activate", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" })
+    .getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(refresh).toContainText("Workspace data could not be refreshed");
+
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
+  await page.getByRole("alertdialog", { name: `Deactivate ${custom.name}?` })
+    .getByRole("button", { name: "Deactivate framework" }).click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
+
 test("opening a form closes a lasting error toast", async ({ page }) => {
   await mockSession(page);
   await failUndoReactivation(page);
@@ -1439,6 +1470,18 @@ test("Deactivate sits behind a confirmation, a failed deactivation stays in it a
   await expect(page.getByRole("menuitem", { name: "Deactivate", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
+
+  // Deactivating it again after the Undo is a new change, not a retry: it goes out under a new request ID.
+  await region.getByRole("button", { name: `Actions for ${custom.name}` }).click();
+  await page.getByRole("menuitem", { name: "Deactivate", exact: true }).click();
+  await confirm.getByRole("button", { name: "Deactivate framework" }).click();
+  await expect(confirm).toBeHidden();
+  expect(writes).toHaveLength(4);
+  const [first, , undo, again] = writes as { requestId: string; active: boolean }[];
+  expect(again?.active).toBe(false);
+  expect(undo?.requestId).not.toBe(first?.requestId);
+  expect(again?.requestId).toBeTruthy();
+  expect(again?.requestId).not.toBe(first?.requestId);
 });
 
 type AuditPeriod = components["schemas"]["AuditPeriod"];
