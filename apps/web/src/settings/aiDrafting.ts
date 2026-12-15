@@ -5,6 +5,7 @@ import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts"
 
 export interface DraftingSettings {
   enabled: boolean;
+  allowLocal: boolean;
   baseUrl: string;
   model: string;
   hasKey: boolean;
@@ -14,12 +15,12 @@ export interface DraftingSettings {
 export const draftingKey = (access: WorkspaceAccess) => ["ai-drafting", ...sessionScopeKey(access)] as const;
 
 function settings(payload: Record<string, unknown>): DraftingSettings {
-  const { enabled, baseUrl, model, hasKey, version } = payload;
-  if (typeof enabled !== "boolean" || typeof baseUrl !== "string" || typeof model !== "string"
+  const { enabled, allowLocal, baseUrl, model, hasKey, version } = payload;
+  if (typeof allowLocal !== "boolean" || typeof enabled !== "boolean" || typeof baseUrl !== "string" || typeof model !== "string"
     || typeof hasKey !== "boolean" || typeof version !== "number" || !Number.isSafeInteger(version)) {
     throw new Error("Invalid drafting settings");
   }
-  return { enabled, baseUrl, model, hasKey, version };
+  return { enabled, allowLocal, baseUrl, model, hasKey, version };
 }
 
 export async function readDrafting(access: WorkspaceAccess, signal: AbortSignal) {
@@ -33,7 +34,7 @@ export async function saveDrafting(access: WorkspaceAccess,
   return settings(await requestControlPayload("/api/ai-drafting/settings", access, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, workspaceId: access.workspaceId, memberId: access.memberId }),
     signal: withRequestTimeout(),
   }));
 }

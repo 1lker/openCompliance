@@ -81,9 +81,9 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
         <SettingRows aria-label="Workspace identity">
           {nameRow}
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
+          <AiDraftingSettings access={access} />
         </SettingRows>
       </ContentStack>
-      <AiDraftingSettings access={access} />
       {nameDialog}
     </>
   );
