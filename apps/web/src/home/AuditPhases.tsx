@@ -1,8 +1,5 @@
-import { Step, Stepper } from "@astryxdesign/core/Stepper";
+import { Text } from "@astryxdesign/core/Text";
 import type { AuditEngagement } from "../audit-engagements/types";
-
-/** In a tile too narrow for four steps, Astryx's own collapse names the current phase only; its default step width is kept. */
-const COLLAPSED_TO_CURRENT = { minimumStepWidth: 112, collapsedVariant: "withLabel" } as const;
 
 const PHASES = ["Preparation", "Audit period", "Auditor review", "Report"] as const;
 
@@ -18,17 +15,11 @@ export function auditPhase(audit: Pick<AuditEngagement, "periodState" | "complet
 }
 
 /**
- * The next audit's phases in order (Home's audit-phase timeline): preparation until the period starts, the period
- * itself, the auditor's review of the items, then the report. The tile above already names the time left and the
- * review count, so the phases carry only their names.
+ * Where the next audit stands among its four phases (preparation until the period starts, the period itself, the
+ * auditor's review of the items, then the report), as one line under the tile's review count.
  */
 export function AuditPhases({ audit }: { audit: AuditEngagement }) {
-  const active = auditPhase(audit);
-  return (
-    <Stepper activeStep={active} label="Audit phases" orientation="horizontal" horizontalOptions={COLLAPSED_TO_CURRENT}>
-      {PHASES.map((phase, index) => (
-        <Step key={phase} step={index} label={phase} />
-      ))}
-    </Stepper>
-  );
+  const index = Math.min(auditPhase(audit), PHASES.length - 1);
+  const words = auditPhase(audit) === PHASES.length ? "Report issued" : `${PHASES[index]}, phase ${index + 1} of ${PHASES.length}`;
+  return <Text type="supporting" color="secondary">{words}</Text>;
 }

@@ -103,7 +103,7 @@ function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
 
 /**
  * One active framework inside the Frameworks tile: its mark and name over its readiness bar, and what holds it at 0%.
- * The whole line opens the framework, at its unmet requirements when a gap is named.
+ * Its name opens the framework, at its unmet requirements when a gap is named.
  */
 function FrameworkLine({ access, pack }: { access: WorkspaceAccess; pack: PackSummary }) {
   const figure = pack.readiness;
@@ -112,28 +112,30 @@ function FrameworkLine({ access, pack }: { access: WorkspaceAccess; pack: PackSu
     ...readinessQuery(access, pack, null),
     enabled: explain && pack.mappedRequirementCount > 0,
   });
-  const name = <Mark kind="framework" id={pack.framework}><Text type="supporting">{pack.name}</Text></Mark>;
+  const name = (href: string, label: string) => (
+    <Link color="inherit" href={href} label={label}>
+      <Mark kind="framework" id={pack.framework}><Text type="supporting">{pack.name}</Text></Mark>
+    </Link>
+  );
   if (!figure || figure.percent === null || figure.percent === undefined) {
     const words = figure ? readinessWords(figure, "short") : "No requirement applies";
     return (
-      <Link color="inherit" href={workspaceHref("frameworks", { pack: packKey(pack) })} label={`${pack.name} readiness: ${words}`}>
-        <TightStack>{name}<Text type="supporting" color="secondary">{words}</Text></TightStack>
-      </Link>
+      <TightStack>
+        {name(workspaceHref("frameworks", { pack: packKey(pack) }), `${pack.name} readiness: ${words}`)}
+        <Text type="supporting" color="secondary">{words}</Text>
+      </TightStack>
     );
   }
   const gap = explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
   return (
-    <Link
-      color="inherit"
-      href={packHref(pack, undefined, gap ? "requirements" : undefined)}
-      label={`${pack.name} readiness: ${readinessWords(figure, "long")}${gap ? `. ${gap}` : ""}`}
-    >
-      <TightStack>
-        {name}
-        <ReadinessFigure figure={figure} isLabelHidden />
-        {gap && <Text type="supporting" color="secondary">{gap}</Text>}
-      </TightStack>
-    </Link>
+    <TightStack>
+      {name(
+        packHref(pack, undefined, gap ? "requirements" : undefined),
+        `${pack.name} readiness: ${readinessWords(figure, "long")}${gap ? `. ${gap}` : ""}`,
+      )}
+      <ReadinessFigure figure={figure} isLabelHidden />
+      {gap && <Text type="supporting" color="secondary">{gap}</Text>}
+    </TightStack>
   );
 }
 
@@ -281,7 +283,7 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
 
 /**
  * Coverage as three equal tiles: check results, every active framework's readiness in one tile, and the next audit led
- * by the time left, with its review progress and phases; then the share of policy acknowledgements recorded and of
+ * by the time left, with its review progress and phase; then the share of policy acknowledgements recorded and of
  * assigned training completed. A percentage
  * always appears with its count. No stage cards.
  */
