@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
+import { clearRecentRecords } from "../command-search/recentStorage";
 import { sameAccess, sameMember, sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
@@ -343,6 +344,7 @@ export function useWorkspaceSession() {
 
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
   const handleSignOut = useCallback(() => {
+    clearRecentRecords();
     recordSignOutRef.current(accessRef.current, roleRestrictedRef.current);
     discardScope({ kind: "sign_in" });
   }, [discardScope]);

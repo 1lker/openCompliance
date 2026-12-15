@@ -107432,10 +107432,14 @@
       "FindingPage": {
         "type": "object",
         "required": [
+          "access",
           "findings",
           "total"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "findings": {
             "type": "array",
             "items": {
