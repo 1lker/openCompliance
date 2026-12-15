@@ -228,11 +228,9 @@ async fn emit_attention_if_transitioned(
 ///
 /// The code keeps no single order among the four connector-control locks. In particular the
 /// `connector_inventory` row and the provider's schedule, claim or run lock are taken in
-/// either order. Most claims and run writes hold the inventory row first, but these paths take
-/// the provider's lock first:
-/// - `github_schedule::run_once`: its last transaction locks the job's claim
-///   (`github_schedule_store::lock_claim`), then `github_inventory::finish_job` updates the
-///   inventory row.
+/// either order. Most claims and run writes hold the inventory row first (GitHub's finishing
+/// transaction locks the row with `github_inventory::lock_for_finish` before its claim, as its
+/// claim does), but these paths take the provider's lock first:
 /// - Azure's and Entra's `schedule::claim_due` and `schedule::claim_requested`: they take the
 ///   workspace's run advisory lock, then read the inventory row `FOR SHARE` (`changed_at`).
 /// - The `run` of AWS (through `record_claimed`), Cloudflare, CrowdStrike Falcon, Datadog,
