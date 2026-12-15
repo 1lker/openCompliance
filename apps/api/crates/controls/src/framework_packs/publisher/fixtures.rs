@@ -1,5 +1,4 @@
-//! Synthetic publisher files for tests: the BSI C5 archive and VDA ISA workbook layouts with
-//! made-up text. None of their text comes from C5 or the ISA.
+//! Synthetic publisher files for tests: C5, ISA and ISO EPUB layouts with invented example content.
 
 use std::io::Write;
 
@@ -232,12 +231,16 @@ pub(super) fn iso_chapters() -> String {
 }
 
 pub(super) fn iso_book(edition: &str, chapters: &str) -> Vec<u8> {
+    iso_book_with_mimetype(edition, chapters, "application/epub+zip")
+}
+
+pub(super) fn iso_book_with_mimetype(edition: &str, chapters: &str, mimetype: &str) -> Vec<u8> {
     let split = chapters
         .find("<h2><span>8</span>")
         .unwrap_or(chapters.len());
     let (first, second) = chapters.split_at(split);
     zip(&[
-        ("mimetype", "application/epub+zip"),
+        ("mimetype", mimetype),
         (
             "META-INF/container.xml",
             r#"<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>"#,

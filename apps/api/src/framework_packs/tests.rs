@@ -18,6 +18,38 @@ mod readiness;
 const PACKS: &str = "/api/framework-packs";
 const ISO: &str = "/api/framework-packs/shipped/iso-iec-27001/2022";
 
+#[test]
+fn publisher_import_matches_the_published_api_contract() {
+    let actual =
+        crate::openapi::format_contract_pretty(crate::openapi::contract().unwrap()).unwrap();
+    let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("../web");
+    let snapshot = std::fs::read_to_string(web.join("openapi.json")).unwrap();
+    if actual != snapshot.trim_end() {
+        let line = actual
+            .lines()
+            .zip(snapshot.lines())
+            .take_while(|(a, b)| a == b)
+            .count();
+        panic!(
+            "OpenAPI differs at line {}: generated {:?}, checked in {:?}",
+            line + 1,
+            actual.lines().nth(line),
+            snapshot.lines().nth(line)
+        );
+    }
+    let schema: Value = serde_json::from_str(&actual).unwrap();
+    let publishers = schema["components"]["schemas"]["Publisher"]["enum"]
+        .as_array()
+        .unwrap();
+    let union = publishers
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join(" | ");
+    let types = std::fs::read_to_string(web.join("src/generated/schema.d.ts")).unwrap();
+    assert!(types.contains(&format!("Publisher: {union};")));
+}
+
 fn requirement<'a>(view: &'a Value, identifier: &str) -> &'a Value {
     view["requirements"]
         .as_array()
