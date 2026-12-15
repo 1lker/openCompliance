@@ -1,3 +1,4 @@
+import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -7,17 +8,17 @@ import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, typ
 import { dayBefore } from "../audit-engagements/assurance";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { listAuditEngagements } from "../audit-engagements/transport";
-import { packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
 import { ReadinessFigure, readinessWords } from "../framework-packs/Readiness";
 import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
+import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { myWorkQuery } from "../my-work/queries";
 import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, InlineRow, ProgressRing, Region, StatTile, TightStack, Tile, TileGrid, WideTile } from "../ui/layout";
+import { ContentStack, EmptyState, InlineRow, ProgressFigure, ProgressRing, Region, TightStack, Tile, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -100,28 +101,51 @@ function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
   return count === 1 ? `1 requirement needs ${reason}` : `${count} requirements need ${reason}`;
 }
 
-function FrameworkTile({ access, pack }: { access: WorkspaceAccess; pack: PackSummary }) {
+/**
+ * One active framework inside the Frameworks tile: its mark and name over its readiness bar, and what holds it at 0%.
+ * The whole line opens the framework, at its unmet requirements when a gap is named.
+ */
+function FrameworkLine({ access, pack }: { access: WorkspaceAccess; pack: PackSummary }) {
   const figure = pack.readiness;
   const explain = figure?.percent === 0 && figure.notMet > 0;
   const detail = useQuery({
     ...readinessQuery(access, pack, null),
     enabled: explain && pack.mappedRequirementCount > 0,
   });
-  const label = <Mark kind="framework" id={pack.framework}><Text>{pack.name}</Text></Mark>;
-  const link = { href: workspaceHref("frameworks", { pack: packKey(pack) }) };
+  const name = <Mark kind="framework" id={pack.framework}><Text type="supporting">{pack.name}</Text></Mark>;
   if (!figure || figure.percent === null || figure.percent === undefined) {
     const words = figure ? readinessWords(figure, "short") : "No requirement applies";
-    return <StatTile {...link} linkLabel={`${pack.name} readiness: ${words}`} label={label} value={<Text color="secondary">{words}</Text>} />;
+    return (
+      <Link color="inherit" href={workspaceHref("frameworks", { pack: packKey(pack) })} label={`${pack.name} readiness: ${words}`}>
+        <TightStack>{name}<Text type="supporting" color="secondary">{words}</Text></TightStack>
+      </Link>
+    );
   }
   const gap = explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
   return (
-    <Tile
+    <Link
+      color="inherit"
       href={packHref(pack, undefined, gap ? "requirements" : undefined)}
-      linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}${gap ? `. ${gap}` : ""}`}
+      label={`${pack.name} readiness: ${readinessWords(figure, "long")}${gap ? `. ${gap}` : ""}`}
     >
-      {label}
-      <ReadinessFigure figure={figure} />
-      {gap && <Text type="supporting" color="secondary">{gap}</Text>}
+      <TightStack>
+        {name}
+        <ReadinessFigure figure={figure} isLabelHidden />
+        {gap && <Text type="supporting" color="secondary">{gap}</Text>}
+      </TightStack>
+    </Link>
+  );
+}
+
+/** Every active framework in one tile; its title opens Frameworks, each line its own framework. */
+function FrameworksTile({ access, packs }: { access: WorkspaceAccess; packs: PackSummary[] }) {
+  const canOpen = !isRoleRestricted(access, "frameworks");
+  return (
+    <Tile>
+      {canOpen ? <Link color="inherit" href={views.frameworks.href}>Frameworks</Link> : <Text>Frameworks</Text>}
+      <ContentStack>
+        {packs.map((pack) => <FrameworkLine key={packKey(pack)} access={access} pack={pack} />)}
+      </ContentStack>
     </Tile>
   );
 }
@@ -173,14 +197,16 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
     linkLabel: [`Next audit: ${title}`, when, review].filter(Boolean).join(", "),
   } : {};
   return (
-    <WideTile
-      {...link}
-      label={<Text type="supporting" color="secondary">Next audit</Text>}
-      value={<Text>{title}</Text>}
-      facts={review ? [when, review] : [when]}
-    >
+    <Tile {...link}>
+      <Text>Next audit</Text>
+      <Heading level={3}>{countdown ? countdown.replace(/^in /, "In ").replace(/^today$/, "Today") : milestoneDate(milestone)}</Heading>
+      <Text color="secondary">{title}</Text>
+      {audit && reviewed != null && audit.reviewItems > 0 && (
+        <ProgressFigure label="Reviewed" isLabelHidden value={reviewed} max={reviewed + audit.itemsToReview} />
+      )}
+      {review && <Text type="supporting" color="secondary">{review}</Text>}
       {audit && <AuditPhases audit={audit} />}
-    </WideTile>
+    </Tile>
   );
 }
 
@@ -254,8 +280,9 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
 }
 
 /**
- * Coverage as counts with their totals: check results, each active framework's readiness, then the share of policy
- * acknowledgements recorded and of assigned training completed, and the next audit with its phases. A percentage
+ * Coverage as three equal tiles: check results, every active framework's readiness in one tile, and the next audit led
+ * by the time left, with its review progress and phases; then the share of policy acknowledgements recorded and of
+ * assigned training completed. A percentage
  * always appears with its count. No stage cards.
  */
 export default function HomeCounts({ access, overview, onAccessChange }: {
@@ -281,11 +308,11 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
       <ContentStack>
         {!hasChecks && <NoChecks access={access} />}
         {(hasChecks || frameworks.length > 0 || shares.length > 0 || milestone) && (
-          <TileGrid maxColumns={hasChecks ? 2 : 3} aria-label={frameworks.length || shares.length || milestone ? "Readiness" : "Checks"}>
+          <TileGrid maxColumns={3} aria-label={frameworks.length || shares.length || milestone ? "Readiness" : "Checks"}>
             {overview && hasChecks && <ChecksTile access={access} overview={overview} />}
-            {frameworks.map((pack) => <FrameworkTile key={packKey(pack)} access={access} pack={pack} />)}
-            {shares}
+            {frameworks.length > 0 && <FrameworksTile access={access} packs={frameworks} />}
             {milestone && <NextAuditTile access={access} milestone={milestone} />}
+            {shares}
           </TileGrid>
         )}
         {showsFrameworks && !loaded && (

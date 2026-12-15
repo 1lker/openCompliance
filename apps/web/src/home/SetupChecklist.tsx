@@ -400,7 +400,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
       ) : (
         <ContentStack>
           <ProgressBar
-            label="Ready to audit"
+            label="Setup progress"
             value={doneStages.length}
             max={Math.max(stages.length, 1)}
             hasValueLabel
