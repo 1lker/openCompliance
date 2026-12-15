@@ -2665,6 +2665,7 @@ async fn tiering_questions_serve_plain_help_alongside_framework_sources() {
 
 mod catalog;
 mod offboarding;
+mod public_signals;
 mod questions;
 mod remediation;
 mod ux_audit_fixes;

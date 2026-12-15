@@ -156,6 +156,8 @@ export function VendorList({
               personInSentence(vendor.owner),
               vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier",
               <ReviewFact key="review" vendor={vendor} />,
+              // A count of public facts, never a rating; vendors without a listed domain say nothing.
+              vendor.publicSignals ? `${vendor.publicSignals.met} of ${vendor.publicSignals.total} signals` : false,
             ]}
           />
         )}

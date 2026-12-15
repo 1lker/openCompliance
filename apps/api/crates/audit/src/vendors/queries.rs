@@ -30,12 +30,14 @@ pub(super) fn vendor_fields(due: &str) -> String {
          {certificate_state} AS certificate_state,
          COALESCE(certificate.certificate_documented,false) AS certificate_documented,
          v.revised_by_member_id,{reviser} AS revised_by,v.revised_at,
-         created.created_by_member_id,created.created_at",
+         created.created_by_member_id,created.created_at,
+         {public_signals} AS public_signals",
         owner = person_json("v.workspace_id", "v.owner_member_id"),
         approver = person_json("v.workspace_id", "v.approved_by_member_id"),
         reviser = person_json("v.workspace_id", "v.revised_by_member_id"),
         review_state = attention::review_state("v", due),
         certificate_state = attention::certificate_state("v", "certificate", due),
+        public_signals = super::public_signals::summary_sql("v"),
     )
 }
 

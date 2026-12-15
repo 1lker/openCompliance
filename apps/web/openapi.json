@@ -69793,6 +69793,383 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/public-signals": {
+      "get": {
+        "tags": [
+          "vendors::public_signals"
+        ],
+        "operationId": "getVendorPublicSignals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The vendor's listed domains with their last read signals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPublicSignals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read vendor public signals; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The signals could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/public-signals/domains": {
+      "post": {
+        "tags": [
+          "vendors::public_signals"
+        ],
+        "operationId": "addVendorSignalDomain",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddVendorSignalDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The domain is listed and its signals were read; adding a listed domain reads it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPublicSignals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or a domain that is not a public DNS name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor has ended, or already lists five domains",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The domain could not be added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/public-signals/domains/{domain}": {
+      "delete": {
+        "tags": [
+          "vendors::public_signals"
+        ],
+        "operationId": "removeVendorSignalDomain",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "domain",
+            "in": "path",
+            "description": "The listed domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The domain and its signals are removed from the vendor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPublicSignals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace, or the domain is not listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The domain could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/public-signals/read": {
+      "post": {
+        "tags": [
+          "vendors::public_signals"
+        ],
+        "operationId": "readVendorPublicSignals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadVendorSignals"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every listed domain not read in the last minute was read again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPublicSignals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The vendor has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The signals could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/reopen": {
       "post": {
         "tags": [
@@ -76157,6 +76534,28 @@
             }
           },
           "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddVendorSignalDomain": {
+        "type": "object",
+        "description": "Adds a domain to a vendor and reads its signals.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "A public DNS name such as `vendor.example`; a URL's scheme and path are not accepted."
+          },
+          "memberId": {
             "type": "string"
           },
           "workspaceId": {
@@ -99115,6 +99514,31 @@
         },
         "additionalProperties": false
       },
+      "DomainSignals": {
+        "type": "object",
+        "description": "Everything read for one domain at one time.",
+        "required": [
+          "email",
+          "tls",
+          "securityTxt",
+          "readAt"
+        ],
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailSignal"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "securityTxt": {
+            "$ref": "#/components/schemas/SecurityTxtSignal"
+          },
+          "tls": {
+            "$ref": "#/components/schemas/TlsSignal"
+          }
+        }
+      },
       "DownloadVariant": {
         "type": "string",
         "description": "Optional download/read variant for engagement documents and checks.",
@@ -100677,6 +101101,29 @@
           }
         }
       },
+      "EmailCheck": {
+        "type": "object",
+        "description": "One email-domain rule's result, worded as Email domains words it.",
+        "required": [
+          "title",
+          "outcome",
+          "summary"
+        ],
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "description": "passed, failed or insufficient_evidence."
+          },
+          "summary": {
+            "type": "string",
+            "description": "What the records showed, in the rule's own words."
+          },
+          "title": {
+            "type": "string",
+            "description": "The rule's title, as the test catalog names it."
+          }
+        }
+      },
       "EmailDomain": {
         "type": "object",
         "required": [
@@ -100879,6 +101326,25 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "EmailSignal": {
+        "type": "object",
+        "description": "Email-domain protection: SPF published and failing unapproved senders, and a DMARC record\nwith a reject policy.",
+        "required": [
+          "state",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailCheck"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/SignalState"
           }
         }
       },
@@ -102997,6 +103463,7 @@
           "upload_offset_mismatch",
           "use_close_endpoint",
           "vendor_catalog_unavailable",
+          "vendor_domain_limit",
           "vendor_ended",
           "vendor_not_ended",
           "vendor_not_proposed",
@@ -142809,6 +143276,23 @@
           "reachable"
         ]
       },
+      "ReadVendorSignals": {
+        "type": "object",
+        "description": "Reads every listed domain of a vendor again.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ReadinessChecks": {
         "type": "object",
         "required": [
@@ -153440,6 +153924,58 @@
           "not_recorded"
         ]
       },
+      "SecurityTxtSignal": {
+        "type": "object",
+        "description": "The domain's `security.txt` file and the security contacts it lists.",
+        "required": [
+          "state",
+          "url",
+          "contacts",
+          "policy",
+          "expiresAt",
+          "problem"
+        ],
+        "properties": {
+          "contacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The `Contact` fields: mailto, https or tel addresses."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The `Expires` field."
+          },
+          "policy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `Policy` field, when the file has one."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/SignalState"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address the file was read from, when one answered."
+          }
+        }
+      },
       "SeedIso27001SoaFromAdopted": {
         "type": "object",
         "required": [
@@ -155203,6 +155739,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "SignalState": {
+        "type": "string",
+        "description": "Whether a signal holds for the domain. `Unknown` is never read as met or as not met: the\ndomain could not be read, so nothing is claimed about it.",
+        "enum": [
+          "met",
+          "not_met",
+          "unknown"
+        ]
       },
       "SigningKey": {
         "type": "object",
@@ -161415,6 +161960,43 @@
           "note"
         ]
       },
+      "TlsSignal": {
+        "type": "object",
+        "description": "The TLS the domain's website serves on port 443.",
+        "required": [
+          "state",
+          "protocol",
+          "certificateExpiresAt",
+          "problem"
+        ],
+        "properties": {
+          "certificateExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the served certificate expires, when it could be read."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the signal is not met or not known, in a sentence."
+          },
+          "protocol": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The negotiated protocol, such as `TLS 1.3`, when the handshake succeeded."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SignalState"
+          }
+        }
+      },
       "TokenAnswer": {
         "type": "object",
         "description": "A token response (RFC 6749 section 5.1).",
@@ -164902,6 +165484,17 @@
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
           },
+          "publicSignals": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VendorSignalSummary",
+                "description": "How many of the vendor's public signals hold, while it lists a domain for them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reopenReason": {
             "type": [
               "string",
@@ -165327,6 +165920,49 @@
           }
         }
       },
+      "VendorPublicSignals": {
+        "type": "object",
+        "description": "A vendor's listed domains with their signals.",
+        "required": [
+          "access",
+          "vendorId",
+          "domains",
+          "trustPage",
+          "summary"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSignalDomain"
+            }
+          },
+          "summary": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VendorSignalSummary",
+                "description": "Null while no domain is listed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "trustPage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The trust or security page the vendor's record names, when it names one."
+          },
+          "vendorId": {
+            "type": "string"
+          }
+        }
+      },
       "VendorQuestionnaireDraft": {
         "type": "object",
         "description": "The saved in-progress questionnaire draft for one vendor.",
@@ -165638,6 +166274,57 @@
             "items": {
               "$ref": "#/components/schemas/Vendor"
             }
+          }
+        }
+      },
+      "VendorSignalDomain": {
+        "type": "object",
+        "description": "One listed domain and what was last read for it.",
+        "required": [
+          "domain",
+          "addedAt",
+          "addedBy",
+          "signals"
+        ],
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "addedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "signals": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DomainSignals",
+                "description": "Null until the first read is stored."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "VendorSignalSummary": {
+        "type": "object",
+        "description": "How many of the signals hold for a vendor: email-domain protection, TLS and security.txt\neach hold when they are met on every listed domain; the trust page when the vendor's record\nnames a trust or security page. A count of facts, never a rating.",
+        "required": [
+          "met",
+          "total"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
