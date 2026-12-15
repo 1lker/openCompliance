@@ -5,7 +5,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -80,7 +79,7 @@ import {
   type ManagementReviewInputKey,
   type PinnedGovernanceRead,
 } from "./types";
-import { RecordNotFound } from "../ui/states";
+import { Pager, RecordNotFound } from "../ui/states";
 
 const TABS: readonly ReviewRecordTab[] = ["inputs", "decisions", "history"];
 
@@ -221,10 +220,13 @@ function ManagementReviewHistory({
                 })()}
               </DividerRows>
               {revisions.totalPages > 1 && (
-                <Pagination
+                <Pager
                   label="Management review revision pages"
                   page={page}
+                  pageSize={revisions.pageSize}
+                  itemCount={revisions.revisions.length}
                   totalPages={revisions.totalPages}
+                  hasMore={revisions.hasMore}
                   isDisabled={revisions.busy}
                   onChange={setPage}
                 />

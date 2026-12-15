@@ -19,6 +19,7 @@ import { Actions, ContentStack, Facts, IndentedRow, InlineFacts, InlineRow, List
 import { formatDateTime } from "../ui/format";
 import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
+import { DISPOSITION_SCOPE } from "../audit-engagements/opinionNotice";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { MessagePicker } from "./MessageTemplates";
 import { dispositionChoices, nextAttempt } from "./selectors";
@@ -241,6 +242,7 @@ export function DispositionSection({
               <FormLayout defaultOptionality="required">
                 <RadioList
                   label="Independent disposition"
+                  description={DISPOSITION_SCOPE}
                   value={selectedDisposition ?? ""}
                   onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
                   isRequired

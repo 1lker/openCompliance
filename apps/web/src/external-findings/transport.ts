@@ -274,3 +274,6 @@ export async function recordExternalFindingReport(
   }
   return payload;
 }
+
+/** Findings and report revisions the server returns on one page (`PAGE_SIZE` in `external_findings.rs`). */
+export const EXTERNAL_FINDINGS_PAGE_SIZE = 50;

@@ -1,12 +1,15 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
 import type { OcIconName } from "../ui/icons";
+import { parseDrillPeekParam } from "../recovery/format";
 import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
 export type SettingsSectionId =
   | "workspace"
+  | "server-health"
+  | "audits"
   | "members"
   | "api-tokens"
   | "ai-assistants"
@@ -15,6 +18,7 @@ export type SettingsSectionId =
   | "responsibilities"
   | "evidence-retention"
   | "activity"
+  | "company-profile"
   | "import";
 
 export type SettingsSectionView = Extract<
@@ -26,6 +30,7 @@ export type SettingsSectionView = Extract<
   | "notifications"
   | "program-scope"
   | "responsibilities"
+  | "program-profile"
   | "evidence-retention"
   | "activity"
   | "migrations"
@@ -64,8 +69,10 @@ export type SettingsSection = {
 const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
   { id: "workspace", label: "Workspace", view: "setup-check", group: "workspace", icon: "oc:workspace" },
   { id: "members", label: "Members", view: "members", group: "workspace", icon: "oc:members" },
+  { id: "server-health", label: "Server health", view: "setup-check", group: "workspace", icon: "oc:statusOn" },
   { id: "program-scope", label: "Program scope", view: "program-scope", group: "program", icon: "oc:programScope" },
   { id: "responsibilities", label: "Responsibilities", view: "responsibilities", group: "program", icon: "oc:members" },
+  { id: "audits", label: "Audits", view: "setup-check", group: "program", icon: "oc:audits" },
   { id: "notifications", label: "Notifications", view: "notifications", group: "program", icon: "oc:notifications" },
   {
     id: "evidence-retention",
@@ -76,6 +83,14 @@ const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
   },
   { id: "api-tokens", label: "API tokens", view: "api-tokens", group: "data", icon: "oc:apiTokens" },
   { id: "ai-assistants", label: "AI assistants", view: "ai-assistants", group: "data", icon: "oc:aiAssistants" },
+  {
+    id: "company-profile",
+    label: "Company profile",
+    view: "program-profile",
+    group: "program",
+    icon: "oc:workspace",
+    opensAsPage: true,
+  },
   { id: "import", label: "Import", view: "migrations", group: "data", icon: "upload", opensAsPage: true },
   { id: "activity", label: "Activity log", view: "activity", group: "data", icon: "oc:activityLog", opensAsPage: true },
 ];
@@ -83,23 +98,30 @@ const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
 /** Canonical Settings sections in the dialog's list order, resolving paths through `workspaceHref`. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = SECTION_DEFINITIONS.map((section) => ({
   ...section,
-  href: workspaceHref(section.view),
+  href: section.view === "setup-check" && section.id !== "workspace"
+    ? workspaceHref(section.view, { section: section.id })
+    : workspaceHref(section.view),
 }));
 
 const SETTINGS_PATH = workspaceHref("settings");
 
-const SECTION_BY_VIEW: ReadonlyMap<string, SettingsSection> = new Map(
-  SETTINGS_SECTIONS.map((section) => [section.view, section]),
-);
+/** Older drill links name only the peek on the Workspace route. */
+export function workspaceSectionId(search: string) {
+  const params = new URLSearchParams(search);
+  if (parseDrillPeekParam(params.get("peek"))) return "server-health";
+  const section = params.get("section");
+  return section === "server-health" || section === "audits" ? section : "workspace";
+}
 
-/** True when `view` is one of the 10 sections hosted inside Settings. */
+/** True when `view` is one of the sections hosted inside Settings. */
 export function isSettingsView(view: string | undefined): view is SettingsSectionView {
-  return view !== undefined && SECTION_BY_VIEW.has(view);
+  return view !== undefined && SETTINGS_SECTIONS.some((section) => section.view === view);
 }
 
 /** Returns the Settings section definition for a hosted Settings view. */
-export function settingsSectionForView(view: SettingsSectionView): SettingsSection {
-  const section = SECTION_BY_VIEW.get(view);
+export function settingsSectionForView(view: SettingsSectionView, search = ""): SettingsSection {
+  const id = view === "setup-check" ? workspaceSectionId(search) : undefined;
+  const section = SETTINGS_SECTIONS.find((item) => item.view === view && (!id || item.id === id));
   if (!section) {
     throw new Error(`Unknown settings view: ${view}`);
   }

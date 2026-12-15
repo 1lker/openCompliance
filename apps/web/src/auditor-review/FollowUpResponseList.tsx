@@ -1,10 +1,9 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Link } from "@astryxdesign/core/Link";
 import { Fragment } from "react";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
-import { DividerRows, IndentedRow, TightStack, TimelineEntry } from "../ui/layout";
+import { DividerRows, IndentedRow, MachineText, TightStack, TimelineEntry } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { safeExternalReferenceHref } from "./selectors";
@@ -44,9 +43,9 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
                         <BreakAtSeparators value={response.sourceReference} />
                       </Link>
                     ) : (
-                      <Code size="inherit">
+                      <MachineText type="supporting" color="secondary">
                         <BreakAtSeparators value={response.sourceReference} />
-                      </Code>
+                      </MachineText>
                     )}
                   </Text>
                 )}

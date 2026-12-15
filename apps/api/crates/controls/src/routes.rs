@@ -5,6 +5,7 @@ mod evidence;
 mod people;
 mod policies;
 mod program;
+mod questionnaires;
 mod registers;
 
 use open_compliance_core::route_guard::ApiRoutes;
@@ -17,4 +18,5 @@ pub fn routes() -> ApiRoutes {
         .merge(evidence::routes())
         .merge(registers::routes())
         .merge(people::routes())
+        .merge(questionnaires::routes())
 }

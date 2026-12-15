@@ -542,11 +542,10 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   const supersededObsCard = threads
     .filter({ hasText: "Clarify branch rule on the superseded commit." });
 
-  // ONLY observationId === null reads "Check-wide"; superseded observation-bound thread shows saved observationId with <Code> before snapshot loads.
+  // ONLY observationId === null reads "Check-wide"; superseded observation-bound thread shows its saved observationId before the snapshot loads.
   await expect(reviewRegion.getByText("Check-wide", { exact: true })).toHaveCount(1);
   await expect(checkWideCard.getByText("Check-wide", { exact: true })).toBeVisible();
   await expect(supersededObsCard.getByText("Check-wide", { exact: true })).toHaveCount(0);
-  await expect(supersededObsCard.locator("code").filter({ hasText: "observation-1" })).toBeVisible();
   await expect(supersededObsCard).toContainText("Observation observation-1");
 
   // Superseded follow-up is strictly non-actionable (no Mark resolved / Respond button on that card).
@@ -1039,7 +1038,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
     releaseHeldChecks?.();
 
-    await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
     await expect(page.getByText("Confidential reviewer rationale before grant revocation.")).toHaveCount(0);
@@ -1162,7 +1161,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
     releaseSecondRecheckHeld?.();
 
-    await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
     await expect(page.getByText("Confidential reviewer rationale before grant revocation.")).toHaveCount(0);

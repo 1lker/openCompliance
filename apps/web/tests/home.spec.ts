@@ -284,6 +284,27 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(coverage.getByText("%")).toHaveCount(1);
 });
 
+test("zero readiness counts distinct unmet requirements and opens their gaps", { tag: "@narrow" }, async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const figure = { met: 0, applicable: 2, percent: 0, dueSoon: 0, notMet: 2, notApplicable: 1 };
+  const pack = { ...soc2, requirementCount: 3, mappedRequirementCount: 3, readiness: figure };
+  const policy = { required: true, state: "no_policy_linked", controls: [], requirements: ["A", "B", "C"] };
+  await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: operator, packs: [pack] } }));
+  await page.route("**/api/framework-packs/**/readiness", (route) => route.fulfill({
+    json: { access: operator, pack, ...TODAY_READING, readiness: {
+      ...emptyReadiness(), figure,
+      requirements: ["A", "B"].map((identifier) => ({ identifier, title: identifier, state: "not_met" })),
+      policies: { met: 0, total: 2, missing: ["Access", "Risk"].map((title) => ({ ...policy, title })) },
+    } },
+  }));
+  await page.goto("/");
+  const tiles = readinessTiles(page);
+  await expect(tiles).toContainText("0 of 2");
+  await expect(tiles).toContainText("2 requirements need a policy in force");
+  await expect(tiles.getByRole("link", { name: /SOC 2 Security readiness/ }))
+    .toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements");
+});
+
 test("Home, the frameworks list and the framework page show the same readiness figure", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements", (route) => route.fulfill({

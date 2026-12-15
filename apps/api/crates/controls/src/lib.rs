@@ -19,6 +19,7 @@ pub mod people_register;
 pub mod prowler_imports;
 pub mod restore_drills;
 mod routes;
+pub mod security_questionnaires;
 pub mod test_catalog;
 pub mod training;
 pub mod vulnerabilities;

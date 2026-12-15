@@ -329,7 +329,10 @@ pub(crate) fn health_join(
                                    THEN ({provider_sql})
                                    ELSE NULL
                                END AS provider
+                        OFFSET 0
                     ) mapped
+                    -- Keep the provider lookups shared across the health fields.
+                    OFFSET 0
                 ) src
             ) source_conn
             CROSS JOIN LATERAL (

@@ -887,6 +887,8 @@ async fn external_findings_list_filters_search_and_status_across_pages() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids_of(&tester_hit), ["f-051"]);
     assert_eq!(tester_hit["total"], 1);
+    assert_eq!(tester_hit["access"]["workspaceId"], workspace);
+    assert_eq!(tester_hit["access"]["memberId"], "tester");
 
     let (status, tester_unassigned) =
         call(&app, &format!("{FINDINGS}?q=qux-99"), &tester, None).await;
@@ -899,6 +901,24 @@ async fn external_findings_list_filters_search_and_status_across_pages() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ids_of(&other_tester_res), Vec::<String>::new());
     assert_eq!(other_tester_res["total"], 0);
+
+    // Searching does not count as viewing a finding. Opening the result does.
+    let reads = "SELECT external_finding_id FROM access_events
+                 WHERE workspace_id = $1 AND kind = 'external_finding_read'";
+    let before = sqlx::query_scalar::<_, Option<String>>(reads)
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(before.is_empty());
+    let (status, _) = call(&app, &format!("{FINDINGS}/f-051"), &tester, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let after = sqlx::query_scalar::<_, Option<String>>(reads)
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(after, [Some("f-051".to_owned())]);
 
     // Invalid filter queries return 400 invalid_request.
     let too_long_q = "a".repeat(161);

@@ -391,6 +391,7 @@ fn parse_status_filter(raw: Option<&str>) -> Result<Option<Vec<String>>, AppErro
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FindingPage {
+    access: Member,
     findings: Vec<Finding>,
     total: i64,
     next_after: Option<String>,
@@ -473,10 +474,11 @@ pub async fn list(
     } else {
         None
     };
-    event(&mut tx, &member, "external_finding_read", None).await?;
+    // Search suggestions also use this list. Only opening a finding records a read.
     tx.commit().await.map_err(database_unavailable)?;
     people::as_seen_by(member.role, &mut findings);
     Ok(Json(FindingPage {
+        access: member,
         findings,
         total,
         next_after,
