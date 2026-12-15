@@ -15,6 +15,7 @@ export type SettingsSectionId =
   | "responsibilities"
   | "evidence-retention"
   | "activity"
+  | "company-profile"
   | "import";
 
 export type SettingsSectionView = Extract<
@@ -26,6 +27,7 @@ export type SettingsSectionView = Extract<
   | "notifications"
   | "program-scope"
   | "responsibilities"
+  | "program-profile"
   | "evidence-retention"
   | "activity"
   | "migrations"
@@ -76,6 +78,14 @@ const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
   },
   { id: "api-tokens", label: "API tokens", view: "api-tokens", group: "data", icon: "oc:apiTokens" },
   { id: "ai-assistants", label: "AI assistants", view: "ai-assistants", group: "data", icon: "oc:aiAssistants" },
+  {
+    id: "company-profile",
+    label: "Company profile",
+    view: "program-profile",
+    group: "program",
+    icon: "oc:workspace",
+    opensAsPage: true,
+  },
   { id: "import", label: "Import", view: "migrations", group: "data", icon: "upload", opensAsPage: true },
   { id: "activity", label: "Activity log", view: "activity", group: "data", icon: "oc:activityLog", opensAsPage: true },
 ];
@@ -92,7 +102,7 @@ const SECTION_BY_VIEW: ReadonlyMap<string, SettingsSection> = new Map(
   SETTINGS_SECTIONS.map((section) => [section.view, section]),
 );
 
-/** True when `view` is one of the 10 sections hosted inside Settings. */
+/** True when `view` is one of the sections hosted inside Settings. */
 export function isSettingsView(view: string | undefined): view is SettingsSectionView {
   return view !== undefined && SECTION_BY_VIEW.has(view);
 }

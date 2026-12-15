@@ -57254,6 +57254,146 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/profile": {
+      "get": {
+        "tags": [
+          "control_register::program_profile"
+        ],
+        "operationId": "readProgramProfile",
+        "responses": {
+          "200": {
+            "description": "The program profile, or null when it was never started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The program profile could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "control_register::program_profile"
+        ],
+        "operationId": "updateProgramProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProgramProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answers were saved and the step marked done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown or repeated answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone saved the profile since it was read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The program profile could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/responsibilities": {
       "get": {
         "tags": [
@@ -87183,6 +87323,24 @@
           "late"
         ]
       },
+      "CloudProvider": {
+        "type": "string",
+        "description": "Where applications and data are hosted.",
+        "enum": [
+          "aws",
+          "azure",
+          "google_cloud",
+          "digitalocean",
+          "heroku",
+          "render",
+          "vercel",
+          "netlify",
+          "cloudflare",
+          "supabase",
+          "mongodb_atlas",
+          "other"
+        ]
+      },
       "CloudflareCheckSummary": {
         "type": "object",
         "description": "Summary of one check produced by a run, stored in `cloudflare_runs.checks` and returned by\n`GET /api/connectors/cloudflare`.",
@@ -87446,6 +87604,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "CodeHost": {
+        "type": "string",
+        "description": "Where source code lives.",
+        "enum": [
+          "github",
+          "gitlab",
+          "bitbucket",
+          "azure_devops",
+          "other"
+        ]
       },
       "CollectionCadence": {
         "type": "object",
@@ -94587,6 +94756,15 @@
           "deleted"
         ]
       },
+      "DataKind": {
+        "type": "string",
+        "description": "Kinds of data that bring their own frameworks.",
+        "enum": [
+          "personal",
+          "card_payments",
+          "health"
+        ]
+      },
       "DataShared": {
         "type": "string",
         "enum": [
@@ -96617,6 +96795,18 @@
             "description": "`pending`, `sent`, `failed` or `suppressed`."
           }
         }
+      },
+      "DeviceManagement": {
+        "type": "string",
+        "description": "How laptops and phones are managed.",
+        "enum": [
+          "jamf_pro",
+          "kandji",
+          "intune",
+          "fleet",
+          "jumpcloud",
+          "other"
+        ]
       },
       "DeviceRosterPlatform": {
         "type": "string",
@@ -112831,6 +113021,17 @@
           "owner_deactivated"
         ]
       },
+      "Headcount": {
+        "type": "string",
+        "description": "How many people work for the company, employees and contractors together.",
+        "enum": [
+          "up_to_10",
+          "up_to_50",
+          "up_to_200",
+          "up_to_1000",
+          "over_1000"
+        ]
+      },
       "Health": {
         "type": "string",
         "enum": [
@@ -113827,6 +114028,27 @@
           }
         },
         "additionalProperties": false
+      },
+      "HrSystem": {
+        "type": "string",
+        "description": "The HR system that holds the people list.",
+        "enum": [
+          "rippling",
+          "bamboohr",
+          "deel",
+          "other"
+        ]
+      },
+      "IdentityProvider": {
+        "type": "string",
+        "description": "How staff sign in to work tools.",
+        "enum": [
+          "google_workspace",
+          "entra",
+          "okta",
+          "jumpcloud",
+          "other"
+        ]
       },
       "ImplementChangeRequest": {
         "type": "object",
@@ -124573,6 +124795,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "Market": {
+        "type": "string",
+        "description": "Where the company's customers or the people whose data it holds are.",
+        "enum": [
+          "eu",
+          "uk",
+          "us",
+          "tr",
+          "other"
+        ]
       },
       "MatchingRequests": {
         "type": "object",
@@ -141147,6 +141380,152 @@
           "processor",
           "subprocessor"
         ]
+      },
+      "ProfileStep": {
+        "type": "string",
+        "description": "A step of the first-run setup that saves the profile.",
+        "enum": [
+          "company",
+          "frameworks",
+          "systems"
+        ]
+      },
+      "ProgramAnswers": {
+        "type": "object",
+        "description": "Every answer of the profile. An empty list means not answered yet or none.",
+        "required": [
+          "headcount",
+          "workModel",
+          "markets",
+          "dataKinds",
+          "identityProviders",
+          "cloudProviders",
+          "codeHosts",
+          "hrSystems",
+          "deviceManagement"
+        ],
+        "properties": {
+          "cloudProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloudProvider"
+            }
+          },
+          "codeHosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeHost"
+            }
+          },
+          "dataKinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            }
+          },
+          "deviceManagement": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceManagement"
+            }
+          },
+          "headcount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Headcount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hrSystems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrSystem"
+            }
+          },
+          "identityProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdentityProvider"
+            }
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Market"
+            }
+          },
+          "workModel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProgramProfile": {
+        "type": "object",
+        "required": [
+          "revision",
+          "answers",
+          "completedSteps",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/ProgramAnswers"
+          },
+          "completedSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileStep"
+            },
+            "description": "The setup steps already saved, in the order the setup shows them."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts saves from 1; a `PUT` names it as `expectedRevision`."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "ProgramProfileResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "profile"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProgramProfile",
+                "description": "`null` until the first step is saved."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "ProgramResponsibilities": {
         "type": "object",
@@ -165520,6 +165899,37 @@
         },
         "additionalProperties": false
       },
+      "UpdateProgramProfile": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision",
+          "step",
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/ProgramAnswers"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The profile's `revision` when it was read, `0` before the first save."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "step": {
+            "$ref": "#/components/schemas/ProfileStep",
+            "description": "The step this save completes. Only the answers this step asks are saved."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateProgramResponsibility": {
         "type": "object",
         "description": "Changes a responsibility's holder, name or description.",
@@ -169662,6 +170072,15 @@
           "policy_acknowledgement_renewal",
           "training",
           "mention"
+        ]
+      },
+      "WorkModel": {
+        "type": "string",
+        "description": "Where the team works.",
+        "enum": [
+          "remote",
+          "hybrid",
+          "office"
         ]
       },
       "WorkScope": {
