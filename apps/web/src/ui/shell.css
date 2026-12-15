@@ -470,6 +470,21 @@ dialog.oc-command-menu {
   outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
+/*
+ * WCAG 1.4.4: with large text (the phone is under 20rem wide, which no phone is at the default text size) an item keeps
+ * only its word, centred and free to take a second line, as icon and word no longer fit side by side.
+ */
+@media (width < 20rem) {
+  .workspace-tab-bar-item {
+    padding-inline: var(--spacing-1);
+    text-align: center;
+  }
+
+  .workspace-tab-bar-item > :first-child:not(:only-child) {
+    display: none;
+  }
+}
+
 /* The current item, as in the rail: the selected fill alone, with the hover fill layered over it. */
 .workspace-tab-bar-item[aria-current="page"],
 .workspace-tab-bar-item[data-selected="true"] {
