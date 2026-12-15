@@ -3,7 +3,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -20,9 +19,11 @@ import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFacts,
   MachineText,
+  NarrowFilters,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -30,7 +31,6 @@ import {
   RowSummary,
   SelectionToolbarSlot,
   ViewTabs,
-  NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -770,8 +770,7 @@ export default function IncidentsRegister({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(pastFirstPage || hasMore) ? (
-              <Pagination
-                variant="none"
+              <CursorPagination
                 label="Incident pages"
                 page={currentPageNumber}
                 hasMore={hasMore}

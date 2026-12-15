@@ -4,7 +4,6 @@ import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, TableSelectionToolbar, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -29,10 +28,12 @@ import { useActionToast } from "../ui/feedback";
 import {
   Actions,
   ContentStack,
+  CursorPagination,
   FilterBar,
   InlineFact,
   InlineFacts,
   InlineRow,
+  NarrowFilters,
   Page,
   PageFailure,
   RegisterTable,
@@ -40,7 +41,6 @@ import {
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   useBulkSelection,
-  NarrowFilters,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -855,8 +855,7 @@ export default function VulnerabilitiesView({
               recentlySavedRowId={recentlySavedRowId}
               onRecentlySavedEnd={clearSaved}
               pagination={(route.page > 1 || hasMore) ? (
-                <Pagination
-                  variant="none"
+                <CursorPagination
                   label="Vulnerability pages"
                   page={route.page}
                   hasMore={hasMore}

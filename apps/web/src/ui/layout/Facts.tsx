@@ -39,7 +39,9 @@ export type FactsProps = {
    * Below 640 px these three are two even columns, label over value, so the facts sit two by two; a fact whose value
    * does not fit its column (a word or a status would break, or content would be cut) takes the whole row.
    * `"peek"`: single-column MetadataList of inline "label value" pairs at every width. The label column is as wide as
-   * the longest label, so a two-word label never wraps and the values share one left edge.
+   * the longest label, so a two-word label never wraps and the values share one left edge. Below 640 px a list whose
+   * longest label takes more than three tenths of its width ("Closure timeliness") puts every label over its value, so one
+   * long label never squeezes the values.
    * `"stack"`: single-column vertical MetadataList with top labels at every width, for narrow panes, drawers, dialogs,
    * and wide multi-line detail facts.
    * A fact whose value is empty (`null`, `undefined`, `false` or blank text) is not rendered and the facts close up.
@@ -52,6 +54,8 @@ export type FactsProps = {
 
 /** Set on label and value pairs whose words do not fit beside their labels: `ui.css` puts each label over its value. */
 const LABELS_TOP_ATTRIBUTE = "data-oc-facts-labels-top";
+/** Below 640 px, a label column wider than this share of its list puts every label of that list over its value. */
+const LONG_LABEL_SHARE = 0.3;
 
 export type RecordHeaderFactsPlace = {
   /** `"header"`: between the title row and the tabs. `"content"`: opening the content, because they did not fit there. */
@@ -219,6 +223,15 @@ function textRects(root: Element, cell: Element, range: Range): DOMRect[] {
   return rects;
 }
 
+/** True when the label column of side-by-side pairs is wider than `LONG_LABEL_SHARE` of the list. */
+function labelColumnTooWide(root: Element): boolean {
+  const list = root.querySelector("dl");
+  const width = list?.getBoundingClientRect().width ?? 0;
+  if (width <= 0) return false;
+  const labels = [...root.querySelectorAll("dt")].map((label) => label.getBoundingClientRect().width);
+  return labels.length > 0 && Math.max(...labels) > width * LONG_LABEL_SHARE;
+}
+
 /**
  * True when a label or value beside its label does not fit its column: a word (a run of letters or digits) breaks
  * over two lines, a status badge's label takes two lines, content is cut off (a name), or content reaches past the
@@ -334,7 +347,7 @@ export function Facts({
       if (root.getBoundingClientRect().width <= 0) return;
       const shown = root.getAttribute(LABELS_TOP_ATTRIBUTE);
       root.removeAttribute(LABELS_TOP_ATTRIBUTE);
-      const misfit = pairWordDoesNotFit(root);
+      const misfit = pairWordDoesNotFit(root) || (narrow && labelColumnTooWide(root));
       if (shown !== null) root.setAttribute(LABELS_TOP_ATTRIBUTE, shown);
       setPairsMisfit(misfit);
     };
@@ -349,7 +362,7 @@ export function Facts({
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [pairs, hasFacts]);
+  }, [pairs, hasFacts, narrow]);
 
   // The row is checked before the browser paints, on every resize of the strip and whenever a value's height changes
   // (a late font, an async value). A row that wraps a value becomes pairs; the pairs try the row again only in a

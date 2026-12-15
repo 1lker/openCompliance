@@ -1,12 +1,24 @@
--- Undoing an unlink restores the same policy link; Activity now records that as its own kind,
--- 'policy_control_link_restored', instead of as a new link. It names the policy and the control
--- with their revisions at the time, like a link or an unlink.
+-- The workspace's GDPR role, as the GDPR overview shows it: controller, processor or both, the
+-- data protection officer and the representative in the Union where there is one, and the lead
+-- supervisory authority. One row per workspace; no row means nothing is recorded yet. A
+-- processor-only workspace has the controller-only obligations hidden from its overview.
+CREATE TYPE gdpr_workspace_role AS ENUM ('controller', 'processor', 'controller_and_processor');
+
+CREATE TABLE gdpr_workspace_profiles (
+    workspace_id text PRIMARY KEY REFERENCES workspaces (id),
+    role gdpr_workspace_role NOT NULL,
+    dpo_contact text CHECK (length(dpo_contact) BETWEEN 1 AND 2000),
+    representative_contact text CHECK (length(representative_contact) BETWEEN 1 AND 2000),
+    lead_supervisory_authority text
+        CHECK (length(lead_supervisory_authority) BETWEEN 1 AND 160),
+    updated_by_member_id text NOT NULL CHECK (btrim(updated_by_member_id) <> ''),
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp()
+);
 
 -- Restate access_events_kind_check with the exact union of
--- 0259_connector_settings.sql (353 kinds) plus 'policy_control_link_restored' (354 kinds).
+-- 0259_connector_settings.sql (353 kinds) plus the GDPR role change (354 kinds).
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
-    'policy_control_link_restored',
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
     'evidence_exported', 'oidc_identity_linked', 'github_evidence_captured',
     'github_window_collected', 'github_schedule_configured', 'github_remediation_assigned',
@@ -124,59 +136,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'trust_center_access_declined', 'trust_center_access_revoked',
     'trust_center_access_link_reissued', 'audit_population_generated', 'audit_population_released',
     'audit_population_read', 'audit_population_exported', 'audit_population_sample_drawn',
-    'connector_settings_saved', 'connector_turned_off', 'connector_turned_on'
+    'connector_settings_saved', 'connector_turned_off', 'connector_turned_on',
+    'gdpr_profile_updated'
 ));
-
--- The restored entry carries the same targets as a link or an unlink.
-ALTER TABLE access_events DROP CONSTRAINT access_events_policy_target_check;
-ALTER TABLE access_events ADD CONSTRAINT access_events_policy_target_check CHECK (
-    CASE WHEN kind IN (
-        'policy_revision_recorded', 'policy_revision_reviewed', 'policy_revision_published',
-        'policy_acknowledgement_assigned', 'policy_acknowledged',
-        'policy_distribution_round_created', 'policy_acknowledgement_reassigned',
-        'policy_acknowledgement_reminded', 'policy_owner_changed'
-    )
-    THEN policy_id IS NOT NULL AND policy_revision > 0 AND policy_revision IS NOT NULL
-         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
-         AND control_id IS NULL AND control_revision IS NULL AND applicability_statement_id IS NULL
-    WHEN kind IN ('policy_distribution_settings_updated', 'policy_directory_exclusion_recorded')
-    THEN policy_revision IS NULL
-         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
-         AND control_id IS NULL AND control_revision IS NULL AND applicability_statement_id IS NULL
-    WHEN kind IN ('policy_control_linked', 'policy_control_unlinked', 'policy_control_link_restored')
-    THEN policy_id IS NOT NULL AND policy_revision > 0 AND policy_revision IS NOT NULL
-         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
-         AND control_id IS NOT NULL AND control_revision IS NOT NULL AND control_revision > 0
-         AND applicability_statement_id IS NULL
-    WHEN kind IN ('audit_policy_read', 'audit_policy_roster_read', 'audit_policy_access_denied')
-    THEN audit_engagement_id IS NOT NULL AND check_id IS NULL AND external_finding_id IS NULL
-         AND control_id IS NULL AND control_revision IS NULL AND applicability_statement_id IS NULL
-         AND ((policy_id IS NULL AND policy_revision IS NULL)
-              OR (policy_id IS NOT NULL AND policy_revision IS NOT NULL AND policy_revision > 0))
-    ELSE policy_id IS NULL AND policy_revision IS NULL
-    END
-);
-
-ALTER TABLE access_events DROP CONSTRAINT access_events_control_target_check;
-ALTER TABLE access_events ADD CONSTRAINT access_events_control_target_check CHECK (
-    CASE WHEN kind IN ('control_created', 'control_revised', 'control_retired',
-                      'control_scope_unlinked',
-                      'control_evidence_attached', 'control_manual_evidence_recorded',
-                      'control_evidence_requested', 'control_evidence_submitted',
-                      'control_evidence_submission_reviewed', 'control_evidence_request_reassigned',
-                      'framework_requirement_mapped', 'framework_requirement_unmapped')
-    THEN control_id IS NOT NULL
-         AND control_revision IS NOT NULL AND control_revision > 0
-         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL AND audit_item_id IS NULL
-         AND applicability_statement_id IS NULL
-    WHEN kind = 'control_evidence_request_due_date_changed'
-    THEN control_id IS NOT NULL
-         AND control_revision IS NOT NULL AND control_revision > 0
-         AND audit_item_id IS NOT NULL
-         AND check_id IS NULL AND external_finding_id IS NULL AND audit_engagement_id IS NULL
-         AND applicability_statement_id IS NULL
-    WHEN kind IN ('policy_control_linked', 'policy_control_unlinked', 'policy_control_link_restored')
-    THEN control_id IS NOT NULL AND control_revision IS NOT NULL AND control_revision > 0
-    ELSE control_id IS NULL AND control_revision IS NULL
-    END
-);

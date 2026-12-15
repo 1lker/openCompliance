@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Pagination } from "@astryxdesign/core/Pagination";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -18,7 +17,7 @@ import {
 } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { ContentStack, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
+import { ContentStack, CursorPagination, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHANGE_OUTCOMES, CHANGE_OUTCOME_LABELS, CHANGE_TEXT_MAX } from "./constants";
@@ -543,8 +542,7 @@ export function ChangeImplementationDrawer({
         )}
 
         {(docPage > 1 || olderDocuments !== null) && !docsError && (
-          <Pagination
-            variant="none"
+          <CursorPagination
             label="Evidence document pages"
             page={docPage}
             hasMore={olderDocuments !== null}

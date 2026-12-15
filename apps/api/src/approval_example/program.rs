@@ -118,6 +118,7 @@ pub(super) async fn seed(
         risk(app, operator, risk_text, &scope, (treatment, revision)).await?;
     }
     vendors(app, operator, first_day).await?;
+    responsibilities(app, operator).await?;
     disclosure_policy(app, operator).await?;
     for entry in [&repository, &service, &production, &entity] {
         send(
@@ -583,6 +584,86 @@ async fn vendors(
                 &format!("{}-use", vendor.request_id),
                 json!({ "expectedRevision": approved["vendor"]["revision"] }),
             ),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Names who is accountable for each part of the program: ilker runs the program, security and
+/// infrastructure, Caner holds people operations, and privacy was handed from ilker to Caner,
+/// so the history shows a handover. A responsibility already past the revision a step writes is
+/// left as the workspace holds it.
+async fn responsibilities(app: &Router, operator: &Actor) -> Result<(), Box<dyn Error>> {
+    let listed = request(
+        app,
+        operator,
+        Method::GET,
+        "/api/program/responsibilities",
+        None,
+    )
+    .await?;
+    let steps: [(&str, &str, i64, &str); 6] = [
+        (
+            "program",
+            roster::OPERATOR,
+            0,
+            "example-responsibility-program",
+        ),
+        (
+            "information_security",
+            roster::OPERATOR,
+            0,
+            "example-responsibility-information-security",
+        ),
+        (
+            "infrastructure",
+            roster::OPERATOR,
+            0,
+            "example-responsibility-infrastructure",
+        ),
+        (
+            "people_operations",
+            roster::PARTICIPANT,
+            0,
+            "example-responsibility-people-operations",
+        ),
+        (
+            "privacy",
+            roster::OPERATOR,
+            0,
+            "example-responsibility-privacy",
+        ),
+        (
+            "privacy",
+            roster::PARTICIPANT,
+            1,
+            "example-responsibility-privacy-handover",
+        ),
+    ];
+    for (key, holder, revision, request_id) in steps {
+        let Some(current) = listed["responsibilities"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|item| item["key"] == key)
+        else {
+            return Err(io::Error::other(format!("responsibility {key} is not listed")).into());
+        };
+        if current["revision"].as_i64().unwrap_or_default() > revision {
+            continue;
+        }
+        request(
+            app,
+            operator,
+            Method::PUT,
+            &format!("/api/program/responsibilities/{key}"),
+            Some(json!({
+                "workspaceId": WORKSPACE, "memberId": operator.member_id,
+                "requestId": request_id, "expectedRevision": revision,
+                "name": current["name"], "description": current["description"],
+                "holderMemberId": holder,
+            })),
         )
         .await?;
     }

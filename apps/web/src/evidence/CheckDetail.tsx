@@ -31,7 +31,8 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
+import { truncateMiddle } from "../ui/truncate";
+import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -128,7 +129,11 @@ function CheckRedactionsRegion({
                       ]}
                     />
                   )}
-                  body={<Identifier value={redaction.redactedDigest} label="redacted copy fingerprint" />}
+                  body={(
+                    <MachineText type="supporting" color="secondary" title={redaction.redactedDigest}>
+                      {truncateMiddle(redaction.redactedDigest)}
+                    </MachineText>
+                  )}
                   metaTitle={metaTitle}
                   menu={(
                     <MoreMenu
