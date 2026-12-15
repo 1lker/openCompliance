@@ -14,8 +14,7 @@ use tower::ServiceExt;
 
 use super::{
     WORKSPACE, audit_requests, connectors, privacy, program, program_content as text,
-    public_signals, roster,
-    samples, templates,
+    public_signals, roster, samples, templates,
 };
 use crate::{AppState, access, limits};
 

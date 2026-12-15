@@ -23,7 +23,11 @@ fn signals(domain: &str) -> DomainSignals {
     let weak = domain == "weak.example";
     DomainSignals {
         email: EmailSignal {
-            state: if weak { SignalState::NotMet } else { SignalState::Met },
+            state: if weak {
+                SignalState::NotMet
+            } else {
+                SignalState::Met
+            },
             checks: vec![EmailCheck {
                 title: "DMARC record published".to_owned(),
                 outcome: if weak { "failed" } else { "passed" }.to_owned(),
@@ -35,7 +39,11 @@ fn signals(domain: &str) -> DomainSignals {
             }],
         },
         tls: TlsSignal {
-            state: if weak { SignalState::NotMet } else { SignalState::Met },
+            state: if weak {
+                SignalState::NotMet
+            } else {
+                SignalState::Met
+            },
             protocol: (!weak).then(|| "TLS 1.3".to_owned()),
             certificate_expires_at: None,
             problem: weak.then(|| "The certificate has expired.".to_owned()),
@@ -129,7 +137,9 @@ impl Signals {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn adding_domains_reads_their_signals_and_the_list_counts_what_holds_on_every_domain() {
     let s = signals_fixture().await;
-    let vendor = s.fx.create("signals-one", "Northwind Mail", "internal", "none").await;
+    let vendor =
+        s.fx.create("signals-one", "Northwind Mail", "internal", "none")
+            .await;
 
     let (status, empty) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{empty}");
@@ -166,19 +176,30 @@ async fn adding_domains_reads_their_signals_and_the_list_counts_what_holds_on_ev
     // Email and TLS no longer hold on every domain; security.txt was never known.
     assert_eq!(added["summary"], json!({"met":0,"total":4}));
     let page = s.listed().await;
-    assert_eq!(page["vendors"][0]["publicSignals"], json!({"met":0,"total":4}));
+    assert_eq!(
+        page["vendors"][0]["publicSignals"],
+        json!({"met":0,"total":4})
+    );
 
     assert_eq!(s.remove(&vendor, "weak.example").await, StatusCode::OK);
-    assert_eq!(s.remove(&vendor, "weak.example").await, StatusCode::NOT_FOUND);
+    assert_eq!(
+        s.remove(&vendor, "weak.example").await,
+        StatusCode::NOT_FOUND
+    );
     let page = s.listed().await;
-    assert_eq!(page["vendors"][0]["publicSignals"], json!({"met":2,"total":4}));
+    assert_eq!(
+        page["vendors"][0]["publicSignals"],
+        json!({"met":2,"total":4})
+    );
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn read_again_skips_domains_read_in_the_last_minute_and_caps_the_domains_at_five() {
     let s = signals_fixture().await;
-    let vendor = s.fx.create("signals-two", "Contoso Files", "internal", "none").await;
+    let vendor =
+        s.fx.create("signals-two", "Contoso Files", "internal", "none")
+            .await;
     for index in 1..=5 {
         let (status, body) = s.add(&vendor, &format!("d{index}.example")).await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -193,7 +214,11 @@ async fn read_again_skips_domains_read_in_the_last_minute_and_caps_the_domains_a
 
     let (status, body) = s.read_again(&vendor).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(s.reader.reads.load(Ordering::SeqCst), 6, "read under a minute ago");
+    assert_eq!(
+        s.reader.reads.load(Ordering::SeqCst),
+        6,
+        "read under a minute ago"
+    );
 
     sqlx::query(
         "UPDATE vendor_signal_domains
@@ -217,14 +242,22 @@ async fn read_again_skips_domains_read_in_the_last_minute_and_caps_the_domains_a
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_not_read() {
     let s = signals_fixture().await;
-    let vendor = s.fx.create("signals-three", "Fabrikam Pay", "internal", "none").await;
+    let vendor =
+        s.fx.create("signals-three", "Fabrikam Pay", "internal", "none")
+            .await;
     let missing = json!({"id": "999999999"});
     let (missing_status, missing_body) =
         call(&s.app, &s.path(&missing, ""), Some(&s.fx.operator), None).await;
     assert_eq!(missing_status, StatusCode::NOT_FOUND);
 
     let other = signals_fixture().await;
-    let (status, body) = call(&other.app, &s.path(&vendor, ""), Some(&other.fx.operator), None).await;
+    let (status, body) = call(
+        &other.app,
+        &s.path(&vendor, ""),
+        Some(&other.fx.operator),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body, missing_body);
     let (status, _) = other.add(&vendor, "fabrikam.example").await;
@@ -233,9 +266,8 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
 
     let vendor = s.fx.tier(&vendor, "no", "no").await;
     let vendor = s.fx.in_use(&vendor).await;
-    let ended = s
-        .fx
-        .changed(
+    let ended =
+        s.fx.changed(
             &vendor,
             "offboarding",
             "signals-three-end",

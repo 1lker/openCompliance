@@ -71,7 +71,10 @@ pub(crate) fn judge(domain: &Domain, context: &Context<'_>) -> EmailSignal {
 fn state(outcomes: impl Iterator<Item = Outcome> + Clone) -> SignalState {
     if outcomes.clone().any(|outcome| outcome == Outcome::Failed) {
         SignalState::NotMet
-    } else if outcomes.into_iter().all(|outcome| outcome == Outcome::Passed) {
+    } else if outcomes
+        .into_iter()
+        .all(|outcome| outcome == Outcome::Passed)
+    {
         SignalState::Met
     } else {
         SignalState::Unknown

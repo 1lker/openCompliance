@@ -26,7 +26,11 @@ pub(super) async fn read(domain: &str, lookup: &Lookup) -> TlsSignal {
     read_trusting(domain, lookup, roots).await
 }
 
-pub(super) async fn read_trusting(domain: &str, lookup: &Lookup, roots: RootCertStore) -> TlsSignal {
+pub(super) async fn read_trusting(
+    domain: &str,
+    lookup: &Lookup,
+    roots: RootCertStore,
+) -> TlsSignal {
     let target = match net_guard::resolve_and_validate_http_url_with_lookup(
         &format!("https://{domain}/"),
         HttpGuardPolicy::default(),

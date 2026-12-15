@@ -32,7 +32,12 @@ impl Recorded {
 
 impl DnsResolver for Recorded {
     fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
-        Box::pin(async move { self.0.get(name).cloned().unwrap_or_else(|| Ok(Answer::none())) })
+        Box::pin(async move {
+            self.0
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| Ok(Answer::none()))
+        })
     }
 
     fn dnssec<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Dnssec> {
@@ -59,9 +64,15 @@ fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
 #[tokio::test]
 async fn a_protected_domain_meets_the_email_signal_and_names_each_rule() {
     let dns = Arc::new(Recorded::new(&[
-        ("vendor.example", &["v=spf1 include:_spf.vendor.example -all"]),
+        (
+            "vendor.example",
+            &["v=spf1 include:_spf.vendor.example -all"],
+        ),
         ("_spf.vendor.example", &["v=spf1 ip4:192.0.2.0/24 -all"]),
-        ("_dmarc.vendor.example", &["v=DMARC1; p=reject; rua=mailto:d@vendor.example"]),
+        (
+            "_dmarc.vendor.example",
+            &["v=DMARC1; p=reject; rua=mailto:d@vendor.example"],
+        ),
     ]));
     let calls = Arc::new(AtomicUsize::new(0));
     let reader = SystemSignalReader::with_lookup(
@@ -70,7 +81,12 @@ async fn a_protected_domain_meets_the_email_signal_and_names_each_rule() {
     );
     let signals = reader.read("vendor.example").await;
     assert_eq!(signals.email.state, SignalState::Met);
-    let titles: Vec<_> = signals.email.checks.iter().map(|check| check.title.as_str()).collect();
+    let titles: Vec<_> = signals
+        .email
+        .checks
+        .iter()
+        .map(|check| check.title.as_str())
+        .collect();
     assert_eq!(
         titles,
         [
@@ -80,7 +96,13 @@ async fn a_protected_domain_meets_the_email_signal_and_names_each_rule() {
             "DMARC policy set to reject",
         ]
     );
-    assert!(signals.email.checks.iter().all(|check| check.outcome == "passed"));
+    assert!(
+        signals
+            .email
+            .checks
+            .iter()
+            .all(|check| check.outcome == "passed")
+    );
 }
 
 #[tokio::test]
@@ -88,7 +110,10 @@ async fn a_domain_without_dmarc_says_so_in_the_words_of_email_domains() {
     let dns = Arc::new(Recorded::new(&[("vendor.example", &["v=spf1 -all"])]));
     let reader = SystemSignalReader::with_lookup(
         dns,
-        answering(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)), Arc::new(AtomicUsize::new(0))),
+        answering(
+            IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)),
+            Arc::new(AtomicUsize::new(0)),
+        ),
     );
     let signals = reader.read("vendor.example").await;
     assert_eq!(signals.email.state, SignalState::NotMet);
@@ -122,7 +147,10 @@ async fn a_domain_that_resolves_to_a_private_address_is_never_contacted() {
 async fn a_loopback_answer_is_refused_like_a_private_one() {
     let reader = SystemSignalReader::with_lookup(
         Arc::new(Recorded::new(&[])),
-        answering(IpAddr::V4(Ipv4Addr::LOCALHOST), Arc::new(AtomicUsize::new(0))),
+        answering(
+            IpAddr::V4(Ipv4Addr::LOCALHOST),
+            Arc::new(AtomicUsize::new(0)),
+        ),
     );
     let signals = reader.read("vendor.example").await;
     assert_eq!(signals.tls.state, SignalState::Unknown);
@@ -161,7 +189,11 @@ fn a_security_txt_needs_a_contact_and_an_expiry_still_ahead() {
 
     let met = security_txt::judge(
         url(),
-        Parsed { contacts: contact(), policy: None, expires: Some(at(2027, 1, 1)) },
+        Parsed {
+            contacts: contact(),
+            policy: None,
+            expires: Some(at(2027, 1, 1)),
+        },
         now,
     );
     assert_eq!(met.state, SignalState::Met);
@@ -169,7 +201,11 @@ fn a_security_txt_needs_a_contact_and_an_expiry_still_ahead() {
 
     let expired = security_txt::judge(
         url(),
-        Parsed { contacts: contact(), policy: None, expires: Some(at(2026, 1, 1)) },
+        Parsed {
+            contacts: contact(),
+            policy: None,
+            expires: Some(at(2026, 1, 1)),
+        },
         now,
     );
     assert_eq!(expired.state, SignalState::NotMet);
@@ -177,15 +213,29 @@ fn a_security_txt_needs_a_contact_and_an_expiry_still_ahead() {
 
     let no_contact = security_txt::judge(
         url(),
-        Parsed { contacts: Vec::new(), policy: None, expires: Some(at(2027, 1, 1)) },
+        Parsed {
+            contacts: Vec::new(),
+            policy: None,
+            expires: Some(at(2027, 1, 1)),
+        },
         now,
     );
-    assert_eq!(no_contact.problem.as_deref(), Some("The file lists no Contact field."));
+    assert_eq!(
+        no_contact.problem.as_deref(),
+        Some("The file lists no Contact field.")
+    );
 
     let no_expiry = security_txt::judge(
         url(),
-        Parsed { contacts: contact(), policy: None, expires: None },
+        Parsed {
+            contacts: contact(),
+            policy: None,
+            expires: None,
+        },
         now,
     );
-    assert_eq!(no_expiry.problem.as_deref(), Some("The file has no valid Expires field."));
+    assert_eq!(
+        no_expiry.problem.as_deref(),
+        Some("The file has no valid Expires field.")
+    );
 }
