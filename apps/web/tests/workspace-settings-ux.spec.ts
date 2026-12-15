@@ -295,6 +295,7 @@ test("people record picker covers all server prefixes, GitLab numeric project ID
     "people_joins_screening_import",
     "people_joins_training_import",
     "training_snapshot",
+    "vendor_contact",
   ]);
 
   const compactHex = "a".repeat(64);
