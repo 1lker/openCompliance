@@ -199,7 +199,7 @@ async function routeHomeBase(page: Page, access: WorkspaceAccess) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: overviewFor(access) }));
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...myWork, access } }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, access } }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
     json: { access, entries: [], nextBefore: null },
@@ -471,7 +471,7 @@ test("loads Home queue and recent activity as skeletons with no bare spinners", 
   let releaseActivity!: () => void;
   const activityGate = new Promise<void>((resolve) => { releaseActivity = resolve; });
 
-  await page.route("**/api/my-work", async (route) => {
+  await page.route("**/api/my-work*", async (route) => {
     await workGate;
     return route.fulfill({ json: myWork });
   });
@@ -664,7 +664,7 @@ async function queueSkeletonRows(context: BrowserContext, access: WorkspaceAcces
   await routeHomeBase(page, access);
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/my-work", async (route) => {
+  await page.route("**/api/my-work*", async (route) => {
     await gate;
     return route.fulfill({ json: workOf(queueRows, access) });
   });

@@ -345,13 +345,8 @@ export const workflowNavGroups = [
       "vendors",
       "incidents",
       "changes",
+      "privacy",
     ],
-  },
-  {
-    id: "privacy",
-    title: "Privacy",
-    isHeaderHidden: false,
-    items: ["privacy"],
   },
   {
     id: "audits",
@@ -596,6 +591,7 @@ const PROGRAM_AREA_VIEWS: ReadonlySet<View> = new Set([
   "vendors",
   "incidents",
   "changes",
+  "privacy",
 ]);
 const SETTINGS_AREA_VIEWS: ReadonlySet<View> = new Set([
   "setup-check",
@@ -675,19 +671,11 @@ export function areaBreadcrumbsForView(
     ];
   }
 
-  if (view === "privacy") {
-    return [{ label: "Privacy" }];
-  }
-  if (view === "data-subject-requests") {
+  if (view === "data-subject-requests" || view === "processing-activities") {
     return [
+      { label: "Program" },
       { label: "Privacy", href: views.privacy.href },
-      { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
-    ];
-  }
-  if (view === "processing-activities") {
-    return [
-      { label: "Privacy", href: views.privacy.href },
-      { label: "Processing activities", href: workspaceHref("processing-activities") },
+      { label: viewLabel(view, access), href: workspaceHref(view) },
     ];
   }
 

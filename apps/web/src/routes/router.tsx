@@ -657,7 +657,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const connectorsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.connectors,
-    validateSearch: searchParams("q", "status"),
+    validateSearch: searchParams("q", "status", "category", "mode", "catalogueQ", "catalogueCategory"),
     ...screenOptions("connectors", () => import("./screens/ConnectorsScreen")),
   });
   const notificationsRoute = createRoute({

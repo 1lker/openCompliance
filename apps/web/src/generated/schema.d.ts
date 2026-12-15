@@ -5517,7 +5517,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["executeDataSubjectRequestErasure"];
         delete?: never;
         options?: never;
@@ -5872,6 +5872,22 @@ export interface paths {
         put: operations["updateEmailDomain"];
         post?: never;
         delete: operations["removeEmailDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitEvidenceForm"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -9925,7 +9941,7 @@ export interface paths {
         };
         get: operations["listLegalHolds"];
         put?: never;
-        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["placeLegalHold"];
         delete?: never;
         options?: never;
@@ -11620,6 +11636,15 @@ export interface components {
              */
             canSignOff: boolean;
             review: components["schemas"]["AccessReview"];
+        };
+        /** @enum {string} */
+        AccessReviewDisposition: "keep" | "change" | "revoke";
+        AccessReviewEntry: {
+            account: string;
+            decision: components["schemas"]["AccessReviewDisposition"];
+            permissions: string;
+            role: string;
+            system: string;
         };
         /** @description A page of access reviews, newest first. */
         AccessReviewPage: {
@@ -19694,7 +19719,7 @@ export interface components {
              *     `azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,
              *     `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
              *     `gitlab_mr_author:<project_id>:<mr_iid>`,
-             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
+             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
              *     `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` (with
              *     deterministic `:sha256:<64-hex>` compact form when a code-host key exceeds 256 characters
              *     or starts with `sha256:`).
@@ -19949,6 +19974,14 @@ export interface components {
         };
         /** @enum {string} */
         EvidenceDirectoryCheck: "ok" | "not_configured" | "unavailable";
+        /** @enum {string} */
+        EvidenceFormKind: "board_minutes" | "incident_tabletop" | "access_request" | "access_review";
+        EvidenceFormReceipt: {
+            access: components["schemas"]["Member"];
+            documentId: string;
+            /** Format: int32 */
+            version: number;
+        };
         /**
          * @description Calendar-aligned collection intervals: months, quarters, half years and years.
          * @enum {string}
@@ -20360,7 +20393,7 @@ export interface components {
          *       `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,
          *       `gitlab_identity:<project_id>:<username_lower>`,
          *       `gitlab_mr_author:<project_id>:<merge_request_iid>`, and
-         *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion
+         *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
          *       snapshots (`training_snapshot:<provider>`), and people-joins import rows
          *       (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`). When a
          *       code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
@@ -20986,6 +21019,54 @@ export interface components {
         FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
         /** @enum {string} */
         FollowUpTurnState: "waiting_on_operator" | "waiting_on_reviewer" | "resolved";
+        /** @enum {string} */
+        FormAccessDecision: "approved" | "denied";
+        FormAnswers: {
+            actions: string;
+            agenda: string;
+            attendees: string;
+            decisions: string;
+            /** @enum {string} */
+            kind: "board_minutes";
+        } | {
+            actions: string;
+            findings: string;
+            /** @enum {string} */
+            kind: "incident_tabletop";
+            participants: string;
+            response: string;
+            scenario: string;
+        } | {
+            approver: string;
+            decision: components["schemas"]["FormAccessDecision"];
+            justification: string;
+            /** @enum {string} */
+            kind: "access_request";
+            requester: string;
+            role: string;
+            system: string;
+        } | {
+            /** @enum {string} */
+            kind: "access_review";
+            reviewer: string;
+            rows: components["schemas"]["AccessReviewEntry"][];
+        } | {
+            form: components["schemas"]["EvidenceFormKind"];
+            /** @enum {string} */
+            kind: "not_applicable";
+            reason: string;
+        };
+        FormControl: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        FormEvidence: {
+            answers: components["schemas"]["FormAnswers"];
+            controls: components["schemas"]["FormControl"][];
+            /** Format: date */
+            evidenceOn: string;
+        };
         /** @enum {string} */
         Framework: "soc2" | "iso27001" | "nist_csf" | "cis_controls";
         /** @description A framework pack version recorded in the workspace, named the way the pack routes name it. */
@@ -29143,7 +29224,7 @@ export interface components {
              *     `hr_roster:<provider>`, `azure_devops_identity:<key>`,
              *     `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
              *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
-             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,
+             *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
              *     `people_joins_screening_import:<id>`, and `people_joins_training_import:<id>` (using
              *     `:sha256:<64-hex>` for long code-host keys).
              */
@@ -35933,6 +36014,12 @@ export interface components {
         SubmitChangeRequest: {
             requestId: string;
         };
+        SubmitEvidenceForm: {
+            evidence: components["schemas"]["FormEvidence"];
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         SubmitEvidenceRequest: {
             memberId: string;
             requestId: string;
@@ -37781,6 +37868,8 @@ export interface components {
             certificateState: components["schemas"]["CertificateState"];
             /** @description What the latest revision changed. */
             change: components["schemas"]["VendorChange"];
+            /** @description Internal operators only. Erased records disappear from every revision. */
+            contacts?: components["schemas"]["VendorContact"][];
             contractReference: string | null;
             /** Format: date */
             contractSignedOn: string | null;
@@ -37823,6 +37912,7 @@ export interface components {
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
+            risk?: components["schemas"]["VendorRisk"];
             securityPageUrl: string | null;
             service: string;
             status: components["schemas"]["VendorStatus"];
@@ -37858,6 +37948,23 @@ export interface components {
         };
         /** @enum {string} */
         VendorChange: "created" | "edited" | "tiered" | "approved" | "in_use" | "reviewed" | "ended" | "reopened";
+        VendorContact: {
+            email: string | null;
+            name: string;
+            phone: string | null;
+            primary: boolean;
+            /** @description Target this people record for holds or erasure. */
+            recordId: string;
+            role: string | null;
+        };
+        /** @description Supply an email address, a phone number, or both. */
+        VendorContactInput: {
+            email?: string | null;
+            name: string;
+            phone?: string | null;
+            primary?: boolean;
+            role?: string | null;
+        };
         VendorDetail: {
             access: components["schemas"]["Member"];
             /** @description Up to 30 reviews, newest first. */
@@ -37871,6 +37978,8 @@ export interface components {
         };
         /** @description The fields an operator records on a vendor. */
         VendorFields: {
+            /** @description Replace all contacts, at most one primary. Omit to preserve, send [] to clear. */
+            contacts?: components["schemas"]["VendorContactInput"][] | null;
             contractReference?: string | null;
             /** Format: date */
             contractSignedOn?: string | null;
@@ -37889,6 +37998,7 @@ export interface components {
             name: string;
             ownerMemberId: string;
             processingRole: components["schemas"]["ProcessingRole"];
+            risk?: components["schemas"]["VendorRiskInput"] | null;
             securityPageUrl?: string | null;
             /** @description The service provided, up to 2,000 characters after trimming. */
             service: string;
@@ -38018,6 +38128,14 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             revisions: components["schemas"]["Vendor"][];
+        };
+        VendorRisk: {
+            inherent: components["schemas"]["RiskLevel"] | null;
+            residual: components["schemas"]["RiskLevel"] | null;
+        };
+        VendorRiskInput: {
+            inherent?: components["schemas"]["RiskLevel"] | null;
+            residual?: components["schemas"]["RiskLevel"] | null;
         };
         /** @description One listed domain and what was last read for it. */
         VendorSignalDomain: {
@@ -68293,6 +68411,129 @@ export interface operations {
             };
         };
     };
+    submitEvidenceForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitEvidenceForm"];
+            };
+        };
+        responses: {
+            /** @description Original submission for the same request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceFormReceipt"];
+                };
+            };
+            /** @description Private form pinned to all selected controls */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceFormReceipt"];
+                };
+            };
+            /** @description Invalid answers, reason, date or control selection */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role, ownership or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Changed or retired control, or conflicting request ID */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Form exceeds the document size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Plain text documents are disabled */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence date is after upload */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Form could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getExampleRoster: {
         parameters: {
             query?: never;
@@ -91826,7 +92067,7 @@ export interface operations {
             path: {
                 /** @description Evidence retention class */
                 evidence_class: components["schemas"]["EvidenceRetentionClass"];
-                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
                 record_id: string;
             };
             cookie?: never;
