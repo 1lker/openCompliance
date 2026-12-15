@@ -51,11 +51,8 @@ const CELL_PADDING: Record<RegisterTableKind, string> = {
 };
 
 /**
- * The one header cell of a stacked list keeps naming its column for screen readers but takes no
- * height: its text renders at zero size and the cell drops its block padding and borders.
- */
-/**
- * A header cell that takes no height. Its name moves into an Astryx `VisuallyHidden` (the clip pattern screen readers,
+ * The one header cell of a stacked list keeps naming its column for screen readers but takes no height: the cell drops
+ * its block padding and borders, and its name moves into an Astryx `VisuallyHidden` (the clip pattern screen readers,
  * VoiceOver in Safari included, read), not into zero-size text, which some screen readers skip.
  */
 const ZERO_HEIGHT_HEADER_CELL_STYLE: CSSProperties = {
