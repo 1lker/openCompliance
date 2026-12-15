@@ -800,22 +800,6 @@ textarea::placeholder {
   color: var(--oc-placeholder-ink) !important;
 }
 
-/* A checked row of a CheckboxList is a quiet highlight, not a full-width grey slab. */
-.astryx-checkbox-list .astryx-list-item[data-selected="selected"] {
-  background-color: light-dark(#f3f3f3, #2c2c2c) !important;
-}
-
-/* Upcoming steps of a Stepper are secondary text, not disabled ink (1.94:1 in dark). */
-.astryx-step-indicator[data-progress="not-started"],
-.astryx-step-label[data-progress="not-started"] {
-  color: var(--color-text-secondary) !important;
-}
-
-/* The chosen segment stands clear of its track in dark mode too (it matched the page surface). */
-.astryx-segmented-control-item[data-selected="selected"] {
-  background-color: light-dark(#ffffff, #4a4a4a) !important;
-}
-
 /* A connector tile's glyph keeps 4.5:1 on its tile in both modes. */
 .oc-mark-tile svg {
   color: light-dark(#5e5e5e, #c6c6c6);

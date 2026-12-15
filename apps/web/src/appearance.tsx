@@ -165,7 +165,38 @@ const skeletonComponents = {
   },
 } as const;
 
-const appComponents = { ...progressBarComponents, ...badgeComponents, ...statusDotComponents, ...skeletonComponents };
+/**
+ * Controls that read too faint or too loud on the neutral surfaces (IAN-919 contrast pass, 15 Dec 2026):
+ * - a checked CheckboxList or RadioList row is a quiet highlight, not the accent's full-width muted slab;
+ * - upcoming Stepper steps are secondary text, not disabled ink (1.94:1 in dark);
+ * - the chosen segment of a SegmentedControl stands clear of its track in dark mode too (it matched the page surface).
+ */
+const controlContrastComponents = {
+  "list-item": {
+    "selected:selected": {
+      backgroundColor: `light-dark(${neutralPalettes.neutral.light["95"]}, ${neutralPalettes.neutral.dark["20"]})`,
+    },
+  },
+  "step-indicator": {
+    "progress:not-started": { color: "var(--color-text-secondary)" },
+  },
+  "step-label": {
+    "progress:not-started": { color: "var(--color-text-secondary)" },
+  },
+  "segmented-control-item": {
+    "selected:selected": {
+      backgroundColor: `light-dark(${neutralPalettes.neutral.light["100"]}, ${neutralPalettes.neutral.dark["30"]})`,
+    },
+  },
+} as const;
+
+const appComponents = {
+  ...progressBarComponents,
+  ...badgeComponents,
+  ...statusDotComponents,
+  ...skeletonComponents,
+  ...controlContrastComponents,
+};
 
 /**
  * Values measured on claude.ai (12 Dec 2026) that Astryx has no token for. They are
