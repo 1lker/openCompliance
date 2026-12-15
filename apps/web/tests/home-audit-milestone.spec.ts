@@ -93,7 +93,7 @@ test("names the nearest open audit engagement milestone on Home", async ({ page 
   await page.goto("/");
 
   const main = page.getByRole("main");
-  await expect(homeHeader(page)).toBeVisible();
+  await expect(homeHeader(page).locator("time")).toHaveAttribute("datetime", "2026-12-31");
   await expect(main).toContainText("2026 SOC 2 Type 2");
   await expect(main).toContainText("31 Dec 2026");
   // Never print raw ISO dates, exclusive end dates, or raw workspace IDs in the Home milestone.
@@ -162,13 +162,14 @@ test("opens the engagement from the Next audit tile for a member who can open en
   await expect(ownerCoverage.getByRole("link", { name: /^Next audit:/ })).toHaveCount(0);
 });
 
-test("falls back cleanly with a quiet title-only header when no open audit engagement milestone is returned", async ({ page }) => {
+test("reports zero active frameworks without inventing an audit date", async ({ page }) => {
   await routeHome(page, operator);
   await page.goto("/");
 
   const header = homeHeader(page);
   const main = page.getByRole("main");
-  await expect(header).toHaveText("Home");
+  await expect(header).toContainText("No active frameworks");
+  await expect(header.locator("time")).toHaveCount(0);
   await expect(main).not.toContainText(/next audit milestone/i);
   await expect(main).not.toContainText(operator.workspaceId);
   await expect(main).not.toContainText("undefined");

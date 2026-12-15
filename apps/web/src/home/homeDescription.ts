@@ -1,63 +1,37 @@
-import type { NextAuditMilestone, Overview, WorkspaceAccess } from "../api";
+import type { NextAuditMilestone } from "../api";
 import { dayBefore } from "../audit-engagements/assurance";
 import { formatDate } from "../ui/format";
 
-export type HomeDescriptionInput = {
-  access: WorkspaceAccess;
-  overview?: Overview;
-  /** Workspace display name when available (IAN-268); never pass raw workspaceId. */
-  workspaceName?: string | null;
-};
+const milestoneLabels = {
+  as_of: "As of",
+  period_starts: "Period starts",
+  period_ends: "Period ends",
+  access_starts: "Audit access starts",
+  access_ends: "Audit access ends",
+} satisfies Record<NextAuditMilestone["kind"], string>;
 
-const DEMO_DESCRIPTION = "Check coverage and recent checks for this workspace.";
-const FALLBACK_DESCRIPTION = "What needs attention, program coverage and recent activity.";
-
-function formatMilestone(milestone: NextAuditMilestone): string {
-  const title = milestone.engagementTitle.trim();
-  const date = formatDate(milestone.date);
-  switch (milestone.kind) {
-    case "as_of":
-      return `${title} as of ${date}`;
-    case "period_starts":
-      return `${title} period starts ${date}`;
-    case "period_ends":
-      return `${title} period ends ${formatDate(dayBefore(milestone.date))}`;
-    case "access_starts":
-      return `${title} audit access starts ${date}`;
-    case "access_ends":
-      return `${title} audit access ends ${date}`;
-  }
+export function milestoneDay({ kind, date }: NextAuditMilestone): string {
+  // The audit period ends at an exclusive boundary. Show its last included day.
+  return kind === "period_ends" ? dayBefore(date) : date;
 }
 
-/** The milestone's kind and date on their own, for the Next audit tile: "Period ends 31 Dec 2026". */
 export function milestoneDate(milestone: NextAuditMilestone): string {
-  const date = formatDate(milestone.date);
-  switch (milestone.kind) {
+  return `${milestoneLabels[milestone.kind]} ${formatDate(milestoneDay(milestone))}`;
+}
+
+export function auditLabel({ kind }: NextAuditMilestone): string {
+  switch (kind) {
     case "as_of":
-      return `As of ${date}`;
+      return "Audit as of";
     case "period_starts":
-      return `Period starts ${date}`;
     case "period_ends":
-      return `Period ends ${formatDate(dayBefore(milestone.date))}`;
-    case "access_starts":
-      return `Audit access starts ${date}`;
-    case "access_ends":
-      return `Audit access ends ${date}`;
+      return `Audit ${milestoneLabels[kind].toLowerCase()}`;
+    default:
+      return milestoneLabels[kind];
   }
 }
 
-/**
- * Home's header description (DESIGN.md 4.7, pattern 4): names the workspace (once available via
- * IAN-268, never the raw workspace ID) and the next open audit engagement milestone, falling back
- * cleanly when no open engagement has an upcoming milestone.
- */
-export function homeDescription({ access, overview, workspaceName }: HomeDescriptionInput): string {
-  if (access.workspaceId === "demo") return DEMO_DESCRIPTION;
-  const trimmedWorkspace = workspaceName?.trim();
-  const prefix = trimmedWorkspace ? `${trimmedWorkspace} · ` : "";
-  const milestone = overview?.nextAuditMilestone;
-  if (milestone) {
-    return `${prefix}Next audit milestone: ${formatMilestone(milestone)}.`;
-  }
-  return `${prefix}${FALLBACK_DESCRIPTION}`;
+export function frameworkCount(count: number): string {
+  if (count === 0) return "No active frameworks";
+  return count === 1 ? "1 active framework" : `${count} active frameworks`;
 }
