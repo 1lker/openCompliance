@@ -100856,7 +100856,7 @@ export interface operations {
                 prefix?: string;
                 /** @description Copy nextAfter from the preceding page using the same role, prefix, and capability filter */
                 after?: string;
-                /** @description Restrict operator results to members whose presets grant this capability (requires role=operator) */
+                /** @description Restrict operator results to members whose presets or custom role grant this capability (requires role=operator) */
                 capability?: components["schemas"]["Capability"];
                 /** @description Minimum reach required for capability; defaults to workspace (requires capability) */
                 reach?: components["schemas"]["Reach"];

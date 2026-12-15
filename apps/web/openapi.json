@@ -77231,7 +77231,7 @@
           {
             "name": "capability",
             "in": "query",
-            "description": "Restrict operator results to members whose presets grant this capability (requires role=operator)",
+            "description": "Restrict operator results to members whose presets or custom role grant this capability (requires role=operator)",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Capability"
