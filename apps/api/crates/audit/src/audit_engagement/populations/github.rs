@@ -41,7 +41,8 @@ struct CaptureRecord {
 }
 
 /// The repositories the operator can build a population from: any repository GitHub reported
-/// to this workspace, or that a window collected, named as most recently observed.
+/// to this workspace, or that a window collected, named as most recently observed, else by the
+/// name its newest stored capture records.
 pub(super) async fn sources(
     connection: &mut PgConnection,
     workspace: &str,
@@ -51,7 +52,14 @@ pub(super) async fn sources(
                 COALESCE((SELECT known.full_name FROM github_repositories known
                           WHERE (known.workspace_id, known.repository_id) = ($1, r.repository_id)
                           ORDER BY known.observed_at DESC NULLS LAST, known.installation_id DESC
-                          LIMIT 1), 'Repository ' || r.repository_id::text)
+                          LIMIT 1),
+                         (SELECT capture.record->>'repository' FROM github_change_captures capture
+                          WHERE capture.workspace_id = $1
+                            AND capture.record->>'repositoryId' = r.repository_id::text
+                            AND capture.record->>'repository' ~ '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'
+                          ORDER BY capture.check_id DESC
+                          LIMIT 1),
+                         'Repository ' || r.repository_id::text)
          FROM (
              SELECT repository_id FROM github_repositories WHERE workspace_id = $1
              UNION
@@ -129,7 +137,12 @@ pub(super) async fn build(
     .collect::<Vec<_>>();
     let mut gaps: Vec<PopulationGap> = continuity::timeline(from, until, &windows, &health, false)
         .into_iter()
-        .filter(|interval| interval.state() != ContinuityState::Complete)
+        // A gap shorter than a minute is the moment between the last collection and now, which
+        // no reader can act on and every date shows as nothing.
+        .filter(|interval| {
+            interval.state() != ContinuityState::Complete
+                && interval.until() - interval.from() >= chrono::Duration::minutes(1)
+        })
         .map(|interval| PopulationGap {
             from: interval.from(),
             until: interval.until(),
