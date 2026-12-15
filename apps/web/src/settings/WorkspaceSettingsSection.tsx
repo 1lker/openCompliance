@@ -11,6 +11,7 @@ import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { MessageTemplateRegister } from "./MessageTemplateRegister";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
+import AiDraftingSettings from "./AiDraftingSettings";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import { useWorkspaceRead } from "./workspaceReads";
 
@@ -82,6 +83,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
         </SettingRows>
       </ContentStack>
+      <AiDraftingSettings access={access} />
       {access.workspaceId !== "demo" && meets(access, "workspace_administration:workspace") && (
         <MessageTemplateRegister access={access} />
       )}

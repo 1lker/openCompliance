@@ -557,7 +557,8 @@ where
     Ok(addrs.into_iter().collect())
 }
 
-fn parse_and_validate_http_url(
+/// Validate a stored URL without doing network work. Resolve and pin again before dialing.
+pub fn parse_and_validate_http_url(
     raw_url: &str,
     policy: HttpGuardPolicy,
 ) -> Result<Url, NetGuardError> {

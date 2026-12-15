@@ -42,8 +42,36 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 182] {
+fn writers() -> [Writer; 186] {
     [
+        Writer {
+            name: "drafting settings",
+            method: Method::PUT,
+            path: "/api/ai-drafting/settings",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"version":0,"enabled":false,"baseUrl":"https://example.test","model":"sample"}),
+            event: Some("ai_drafting_settings_saved"),
+        },
+        Writer {
+            name: "drafting test",
+            method: Method::POST,
+            path: "/api/ai-drafting/test",
+            body: |_, _| json!({}),
+            event: Some("ai_drafting_test_requested"),
+        },
+        Writer {
+            name: "drafting answer",
+            method: Method::POST,
+            path: "/api/ai-drafting/answer",
+            body: |_, _| json!({"question":"Sample"}),
+            event: Some("ai_answer_requested"),
+        },
+        Writer {
+            name: "drafting policy",
+            method: Method::POST,
+            path: "/api/ai-drafting/policy",
+            body: |_, _| json!({"templateId":"sample"}),
+            event: Some("ai_policy_draft_requested"),
+        },
         Writer {
             name: "save an evidence form",
             method: Method::POST,
