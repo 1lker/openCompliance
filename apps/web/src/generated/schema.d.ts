@@ -21627,6 +21627,11 @@ export interface components {
             licenceNote: string;
             name: string;
             sourceNote: string;
+        } | {
+            content: string;
+            /** @enum {string} */
+            format: "publisher";
+            publisher: components["schemas"]["Publisher"];
         };
         /** @description One stretch of days a scope entry is in scope, as the scope register states it. */
         InScopeDates: {
@@ -28819,7 +28824,7 @@ export interface components {
         /** @enum {string} */
         ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "google_cloud" | "aws_account" | "prowler_workspace" | "azure_connection" | "azure_workspace" | "entra_connection" | "entra_workspace" | "okta_connection" | "okta_workspace" | "rippling_connection" | "rippling_workspace" | "jumpcloud_connection" | "jumpcloud_workspace" | "supabase_connection" | "supabase_workspace" | "vercel_connection" | "vercel_workspace" | "cloudflare_connection" | "cloudflare_workspace" | "netlify_connection" | "netlify_workspace" | "heroku_connection" | "heroku_workspace" | "render_connection" | "render_workspace" | "digitalocean_connection" | "digitalocean_workspace" | "mongodb_atlas_connection" | "mongodb_atlas_workspace" | "intune_connection" | "intune_workspace" | "jamf_pro_connection" | "jamf_pro_workspace" | "kandji_connection" | "kandji_workspace" | "azure_devops_connection" | "azure_devops_workspace" | "bitbucket_connection" | "bitbucket_workspace" | "gitlab_connection" | "gitlab_workspace" | "crowdstrike_falcon_connection" | "crowdstrike_falcon_workspace" | "microsoft_defender_endpoint_connection" | "microsoft_defender_endpoint_workspace" | "datadog_connection" | "datadog_workspace" | "knowbe4_connection" | "knowbe4_workspace" | "onepassword_connection" | "onepassword_workspace" | "pagerduty_connection" | "pagerduty_workspace" | "bamboohr_connection" | "bamboohr_workspace" | "deel_connection" | "deel_workspace" | "jira_connection" | "jira_workspace" | "linear_connection" | "linear_workspace" | "snyk_connection" | "snyk_workspace" | "sophos_central_connection" | "sophos_central_workspace" | "snowflake_connection" | "snowflake_workspace" | "tenable_vm_connection" | "tenable_vm_workspace" | "qualys_vmdr_connection" | "qualys_vmdr_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
-        ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
+        ProblemCode: "malformed_file" | "unsupported_format_version" | "unknown_field" | "field_not_in_format_version" | "missing_field" | "duplicate_field" | "invalid_field" | "unknown_policy_need" | "duplicate_policy" | "unknown_starter_control" | "unknown_policy_requirement" | "policy_names_section" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement" | "unreadable_publisher_file";
         /** @description One processing activity revision (current or historical). */
         ProcessingActivity: {
             categoriesOfDataSubjects: string[];
@@ -29556,6 +29561,11 @@ export interface components {
             version?: number | null;
             workspaceId: string;
         };
+        /**
+         * @description Whose file an import reads.
+         * @enum {string}
+         */
+        Publisher: "bsi_c5" | "vda_isa";
         PushResult: {
             coverage?: components["schemas"]["CustomCoverageStatement"] | null;
             observations?: components["schemas"]["PushedObservation"][];

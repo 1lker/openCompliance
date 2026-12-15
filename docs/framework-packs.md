@@ -120,6 +120,11 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - `Check file` validates without storing and lists the problems by line. Nothing is imported while any problem remains.
 - Importing records the pack and activates it. Importing the same content again changes nothing. Different content under the same framework and edition is refused; updates between editions are not supported yet.
 - Custom packs are labelled `Custom` in the list, the gap view and the API (`origin: custom`) and are never presented as an official edition.
+- **BSI C5 and VDA ISA from the publisher's own file.** Both are licensed CC BY-ND 4.0, which lets an operator use them in their own workspace but does not let this project ship them, so the repository holds only the readers and no C5 or ISA text. The operator downloads the file from the publisher and imports it unchanged with `BSI C5 archive` or `VDA ISA workbook`; the web app sends its bytes as base64 (`format: publisher`, `publisher: bsi_c5` or `vda_isa`) and the API reads it into a custom pack:
+  - **BSI C5** (`C5_machine_readable.zip`, English or German): framework `bsi-c5`, edition `<year>-<language>-<version>` such as `2026-en-1.0.2`. One section per domain file (`OIS`, `SP`, … in catalogue order, with a heading added by this project) and one requirement per criterion (`OIS-01`), titled with the criterion's name. The description holds the basic criteria, then the additional criteria, each with its identifier. The General Conditions and the supplementary information are not read.
+  - **VDA ISA** (`isa2027-en.xlsx`, English or German, also earlier editions with the same layout): framework `vda-isa`, edition `<version>-<language>` such as `2027.1-en`, version read from the Cover sheet. The Information Security, Prototype Protection and Data Protection sheets give chapters and sub-chapters as sections and controls (`1.2.3`, numbered in column C) as requirements. A control's title is its control question; its description holds the objective and the requirement columns (must, should, high and very high protection needs). Maturity levels, reference columns and superseded controls are not read.
+  - Titles over 160 characters and descriptions over 2,000 are cut and marked. The pack's licence note carries the publisher's copyright and licence notice from the file and says it was read from the operator's own copy; the source note names the file version.
+  - A file that is not in the expected form is refused with `unreadable_publisher_file`, naming the part (`C5_machine_readable.zip`, `version_and_license.yml`, `domain file`, `ISA workbook`, `Information Security`, `Cover`, `License`). The archive and workbook readers refuse archives with more than 2,000 entries or entries that unpack past 32 MiB (96 MiB in all), keep YAML aliases unresolved and stop at 32 nesting levels. Tests use synthetic files with the publisher's layout.
 - A control list imported from Starter controls as CSV gives each control's requirement codes in its last column, separated by semicolons. Each code is trimmed, and a space inside it is part of the code, so `GOVERN 1.1; GOVERN 1.2` names two requirements.
 
 ## Activation and mappings
@@ -225,7 +230,7 @@ Every route admits internal members whose capability its registration names: pro
 | Method and path | Purpose |
 | --- | --- |
 | `GET /api/framework-packs` | Shipped and custom packs with activation state |
-| `POST /api/framework-packs/imports/preview` | Validate a pack file or CSV without storing it |
+| `POST /api/framework-packs/imports/preview` | Validate a pack file, CSV or publisher file without storing it |
 | `POST /api/framework-packs/imports` | Import a custom pack (`201`), or return the identical one (`200`) |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/activation` | Activate or deactivate |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements` | Gap view; `state` and `section` filters |
