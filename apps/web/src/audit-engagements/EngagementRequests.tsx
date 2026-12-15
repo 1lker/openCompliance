@@ -22,7 +22,8 @@ import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, Page
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { Person } from "../ui/Person";
+import { Person, PersonNameText } from "../ui/Person";
+import { personName } from "../ui/personName";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -441,7 +442,7 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
       )}
       <Text type="supporting" color="secondary">
         <InlineFacts items={[
-          <>Prepared by <Person person={answer.preparedBy} inline /></>,
+          <>Prepared by <PersonNameText name={personName(answer.preparedBy)} /></>,
           answer.sentAt ? <>sent <DateText value={answer.sentAt} withTime /></> : answer.discardedAt ? "discarded" : "not sent yet",
           answer.singleOperator ? "sent by its preparer, the only operator" : undefined,
           answer.decision === "accepted" ? "accepted" : answer.decision === "returned" ? "returned" : undefined,
@@ -733,7 +734,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
                   meta={(
                     <InlineFacts items={[
                       request.auditorDueOn ? <DueText date={request.auditorDueOn} state={request.dueState} prefix="Needed by" size="supporting" /> : undefined,
-                      operator ? (request.owner ? <Person person={request.owner} inline /> : "No owner") : undefined,
+                      operator ? (request.owner ? <PersonNameText name={personName(request.owner)} /> : "No owner") : undefined,
                       request.controlTitle ?? undefined,
                       request.sampleLabel ?? undefined,
                       request.messageCount > 0 ? plural(request.messageCount, "message") : undefined,
