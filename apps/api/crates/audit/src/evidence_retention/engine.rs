@@ -14,14 +14,14 @@
 //!   in class rank order: `0: connector_receipts (CR) < 1: uploaded_documents (UD) < 2: people_records (PR) < 3: activity_log (AL)`.
 //!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`,
 //!     `people_joins::store::{insert_screening_import,insert_training_import}(PR)`.
-//!   - `S`: `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
+//!   - `S`: `vendors::store::revision_contacts(PR)`, `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
 //!     `github_remediation_store::{assign,verify}(CR)`, `check_review::exceptions::retest::link(CR)`,
 //!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
 //!     `change_records(UD)`, `platform_migration::execute(UD)`.
 //! - **L3(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-rule:' || ws || ':' || class, 0))`
 //!   in class rank order `CR < UD < PR < AL`.
 //!   - `X`: `rules::update_rule(class)`.
-//!   - `S`: `set_evidence_retention_due_at` triggers, retention/DSR phased class loops,
+//!   - `S`: `vendors::store::revision_contacts(PR)`, `set_evidence_retention_due_at` triggers, retention/DSR phased class loops,
 //!     `place_hold(AL)`, `platform_migration::execute(UD)`, `google_routes`/`google_schedule`(CR, PR).
 //!   - Any transaction that writes `access_events` (`L3(S, AL)`) MUST acquire all `CR`/`UD`/`PR`
 //!     locks (`L2`/`L3`/`L4`) BEFORE its first `INSERT INTO access_events` (including

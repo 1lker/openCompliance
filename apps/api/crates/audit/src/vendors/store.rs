@@ -14,6 +14,83 @@ use crate::{
     validation::positive_id,
 };
 
+/// The vendor row is locked before taking the people-record lifecycle and rule
+/// locks. Only list replacement, offboarding and reopening can change liveness.
+async fn revision_contacts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    id: i64,
+    change: VendorChange,
+    draft: &Draft,
+) -> Result<Vec<i64>, AppError> {
+    use crate::evidence_retention::{EvidenceRetentionClass::PeopleRecords, engine};
+
+    if draft.contacts.is_none() && !matches!(change, VendorChange::Ended | VendorChange::Reopened) {
+        return Ok(draft.contact_ids.clone());
+    }
+    engine::lock_lifecycle_shared(connection, workspace_id, PeopleRecords)
+        .await
+        .map_err(errors::database_unavailable)?;
+    engine::lock_rule_shared(connection, workspace_id, &[PeopleRecords])
+        .await
+        .map_err(errors::database_unavailable)?;
+
+    let contact_ids = if let Some(contacts) = &draft.contacts {
+        sqlx::query_scalar::<_, i64>(
+            "WITH requested AS (
+                 SELECT value AS details, ordinality FROM jsonb_array_elements($3) WITH ORDINALITY
+             ), existing AS (
+                 SELECT id, details FROM vendor_contacts
+                 WHERE workspace_id = $1 AND vendor_id = $2
+             ), added AS (
+                 INSERT INTO vendor_contacts (workspace_id,vendor_id,details)
+                 SELECT $1,$2,r.details
+                 FROM (SELECT details FROM requested EXCEPT SELECT details FROM existing) r
+                 RETURNING id,details
+             )
+             SELECT c.id FROM requested r
+             JOIN (SELECT * FROM existing UNION ALL SELECT * FROM added) c USING (details)
+             ORDER BY r.ordinality",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .bind(sqlx::types::Json(contacts))
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_input)?
+    } else {
+        draft.contact_ids.clone()
+    };
+
+    // Keep the IDs on the ended revision for history. Only transitions change
+    // the anchor, so an already removed contact never gets extra time.
+    let live: &[i64] = if change == VendorChange::Ended {
+        &[]
+    } else {
+        &contact_ids
+    };
+    sqlx::query(
+        "UPDATE vendor_contacts
+         SET inactive_at = CASE WHEN id = ANY($3) THEN NULL ELSE statement_timestamp() END,
+             retention_due_at = CASE WHEN id = ANY($3) THEN NULL ELSE
+                 statement_timestamp() + make_interval(days => (
+                     SELECT retention_days FROM evidence_retention_rules
+                     WHERE workspace_id = $1 AND evidence_class = 'people_records'
+                 )) END
+         WHERE workspace_id = $1 AND vendor_id = $2
+           AND (id = ANY($3) OR id = ANY($4))
+           AND (inactive_at IS NULL) IS DISTINCT FROM (id = ANY($3))",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(live)
+    .bind(&draft.contact_ids)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(contact_ids)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn insert_revision(
     connection: &mut PgConnection,
@@ -26,44 +103,8 @@ pub(super) async fn insert_revision(
     request_id: &str,
     digest: &[u8; 32],
 ) -> Result<(), AppError> {
-    let contact_ids = if let Some(contacts) = &draft.contacts {
-        use crate::evidence_retention::{EvidenceRetentionClass::PeopleRecords, engine};
-        engine::lock_lifecycle_shared(connection, &member.workspace_id, PeopleRecords)
-            .await
-            .map_err(errors::database_unavailable)?;
-        engine::lock_rule_shared(connection, &member.workspace_id, &[PeopleRecords])
-            .await
-            .map_err(errors::database_unavailable)?;
-        // The parent vendor is locked by begin_revision. Reuse identical records,
-        // including after reordering, without resetting their retention clock.
-        sqlx::query_scalar::<_, i64>(
-            "WITH requested AS (
-                 SELECT value AS details, ordinality FROM jsonb_array_elements($3) WITH ORDINALITY
-             ), existing AS (
-                 SELECT id, details FROM vendor_contacts
-                 WHERE workspace_id = $1 AND vendor_id = $2
-             ), added AS (
-                 INSERT INTO vendor_contacts (workspace_id,vendor_id,details,retention_due_at)
-                 SELECT $1,$2,r.details,statement_timestamp() + make_interval(days => (
-                     SELECT retention_days FROM evidence_retention_rules
-                     WHERE workspace_id = $1 AND evidence_class = 'people_records'
-                 ))
-                 FROM (SELECT details FROM requested EXCEPT SELECT details FROM existing) r
-                 RETURNING id,details
-             )
-             SELECT c.id FROM requested r
-             JOIN (SELECT * FROM existing UNION ALL SELECT * FROM added) c USING (details)
-             ORDER BY r.ordinality",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .bind(sqlx::types::Json(contacts))
-        .fetch_all(&mut *connection)
-        .await
-        .map_err(errors::database_input)?
-    } else {
-        draft.contact_ids.clone()
-    };
+    let contact_ids =
+        revision_contacts(connection, &member.workspace_id, id, change, draft).await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
              reopen_reason,revised_by_member_id,request_id,request_digest)

@@ -6,7 +6,9 @@ CREATE TABLE vendor_contacts (
     id bigint GENERATED ALWAYS AS IDENTITY,
     details jsonb NOT NULL CHECK (jsonb_typeof(details) = 'object'),
     recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-    retention_due_at timestamptz,
+    -- Null while listed on an open vendor. This anchor survives rule changes.
+    inactive_at timestamptz,
+    retention_due_at timestamptz CHECK (inactive_at IS NOT NULL OR retention_due_at IS NULL),
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, vendor_id) REFERENCES vendors (workspace_id, id)
 );

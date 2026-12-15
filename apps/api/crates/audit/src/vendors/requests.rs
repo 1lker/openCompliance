@@ -500,13 +500,14 @@ mod tests {
 
     #[test]
     fn contacts_and_levels_survive_unrelated_edits_and_can_be_cleared_independently() {
-        let mut fields = edit(json!({
+        let input = json!({
             "contacts":[
                 {"name":" Alex ", "role":" Support ", "email":" alex@example.invalid ", "phone":" ", "primary":true},
                 {"name":"Sam", "phone":" +1 (202) 555-0100 ", "role":" ", "email":""}
             ],
             "risk":{"inherent":"high","residual":"low"}
-        })).fields;
+        });
+        let mut fields = edit(input).fields;
         fields.normalize().unwrap();
         let original = fields.proposed();
         let mut next = original.clone();

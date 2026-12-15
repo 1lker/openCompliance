@@ -8,7 +8,15 @@ Create and edit requests accept an ordered `contacts` array of up to 50 entries.
 
 Omit `contacts` or send null to keep the list on edit. An array replaces it, and `[]` clears the current list. Only internal operators in an interactive session receive contact details. External reviewers and MCP reads receive an empty array.
 
-A revision stores only ordered references. Each distinct normalized contact for that vendor is a separate `people_records` record. Reusing an identical entry preserves its ID and retention date. Removing an entry from the current list leaves earlier references in history. To erase a person's details, include each applicable `recordId` from current and historical contacts in the erasure request, including entries with changed details or at other vendors. The ID has the form `vendor_contact:<id>`. A legal hold can protect that record. Erasure or expiry under the workspace retention rule removes the referenced contact from every revision, even after offboarding, without reopening the vendor. Other contacts and the revision history remain.
+A revision stores only ordered references. Each distinct normalized contact for that vendor is a separate `people_records` record. Reusing an identical entry preserves its ID. Omit the response-only `recordId` when sending contacts back.
+
+### Contact retention
+
+A current contact on an open vendor has no retention deadline. The people records clock starts when the contact leaves the list or the vendor is offboarded. Later edits do not restart it. Re-adding the same contact or reopening a vendor with that contact cancels the deadline. Changing the rule recalculates deadlines from the original removal or offboarding time.
+
+Removing an entry from the current list leaves earlier references in history. Changing the people records rule or executing erasure requires privacy and workspace administration permissions. To erase a person's details, include each applicable `recordId` from current and historical contacts in the erasure request, including entries with changed details or at other vendors. The ID has the form `vendor_contact:<id>`. A legal hold can protect that record. Erasure or expiry under the workspace retention rule removes the referenced contact from every revision, even after offboarding, without reopening the vendor. Other contacts and the revision history remain.
+
+### Risk levels
 
 The optional `risk` object records the operator's assessment before and after controls. For example, `{"risk":{"inherent":"high","residual":"medium"}}` uses the risk register's ordered levels `low`, `medium`, `high`. A residual level requires an inherent level and cannot exceed it. Neither level changes the computed vendor tier, public signals or review dates. Omitted levels preserve the saved values on edit. Send null for an individual level to clear it, or clear both together. New vendors start with no contacts and both levels null unless supplied. When present, the response risk object contains both keys.
 

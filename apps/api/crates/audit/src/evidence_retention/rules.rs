@@ -250,7 +250,7 @@ async fn max_class_anchor(
                  SELECT max(imported_at) AS anchor FROM people_joins_training_imports
                  WHERE workspace_id = $1
                  UNION ALL
-                 SELECT max(recorded_at) AS anchor FROM vendor_contacts
+                 SELECT max(inactive_at) AS anchor FROM vendor_contacts
                  WHERE workspace_id = $1
              ) anchors"
         }
@@ -638,14 +638,14 @@ async fn bulk_update_retention_due_at(
                 "WITH locked AS MATERIALIZED (
                      SELECT id
                      FROM vendor_contacts
-                     WHERE workspace_id = $1
+                     WHERE workspace_id = $1 AND inactive_at IS NOT NULL
                      ORDER BY id ASC
                      FOR NO KEY UPDATE
                  )
                  UPDATE vendor_contacts t
                  SET retention_due_at = CASE
                      WHEN $2::integer IS NULL THEN NULL
-                     ELSE t.recorded_at + make_interval(days => $2)
+                     ELSE t.inactive_at + make_interval(days => $2)
                  END
                  FROM locked
                  WHERE t.workspace_id = $1 AND t.id = locked.id",

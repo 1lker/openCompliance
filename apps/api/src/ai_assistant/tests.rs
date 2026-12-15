@@ -585,11 +585,18 @@ async fn vendor_contacts_are_private_to_interactive_reads() {
     .await;
     assert_eq!(turn(&app, &admin, true).await.status, StatusCode::OK);
     let (_, key) = token(&app, &manager, "vendor-read").await;
-    let result=send(&app,Method::POST,"/api/vendors",Credentials::Session(&manager),Some(json!({
-        "workspaceId":workspace,"memberId":"manager","requestId":"vendor-contact",
-        "name":"Example Hosting","service":"Hosting","country":"Canada","ownerMemberId":"manager",
-        "dataShared":"none","processingRole":"none","contacts":[{"name":"Alex","email":"alex@example.invalid"}]
-    }))).await;
+    let result = send(
+        &app,
+        Method::POST,
+        "/api/vendors",
+        Credentials::Session(&manager),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"manager","requestId":"vendor-contact",
+            "name":"Example Hosting","service":"Hosting","country":"Canada","ownerMemberId":"manager",
+            "dataShared":"none","processingRole":"none","contacts":[{"name":"Alex","email":"alex@example.invalid"}]
+        })),
+    )
+    .await;
     assert_eq!(result.status, StatusCode::CREATED, "{}", result.text);
     assert_eq!(result.body["vendor"]["contacts"][0]["name"], "Alex");
     for (tool, args) in [
