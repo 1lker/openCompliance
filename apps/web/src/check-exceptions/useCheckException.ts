@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { beyondMaximumText } from "./ExceptionForm";
 import {
@@ -26,6 +27,8 @@ export function useCheckException(
   onCheckUnavailable: () => void,
   historical: boolean,
   initial?: ExceptionResponse,
+  /** Hands a save's 401 or 403 to the session, which an open drawer holds with what was typed. */
+  onSaveRefused?: (error: ApiError) => void,
 ) {
   const [data, setData] = useState(initial);
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">(initial ? "ready" : "loading");
@@ -48,8 +51,8 @@ export function useCheckException(
   const pending = useRef<AbortController | null>(null);
   const scopeProbe = useRef<AbortSignal | null>(null);
   const requests = useRef(new Map<string, string>());
-  const accessActions = useRef({ revalidateSession, onCheckUnavailable });
-  accessActions.current = { revalidateSession, onCheckUnavailable };
+  const accessActions = useRef({ revalidateSession, onCheckUnavailable, onSaveRefused });
+  accessActions.current = { revalidateSession, onCheckUnavailable, onSaveRefused };
 
   const rejectScope = useCallback(async (failure: unknown, signal: AbortSignal) => {
     if (!(failure instanceof ExceptionScopeError)
@@ -217,6 +220,12 @@ export function useCheckException(
         && failure.code === "invalid_request" && refusedApprover?.exceptionId === input.exceptionId) {
         setRefusedApprover(undefined);
         setError("You are now an independent approver of this exception. Save the decision again.");
+        return;
+      }
+      const saveRefused = accessActions.current.onSaveRefused;
+      if (saveRefused && isAuthError(failure)) {
+        // The drawer stays with what was typed while it holds the refusal; closing it hands the refusal on.
+        refuseUnlessDeferred(saveRefused, failure, () => { void rejectScope(failure, signal); });
         return;
       }
       if (await rejectScope(failure, signal)) return;

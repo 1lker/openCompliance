@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -35,6 +34,7 @@ import {
   SelectionToolbarSlot,
   useBulkSelection,
   ViewTabs,
+  NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { FullPageState } from "../ui/states";
@@ -703,18 +703,9 @@ export default function ControlRegister({
         onKeyDown={searchBox.onKeyDown}
       />
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={false}
-          trigger={(
-            <Text as="span" type="label">
-              {secondaryFilterCount > 0 ? `Filters (${secondaryFilterCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {secondaryFilterControls}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={secondaryFilterCount}>
+{secondaryFilterControls}
+</NarrowFilters>
       ) : secondaryFilterControls}
       {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
     </FilterBar>

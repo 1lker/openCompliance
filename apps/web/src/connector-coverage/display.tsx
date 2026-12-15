@@ -2,7 +2,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Fragment } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { featureOffReason, partialReadReason, requirementsByFramework } from "../test-catalog/display";
-import { MachineText, TightStack } from "../ui/layout";
+import { MachineText, RequirementCode, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { workspaceHref } from "../routes/paths";
@@ -163,7 +163,7 @@ export function RequirementCodes({ requirements }: { requirements: CoverageRequi
               {group.codes.map((requirement, index) => (
                 <Fragment key={requirement.identifier}>
                   {index > 0 && ", "}
-                  <MachineText as="span" type="supporting">{requirement.identifier}</MachineText>
+                  <RequirementCode>{requirement.identifier}</RequirementCode>
                 </Fragment>
               ))}
             </Text>

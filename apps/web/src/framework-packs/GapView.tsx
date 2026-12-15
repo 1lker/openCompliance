@@ -4,7 +4,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -55,11 +54,11 @@ import {
   Facts,
   FilterBar,
   InlineFacts,
-  MachineText,
   Page,
   PageFailure,
   Region,
   RegisterTable,
+  RequirementCode,
   RowHoverActions,
   RowWithAction,
   SplitView,
@@ -81,6 +80,13 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, lacksViewCapability, meets } from "../
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 
 const PEEK_CONTROL_PREFIX = "control:";
+
+/** The tree's Status menu; with no status chosen every requirement shows. */
+const STATUS_OPTIONS: { value: Exclude<GapFilter, "all">; label: string }[] = [
+  { value: "no_control", label: "No control" },
+  { value: "mapped", label: "Mapped" },
+];
+
 const EMPTY_LINKED_POLICIES: ReadonlySet<string> = new Set();
 
 function withSectionAndPeek(rawSearch: string, section?: string, peekControlId?: string): string {
@@ -200,11 +206,11 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
       id: requirement.identifier,
       label: status ? (
         <TightStack>
-          <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>
+          <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
           {status}
         </TightStack>
       ) : (
-        <Text><MachineText as="span">{requirement.identifier}</MachineText> {requirement.title}</Text>
+        <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
       ),
       isSelected: requirement.identifier === selected,
       isExpanded: true,
@@ -686,11 +692,18 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const requirementsHref = buildRequirementHref(undefined, undefined, period, filters);
   const overviewHref = packOverviewHref ?? packHref(pack);
+  // A framework with sections names its overview and its requirements section; one without sections lists its
+  // requirements on its own page, so its name leads back to them.
+  const packCrumbs = sectionTitle ? [
+    <BreadcrumbItem key="pack" href={overviewHref}>{view.pack.name}</BreadcrumbItem>,
+    <BreadcrumbItem key="section" href={requirementsHref}>{sectionTitle}</BreadcrumbItem>,
+  ] : [
+    <BreadcrumbItem key="pack" href={requirementsHref}>{view.pack.name}</BreadcrumbItem>,
+  ];
   const breadcrumbs = selected && !missingList ? (
     <Breadcrumbs label="Framework navigation">
       <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-      <BreadcrumbItem href={overviewHref}>{view.pack.name}</BreadcrumbItem>
-      <BreadcrumbItem href={requirementsHref}>{sectionTitle ?? "Requirements"}</BreadcrumbItem>
+      {packCrumbs}
       {ancestors.map((ancestor) => (
         <BreadcrumbItem key={ancestor.identifier} href={buildRequirementHref(ancestor.identifier, undefined, period, filters)}>
           {ancestor.identifier}
@@ -735,11 +748,15 @@ export default function GapView({ access, pack, requirement, missing, period, se
           onChange={searchField.onChange}
           onKeyDown={searchField.onKeyDown}
         />
-        <SegmentedControl label="Requirement state" value={filter} onChange={(value) => updateFilters({ state: value as GapFilter, q: searchField.takeCommittedDraft() })}>
-          <SegmentedControlItem value="all" label="All" />
-          <SegmentedControlItem value="no_control" label="No control" />
-          <SegmentedControlItem value="mapped" label="Mapped" />
-        </SegmentedControl>
+        <Selector
+          label="Requirement status"
+          isLabelHidden
+          options={STATUS_OPTIONS}
+          value={filter === "all" ? null : filter}
+          placeholder="Status"
+          hasClear
+          onChange={(value) => updateFilters({ state: parseGapFilter(value), q: searchField.takeCommittedDraft() })}
+        />
         {facets.map((facet) => (
           <Selector
             key={facet.key}
@@ -788,7 +805,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             key: "referenceCode", header: "Citation",
             renderCell: (citation) => (
               <TightStack>
-                <MachineText>{citation.referenceCode}</MachineText>
+                <Text><RequirementCode>{citation.referenceCode}</RequirementCode></Text>
                 <InlineFacts
                   items={[
                     `${citation.edition} edition`,
@@ -822,7 +839,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <Text>{citation.controlTitle}</Text>
                 <InlineFacts
                   items={[
-                    <MachineText key="code" as="span" type="supporting">{citation.referenceCode}</MachineText>,
+                    <RequirementCode key="code">{citation.referenceCode}</RequirementCode>,
                     `${citation.edition} edition`,
                     !citation.requirementIdentifier && "No matching requirement",
                   ]}
@@ -854,7 +871,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <ContentStack as="section" aria-labelledby="framework-requirement-heading">
       <TightStack>
         <Heading id="framework-requirement-heading" level={2} ref={detailHeading} tabIndex={-1}>
-          <MachineText as="span" type="inherit">{selected.identifier}</MachineText> {selected.title}
+          <RequirementCode>{selected.identifier}</RequirementCode> {selected.title}
         </Heading>
         {selected.readiness && <ReadinessText state={selected.readiness} />}
         {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}

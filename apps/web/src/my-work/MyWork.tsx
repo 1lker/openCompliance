@@ -11,6 +11,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { ApiError, type WorkspaceAccess } from "../api";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { isAuthError } from "../shared/apiError";
+import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -570,10 +571,17 @@ export default function MyWork({
   const toast = useActionToast();
   const activePeekKey = actionItem || dialog !== null ? null : peekKey;
   const onAccessError = useCallback((failure: unknown) => {
-    requestIdRef.current = null;
-    setActionItem(undefined);
-    setDialog(null);
-    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    const close = () => {
+      requestIdRef.current = null;
+      setActionItem(undefined);
+      setDialog(null);
+    };
+    // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
+    if (isAuthError(failure)) refuseUnlessDeferred(onAccessChange, failure, close);
+    else {
+      close();
+      onAccessChange(failure instanceof ApiError ? failure : undefined);
+    }
   }, [onAccessChange]);
   const open = useCallback((item: WorkItem, mode: OpenMode = "peek") => {
     toast.clearFailures();
@@ -711,9 +719,10 @@ export default function MyWork({
     },
     onError: (failure) => {
       if (isAuthError(failure)) {
-        requestIdRef.current = null;
-        setDialog(null);
-        onAccessChange(failure);
+        refuseUnlessDeferred(onAccessChange, failure, () => {
+          requestIdRef.current = null;
+          setDialog(null);
+        });
         return;
       }
       if (failure instanceof MyWorkScopeError) {
@@ -814,13 +823,6 @@ export default function MyWork({
 
   const hasFilters = selectedKinds.length > 0 || selectedUrgencies.length > 0;
 
-  if (status === "unavailable") {
-    return (
-      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
-        <PageFailure kind="denied" title="My work is not available in this workspace" />
-      </Page>
-    );
-  }
   if (!data && !hasLoaded && status === "loading") {
     return <WorkspacePending view="my-work" />;
   }
@@ -1016,6 +1018,15 @@ export default function MyWork({
       </OverlayPresence>
     </>
   );
+
+  if (status === "unavailable") {
+    // The overlays stay: an action drawer that holds a refused save keeps what was entered.
+    return (
+      <Page type="overview" description={scopeDescription} headingRef={headingRef} overlays={overlays}>
+        <PageFailure kind="denied" title="My work is not available in this workspace" />
+      </Page>
+    );
+  }
 
   const renderSection = (
     { key, view }: { key: WorkGroupKey; view: GroupPageView },

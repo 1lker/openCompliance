@@ -86,6 +86,8 @@ export function useDataViewLifecycle({
   setAttempt: Dispatch<SetStateAction<number>>;
 }) {
   const heldPageRef = useRef<HeldPage | undefined>(undefined);
+  /** Counts held role or scope changes; a later session check that finds the shown access again drops the held one. */
+  const heldSwitchSeq = useRef(0);
 
   useEffect(() => {
     if (!checkView) {
@@ -331,6 +333,7 @@ export function useDataViewLifecycle({
         if (access && sameAccess(access, next)) {
           latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, sessionSeq);
           setSessionResolved(true);
+          heldSwitchSeq.current += 1;
           if (pendingSessionDenialRef.current && pendingSessionDenialRef.current.seq < sessionSeq) {
             pendingSessionDenialRef.current = undefined;
           }
@@ -347,8 +350,9 @@ export function useDataViewLifecycle({
         };
         // The same member's new role or scope waits for a drawer that holds typed input to close.
         const applySwitch = () => {
+          const held = ++heldSwitchSeq.current;
           if (access && sameMember(access, next) && deferFormSessionChange(() => {
-            if (revision === scopeRevision.current) switchSession();
+            if (revision === scopeRevision.current && held === heldSwitchSeq.current) switchSession();
           })) {
             return;
           }

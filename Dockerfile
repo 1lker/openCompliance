@@ -111,6 +111,10 @@ WORKDIR /opt/open-compliance
 COPY --from=api /workspace/target/release/open-compliance-api /usr/local/bin/
 COPY --from=web /workspace/apps/web/dist ./web
 ENV APP_BIND=0.0.0.0:3000 WEB_DIST=/opt/open-compliance/web
+# The release the server reports on /api/health, in check-deployment and in About. The image
+# workflow passes the tag (0.1.2) or main-<commit>; any other build is "dev".
+ARG OPEN_COMPLIANCE_RELEASE=dev
+ENV OPEN_COMPLIANCE_RELEASE=$OPEN_COMPLIANCE_RELEASE
 RUN install -d -m 0700 -o 10001 -g 10001 /var/lib/open-compliance/evidence
 USER 10001:10001
 EXPOSE 3000

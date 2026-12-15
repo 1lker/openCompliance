@@ -1017,7 +1017,7 @@ pub async fn detail(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "An active training has this title, or requestId was used for another training", body = ApiError),
+        (status = 409, description = "An active training has this title, the workspace already has the most active trainings it may keep (training_limit), or requestId was used for another training", body = ApiError),
         (status = 500, description = "Training could not be saved", body = ApiError)
     )
 )]
@@ -1076,6 +1076,22 @@ pub async fn create(
         ));
     }
 
+    // One creator at a time per workspace, so the active count stays within the list's cap.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('trainings:' || $1, 0))")
+        .bind(&member.workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let active = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM trainings WHERE workspace_id = $1 AND archived_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if active >= MAX_ACTIVE_TRAININGS {
+        return Err(errors::conflict(ErrorCode::TrainingLimit));
+    }
     check_targets(&mut tx, &member.workspace_id, &valid).await?;
     check_material_file(&mut tx, &member.workspace_id, valid.material_file_id).await?;
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;

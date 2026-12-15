@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -25,6 +24,7 @@ import {
   RegisterTable,
   RowSummary,
   ViewTabs,
+  NarrowFilters,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -405,18 +405,6 @@ export default function IncidentsRegister({
     ? (drawer.incident ?? (loadedDetail?.id === drawer.incidentId ? loadedDetail : null))
     : null;
 
-  if (list.unavailable) {
-    return (
-      <Page type="register">
-        <EmptyState
-          title="Incidents unavailable"
-          headingLevel={2}
-          description="Your workspace access changed while loading incidents."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
-      </Page>
-    );
-  }
   if (!page && list.isLoading) return <WorkspacePending view="incidents" />;
 
   const overlays = (
@@ -571,6 +559,19 @@ export default function IncidentsRegister({
     </>
   );
 
+  // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
+  if (list.unavailable) {
+    return (
+      <Page type="register" overlays={drawer !== null ? overlays : undefined}>
+        <EmptyState
+          title="Incidents unavailable"
+          headingLevel={2}
+          description="Your workspace access changed while loading incidents."
+          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        />
+      </Page>
+    );
+  }
   const searchInput = (
     <TextInput
       label={searchLabel}
@@ -635,18 +636,9 @@ export default function IncidentsRegister({
     >
       {searchInput}
       {narrow ? (
-        <Collapsible
-          defaultIsOpen={activeFacetCount > 0}
-          trigger={(
-            <Text as="span" type="label">
-              {activeFacetCount > 0 ? `Filters (${activeFacetCount})` : "Filters"}
-            </Text>
-          )}
-        >
-          <FilterBar>
-            {facetSelectors}
-          </FilterBar>
-        </Collapsible>
+        <NarrowFilters activeCount={activeFacetCount}>
+{facetSelectors}
+</NarrowFilters>
       ) : facetSelectors}
     </FilterBar>
   ) : undefined;
@@ -771,7 +763,7 @@ export default function IncidentsRegister({
         ) : page && filtered ? (
           <EmptyState
             isCompact
-            headingLevel={3}
+            headingLevel={2}
             title={`No ${noun} match`}
             description="Change or clear the filters to see more records."
             actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
@@ -779,7 +771,7 @@ export default function IncidentsRegister({
         ) : page && (
           <EmptyState
             isCompact
-            headingLevel={3}
+            headingLevel={2}
             title={isExercises ? "No exercises recorded yet" : "No incidents recorded yet"}
             description={isExercises
               ? (canManage

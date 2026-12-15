@@ -30,6 +30,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         (
             1,
             json!({
+                "version":"dev",
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
                 "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
@@ -58,6 +59,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         invalid,
         json!({
+            "version":"dev",
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
             "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked",
@@ -113,6 +115,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         check(None, &oidc).1,
         json!({
+            "version":"dev",
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
             "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
@@ -456,6 +459,80 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     assert_eq!(ledger(&pool).await, applied);
     assert_eq!(schema(&pool).await, applied_schema);
 
+    // Every start that migrates records its release (`dev` outside the image), here through a
+    // command that fails after migrating because the member does not exist.
+    let known = migrations
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap();
+    let releases = || async {
+        sqlx::query_scalar::<_, Value>(
+            "SELECT COALESCE(jsonb_agg(jsonb_build_array(release, newest_migration) ORDER BY release), '[]')
+             FROM release_history",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(releases().await, json!([]));
+    run(
+        &["revoke-access", "no-such-workspace", "no-such-member"],
+        Some(&url),
+        &[("OPEN_COMPLIANCE_RELEASE", "0.1.1")],
+    );
+    assert_eq!(releases().await, json!([["0.1.1", known]]));
+    assert_eq!(ledger(&pool).await, applied);
+
+    // A newer version migrated the database: this one refuses to start, says what to do and
+    // changes nothing.
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, installed_on, success, checksum, execution_time)
+         SELECT 9001, 'from a newer version', now(), true, checksum, 0 FROM _sqlx_migrations WHERE version = 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let newer = ledger(&pool).await;
+    let (exit, stdout, stderr) = run(&["setup-link"], Some(&url), &[]);
+    assert_eq!(exit, 1, "{stdout}{stderr}");
+    assert!(
+        stderr.contains(&format!(
+            "updated by a newer version of Open Compliance: it has migration 9001, and this version (dev) knows migrations up to {known}. Start the newer version again"
+        )),
+        "{stderr}"
+    );
+    assert!(stderr.contains("restore"), "{stderr}");
+    // The release that applied the migration is named when the database recorded it.
+    sqlx::query("INSERT INTO release_history (release, newest_migration) VALUES ('9.0.0', 9001)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (exit, stdout, stderr) = run(
+        &["setup-link"],
+        Some(&url),
+        &[("OPEN_COMPLIANCE_RELEASE", "0.1.2")],
+    );
+    assert_eq!(exit, 1, "{stdout}{stderr}");
+    assert!(
+        stderr.contains(&format!(
+            "updated by Open Compliance 9.0.0: it has migration 9001, and this version (0.1.2) knows migrations up to {known}. Start 9.0.0 again"
+        )),
+        "{stderr}"
+    );
+    assert_eq!(ledger(&pool).await, newer);
+    assert_eq!(schema(&pool).await, applied_schema);
+    assert_eq!(releases().await, json!([["0.1.1", known], ["9.0.0", 9001]]));
+    sqlx::query("DELETE FROM release_history WHERE release = '9.0.0'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = 9001")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ledger(&pool).await, applied);
+
     sqlx::query("ALTER TABLE _sqlx_migrations RENAME TO saved_migrations")
         .execute(&pool)
         .await
@@ -512,8 +589,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {

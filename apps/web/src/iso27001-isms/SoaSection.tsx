@@ -28,6 +28,7 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  RequirementCode,
   TightStack,
 } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -472,7 +473,7 @@ export default function SoaSection({
                 aria-current={selectedCode === entry.annexACode ? "true" : undefined}
                 onClick={(event) => handleOpenEntry(event, entry.annexACode)}
               >
-                <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
+                <RequirementCode>{entry.annexACode}</RequirementCode> {entry.annexATitle}
               </Link>
             )}
             supporting={note ?? undefined}
@@ -553,7 +554,7 @@ export default function SoaSection({
                 aria-current={selectedCode === entry.annexACode ? "true" : undefined}
                 onClick={(event) => handleOpenEntry(event, entry.annexACode)}
               >
-                <MachineText as="span">{entry.annexACode}</MachineText> {entry.annexATitle}
+                <RequirementCode>{entry.annexACode}</RequirementCode> {entry.annexATitle}
               </Link>
             )}
             supporting={(
@@ -823,7 +824,7 @@ export default function SoaSection({
           >
             <FilterBar
               label="Filter Annex A controls"
-              count={detail ? `Showing ${filteredEntries.length} of ${detail.entries.length} controls` : undefined}
+              count={detail ? `${filteredEntries.length} of ${detail.entries.length} controls` : undefined}
             >
               <TextInput
                 label="Search Annex A controls"

@@ -259,7 +259,7 @@ test("counts every open item when a group holds more than its first page", async
   await page.route("**/api/my-work", (route) => route.fulfill({ json: { ...myWork, groups: { ...myWork.groups, overdue: more } } }));
   await page.goto("/");
   await expect(queueRows(page)).toHaveCount(3);
-  await expect(queue(page).getByText("Showing 3 of 6 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText("3 of 6 open · most urgent first", { exact: true })).toBeVisible();
 });
 
 test("shows every count with its total, each link named for what it counts", async ({ page }) => {
@@ -351,6 +351,28 @@ test("gives each row a clickable title link with no redundant row menus or butto
   await expect(rows).toHaveCount(3);
   for (let index = 0; index < 3; index += 1) {
     await expect(rows.nth(index).locator("a, button")).toHaveCount(1);
+  }
+});
+
+test("lines each row's title up with the facts under it, on narrow screens too", { tag: "@narrow" }, async ({ page }) => {
+  await routeWorkspace(page, operator);
+  await page.goto("/");
+  await expect(queueRows(page)).toHaveCount(3);
+  /** Where the text itself starts, not the box around it: a centred title starts right of its box's edge. */
+  const textLeft = (target: Locator) => target.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Math.round(range.getBoundingClientRect().left);
+  });
+  for (const [title, kind] of [
+    ["Upload the approved change record", "Evidence request"],
+    [checks[0]!.title, "Check"],
+    ["Review 3 controls", "Control review"],
+  ] as const) {
+    const row = queueRows(page).filter({ hasText: title });
+    const titleLeft = await textLeft(row.getByRole("link", { name: title, exact: true }));
+    const kindLeft = await textLeft(row.getByText(kind, { exact: true }));
+    expect(titleLeft, `"${title}" starts where "${kind}" under it starts`).toBe(kindLeft);
   }
 });
 
@@ -1085,7 +1107,7 @@ test("opens the peek of an open item that the Home preview does not list, instea
   await page.route(`**/api/checks/${unlisted.id}`, (route) => route.fulfill({ json: { access: operator, check: unlisted } }));
   await page.goto(`/?peek=failed_check:${unlisted.id}`);
 
-  await expect(queue(page).getByText("Showing 5 of 6 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText("5 of 6 open · most urgent first", { exact: true })).toBeVisible();
   await expect(queue(page).getByRole("link", { name: unlisted.title, exact: true })).toHaveCount(0);
   const peek = page.getByRole("dialog", { name: unlisted.title });
   await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", `/evidence?check=${unlisted.id}`);
@@ -1127,7 +1149,7 @@ test("does not claim a false total in Needs attention when program management ha
   }));
   await page.goto("/");
 
-  await expect(queue(page).getByText("Showing 5 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText("5 open · most urgent first", { exact: true })).toBeVisible();
   await expect(queue(page).getByText(/of 35/)).toHaveCount(0);
   await expect(queueRows(page).filter({ hasText: "Unowned control 1" }).first()).toBeVisible();
   await expect(queueRows(page).filter({ hasText: "Unowned control 5" })).toBeVisible();

@@ -439,7 +439,7 @@ export default function AuditEngagements({
     : counts
       ? <VisuallyHidden role="status">{engagementCount(counts[list])}</VisuallyHidden>
       : engagements.length === 1
-        ? (hasMore ? "Showing 1+ engagement" : "1 engagement")
+        ? (hasMore ? "1+ engagement" : "1 engagement")
         : `${engagements.length}${hasMore ? "+" : ""} engagements`;
 
   function clearFilters() {
@@ -495,6 +495,7 @@ export default function AuditEngagements({
   const listTabs = showFilterBar ? (
     <ViewTabs
       label="Engagement lists"
+      level="secondary"
       tabs={[
         { id: "open", label: "Open", href: engagementHref({ list: "open", q: committedQuery }), endContent: tabCount("open") },
         { id: "closed", label: "Closed", href: engagementHref({ list: "closed", q: committedQuery }), endContent: tabCount("closed") },

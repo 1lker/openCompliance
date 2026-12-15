@@ -93,27 +93,35 @@ export function useEntraConnection(access: WorkspaceAccess) {
    * A refused scope ends the screen; 401 and 403 go through the shared query scope handler. A refused save in an open
    * roster drawer holds the refusal with what was typed, and the screen stays behind it.
    */
+  const withdraw = useCallback(() => {
+    lifetime.current?.abort();
+    setUnavailable(true);
+    void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
+    void queryClient.cancelQueries({ queryKey: testsKeyRef.current, exact: true });
+    queryClient.removeQueries({ queryKey: testsKeyRef.current, exact: true });
+  }, [queryClient]);
+
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    const withdraw = () => {
-      lifetime.current?.abort();
-      setUnavailable(true);
-      void queryClient.cancelQueries({ queryKey: keyRef.current, exact: true });
-      queryClient.removeQueries({ queryKey: keyRef.current, exact: true });
-      void queryClient.cancelQueries({ queryKey: testsKeyRef.current, exact: true });
-      queryClient.removeQueries({ queryKey: testsKeyRef.current, exact: true });
-    };
     if (isAuthError(failure)) stopUnlessDeferred(withdraw);
     else withdraw();
     return true;
-  }, [queryClient]);
+  }, [withdraw]);
+
+  /** A refused read (the query cache already told the session) withdraws the screen, also behind an open drawer. */
+  const rejectRead = useCallback((failure: unknown) => {
+    if (!isScopeFailure(failure)) return false;
+    withdraw();
+    return true;
+  }, [withdraw]);
 
   const failure = query.error;
   const testsFailure = testsQuery.error;
   useLayoutEffect(() => {
-    if (failure && rejectScope(failure)) return;
-    if (testsFailure) rejectScope(testsFailure);
-  }, [failure, testsFailure, rejectScope]);
+    if (failure && rejectRead(failure)) return;
+    if (testsFailure) rejectRead(testsFailure);
+  }, [failure, testsFailure, rejectRead]);
 
   // Refresh the catalog when a polled run finishes so additional Entra ID and Microsoft 365 checks pick up fresh results.
   const isRunning = data?.lastRun?.running ?? false;

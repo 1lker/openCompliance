@@ -5,6 +5,7 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { InlineFacts } from "./InlineFacts";
+import "../ui.css";
 
 /**
  * Reflowing count tiles (LAYOUT-SPEC §1 and §3, [responsive] "Reflowing stat row"):
@@ -55,8 +56,11 @@ type StatFigure =
   }
   | {
     value?: undefined;
-    /** The tile's one bar (Astryx `ProgressBar`), named by its label. */
-    progress: { label: string; value: number; max: number };
+    /**
+     * The tile's one bar (Astryx `ProgressBar`), named by its label. With `isLabelHidden` the tile's own label names
+     * it on screen and the bar's label names it for screen readers only.
+     */
+    progress: { label: string; value: number; max: number; isLabelHidden?: boolean };
   };
 
 /**
@@ -77,6 +81,30 @@ export function StatTile(props: StatFigure & TileLink & {
         : props.value}
       {!props.progress && props.facts && <InlineFacts items={props.facts} />}
     </Tile>
+  );
+}
+
+/**
+ * A tile that takes a whole row of its `TileGrid`, for one fact that is not one of the row's figures (Home's next
+ * audit under the framework tiles). Its label, value and facts read on one line, wrapping on a narrow screen, so it
+ * never sits alone in a column beside empty cells.
+ */
+export function WideTile(props: TileLink & {
+  label: ReactNode;
+  value: ReactNode;
+  facts?: readonly [ReactNode] | readonly [ReactNode, ReactNode];
+}) {
+  const link: TileLink = props.href !== undefined ? { href: props.href, linkLabel: props.linkLabel } : {};
+  return (
+    <div className="oc-wide-tile">
+      <Tile {...link}>
+        <div className="oc-wide-tile-line">
+          {props.label}
+          {props.value}
+          {props.facts && <InlineFacts items={props.facts} />}
+        </div>
+      </Tile>
+    </div>
   );
 }
 

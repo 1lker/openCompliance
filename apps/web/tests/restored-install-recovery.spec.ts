@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { refusedSave } from "./support/refusedSave";
 import { notifications } from "./support/toast";
 
 type InstallationIdentity = components["schemas"]["InstallationIdentity"];
@@ -620,7 +621,8 @@ test("attach picker limits controls to those the administrator can change and st
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("button", { name: "Attach as evidence" })).toHaveCount(0);
 
-  // If the session itself has lost workspace administration, 403 role_not_allowed closes the drawer and updates access.
+  // If the session itself has lost workspace administration, the refused attach keeps the drawer with the chosen
+  // control; closing it applies the new access, which no longer reads restore drills.
   currentSession = adminControlOwner;
   await page.goto("/settings/workspace");
   await expect(drillsRegion).toBeVisible();
@@ -632,6 +634,10 @@ test("attach picker limits controls to those the administrator can change and st
   nextAttachSession = controlOwner;
   await drawer.getByRole("button", { name: "Attach as evidence" }).click();
 
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("checkbox", { name: new RegExp(ownedControl.title) })).toBeChecked();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes" }).click();
   await expect(drawer).toBeHidden();
   await expect(drillsRegion).toHaveCount(0);
 });
@@ -685,4 +691,61 @@ test("restore drill detail deep link retries transient failure once and shows op
   await expect(peek).toBeVisible();
   await expect(peek.locator(`time[datetime="${sampleDrill.performedAt}"]`)).toHaveCount(1);
   await expect(peek.getByRole("term").filter({ hasText: /^Encryption$/ })).toHaveCount(0);
+});
+
+test("a refused attach keeps the drawer with the chosen control, and the retry after signing in again attaches it", async ({ page }) => {
+  await routeBaseWorkspace(page, admin, () => undefined);
+  await page.route("**/api/installation/identity", (route) => route.fulfill({
+    json: { access: admin, identity: { mode: "production", collectionPaused: false } },
+  }));
+  await page.route(/\/api\/recovery\/drills(?:\?|$)/, (route) => route.fulfill({
+    json: { access: admin, drills: [sampleDrill], nextBefore: null },
+  }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({
+    json: { access: admin, controls: [sampleControl], nextBefore: null, hasMore: false, owners: [sampleControl.owner] },
+  }));
+  const refusal = await refusedSave(page, admin);
+  await page.route(/\/api\/controls\/([^/]+)\/restore-drills$/, (route) => refusal.answer(route, () => route.fulfill({
+    status: 201,
+    json: {
+      access: admin,
+      link: {
+        id: "901",
+        restoreDrillId: sampleDrill.id,
+        controlRevision: 1,
+        attachedAt: "2026-12-09T12:10:00Z",
+        attachedByMemberId: admin.memberId,
+        attachedBy: sampleDrill.performedBy,
+        performedAt: sampleDrill.performedAt,
+        performedByMemberId: sampleDrill.performedByMemberId,
+        performedBy: sampleDrill.performedBy,
+        sourceBackupDigest: sampleDrill.sourceBackupDigest,
+        verifyRecoveryPassed: sampleDrill.verifyRecoveryPassed,
+        verifyRecoveryReport: sampleDrill.verifyRecoveryReport,
+        durationSeconds: sampleDrill.durationSeconds,
+        notes: sampleDrill.notes,
+        recordedAt: sampleDrill.recordedAt,
+      },
+    },
+  })));
+
+  await page.goto("/settings/workspace");
+  await page.getByRole("region", { name: "Restore drills" }).getByRole("link").first().click();
+  const peek = page.getByRole("dialog", { name: "Restore drill" });
+  await peek.getByRole("button", { name: "Attach as evidence" }).click();
+  const drawer = page.getByRole("dialog", { name: "Attach as evidence" });
+  const control = drawer.getByRole("checkbox", { name: new RegExp(sampleControl.title) });
+  await control.click();
+
+  await refusal.run({
+    drawer,
+    submit: () => drawer.getByRole("button", { name: "Attach as evidence" }).click(),
+    expectKept: () => expect(control).toBeChecked(),
+  });
+  expect(refusal.bodies.at(-1)).toEqual({
+    workspaceId: admin.workspaceId,
+    memberId: admin.memberId,
+    restoreDrillId: sampleDrill.id,
+  });
+  await expect(page.getByRole("region", { name: "Restore drills" })).toBeVisible();
 });

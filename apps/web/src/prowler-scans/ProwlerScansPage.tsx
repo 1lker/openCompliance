@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { prowlerScanRecordHref, workspaceHref } from "../routes/paths";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -127,7 +127,6 @@ export function ProwlerScansPage({
 }) {
   const canManage = reachesSection(access, "manageProwlerImports");
   const canOpenAws = access.workspaceId !== "demo" && !isRoleRestricted(access, "aws");
-  const importDisabledReasonId = useId();
   const route = useMemo(() => parseRegisterRoute(search), [search]);
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -196,9 +195,49 @@ export function ProwlerScansPage({
     },
   ];
 
+  const overlays = canManage ? (
+    <>
+      <ProwlerImportDrawer
+        isOpen={importOpen}
+        isSubmitting={scans.upload.isPending}
+        settingsReply={settingsReply}
+        onClose={() => setImportOpen(false)}
+        onOpenSettings={() => {
+          setImportOpen(false);
+          setSettingsOpen(true);
+        }}
+        onUpload={(file) => scans.upload.mutateAsync(file)}
+        onImported={() => {
+          setImportOpen(false);
+          if (route.page > 1) {
+            pageCursorsRef.current = new Map([[1, null]]);
+            onNavigateSearch(buildRegisterSearch(null, 1), { replace: true });
+          }
+        }}
+      />
+
+      <ProwlerSettingsDrawer
+        isOpen={settingsOpen}
+        isSubmitting={settingsHook.save.isPending}
+        settingsReply={settingsReply}
+        settingsLoading={settingsHook.status === "loading"}
+        settingsError={settingsHook.failure}
+        catalog={settingsHook.catalog}
+        catalogLoading={settingsHook.catalogLoading}
+        catalogError={settingsHook.catalogError}
+        onRetrySettings={settingsHook.retry}
+        onRetryCatalog={settingsHook.retryCatalog}
+        onClose={() => setSettingsOpen(false)}
+        onSave={(input) => settingsHook.save.mutateAsync(input)}
+        onSaved={() => setSettingsOpen(false)}
+      />
+    </>
+  ) : undefined;
+
+  // The drawers stay when the page withdraws: a drawer that holds a refused save keeps what was entered.
   if (scans.status === "unauthorized" || settingsHook.status === "unauthorized") {
     return (
-      <Page type="register">
+      <Page type="register" overlays={importOpen || settingsOpen ? overlays : undefined}>
         <PageFailure
           kind="denied"
           headingLevel={2}
@@ -337,13 +376,13 @@ export function ProwlerScansPage({
   ) : undefined;
 
   const accountMissing = Boolean(settings && !settings.expectedAccountId);
+  // Without an account the drawer itself says so and opens the settings, so the button stays usable; it waits only for
+  // the settings to load.
   const importDisabledReason = !settings
     ? settingsLoadFailed
       ? "Load import settings before importing a scan."
       : "Loading import settings."
-    : accountMissing
-      ? "Set a 12-digit AWS account ID before importing a scan."
-      : undefined;
+    : undefined;
 
   const showSetupEmptyState = Boolean(
     pageData && rows.length === 0 && settings && accountMissing && !scansLoadFailed && !settingsLoadFailed,
@@ -425,54 +464,16 @@ export function ProwlerScansPage({
         type="register"
         description="Import AWS reports from Prowler, an open-source AWS security scanner, and track scope coverage."
         notice={notice}
-        primaryAction={canManage ? (
+        primaryAction={canManage && !showSetupEmptyState ? (
           <Button
             label="Import scan"
             variant="primary"
             isDisabled={Boolean(importDisabledReason)}
             tooltip={importDisabledReason}
-            aria-describedby={showSetupEmptyState ? importDisabledReasonId : undefined}
             onClick={() => setImportOpen(true)}
           />
         ) : undefined}
-        overlays={canManage ? (
-          <>
-            <ProwlerImportDrawer
-              isOpen={importOpen}
-              isSubmitting={scans.upload.isPending}
-              settingsReply={settingsReply}
-              onClose={() => setImportOpen(false)}
-              onOpenSettings={() => {
-                setImportOpen(false);
-                setSettingsOpen(true);
-              }}
-              onUpload={(file) => scans.upload.mutateAsync(file)}
-              onImported={() => {
-                setImportOpen(false);
-                if (route.page > 1) {
-                  pageCursorsRef.current = new Map([[1, null]]);
-                  onNavigateSearch(buildRegisterSearch(null, 1), { replace: true });
-                }
-              }}
-            />
-
-            <ProwlerSettingsDrawer
-              isOpen={settingsOpen}
-              isSubmitting={settingsHook.save.isPending}
-              settingsReply={settingsReply}
-              settingsLoading={settingsHook.status === "loading"}
-              settingsError={settingsHook.failure}
-              catalog={settingsHook.catalog}
-              catalogLoading={settingsHook.catalogLoading}
-              catalogError={settingsHook.catalogError}
-              onRetrySettings={settingsHook.retry}
-              onRetryCatalog={settingsHook.retryCatalog}
-              onClose={() => setSettingsOpen(false)}
-              onSave={(input) => settingsHook.save.mutateAsync(input)}
-              onSaved={() => setSettingsOpen(false)}
-            />
-          </>
-        ) : undefined}
+        overlays={overlays}
       >
         {showSetupEmptyState ? (
           canManage ? (
@@ -481,7 +482,7 @@ export function ProwlerScansPage({
                 title="Set up Prowler imports"
                 meta={supportedProwlerText}
               >
-                <ContentStack id={importDisabledReasonId}>
+                <ContentStack>
                   <EmptyState
                     isCompact
                     headingLevel={3}
