@@ -254,19 +254,19 @@ test("replaces Recent checks with five Recent activity sentences starting with a
   await expect(activity).toBeVisible();
   await expect(activity.getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/settings/activity");
 
-  // Only the five newest events appear on Home; the sixth stays on Activity.
+  // The optional initials belong to the decorative avatar before the sentence.
   const rows = activity.getByRole("listitem");
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0)).toContainText(/^Priya Shah /);
+  await expect(rows.nth(0)).toContainText(/^(?:PS\s*)?Priya Shah /);
   await expect(rows.nth(0).getByRole("link", { name: "Access control policy, revision 4", exact: true }))
     .toHaveAttribute("href", "/policies/42");
-  await expect(rows.nth(1)).toContainText(/^Daniel Okafor /);
+  await expect(rows.nth(1)).toContainText(/^(?:DO\s*)?Daniel Okafor /);
   await expect(rows.nth(1).getByRole("link", { name: sampleCheck.title, exact: true }))
     .toHaveAttribute("href", `/evidence?check=${sampleCheck.id}`);
-  await expect(rows.nth(2)).toContainText(/^Priya Shah /);
+  await expect(rows.nth(2)).toContainText(/^(?:PS\s*)?Priya Shah /);
   await expect(rows.nth(2).getByRole("link", { name: "Production change approval, revision 1", exact: true }))
     .toHaveAttribute("href", "/controls/701");
-  await expect(rows.nth(3)).toContainText(/^Priya Shah .*Marco Alvarez/);
+  await expect(rows.nth(3)).toContainText(/^(?:PS\s*)?Priya Shah .*Marco Alvarez/);
   await expect(rows.nth(4)).toContainText(/^System /);
 
   // Never prints raw member IDs as labels.
@@ -296,7 +296,7 @@ test("Recent activity asks for the list without sign-ins and shows none, while t
 
   const rows = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0)).toContainText(/^Priya Shah /);
+  await expect(rows.nth(0)).toContainText(/^(?:PS\s*)?Priya Shah /);
   await expect(rows.filter({ hasText: /signed in/ })).toHaveCount(0);
   expect(asked).toEqual(["signed_in"]);
 
@@ -317,8 +317,8 @@ test("the first administrator setting the workspace up reads as one person, neve
 
   const rows = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText(/^Priya Shah issued a sign-in link for themselves/);
-  await expect(rows.nth(1)).toContainText(/^Priya Shah set up the workspace/);
+  await expect(rows.nth(0)).toContainText(/^(?:PS\s*)?Priya Shah issued a sign-in link for themselves/);
+  await expect(rows.nth(1)).toContainText(/^(?:PS\s*)?Priya Shah set up the workspace/);
   await expect(rows.filter({ hasText: /added Priya Shah|access to Priya Shah/ })).toHaveCount(0);
 });
 
@@ -915,4 +915,86 @@ test("labels an initial example sign-in as signed in and a subsequent example ro
   await expect(rows.nth(0)).toContainText("Priya Shah signed in");
   await expect(rows.nth(0)).not.toContainText("switched example role");
   await expect(rows.nth(1)).toContainText("Daniel Okafor switched example role");
+});
+
+test("groups consecutive audit requests by actor and engagement before limiting the feed", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-03T09:30:00Z"));
+  await routeHomeBase(page, operator);
+  const requests = ["14", "13", "12", "11"].map((auditItemId, index) => ({
+    ...baseEvent(String(64 - index), "audit_request_answer_prepared", "2026-12-03T09:28:00Z", priya, priya.id),
+    auditEngagementId: "review-1",
+    auditEngagementTitle: "SOC 2 change approval review",
+    auditItemId,
+  }));
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill({
+    json: { access: operator, events: [...requests, ...sixEvents], nextBefore: null },
+  }));
+  await page.goto("/");
+  const activity = page.getByRole("region", { name: "Recent activity", exact: true });
+  const rows = activity.getByRole("listitem");
+  await expect(rows).toHaveCount(5);
+  const first = rows.first();
+  await expect(first).toContainText("Priya Shah updated 4 audit requests");
+  await expect(first).toContainText("2 minutes ago");
+  await expect(first.locator("time")).toHaveAttribute("datetime", "2026-12-03T09:28:00Z");
+  const link = first.getByRole("link", { name: "SOC 2 change approval review" });
+  await expect(link).toHaveAttribute("href", "/audits/engagements?engagement=review-1");
+  await link.focus();
+  await expect(link).toBeFocused();
+  await expect(rows.last()).toContainText("Marco Alvarez");
+  // ListRow extends into the region gutters. Its content must fit the row and the viewport.
+  expect(await rows.evaluateAll((items) => items.every((item) => {
+    const bounds = item.getBoundingClientRect();
+    return item.scrollWidth <= item.clientWidth && bounds.left >= 0 && bounds.right <= window.innerWidth;
+  }))).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("keeps separate runs for different actors, record IDs and UTC days", async ({ page }) => {
+  await routeHomeBase(page, operator);
+  const request = (id: string, member = priya, engagement = "review-1", day = "03") => ({
+    ...baseEvent(id, "audit_request_answer_prepared", `2026-12-${day}T09:28:00Z`, member, member.id),
+    auditEngagementId: engagement,
+    auditEngagementTitle: "Change approval review",
+    auditItemId: "11",
+  });
+  const events = [
+    request("66"), request("65"),
+    request("64", daniel), request("63"), request("62", priya, "review-2"), request("61", priya, "review-2", "02"),
+  ];
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill({
+    json: { access: operator, events, nextBefore: null },
+  }));
+  await page.goto("/");
+  const activity = page.getByRole("region", { name: "Recent activity", exact: true });
+  const rows = activity.getByRole("listitem");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.first()).toContainText("Priya Shah updated one audit request twice");
+  await expect(rows.nth(1)).toContainText("Daniel Okafor");
+  await expect(rows.nth(2)).toContainText("Priya Shah");
+  await expect(activity.getByRole("list")).toHaveCount(2);
+});
+
+test("keeps distinct policy actions separate and identifies a departed actor before each action", async ({ page }) => {
+  await routeHomeBase(page, operator);
+  const former = person(priya.id, priya.displayName, false);
+  const policy = { policyId: "42", policyTitle: "Access control policy" };
+  const events = [
+    { ...baseEvent("93", "policy_revision_published", "2026-12-03T09:20:00Z", former, former.id), ...policy, policyRevision: 4 },
+    { ...baseEvent("92", "policy_revision_reviewed", "2026-12-03T09:15:00Z", former, former.id), ...policy, policyRevision: 4 },
+    { ...baseEvent("91", "policy_revision_recorded", "2026-12-03T09:10:00Z", former, former.id), ...policy, policyRevision: 3 },
+  ];
+  await page.route("**/api/workspace/activity*", (route) => route.fulfill({
+    json: { access: operator, events, nextBefore: null },
+  }));
+  await page.goto("/");
+  const rows = page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  for (const [index, action] of ["published", "reviewed", "recorded a draft of"].entries()) {
+    const row = rows.nth(index);
+    await expect(row).toContainText(`Priya Shah (left the workspace) ${action}`);
+    await expect(row).not.toContainText("Left the workspace");
+    await expect(row.getByRole("link")).toHaveAttribute("href", "/policies/42");
+    await expect(row.locator("time")).toHaveAttribute("datetime", events[index]!.recordedAt);
+  }
 });
