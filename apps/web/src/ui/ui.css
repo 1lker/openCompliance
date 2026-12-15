@@ -1059,11 +1059,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   font-family: var(--font-family-code);
 }
 
-/* A requirement code people read aloud: the line's own face, size and ink, kept whole across lines. */
-.oc-requirement-code {
-  white-space: nowrap;
-}
-
 .oc-setting-code {
   display: inline-block;
   max-inline-size: 100%;

@@ -4,7 +4,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -81,6 +80,13 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, lacksViewCapability, meets } from "../
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 
 const PEEK_CONTROL_PREFIX = "control:";
+
+/** The tree's Status menu; with no status chosen every requirement shows. */
+const STATUS_OPTIONS: { value: Exclude<GapFilter, "all">; label: string }[] = [
+  { value: "no_control", label: "No control" },
+  { value: "mapped", label: "Mapped" },
+];
+
 const EMPTY_LINKED_POLICIES: ReadonlySet<string> = new Set();
 
 function withSectionAndPeek(rawSearch: string, section?: string, peekControlId?: string): string {
@@ -742,11 +748,15 @@ export default function GapView({ access, pack, requirement, missing, period, se
           onChange={searchField.onChange}
           onKeyDown={searchField.onKeyDown}
         />
-        <SegmentedControl label="Requirement state" value={filter} onChange={(value) => updateFilters({ state: value as GapFilter, q: searchField.takeCommittedDraft() })}>
-          <SegmentedControlItem value="all" label="All" />
-          <SegmentedControlItem value="no_control" label="No control" />
-          <SegmentedControlItem value="mapped" label="Mapped" />
-        </SegmentedControl>
+        <Selector
+          label="Requirement status"
+          isLabelHidden
+          options={STATUS_OPTIONS}
+          value={filter === "all" ? null : filter}
+          placeholder="Status"
+          hasClear
+          onChange={(value) => updateFilters({ state: parseGapFilter(value), q: searchField.takeCommittedDraft() })}
+        />
         {facets.map((facet) => (
           <Selector
             key={facet.key}
