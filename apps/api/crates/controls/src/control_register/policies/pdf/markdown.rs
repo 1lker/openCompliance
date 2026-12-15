@@ -315,11 +315,7 @@ impl Builder {
         match tag {
             // The first paragraph of a loose list item carries the item's marker, so only text read before it ends a
             // paragraph here.
-            Tag::Paragraph | Tag::HtmlBlock => {
-                if !self.spans.is_empty() {
-                    self.flush();
-                }
-            }
+            Tag::Paragraph | Tag::HtmlBlock if !self.spans.is_empty() => self.flush(),
             Tag::Heading { level, .. } => {
                 self.flush();
                 self.heading = Some(heading_level(level));
