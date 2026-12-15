@@ -148,7 +148,7 @@ function ControlDefinitionDetails({ control, hideObjective = false }: { control:
             {control.applicabilityRationale ? (
               <TightStack>
                 <Text>{applicabilityLabel(control)}</Text>
-                <WrittenText type="supporting" color="secondary">{control.applicabilityRationale}</WrittenText>
+                <WrittenText color="secondary">{control.applicabilityRationale}</WrittenText>
               </TightStack>
             ) : (
               applicabilityLabel(control)

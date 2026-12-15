@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -16,6 +15,7 @@ import { DateText } from "../ui/DateText";
 import {
   Actions,
   ContentStack,
+  EmptyState,
   InlineRow,
   MachineText,
   PageFailure,
@@ -330,11 +330,12 @@ export function RepositoriesSection({
     <Region title="Repositories" description={description}>
       {repositories.length === 0 ? (
         <EmptyState
-          title="No repositories discovered yet"
-          headingLevel={3}
-          isCompact
-          description="Run Azure DevOps to discover projects and repositories in this organisation."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Run Azure DevOps to discover projects and repositories in this organisation."
+        >
+          No repositories discovered yet
+        </EmptyState>
       ) : (
         <RegisterTable
           kind="records"

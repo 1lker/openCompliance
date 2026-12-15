@@ -1072,7 +1072,7 @@ test("RemediationTaskDrawer shows accurate nonconformity closure", async ({ page
   await expect(drawer).toContainText("Closes when an independent effectiveness review confirms the corrective action.");
   await expect(drawer).not.toContainText("Closes when a later run of the check passes.");
   await expect(drawer.getByRole("link", { name: "Open nonconformity", exact: true }))
-    .toHaveAttribute("href", "/audits/internal?nonconformity=44");
+    .toHaveAttribute("href", "/corrective-actions?nonconformity=44");
 });
 
 test("CheckPeek opens Assign owner in place for eligible unowned checks and hides it when already assigned or ineligible", async ({ page }) => {

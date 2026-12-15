@@ -923,8 +923,8 @@ test("names the GitHub repository each repository decision is about", async ({ p
   await page.goto("/?view=activity");
   const rows = activityRows(page);
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).locator("code")).toHaveText("northwind/archive-2019");
-  await expect(rows.nth(1).locator("code")).toHaveText("northwind/payments-api");
+  await expect(rows.nth(0)).toContainText("northwind/archive-2019");
+  await expect(rows.nth(1)).toContainText("northwind/payments-api");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
@@ -2149,7 +2149,7 @@ test("names events from all six registers without raw IDs or dead links, and hid
   await expect(rowById("505")).not.toContainText("Audit item");
   await expect(rowById("503").locator('a[href="/audits/internal?section=audits&audit=61"]')).toBeVisible();
   await expect(rowById("502").locator('a[href="/audits/internal?section=reviews&review=62"]')).toBeVisible();
-  await expect(rowById("501").locator('a[href="/audits/internal?section=corrective-actions&nonconformity=63"]'))
+  await expect(rowById("501").locator('a[href="/corrective-actions?nonconformity=63"]'))
     .toBeVisible();
 
   // Gone-incident audit_incident_read renders unlinked Incident ID + No longer exists, zero Audit item, zero dead link.

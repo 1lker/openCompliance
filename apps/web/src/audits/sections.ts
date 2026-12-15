@@ -5,18 +5,18 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
-export type AuditsView = "engagements" | "internal-audits" | "access-reviews" | "findings";
+export type AuditsView = "engagements" | "internal-audits" | "questionnaires" | "findings";
 
 export type AuditsSectionId =
   | "engagements"
   | "internal-audits"
   | "management-reviews"
   | "corrective-actions"
-  | "access-reviews"
+  | "questionnaires"
   | "findings";
 
 export type AuditsNavItem = {
-  id: AuditsSectionId;
+  id: Exclude<AuditsSectionId, "corrective-actions">;
   label: string;
   href: string;
   search: string;
@@ -25,22 +25,27 @@ export type AuditsNavItem = {
 export const AUDITS_VIEW_ORDER: readonly AuditsView[] = [
   "engagements",
   "internal-audits",
-  "access-reviews",
+  "questionnaires",
   "findings",
 ];
 
 export function isAuditsView(view: WorkspaceView | undefined): view is AuditsView {
-  return view === "engagements" || view === "internal-audits" || view === "access-reviews" || view === "findings";
+  return view === "engagements" || view === "internal-audits" || view === "questionnaires" || view === "findings";
 }
 
 export function firstAllowedAuditsView(access: WorkspaceAccess | undefined): AuditsView | undefined {
   if (!access) return undefined;
-  return AUDITS_VIEW_ORDER.find((view) => !isRoleRestricted(access, view));
+  const first = visibleAuditsSections(access)[0];
+  return first?.id === "management-reviews" ? "internal-audits" : first?.id;
 }
 
 export function firstAllowedAuditsHref(access: WorkspaceAccess | undefined): string | undefined {
-  const first = firstAllowedAuditsView(access);
-  return first ? workspaceHref(first) : undefined;
+  const first = visibleAuditsSections(access)[0];
+  if (first) return first.href;
+  // Older bookmarks can belong to a member whose only sections moved to Program.
+  if (access && !isRoleRestricted(access, "internal-audits")) return governanceHref({ section: "corrective-actions" });
+  if (access && !isRoleRestricted(access, "access-reviews")) return workspaceHref("access-reviews");
+  return undefined;
 }
 
 export function visibleAuditsSections(access: WorkspaceAccess | undefined): readonly AuditsNavItem[] {
@@ -71,19 +76,13 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
         search: "?view=internal-audits&section=reviews",
       });
     }
-    items.push({
-      id: "corrective-actions",
-      label: "Corrective actions",
-      href: governanceHref({ section: "corrective-actions" }),
-      search: "?view=internal-audits&section=corrective-actions",
-    });
   }
-  if (!isRoleRestricted(access, "access-reviews")) {
+  if (!isRoleRestricted(access, "questionnaires")) {
     items.push({
-      id: "access-reviews",
-      label: "Access reviews",
-      href: workspaceHref("access-reviews"),
-      search: "?view=access-reviews",
+      id: "questionnaires",
+      label: "Questionnaires",
+      href: workspaceHref("questionnaires"),
+      search: "?view=questionnaires",
     });
   }
   if (!isRoleRestricted(access, "findings")) {
@@ -104,7 +103,7 @@ export function resolveActiveSectionId(
 ): AuditsSectionId {
   if (view === "engagements") return "engagements";
   if (view === "findings") return "findings";
-  if (view === "access-reviews") return "access-reviews";
+  if (view === "questionnaires") return "questionnaires";
   const canReadProgramRecords = Boolean(
     access && (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")),
   );
@@ -125,8 +124,8 @@ export function sectionLabel(id: AuditsSectionId): string {
       return "Management reviews";
     case "corrective-actions":
       return "Corrective actions";
-    case "access-reviews":
-      return "Access reviews";
+    case "questionnaires":
+      return "Questionnaires";
     case "findings":
       return "External findings";
   }
@@ -134,6 +133,7 @@ export function sectionLabel(id: AuditsSectionId): string {
 
 /** The title of the Audits page while its sections are tabs under it; one section or a record keeps its own. */
 export function auditsAreaTitle(view: AuditsView, access: WorkspaceAccess | undefined, search: string): string | undefined {
+  if (resolveActiveSectionId(view, search, access) === "corrective-actions") return undefined;
   return !isAuditsDetailSearch(view, search) && visibleAuditsSections(access).length > 1 ? "Audits" : undefined;
 }
 
@@ -149,8 +149,8 @@ export function isAuditsDetailSearch(view: AuditsView, search: string): boolean 
       || params.get("nonconformity")?.trim(),
     );
   }
-  if (view === "access-reviews") {
-    return Boolean(params.get("review")?.trim());
+  if (view === "questionnaires") {
+    return Boolean(params.get("questionnaire")?.trim());
   }
   return Boolean(params.get("finding")?.trim());
 }

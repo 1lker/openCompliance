@@ -7,6 +7,11 @@ import { truncateMiddle } from "../src/ui/truncate";
 import { routeChecks, unrouteChecks } from "./support/checkRoutes";
 import { expectBlockedWithDescribedReason } from "./support/submitReason";
 
+const templatesPath = "**/api/external-findings/message-templates";
+test.beforeEach(async ({ page }) => {
+  await page.route(templatesPath, (route) => route.fulfill({ json: [] }));
+});
+
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
 const reviewPath = "**/api/checks/check-42/review";
@@ -449,6 +454,10 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await page.goto("/?view=evidence&check=check-42");
 
   await reviewRegion.getByRole("button", { name: "Mark resolved", exact: true }).click();
+  await reviewRegion.getByLabel("Resolution note").fill("x".repeat(999));
+  await reviewRegion.getByRole("combobox", { name: /Message template/ }).click();
+  await expect(page.getByRole("option", { name: /Accept remediation/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await reviewRegion.getByLabel("Resolution note").fill("Verified CHG-8841 approval timestamp.");
   await reviewRegion.getByRole("button", { name: "Confirm resolution", exact: true }).click();
   await expect(reviewRegion.getByRole("alert")).toContainText("Review update could not be saved");
@@ -533,11 +542,10 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   const supersededObsCard = threads
     .filter({ hasText: "Clarify branch rule on the superseded commit." });
 
-  // ONLY observationId === null reads "Check-wide"; superseded observation-bound thread shows saved observationId with <Code> before snapshot loads.
+  // ONLY observationId === null reads "Check-wide"; superseded observation-bound thread shows its saved observationId before the snapshot loads.
   await expect(reviewRegion.getByText("Check-wide", { exact: true })).toHaveCount(1);
   await expect(checkWideCard.getByText("Check-wide", { exact: true })).toBeVisible();
   await expect(supersededObsCard.getByText("Check-wide", { exact: true })).toHaveCount(0);
-  await expect(supersededObsCard.locator("code").filter({ hasText: "observation-1" })).toBeVisible();
   await expect(supersededObsCard).toContainText("Observation observation-1");
 
   // Superseded follow-up is strictly non-actionable (no Mark resolved / Respond button on that card).
@@ -1030,7 +1038,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
     releaseHeldChecks?.();
 
-    await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
     await expect(page.getByText("Confidential reviewer rationale before grant revocation.")).toHaveCount(0);
@@ -1153,7 +1161,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
     releaseSecondRecheckHeld?.();
 
-    await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
     await expect(page.getByText("Confidential reviewer rationale before grant revocation.")).toHaveCount(0);
@@ -1812,4 +1820,24 @@ test("deep-links open follow-ups into reply composer once, clears followUp on ch
     await expect(card, `${access.memberId}: followUp=${followUpId}`).toBeFocused();
     await expect(page.getByLabel("Operator response"), `${access.memberId}: followUp=${followUpId}`).toHaveCount(0);
   }
+});
+
+test("a reviewer appends a workspace reply without submitting and cannot overflow a draft", async ({ page }) => {
+  await mockSession(page, reviewerAccess);
+  await page.route(reviewPath, (route) => route.fulfill({ json: emptyReview(reviewerAccess, digestV1, evidenceV1) }));
+  await page.route(templatesPath, (route) => route.fulfill({
+    json: [{ id: "scope", revision: 1, title: "Scope", message: "Confirm the dates." }],
+  }));
+  await page.goto("/?view=evidence&check=check-42");
+  await page.getByRole("button", { name: "Request follow-up", exact: true }).click();
+  const field = page.getByLabel("Requested clarification or artifact");
+  const picker = page.getByRole("combobox", { name: /Message template/ });
+  await field.fill("One more question.");
+  await picker.click();
+  await page.getByRole("option", { name: /Workspace · Scope/ }).click();
+  await expect(field).toHaveValue("One more question.\n\nConfirm the dates.");
+  await field.fill("x".repeat(1999));
+  await picker.click();
+  await expect(page.getByRole("option", { name: /Request more evidence/ })).toBeDisabled();
+  await expect(field).toHaveValue("x".repeat(1999));
 });

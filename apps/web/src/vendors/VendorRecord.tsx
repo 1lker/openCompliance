@@ -434,6 +434,17 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
         ),
       }]
       : []),
+    ...(review.publicSignals
+      ? [{
+        label: "Public signals",
+        value: (
+          <Text hasTabularNumbers>
+            {review.publicSignals.met} of {review.publicSignals.total} signals
+            {review.publicSignals.readAt && <>, read <DateText value={review.publicSignals.readAt} withTime /></>}
+          </Text>
+        ),
+      }]
+      : []),
   ];
   return (
     <ListItem

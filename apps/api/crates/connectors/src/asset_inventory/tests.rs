@@ -263,3 +263,108 @@ async fn each_source_reconciles_only_its_own_assets() {
         ]
     );
 }
+
+fn device(id: &str, hostname: &str) -> device_roster::Device {
+    device_roster::Device {
+        id: id.into(),
+        serial_number: Some(format!("SERIAL-{id}")),
+        hostname: Some(hostname.into()),
+        entra_device_id: None,
+        platform: device_roster::Platform::Macos,
+        source_platform: None,
+    }
+}
+
+async fn record_roster(pool: &PgPool, workspace: &str, roster: &device_roster::Roster) {
+    let mut tx = pool.begin().await.unwrap();
+    device_roster::record(&mut tx, workspace, Provider::Intune, roster)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
+async fn device_sync(pool: &PgPool, workspace: &str) -> (bool, Option<DateTime<Utc>>) {
+    sqlx::query_as(
+        "SELECT complete, completed_at FROM asset_syncs
+         WHERE workspace_id = $1 AND provider = 'intune' AND source = '' AND kind = 'device'",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_device_roster_read_in_part_or_not_at_all_changes_no_device() {
+    let (pool, workspace) = database("assets-devices").await;
+    let both = vec![
+        device("d-1", "ilker-macbook"),
+        device("d-2", "caner-macbook"),
+    ];
+    record_roster(
+        &pool,
+        &workspace,
+        &device_roster::Roster {
+            as_of: day(0),
+            complete: true,
+            devices: both.clone(),
+        },
+    )
+    .await;
+    let listed = vec![
+        (
+            "d-1".to_owned(),
+            "ilker-macbook".to_owned(),
+            "active".to_owned(),
+        ),
+        (
+            "d-2".to_owned(),
+            "caner-macbook".to_owned(),
+            "active".to_owned(),
+        ),
+    ];
+    assert_eq!(assets(&pool, &workspace).await, listed);
+    assert_eq!(device_sync(&pool, &workspace).await, (true, Some(day(0))));
+
+    // A roster whose listing stopped after one device misses no device.
+    record_roster(
+        &pool,
+        &workspace,
+        &device_roster::Roster {
+            as_of: day(1),
+            complete: false,
+            devices: vec![device("d-1", "ilker-macbook")],
+        },
+    )
+    .await;
+    assert_eq!(assets(&pool, &workspace).await, listed);
+    assert_eq!(device_sync(&pool, &workspace).await, (false, Some(day(0))));
+
+    // Nor does a run that read no roster at all.
+    let mut tx = pool.begin().await.unwrap();
+    device_roster::record_incomplete(&mut tx, &workspace, Provider::Intune, day(2))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(assets(&pool, &workspace).await, listed);
+    assert_eq!(device_sync(&pool, &workspace).await, (false, Some(day(0))));
+    assert_eq!(events(&pool, &workspace, "d-2").await, vec!["appeared"]);
+
+    // The next complete roster reconciles again.
+    record_roster(
+        &pool,
+        &workspace,
+        &device_roster::Roster {
+            as_of: day(3),
+            complete: true,
+            devices: vec![device("d-1", "ilker-macbook")],
+        },
+    )
+    .await;
+    assert_eq!(
+        events(&pool, &workspace, "d-2").await,
+        vec!["appeared", "not_seen"]
+    );
+    assert_eq!(device_sync(&pool, &workspace).await, (true, Some(day(3))));
+}

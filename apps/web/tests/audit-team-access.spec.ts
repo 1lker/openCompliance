@@ -6,6 +6,7 @@ import { routeChecks } from "./support/checkRoutes";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { continueToEvidence } from "./support/engagementPicker";
 import { notifications } from "./support/toast";
+import { tieringFixture, vendorFixture } from "./support/vendorFixtures";
 import { viewPaths } from "../src/routes/paths";
 
 test("operator creates an engagement in a drawer with an access window and a lead chosen by name", async ({ page }) => {
@@ -45,6 +46,39 @@ test("operator creates an engagement in a drawer with an access window and a lea
     reviewerMemberId: "priya-shah",
   });
   await expect(page.getByRole("heading", { name: "FY2027 SOC 2 Type I" })).toBeVisible();
+});
+
+test("operator shares chosen vendors with the audit team when creating an engagement", async ({ page }) => {
+  const world = northwindWorld();
+  await mockOperatorWorld(page, world);
+  await page.route(/\/api\/vendors(?:\?|$)/, (route) => route.fulfill({
+    json: {
+      access: operator, tiering: tieringFixture, total: 2, nextBefore: null, owners: [],
+      vendors: [vendorFixture("12", "Courier Mail"), vendorFixture("14", "Ledger Cloud")],
+    },
+  }));
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement" }).click();
+  const drawer = page.getByRole("dialog", { name: "Create audit engagement" });
+  await drawer.getByLabel("Engagement title").fill("FY2027 vendor review");
+  await chooseAuditType(page);
+  await drawer.getByLabel("Audit period start").fill("2026-11-01");
+  await drawer.getByLabel("Audit period end").fill("2026-11-30");
+  await drawer.getByLabel("Access starts").fill("2027-01-04");
+  await drawer.getByLabel("Access ends").fill("2027-03-31");
+
+  await drawer.getByRole("button", { name: "Choose vendors" }).click();
+  await drawer.getByRole("button", { name: /^Vendors/ }).click();
+  await page.getByRole("option", { name: "Ledger Cloud" }).click();
+  await page.keyboard.press("Escape");
+  await expect(drawer.getByRole("region", { name: "Vendors" })).toContainText("1 selected");
+
+  await continueToEvidence(drawer);
+  await drawer.getByRole("checkbox", { name: "Production change approval", exact: true }).click();
+  await drawer.getByRole("button", { name: "Create engagement" }).click();
+  await expect(drawer).toHaveCount(0);
+  const created = world.writes.find(({ path }) => path === "/api/audit-engagements")!.body;
+  expect(created).toMatchObject({ vendorIds: ["14"] });
 });
 
 test("operator releases, invites with a one-time code shown once, removes a reviewer, extends with a reason and completes", async ({ page }) => {

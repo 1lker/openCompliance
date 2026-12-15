@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -19,6 +19,7 @@ import {
   CommaList,
   ContentStack,
   DividerRows,
+  EmptyState,
   Facts,
   InlineFacts,
   PageFailure,
@@ -205,7 +206,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   const body = (): ReactNode => {
     if (periodUnavailable) {
       return (
-        <EmptyState title="Audit period not available" isCompact headingLevel={3}
+        <AstryxEmptyState title="Audit period not available" isCompact headingLevel={3}
           description="Readiness can be read as of a closed audit period of this framework only. It may have been revoked or not have ended yet."
           actions={<Button label="Show today's readiness" variant="secondary" onClick={() => onReadOn(null)} />} />
       );
@@ -346,8 +347,13 @@ export function EvidencePeriods({ period, controls, canOpenControls = true }: {
         data={controls.map((row) => ({ ...row, key: row.controlId }))}
         idKey="key"
         verticalAlign="top"
-        emptyState={<EmptyState title="No recurring evidence" isCompact headingLevel={3}
-          description="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here." />}
+        emptyState={<EmptyState
+          variant="first-use"
+          placement="region"
+          hint="No applicable mapped control asks for evidence on a schedule. Set how often a control needs evidence to see its periods here."
+        >
+          No recurring evidence
+        </EmptyState>}
         columns={[
           { key: "control", header: "Control", width: proportional(2), renderCell: control },
           { key: "periods", header: "Periods", width: proportional(3), renderCell: (row) => <SchedulePeriods periods={row.periods} /> },
@@ -560,8 +566,20 @@ export function MissingList({
     controls: readiness.controls, checks: readiness.checks, policies: readiness.policies, documents: readiness.evidenceDocuments,
   }[part].total;
   const empty = counted === 0
-    ? <EmptyState title="Nothing to count yet" headingLevel={3} isCompact description={NOTHING_COUNTED[part]} />
-    : <EmptyState title="Nothing missing" headingLevel={3} isCompact description="Every item this part counts is in place." />;
+    ? <EmptyState
+      variant="first-use"
+      placement="region"
+      hint={NOTHING_COUNTED[part]}
+    >
+      Nothing to count yet
+    </EmptyState>
+    : <EmptyState
+      variant="first-use"
+      placement="region"
+      hint="Every item this part counts is in place."
+    >
+      Nothing missing
+    </EmptyState>;
   const table = (() => {
     switch (part) {
       case "requirements": {

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -11,7 +10,7 @@ import { TimedExcludeDrawer, todayUtc } from "../connectors/TimedExcludeDrawer";
 import { sessionScopeKey } from "../shared/access";
 import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
+import { EmptyState, InlineRow, Region, RegisterTable, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -885,11 +884,12 @@ export function useEntraRosterPanel(
     >
       {empty ? (
         <EmptyState
-          headingLevel={3}
-          isCompact
-          title="No accounts in the roster yet"
-          description="Run the check to list directory role holders, then add or exclude each administrator."
-        />
+          variant="first-use"
+          placement="region"
+          hint="Run the check to list directory role holders, then add or exclude each administrator."
+        >
+          No accounts in the roster yet
+        </EmptyState>
       ) : (
         <>
           {differenceRows.length > 0 && (

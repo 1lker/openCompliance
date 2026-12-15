@@ -75,6 +75,7 @@ const SHIPPED_EDITION_LABELS: Record<string, Record<string, string>> = {
   "hipaa-security-rule": { "45cfr164c-2020": "45 CFR 164 C (2020)" },
   "ccpa-cpra": { "2026": "2026" },
   "nydfs-500": { "23nycrr500-2023": "23 NYCRR 500 (2023)" },
+  "ca-pipeda": { "2025-03-04": "Mar 2025" },
   "ftc-safeguards": { "16cfr314-2024": "16 CFR 314 (2024)" },
 };
 

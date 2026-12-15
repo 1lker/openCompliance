@@ -5,6 +5,7 @@ export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
 export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
+export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
 export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";

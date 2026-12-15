@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "./api";
 import { CreateFindingForm } from "./external-findings/CreateFindingForm";
@@ -13,7 +12,7 @@ import { RecordReportDrawer } from "./external-findings/RecordReportDrawer";
 import { useExternalFindings } from "./external-findings/useExternalFindings";
 import { useFindingRemediation } from "./external-findings/useFindingRemediation";
 import { hrefForViewSearch } from "./routes/paths";
-import { Page, PageFailure } from "./ui/layout";
+import { EmptyState, Page, PageFailure } from "./ui/layout";
 import { PageHostProvider } from "./ui/layout/PageHostContext";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { auditsListTabs } from "./audits/AuditsShell";
@@ -295,17 +294,21 @@ export default function ExternalFindings({
         {isEmptyRegister ? (
           vm.isOperator ? (
             <EmptyState
-              title="No external findings yet"
-              description="Assign a scoped finding to an external tester to collect dated reports and retests."
               headingLevel={2}
-              actions={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
-            />
+              variant="first-use"
+              hint="Assign a scoped finding to an external tester to collect dated reports and retests."
+              action={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
+            >
+              No external findings yet
+            </EmptyState>
           ) : (
             <EmptyState
-              title="No assigned findings"
-              description="External findings assigned to you by a workspace operator will appear here."
               headingLevel={2}
-            />
+              variant="first-use"
+              hint="External findings assigned to you by a workspace operator will appear here."
+            >
+              No assigned findings
+            </EmptyState>
           )
         ) : (
           <FindingsList

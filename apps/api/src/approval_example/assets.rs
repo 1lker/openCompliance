@@ -295,11 +295,12 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     reconcile(&mut tx, Provider::Fleet, "", Kind::Device, 3, &earlier).await?;
     reconcile(&mut tx, Provider::Fleet, "", Kind::Device, 0, &laptops).await?;
 
-    let repository = scope_entry(&mut tx, "example-scope-repository").await?;
     let service = scope_entry(&mut tx, "example-scope-service").await?;
     let entity = scope_entry(&mut tx, "example-scope-entity").await?;
     let production = scope_entry(&mut tx, "example-scope-production").await?;
-    decide(&mut tx, "700000001", repository, &["production", "public"]).await?;
+    // A repository's scope entry is chosen on the GitHub repositories screen, so the operator
+    // only owns and classifies it here.
+    decide(&mut tx, "700000001", None, &["production", "public"]).await?;
     decide(&mut tx, "100000000000000000001", entity, &["privileged"]).await?;
     decide(&mut tx, "100000000000000000002", entity, &[]).await?;
     decide(&mut tx, "101", entity, &[]).await?;

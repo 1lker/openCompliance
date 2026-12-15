@@ -1445,6 +1445,16 @@
         },
         "responses": {
           "200": {
+            "description": "The manual asset this member already recorded for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetDetail"
+                }
+              }
+            }
+          },
+          "201": {
             "description": "The manual asset, recorded once for its request ID",
             "content": {
               "application/json": {
@@ -1637,7 +1647,7 @@
             }
           },
           "404": {
-            "description": "No such asset, the owner is not an internal member, or the scope entry is not an active entry of this workspace",
+            "description": "No such asset, or an owner or scope entry the request changes to is not an internal member or not an active entry of this workspace; an owner who left or a scope entry that ended stays until the request changes it",
             "content": {
               "application/json": {
                 "schema": {
@@ -1647,7 +1657,7 @@
             }
           },
           "409": {
-            "description": "The asset is retired",
+            "description": "The asset is retired, or a GitHub repository was sent a scope entry other than the one its decision on the GitHub repositories screen gives it (`connector_scope_set_by_repository_selection`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -33695,7 +33705,7 @@
         "tags": [
           "data_subject_requests"
         ],
-        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "executeDataSubjectRequestErasure",
         "parameters": [
           {
@@ -36698,6 +36708,147 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/evidence-forms": {
+      "post": {
+        "tags": [
+          "evidence_forms"
+        ],
+        "operationId": "submitEvidenceForm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitEvidenceForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original submission for the same request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceFormReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Private form pinned to all selected controls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceFormReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid answers, reason, date or control selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, ownership or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed or retired control, or conflicting request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Form exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Plain text documents are disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Evidence date is after upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Form could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/example/roster": {
       "get": {
         "tags": [
@@ -36970,6 +37121,292 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/external-findings/message-templates": {
+      "get": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "listFindingMessageTemplates",
+        "responses": {
+          "200": {
+            "description": "Workspace reply templates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MessageTemplate"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "createFindingMessageTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Previously saved reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Saved workspace reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid template or duplicate title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/external-findings/message-templates/{id}": {
+      "put": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "updateFindingMessageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace reply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid template or duplicate title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "external_findings::templates"
+        ],
+        "operationId": "deleteFindingMessageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteMessageTemplate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted workspace reply"
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Template changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/external-findings/{id}": {
@@ -42466,6 +42903,324 @@
           },
           "500": {
             "description": "ISO 27001 ISMS readiness could not be computed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/registers": {
+      "get": {
+        "tags": [
+          "isms_registers"
+        ],
+        "operationId": "listIsmsRegister",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IsmsRegisterKind"
+            }
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "description": "Record ID for revision history",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Zero-based page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/IsmsRegisterStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current records or a record's revisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "isms_registers"
+        ],
+        "operationId": "createIsmsRegisterRecord",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteIsmsRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owner or control unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/registers/{id}": {
+      "put": {
+        "tags": [
+          "isms_registers"
+        ],
+        "operationId": "reviseIsmsRegisterRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Register record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteIsmsRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Edit or review recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record, owner or control unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -52127,7 +52882,7 @@
         },
         "responses": {
           "201": {
-            "description": "System added; it applies to everyone who left on or after today and to earlier leavers until it is archived",
+            "description": "Checklist items apply only to new departures from creation until archive. Manual systems also apply to earlier departures.",
             "content": {
               "application/json": {
                 "schema": {
@@ -52229,7 +52984,7 @@
         },
         "responses": {
           "200": {
-            "description": "System archived; it no longer applies to people who leave from today, and its confirmations stay",
+            "description": "Checklist items stop applying to new departures immediately. Manual systems apply through today UTC. Confirmations stay.",
             "content": {
               "application/json": {
                 "schema": {
@@ -52403,7 +53158,7 @@
         },
         "responses": {
           "201": {
-            "description": "Removal confirmed; the leaver's record as it stands now",
+            "description": "Item confirmed; the leaver's record as it stands now",
             "content": {
               "application/json": {
                 "schema": {
@@ -52463,7 +53218,7 @@
             }
           },
           "500": {
-            "description": "Removal could not be confirmed",
+            "description": "Item could not be confirmed",
             "content": {
               "application/json": {
                 "schema": {
@@ -52679,6 +53434,172 @@
           },
           "500": {
             "description": "People could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/people/org-chart": {
+      "get": {
+        "tags": [
+          "people_register"
+        ],
+        "operationId": "peopleOrgChart",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search a person, department or manager.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page of up to 50 direct reports.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active directory people and their active managers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgChart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid search or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "People could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/people/{id}/manager": {
+      "put": {
+        "tags": [
+          "people_register"
+        ],
+        "operationId": "setDirectoryManager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDirectoryManager"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Manager updated"
+          },
+          "400": {
+            "description": "Invalid input or reporting cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Active person or manager unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Manager could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -57638,6 +58559,146 @@
           },
           "500": {
             "description": "Leaver update could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/profile": {
+      "get": {
+        "tags": [
+          "control_register::program_profile"
+        ],
+        "operationId": "readProgramProfile",
+        "responses": {
+          "200": {
+            "description": "The program profile, or null when it was never started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The program profile could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "control_register::program_profile"
+        ],
+        "operationId": "updateProgramProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProgramProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The answers were saved and the step marked done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An unknown or repeated answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone saved the profile since it was read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The program profile could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -63980,6 +65041,383 @@
         "x-required-capability": "public"
       }
     },
+    "/api/questionnaire-answers": {
+      "get": {
+        "tags": [
+          "security_questionnaires::library"
+        ],
+        "operationId": "listQuestionnaireAnswers",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to look for in the question and the answer, as in a web search.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 entries of the answer library, newest first, that match the search when one is given",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or search",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The answer library could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "security_questionnaires::library"
+        ],
+        "operationId": "createQuestionnaireAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuestionnaireAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The entry this requestId already added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Entry added to the answer library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid question or answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId was already used for a different entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Entry could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/{id}": {
+      "put": {
+        "tags": [
+          "security_questionnaires::library"
+        ],
+        "operationId": "reviseQuestionnaireAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Answer library entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseQuestionnaireAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Entry changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionnaireAnswerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid question or answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entry unavailable in this scope or archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry changed since it was read (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Entry could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/questionnaire-answers/{id}/archive": {
+      "post": {
+        "tags": [
+          "security_questionnaires::library"
+        ],
+        "operationId": "archiveQuestionnaireAnswer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Answer library entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveQuestionnaireAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Entry archived"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entry unavailable in this scope or already archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The entry changed since it was read (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Entry could not be archived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/recovery/drills": {
       "get": {
         "tags": [
@@ -65598,7 +67036,7 @@
         "tags": [
           "evidence_retention::legal_holds"
         ],
-        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `training_snapshot:`, `people_joins_screening_import:`, and `people_joins_training_import:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+        "description": "Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
         "operationId": "placeLegalHold",
         "requestBody": {
           "content": {
@@ -65950,7 +67388,7 @@
           {
             "name": "record_id",
             "in": "path",
-            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
+            "description": "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)",
             "required": true,
             "schema": {
               "type": "string"
@@ -66284,6 +67722,675 @@
           }
         },
         "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
+      }
+    },
+    "/api/security-questionnaires": {
+      "get": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "listSecurityQuestionnaires",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only questionnaires in this status.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SecurityQuestionnaireStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 security questionnaires, newest first, with their progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnairePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaires could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "createSecurityQuestionnaire",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSecurityQuestionnaire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The questionnaire this requestId already created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Questionnaire created with its questions in file order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "requestId was already used for a different questionnaire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than an import may be (import_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}": {
+      "get": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "readSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The questionnaire with its questions in file order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid questionnaire ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/complete": {
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "completeSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSecurityQuestionnaire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Questionnaire completed and locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already completed (questionnaire_completed), or an answer is not approved (questionnaire_not_ready)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Completion could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/export": {
+      "get": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "exportSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every question in file order with its section and its approved answer, as CSV; a question whose answer is not approved has an empty answer",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid questionnaire ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/questions/{position}": {
+      "put": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "answerSecurityQuestion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "position",
+            "in": "path",
+            "description": "The question's place in the file, from 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerSecurityQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Answer saved; the questionnaire as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid answer, or approving no answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Questionnaire, question or library entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The questionnaire is completed (questionnaire_completed), or the question changed since it was read (stale_revision)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Answer could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/security-questionnaires/{id}/suggestions": {
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "suggestSecurityAnswers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestSecurityAnswers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every question with no answer that the answer library or an in-force policy matches now holds a suggestion; the questionnaire as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityQuestionnaireSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The questionnaire is completed (questionnaire_completed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Suggestions could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/session": {
@@ -71446,7 +73553,7 @@
             }
           },
           "201": {
-            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval",
+            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed",
             "content": {
               "application/json": {
                 "schema": {
@@ -75984,6 +78091,42 @@
           }
         }
       },
+      "AccessReviewDisposition": {
+        "type": "string",
+        "enum": [
+          "keep",
+          "change",
+          "revoke"
+        ]
+      },
+      "AccessReviewEntry": {
+        "type": "object",
+        "required": [
+          "account",
+          "system",
+          "role",
+          "permissions",
+          "decision"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AccessReviewDisposition"
+          },
+          "permissions": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AccessReviewPage": {
         "type": "object",
         "description": "A page of access reviews, newest first.",
@@ -77593,6 +79736,56 @@
           }
         }
       },
+      "AnswerSecurityQuestion": {
+        "type": "object",
+        "description": "Saves one answer: new text, a library entry's text, or no answer.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "approved"
+        ],
+        "properties": {
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The answer text. Empty or absent clears the answer; ignored when libraryAnswerId is set."
+          },
+          "approved": {
+            "type": "boolean",
+            "description": "Approve the answer as ready to send."
+          },
+          "libraryAnswerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Use this library entry's answer."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question's revision the answer was written against."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnswerSourceKind": {
+        "type": "string",
+        "description": "Where an answer came from, when it did not start with a person.",
+        "enum": [
+          "library",
+          "policy"
+        ]
+      },
       "AnswerTierQuestions": {
         "allOf": [
           {
@@ -77649,6 +79842,7 @@
           "idMax",
           "titleMax",
           "textMax",
+          "reviewMessageMax",
           "externalCodeMax",
           "emailMax",
           "bodyLimit1k",
@@ -77745,6 +79939,12 @@
             "default": 64,
             "maximum": 64,
             "minimum": 64
+          },
+          "reviewMessageMax": {
+            "type": "integer",
+            "default": 1000,
+            "maximum": 1000,
+            "minimum": 1000
           },
           "textMax": {
             "type": "integer",
@@ -78438,6 +80638,28 @@
           }
         ]
       },
+      "ArchiveQuestionnaireAnswer": {
+        "type": "object",
+        "description": "Archives an entry: suggestions no longer use it, and answers taken from it still name it.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Art34ExemptionBasis": {
         "type": "string",
         "enum": [
@@ -78470,6 +80692,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "connectorScope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetConnectorScope",
+                "description": "A GitHub repository's decision on the GitHub repositories screen, where its scope is\ndecided; absent until that screen decides it, and for every other asset."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "description": {
             "type": [
@@ -78533,7 +80766,8 @@
           "scopeEntry": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/AssetScopeEntry"
+                "$ref": "#/components/schemas/AssetScopeEntry",
+                "description": "The scope entry it sits in. A GitHub repository's comes from its decision on the GitHub\nrepositories screen."
               },
               {
                 "type": "null"
@@ -78542,6 +80776,33 @@
           },
           "state": {
             "$ref": "#/components/schemas/AssetState"
+          }
+        }
+      },
+      "AssetConnectorDecision": {
+        "type": "string",
+        "description": "What the GitHub repositories screen decided for a repository.",
+        "enum": [
+          "selected",
+          "out_of_scope"
+        ]
+      },
+      "AssetConnectorScope": {
+        "type": "object",
+        "description": "A GitHub repository's scope decision on the GitHub repositories screen. The inventory shows it\nand never makes a second one.",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/AssetConnectorDecision"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the repository is out of scope."
           }
         }
       },
@@ -78867,7 +81128,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "A GitHub repository keeps the scope entry its decision on the GitHub repositories screen\ngives it: send that one, or none when it has none."
           }
         },
         "additionalProperties": false
@@ -88005,6 +90267,24 @@
           "late"
         ]
       },
+      "CloudProvider": {
+        "type": "string",
+        "description": "Where applications and data are hosted.",
+        "enum": [
+          "aws",
+          "azure",
+          "google_cloud",
+          "digitalocean",
+          "heroku",
+          "render",
+          "vercel",
+          "netlify",
+          "cloudflare",
+          "supabase",
+          "mongodb_atlas",
+          "other"
+        ]
+      },
       "CloudflareCheckSummary": {
         "type": "object",
         "description": "Summary of one check produced by a run, stored in `cloudflare_runs.checks` and returned by\n`GET /api/connectors/cloudflare`.",
@@ -88268,6 +90548,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "CodeHost": {
+        "type": "string",
+        "description": "Where source code lives.",
+        "enum": [
+          "github",
+          "gitlab",
+          "bitbucket",
+          "azure_devops",
+          "other"
+        ]
       },
       "CollectionCadence": {
         "type": "object",
@@ -88598,6 +90889,23 @@
         },
         "additionalProperties": false
       },
+      "CompleteSecurityQuestionnaire": {
+        "type": "object",
+        "description": "Completes a questionnaire whose every answer is approved.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConditionOperator": {
         "type": "string",
         "enum": [
@@ -88661,8 +90969,7 @@
           "workspaceId",
           "memberId",
           "itemKey",
-          "removedOn",
-          "reference"
+          "removedOn"
         ],
         "properties": {
           "itemKey": {
@@ -88674,12 +90981,12 @@
           },
           "reference": {
             "type": "string",
-            "description": "A ticket number, a link or another reference, up to 300 characters."
+            "description": "A ticket number, link or other reference. Optional only when the checklist permits it."
           },
           "removedOn": {
             "type": "string",
             "format": "date",
-            "description": "The day access was removed (UTC), not in the future."
+            "description": "The day access was removed or the item completed (UTC), not in the future."
           },
           "workspaceId": {
             "type": "string"
@@ -92444,6 +94751,13 @@
               "remediationOwnerMemberId"
             ],
             "properties": {
+              "regressionOf": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Start a new occurrence of a resolved or verified finding."
+              },
               "remediationOwnerMemberId": {
                 "type": "string"
               },
@@ -93008,6 +95322,28 @@
         },
         "additionalProperties": false
       },
+      "CreateMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "CreateMigrationUploadRequest": {
         "type": "object",
         "description": "Request body to open a staged chunked upload session (`POST /api/migrations/uploads`).",
@@ -93189,9 +95525,23 @@
           "kind"
         ],
         "properties": {
+          "dueOffsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Calendar days after the end date, 0 through 365."
+          },
+          "evidenceRequired": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/OffboardingSystemKind",
-            "description": "`system` or `shared_account`."
+            "description": "`system`, `shared_account` or `checklist`. Checklist items require ownerMemberId, dueOffsetDays and evidenceRequired. Omit these for access removals."
           },
           "memberId": {
             "type": "string"
@@ -93199,6 +95549,12 @@
           "name": {
             "type": "string",
             "description": "Up to 160 characters, unique among the active systems."
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "workspaceId": {
             "type": "string"
@@ -93739,6 +96095,35 @@
         },
         "additionalProperties": false
       },
+      "CreateQuestionnaireAnswer": {
+        "type": "object",
+        "description": "Adds an entry to the answer library.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateRiskAssessmentSnapshot": {
         "type": "object",
         "required": [
@@ -93863,6 +96248,48 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSecurityQuestionnaire": {
+        "type": "object",
+        "description": "Uploads a questionnaire file and splits it into its questions.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "requester",
+          "file"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "file": {
+            "type": "string",
+            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "requester": {
+            "type": "string",
+            "description": "The customer or prospect who sent it."
+          },
+          "title": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -95407,6 +97834,15 @@
         "enum": [
           "returned",
           "deleted"
+        ]
+      },
+      "DataKind": {
+        "type": "string",
+        "description": "Kinds of data that bring their own frameworks.",
+        "enum": [
+          "personal",
+          "card_payments",
+          "health"
         ]
       },
       "DataShared": {
@@ -97310,6 +99746,25 @@
           }
         }
       },
+      "DeleteMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
       "DeletionTrigger": {
         "type": "string",
         "description": "What triggered a deletion tombstone or retention run.",
@@ -97439,6 +99894,18 @@
             "description": "`pending`, `sent`, `failed` or `suppressed`."
           }
         }
+      },
+      "DeviceManagement": {
+        "type": "string",
+        "description": "How laptops and phones are managed.",
+        "enum": [
+          "jamf_pro",
+          "kandji",
+          "intune",
+          "fleet",
+          "jumpcloud",
+          "other"
+        ]
       },
       "DeviceRosterPlatform": {
         "type": "string",
@@ -100322,6 +102789,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "DirectoryManager": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "email"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        }
       },
       "DispositionRevision": {
         "type": "object",
@@ -104166,7 +106655,7 @@
           },
           "recordId": {
             "type": "string",
-            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, or `people_joins_training_import:<id>` (with\ndeterministic `:sha256:<64-hex>` compact form when a code-host key exceeds 256 characters\nor starts with `sha256:`).",
+            "description": "Record identifier within `evidenceClass`: check ID (`connector_receipts`),\n`<document_id>:v<version>` (`uploaded_documents`), `<event_id>` (`activity_log`), or under\n`people_records`: `member:<member_id>`, `google_admin:<user_id>`, `hr_roster:<provider>`,\n`azure_devops_identity:<identity_key>`, `azure_devops_pr_author:<repository_id>:<pr_id>`,\n`bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,\n`gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or\n`account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a\ncode-host key exceeds 256 characters or starts with `sha256:`).",
             "maxLength": 256,
             "minLength": 1
           }
@@ -104697,6 +107186,11 @@
           "prowler_storage_unavailable",
           "prowler_suggestion_invalid",
           "qualys_vmdr_run_in_progress",
+          "questionnaire_completed",
+          "questionnaire_file_unreadable",
+          "questionnaire_has_no_questions",
+          "questionnaire_not_ready",
+          "questionnaire_text_too_long",
           "rate_limited",
           "rationale_required",
           "reason_required",
@@ -105702,6 +108196,35 @@
           "not_configured",
           "unavailable"
         ]
+      },
+      "EvidenceFormKind": {
+        "type": "string",
+        "enum": [
+          "board_minutes",
+          "incident_tabletop",
+          "access_request",
+          "access_review"
+        ]
+      },
+      "EvidenceFormReceipt": {
+        "type": "object",
+        "required": [
+          "access",
+          "documentId",
+          "version"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "EvidenceInterval": {
         "type": "string",
@@ -106941,7 +109464,7 @@
       },
       "EvidenceRetentionClass": {
         "type": "string",
-        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), training completion\n  snapshots (`training_snapshot:<provider>`), and people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
+        "description": "Evidence classes governed by per-workspace retention rules and legal holds.\n\n- `connector_receipts`: recorded connector checks (`checks`).\n- `uploaded_documents`: uploaded evidence document versions (`<document_id>:v<version>`).\n- `people_records`: deactivated workspace member profiles (`member:<member_id>`), Google\n  Workspace admin accounts (`google_admin:<user_id>`), HR rosters (`hr_roster:<provider>`),\n  code-host identity records (`azure_devops_identity:<identity_key>`,\n  `azure_devops_pr_author:<repository_id>:<pull_request_id>`, `bitbucket_identity:<user_uuid>`,\n  `gitlab_identity:<project_id>:<username_lower>`,\n  `gitlab_mr_author:<project_id>:<merge_request_iid>`, and\n  `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion\n  snapshots (`training_snapshot:<provider>`), people-joins import rows\n  (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts\n  in the asset inventory (`account_asset:<asset_id>`). When a\n  code-host key would push its plain record ID past `256` characters or begins with `sha256:`,\n  the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.\n- `activity_log`: workspace activity events (`<event_id>`).",
         "enum": [
           "connector_receipts",
           "uploaded_documents",
@@ -108014,6 +110537,12 @@
                 ],
                 "format": "int32"
               },
+              "recurrences": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FindingRecurrence"
+                }
+              },
               "reportFileLimits": {
                 "oneOf": [
                   {
@@ -108064,10 +110593,14 @@
       "FindingPage": {
         "type": "object",
         "required": [
+          "access",
           "findings",
           "total"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -108083,6 +110616,30 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "FindingRecurrence": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "earlier",
+          "recordedAt"
+        ],
+        "properties": {
+          "earlier": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -108928,6 +111485,207 @@
           "resolved"
         ]
       },
+      "FormAccessDecision": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "denied"
+        ]
+      },
+      "FormAnswers": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "attendees",
+              "agenda",
+              "decisions",
+              "actions",
+              "kind"
+            ],
+            "properties": {
+              "actions": {
+                "type": "string"
+              },
+              "agenda": {
+                "type": "string"
+              },
+              "attendees": {
+                "type": "string"
+              },
+              "decisions": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "board_minutes"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "scenario",
+              "participants",
+              "response",
+              "findings",
+              "actions",
+              "kind"
+            ],
+            "properties": {
+              "actions": {
+                "type": "string"
+              },
+              "findings": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "incident_tabletop"
+                ]
+              },
+              "participants": {
+                "type": "string"
+              },
+              "response": {
+                "type": "string"
+              },
+              "scenario": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "requester",
+              "system",
+              "role",
+              "justification",
+              "approver",
+              "decision",
+              "kind"
+            ],
+            "properties": {
+              "approver": {
+                "type": "string"
+              },
+              "decision": {
+                "$ref": "#/components/schemas/FormAccessDecision"
+              },
+              "justification": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "access_request"
+                ]
+              },
+              "requester": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "system": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reviewer",
+              "rows",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "access_review"
+                ]
+              },
+              "reviewer": {
+                "type": "string"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AccessReviewEntry"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "form",
+              "reason",
+              "kind"
+            ],
+            "properties": {
+              "form": {
+                "$ref": "#/components/schemas/EvidenceFormKind"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_applicable"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "FormControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FormEvidence": {
+        "type": "object",
+        "required": [
+          "evidenceOn",
+          "controls",
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/FormAnswers"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FormControl"
+            }
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
       "Framework": {
         "type": "string",
         "enum": [
@@ -109105,6 +111863,44 @@
             "$ref": "#/components/schemas/FrameworkReference"
           }
         }
+      },
+      "FrameworkSetting": {
+        "type": "object",
+        "description": "One framework entry of a settings update.",
+        "required": [
+          "packId"
+        ],
+        "properties": {
+          "certificateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A currently published Trust Center document; omitted or null cites none."
+          },
+          "packId": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "FrameworkStatus": {
+        "type": "string",
+        "description": "What the organisation states about a framework on its public page.",
+        "enum": [
+          "in_progress",
+          "compliant"
+        ]
       },
       "FrameworkTagKind": {
         "type": "string",
@@ -112774,6 +115570,7 @@
         "type": "object",
         "required": [
           "formatVersion",
+          "opinionNotice",
           "engagement",
           "auditTeam",
           "checks",
@@ -112890,6 +115687,10 @@
               "$ref": "#/components/schemas/SelectedNonconformity"
             },
             "description": "Selected nonconformities and corrective actions at their pinned revisions."
+          },
+          "opinionNotice": {
+            "type": "string",
+            "description": "What the package is and is not: evidence and reviewer dispositions, never the audit opinion\nor certification decision, which the independent auditor or certification body makes."
           },
           "policies": {
             "type": "array",
@@ -113646,6 +116447,17 @@
           "owner_not_allowed",
           "not_owned",
           "owner_deactivated"
+        ]
+      },
+      "Headcount": {
+        "type": "string",
+        "description": "How many people work for the company, employees and contractors together.",
+        "enum": [
+          "up_to_10",
+          "up_to_50",
+          "up_to_200",
+          "up_to_1000",
+          "over_1000"
         ]
       },
       "Health": {
@@ -114645,6 +117457,27 @@
         },
         "additionalProperties": false
       },
+      "HrSystem": {
+        "type": "string",
+        "description": "The HR system that holds the people list.",
+        "enum": [
+          "rippling",
+          "bamboohr",
+          "deel",
+          "other"
+        ]
+      },
+      "IdentityProvider": {
+        "type": "string",
+        "description": "How staff sign in to work tools.",
+        "enum": [
+          "google_workspace",
+          "entra",
+          "okta",
+          "jumpcloud",
+          "other"
+        ]
+      },
       "ImplementChangeRequest": {
         "type": "object",
         "required": [
@@ -114869,7 +117702,7 @@
           },
           {
             "type": "object",
-            "description": "A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive\nor the VDA ISA workbook.",
+            "description": "A publisher's own, unmodified file, base64-encoded: the BSI C5 machine-readable archive,\nthe VDA ISA workbook or the ISO/IEC 42001:2023 English EPUB.",
             "required": [
               "publisher",
               "content",
@@ -118426,6 +121259,152 @@
         "enum": [
           "active",
           "met",
+          "retired"
+        ]
+      },
+      "IsmsRegisterControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IsmsRegisterKind": {
+        "type": "string",
+        "enum": [
+          "context",
+          "parties",
+          "roles",
+          "metrics"
+        ]
+      },
+      "IsmsRegisterPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "records",
+          "hasMore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsRegisterRevision"
+            }
+          }
+        }
+      },
+      "IsmsRegisterReceipt": {
+        "type": "object",
+        "required": [
+          "access",
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "IsmsRegisterRevision": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "kind",
+          "title",
+          "details",
+          "response",
+          "owner",
+          "reviewOn",
+          "status",
+          "controls",
+          "overdue",
+          "reviewNote",
+          "actor",
+          "recordedAt"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsRegisterControl"
+            }
+          },
+          "details": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "response": {
+            "type": "string"
+          },
+          "reviewNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IsmsRegisterStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "IsmsRegisterStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "active",
           "retired"
         ]
       },
@@ -125391,6 +128370,17 @@
         },
         "additionalProperties": false
       },
+      "Market": {
+        "type": "string",
+        "description": "Where the company's customers or the people whose data it holds are.",
+        "enum": [
+          "eu",
+          "uk",
+          "us",
+          "tr",
+          "other"
+        ]
+      },
       "MatchingRequests": {
         "type": "object",
         "description": "The requests of the register that match its filters and wait for a submission, on any page: the\nfilters as the list takes them, and how many the person confirmed. One call acts on at most a\npage of them, the first by control and request ID after `after`, and its answer's `remaining`,\n`nextAfter` and `fingerprint` name the next call.",
@@ -125821,6 +128811,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "MessageTemplate": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "MicrosoftDefenderEndpointAssessment": {
         "type": "object",
@@ -131675,7 +134689,7 @@
       },
       "OffboardingCounts": {
         "type": "object",
-        "description": "How many of a leaver's systems stand where.",
+        "description": "Counts across access removals and checklist items.",
         "required": [
           "systems",
           "onTime",
@@ -131718,7 +134732,7 @@
       },
       "OffboardingItem": {
         "type": "object",
-        "description": "One system of one leaver.",
+        "description": "One access removal or checklist task for a leaver.",
         "required": [
           "key",
           "kind",
@@ -131726,6 +134740,11 @@
           "targetName",
           "provider",
           "systemId",
+          "owner",
+          "ownerEligible",
+          "dueOffsetDays",
+          "evidenceRequired",
+          "deadlineOn",
           "state",
           "evidence",
           "removedOn",
@@ -131745,8 +134764,22 @@
               }
             ]
           },
+          "deadlineOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOffsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
           "evidence": {
             "$ref": "#/components/schemas/OffboardingEvidence"
+          },
+          "evidenceRequired": {
+            "type": "boolean"
           },
           "key": {
             "type": "string",
@@ -131781,6 +134814,23 @@
             ],
             "description": "The check recorded for that run."
           },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerEligible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the named owner still has program management access."
+          },
           "provider": {
             "oneOf": [
               {
@@ -131797,7 +134847,7 @@
               "null"
             ],
             "format": "date",
-            "description": "The day the removal counts on."
+            "description": "The day the removal or checklist completion counts on."
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState"
@@ -132062,6 +135112,10 @@
           "id",
           "name",
           "kind",
+          "owner",
+          "ownerEligible",
+          "dueOffsetDays",
+          "evidenceRequired",
           "createdAt",
           "archivedAt"
         ],
@@ -132077,6 +135131,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "dueOffsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "evidenceRequired": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -132085,6 +135149,23 @@
           },
           "name": {
             "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerEligible": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the named owner still has program management access."
           }
         }
       },
@@ -132094,7 +135175,8 @@
         "enum": [
           "connector",
           "system",
-          "shared_account"
+          "shared_account",
+          "checklist"
         ]
       },
       "OffboardingSystemResponse": {
@@ -134269,6 +137351,84 @@
           }
         },
         "additionalProperties": false
+      },
+      "OrgChart": {
+        "type": "object",
+        "required": [
+          "access",
+          "people",
+          "hasMore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgChartPerson"
+            }
+          }
+        }
+      },
+      "OrgChartPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "department",
+          "managerId",
+          "managerName",
+          "managerEmail",
+          "page"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "managerEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Page containing this person's peek in the unfiltered active register."
+          }
+        }
       },
       "Origin": {
         "type": "string",
@@ -137797,7 +140957,7 @@
               "string",
               "null"
             ],
-            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, and `people_joins_training_import:<id>` (using\n`:sha256:<64-hex>` for long code-host keys).",
+            "description": "Optional target record ID within `evidenceClass` (omit or `null` for a class-wide hold).\nFormats: check ID (`connector_receipts`), `<document_id>:v<version>` (`uploaded_documents`),\n`<event_id>` (`activity_log`), or for `people_records`: `member:<id>`, `google_admin:<uid>`,\n`hr_roster:<provider>`, `azure_devops_identity:<key>`,\n`azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,\n`gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,\n`gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,\n`people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and\n`account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).",
             "maxLength": 256,
             "minLength": 1
           },
@@ -141965,6 +145125,152 @@
           "subprocessor"
         ]
       },
+      "ProfileStep": {
+        "type": "string",
+        "description": "A step of the first-run setup that saves the profile.",
+        "enum": [
+          "company",
+          "frameworks",
+          "systems"
+        ]
+      },
+      "ProgramAnswers": {
+        "type": "object",
+        "description": "Every answer of the profile. An empty list means not answered yet or none.",
+        "required": [
+          "headcount",
+          "workModel",
+          "markets",
+          "dataKinds",
+          "identityProviders",
+          "cloudProviders",
+          "codeHosts",
+          "hrSystems",
+          "deviceManagement"
+        ],
+        "properties": {
+          "cloudProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CloudProvider"
+            }
+          },
+          "codeHosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeHost"
+            }
+          },
+          "dataKinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataKind"
+            }
+          },
+          "deviceManagement": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceManagement"
+            }
+          },
+          "headcount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Headcount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hrSystems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HrSystem"
+            }
+          },
+          "identityProviders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdentityProvider"
+            }
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Market"
+            }
+          },
+          "workModel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProgramProfile": {
+        "type": "object",
+        "required": [
+          "revision",
+          "answers",
+          "completedSteps",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/ProgramAnswers"
+          },
+          "completedSteps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileStep"
+            },
+            "description": "The setup steps already saved, in the order the setup shows them."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Counts saves from 1; a `PUT` names it as `expectedRevision`."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "ProgramProfileResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "profile"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProgramProfile",
+                "description": "`null` until the first step is saved."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ProgramResponsibilities": {
         "type": "object",
         "required": [
@@ -143792,15 +147098,65 @@
           }
         }
       },
+      "PublicCertificate": {
+        "type": "object",
+        "description": "The published document a framework's status cites, as visitors see it.",
+        "required": [
+          "id",
+          "title",
+          "access",
+          "downloadPath"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/TrustCenterDocumentAccess"
+          },
+          "downloadPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Anonymous download path; null for a document shared on request."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PublicFramework": {
         "type": "object",
         "description": "One active framework as the public page names it.",
         "required": [
-          "name"
+          "name",
+          "status",
+          "certificate"
         ],
         "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublicCertificate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -143836,9 +147192,19 @@
           "subprocessorsEnabled",
           "subprocessors",
           "frameworks",
-          "ndaRequired"
+          "ndaRequired",
+          "contactEmail",
+          "privacyUrl",
+          "links"
         ],
         "properties": {
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to with security questions."
+          },
           "documents": {
             "type": "array",
             "items": {
@@ -143852,9 +147218,22 @@
             },
             "description": "Active frameworks, listed only when the workspace chose to show them."
           },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            }
+          },
           "ndaRequired": {
             "type": "boolean",
             "description": "Whether a visitor must accept confidentiality terms before opening documents shared on request."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's privacy notice."
           },
           "slug": {
             "type": "string"
@@ -144038,7 +147417,8 @@
         "description": "Whose file an import reads.",
         "enum": [
           "bsi_c5",
-          "vda_isa"
+          "vda_isa",
+          "iso_iec_42001"
         ]
       },
       "PushResult": {
@@ -145117,6 +148497,83 @@
           }
         },
         "additionalProperties": false
+      },
+      "QuestionnaireAnswer": {
+        "type": "object",
+        "description": "One entry of the answer library.",
+        "required": [
+          "id",
+          "question",
+          "answer",
+          "revision",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised by every edit; an edit is saved against the revision it was read at."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "QuestionnaireAnswerPage": {
+        "type": "object",
+        "description": "A page of library entries, newest first.",
+        "required": [
+          "access",
+          "answers",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireAnswer"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "QuestionnaireAnswerResponse": {
+        "type": "object",
+        "description": "One library entry.",
+        "required": [
+          "access",
+          "answer"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/QuestionnaireAnswer"
+          }
+        }
       },
       "QuestionnaireDraftAnswer": {
         "oneOf": [
@@ -147125,6 +150582,9 @@
               "null"
             ],
             "format": "date"
+          },
+          "manager": {
+            "$ref": "#/components/schemas/DirectoryManager"
           },
           "memberRole": {
             "oneOf": [
@@ -152537,6 +155997,33 @@
           }
         ]
       },
+      "ReviewSignals": {
+        "type": "object",
+        "description": "What the vendor's public signals showed when a review was recorded.",
+        "required": [
+          "met",
+          "total",
+          "readAt"
+        ],
+        "properties": {
+          "met": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the oldest listed domain was last read; null when one had never been read."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ReviewState": {
         "type": "string",
         "description": "The review time state, computed on the server against its UTC date and the due-soon setting.",
@@ -153258,6 +156745,37 @@
                 "type": "null"
               }
             ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviseQuestionnaireAnswer": {
+        "type": "object",
+        "description": "Changes an entry's question and answer.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The entry's revision the change was written against."
           },
           "workspaceId": {
             "type": "string"
@@ -155835,6 +159353,288 @@
           "not_recorded"
         ]
       },
+      "SecurityQuestion": {
+        "type": "object",
+        "description": "One question of a questionnaire with its answer.",
+        "required": [
+          "position",
+          "section",
+          "question",
+          "answer",
+          "state",
+          "source",
+          "sourceAnswerId",
+          "sourcePolicyId",
+          "sourcePolicyRevision",
+          "sourceTitle",
+          "revision",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The question's place in the file, from 1."
+          },
+          "question": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised by every change; an answer is saved against the revision it was read at."
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerSourceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceAnswerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library entry the answer came from."
+          },
+          "sourcePolicyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The policy the answer came from, with the in-force revision it was taken from."
+          },
+          "sourcePolicyRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "sourceTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library entry's question, or the policy revision's title."
+          },
+          "state": {
+            "$ref": "#/components/schemas/SecurityQuestionState"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SecurityQuestionState": {
+        "type": "string",
+        "description": "Where one question's answer stands.",
+        "enum": [
+          "open",
+          "suggested",
+          "drafted",
+          "approved"
+        ]
+      },
+      "SecurityQuestionnaire": {
+        "type": "object",
+        "description": "One questionnaire with its progress.",
+        "required": [
+          "id",
+          "title",
+          "requester",
+          "dueOn",
+          "createdBy",
+          "createdAt",
+          "status",
+          "completedBy",
+          "completedAt",
+          "questionCount",
+          "approvedCount",
+          "suggestedCount",
+          "overdue"
+        ],
+        "properties": {
+          "approvedCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Still open after its due date (UTC)."
+          },
+          "questionCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requester": {
+            "type": "string",
+            "description": "The customer or prospect who sent it."
+          },
+          "status": {
+            "$ref": "#/components/schemas/SecurityQuestionnaireStatus"
+          },
+          "suggestedCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Suggested answers still waiting for a person."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SecurityQuestionnaireDetail": {
+        "type": "object",
+        "description": "One questionnaire with its questions in file order.",
+        "required": [
+          "access",
+          "questionnaire",
+          "questions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "questionnaire": {
+            "$ref": "#/components/schemas/SecurityQuestionnaire"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityQuestion"
+            }
+          }
+        }
+      },
+      "SecurityQuestionnairePage": {
+        "type": "object",
+        "description": "A page of questionnaires, newest first.",
+        "required": [
+          "access",
+          "questionnaires",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "questionnaires": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityQuestionnaire"
+            }
+          }
+        }
+      },
+      "SecurityQuestionnaireStatus": {
+        "type": "string",
+        "description": "Whether a questionnaire is still being answered or was completed and sent.",
+        "enum": [
+          "open",
+          "completed"
+        ]
+      },
+      "SecurityQuestionnaireSuggestions": {
+        "type": "object",
+        "description": "The questionnaire after suggestions, with how many questions they filled.",
+        "required": [
+          "access",
+          "questionnaire",
+          "questions",
+          "filled"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "filled": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Questions this call filled."
+          },
+          "questionnaire": {
+            "$ref": "#/components/schemas/SecurityQuestionnaire"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityQuestion"
+            }
+          }
+        }
+      },
       "SecurityTxtSignal": {
         "type": "object",
         "description": "The domain's `security.txt` file and the security contacts it lists.",
@@ -157299,6 +161099,30 @@
             ],
             "format": "int32",
             "description": "Months between reviews; null removes the interval."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetDirectoryManager": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "managerId"
+        ],
+        "properties": {
+          "managerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Explicit null removes the current assignment. Omission is invalid."
           },
           "memberId": {
             "type": "string"
@@ -160972,6 +164796,30 @@
         },
         "additionalProperties": false
       },
+      "SubmitEvidenceForm": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidence"
+        ],
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/FormEvidence"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SubmitEvidenceRequest": {
         "type": "object",
         "required": [
@@ -161062,6 +164910,23 @@
           }
         ],
         "description": "What a submission proposes as evidence. It becomes control evidence only when a reviewer\naccepts it."
+      },
+      "SuggestSecurityAnswers": {
+        "type": "object",
+        "description": "Fills every question with no answer from the library and in-force policies.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "SuggestedExclusion": {
         "type": "object",
@@ -164873,6 +168738,7 @@
           "requestedAt",
           "decidedAt",
           "decidedBy",
+          "autoApprovedDomain",
           "declineReason",
           "expiresAt",
           "linkIssuedAt",
@@ -164886,6 +168752,13 @@
           "lastDownloadedAt"
         ],
         "properties": {
+          "autoApprovedDomain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The work domain that approved the request on arrival; null when a member decided it."
+          },
           "decidedAt": {
             "type": [
               "string",
@@ -165184,6 +169057,60 @@
           "withdrawn"
         ]
       },
+      "TrustCenterFramework": {
+        "type": "object",
+        "description": "An active framework with what the public page says about it, as operators see it.",
+        "required": [
+          "packId",
+          "name",
+          "status",
+          "certificateId"
+        ],
+        "properties": {
+          "certificateId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trust Center publication that proves the status; null when none is chosen."
+          },
+          "name": {
+            "type": "string"
+          },
+          "packId": {
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TrustCenterLink": {
+        "type": "object",
+        "description": "One link the organisation lists on its Trust Center, such as a status page.",
+        "required": [
+          "label",
+          "url"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Up to 160 characters, one line."
+          },
+          "url": {
+            "type": "string",
+            "description": "An `https://` address."
+          }
+        },
+        "additionalProperties": false
+      },
       "TrustCenterOverview": {
         "type": "object",
         "description": "Operator Trust Center overview: settings, full disclosure history, and live subprocessor preview.",
@@ -165196,7 +169123,8 @@
           "withdrawnCount",
           "subprocessors",
           "frameworks",
-          "pendingRequestCount"
+          "pendingRequestCount",
+          "emailAvailable"
         ],
         "properties": {
           "access": {
@@ -165211,12 +169139,16 @@
               "$ref": "#/components/schemas/TrustCenterDocument"
             }
           },
+          "emailAvailable": {
+            "type": "boolean",
+            "description": "Whether the server can email an access link, which approving by domain needs."
+          },
           "frameworks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PublicFramework"
+              "$ref": "#/components/schemas/TrustCenterFramework"
             },
-            "description": "Active frameworks the public page lists when `settings.frameworksEnabled` is on."
+            "description": "Active frameworks the public page lists when `settings.frameworksEnabled` is on, with the\nstatus and certificate it shows for each."
           },
           "pendingRequestCount": {
             "type": "integer",
@@ -165255,6 +169187,10 @@
           "ndaText",
           "ndaVersion",
           "accessDays",
+          "contactEmail",
+          "privacyUrl",
+          "links",
+          "autoApproveDomains",
           "updatedAt",
           "updatedBy"
         ],
@@ -165264,9 +169200,30 @@
             "format": "int32",
             "description": "Days an approved access request stays open, unless the approver picks another length."
           },
+          "autoApproveDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Work domains whose access requests are approved on arrival and their link emailed. Used\nonly while the server can send email."
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to with security questions."
+          },
           "frameworksEnabled": {
             "type": "boolean",
             "description": "Whether the public page lists the workspace's active frameworks."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            },
+            "description": "The organisation's own links, in the order the page lists them."
           },
           "ndaText": {
             "type": [
@@ -165282,6 +169239,13 @@
             ],
             "format": "int32",
             "description": "Version of `ndaText`; it goes up each time the text changes."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's privacy notice."
           },
           "publicUrl": {
             "type": "string",
@@ -166164,6 +170128,25 @@
         },
         "additionalProperties": false
       },
+      "UpdateMessageTemplate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CreateMessageTemplate"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision"
+            ],
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
       "UpdateMyNotificationPreferencesRequest": {
         "type": "object",
         "required": [
@@ -166330,6 +170313,37 @@
             ],
             "format": "int32",
             "description": "Months between reviews; null clears the interval. Used by the server to compute the next\nreview date for an in-force revision."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateProgramProfile": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision",
+          "step",
+          "answers"
+        ],
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/ProgramAnswers"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The profile's `revision` when it was read, `0` before the first save."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "step": {
+            "$ref": "#/components/schemas/ProfileStep",
+            "description": "The step this save completes. Only the answers this step asks are saved."
           },
           "workspaceId": {
             "type": "string"
@@ -166668,12 +170682,49 @@
             "format": "int32",
             "description": "Days an approved request stays open by default, 1 to 365; omitted preserves the current length."
           },
+          "autoApproveDomains": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The full list of work domains approved on arrival; omitted preserves it."
+          },
+          "contactEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Address visitors write to; null or blank removes it, omitted preserves it."
+          },
+          "frameworks": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FrameworkSetting"
+            },
+            "description": "What the page says about each active framework; omitted preserves it. A framework left out\nis listed by name only."
+          },
           "frameworksEnabled": {
             "type": [
               "boolean",
               "null"
             ],
             "description": "Whether the public page lists active frameworks; omitted preserves the current choice."
+          },
+          "links": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterLink"
+            },
+            "description": "The full list of links, in order; omitted preserves it."
           },
           "memberId": {
             "type": "string"
@@ -166684,6 +170735,13 @@
               "null"
             ],
             "description": "Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted\npreserves them. A changed text becomes a new version."
+          },
+          "privacyUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https://` privacy notice; null or blank removes it, omitted preserves it."
           },
           "subprocessorsEnabled": {
             "type": "boolean"
@@ -167282,6 +171340,14 @@
             "$ref": "#/components/schemas/VendorChange",
             "description": "What the latest revision changed."
           },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorContact"
+            },
+            "description": "Internal operators only. Erased records disappear from every revision.",
+            "maxItems": 50
+          },
           "contractReference": {
             "type": [
               "string",
@@ -167430,6 +171496,9 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/VendorRisk"
           },
           "securityPageUrl": {
             "type": [
@@ -167582,6 +171651,89 @@
           "reopened"
         ]
       },
+      "VendorContact": {
+        "type": "object",
+        "required": [
+          "recordId",
+          "name",
+          "role",
+          "email",
+          "phone",
+          "primary"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "recordId": {
+            "type": "string",
+            "description": "Target this people record for holds or erasure."
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160
+          }
+        }
+      },
+      "VendorContactInput": {
+        "type": "object",
+        "description": "Supply an email address, a phone number, or both.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 254
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
       "VendorDetail": {
         "type": "object",
         "required": [
@@ -167637,6 +171789,17 @@
           "country"
         ],
         "properties": {
+          "contacts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/VendorContactInput"
+            },
+            "description": "Replace all contacts, at most one primary. Omit to preserve, send [] to clear.",
+            "maxItems": 50
+          },
           "contractReference": {
             "type": [
               "string",
@@ -167694,6 +171857,17 @@
           },
           "processingRole": {
             "$ref": "#/components/schemas/ProcessingRole"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VendorRiskInput",
+                "description": "Operator assessment, independent of the computed tier."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "securityPageUrl": {
             "type": [
@@ -167976,6 +172150,7 @@
           "documentsNotShared",
           "decision",
           "decisionNotes",
+          "publicSignals",
           "findings",
           "recordedAt"
         ],
@@ -168012,6 +172187,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "publicSignals": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewSignals",
+                "description": "What the vendor's public signals showed when the review was recorded, after its listed\ndomains were read again; null when it listed none, or for a review recorded before\nreviews kept them."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "questionnaire": {
             "oneOf": [
@@ -168187,6 +172373,63 @@
             }
           }
         }
+      },
+      "VendorRisk": {
+        "type": "object",
+        "required": [
+          "inherent",
+          "residual"
+        ],
+        "properties": {
+          "inherent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residual": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "VendorRiskInput": {
+        "type": "object",
+        "properties": {
+          "inherent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel",
+                "description": "Before controls. Omit to preserve or send null to clear."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residual": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel",
+                "description": "After controls. Requires an inherent level at least as high."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "VendorSignalDomain": {
         "type": "object",
@@ -170213,6 +174456,25 @@
           "complete_training"
         ]
       },
+      "WorkCheckAccount": {
+        "type": "object",
+        "required": [
+          "provider",
+          "targetId",
+          "targetName"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          }
+        }
+      },
       "WorkGroup": {
         "type": "object",
         "required": [
@@ -170309,6 +174571,17 @@
           "canMoveDueDate": {
             "type": "boolean",
             "description": "True when a program manager can move this row's due date in bulk."
+          },
+          "checkAccount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkCheckAccount",
+                "description": "Recorded connector target for a check result visible to a Tests reader."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "checkId": {
             "type": [
@@ -170479,6 +174752,15 @@
           "policy_acknowledgement_renewal",
           "training",
           "mention"
+        ]
+      },
+      "WorkModel": {
+        "type": "string",
+        "description": "Where the team works.",
+        "enum": [
+          "remote",
+          "hybrid",
+          "office"
         ]
       },
       "WorkScope": {
@@ -170713,6 +174995,80 @@
             "type": "string"
           }
         }
+      },
+      "WriteIsmsRegister": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "kind",
+          "title",
+          "details",
+          "response",
+          "ownerMemberId",
+          "reviewOn",
+          "status",
+          "linkedControlIds"
+        ],
+        "properties": {
+          "details": {
+            "type": "string",
+            "description": "Business impact, requirements, responsibilities or measurement method."
+          },
+          "expectedRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Omit for a new record. Required for every subsequent change."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "linkedControlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "response": {
+            "type": "string",
+            "description": "Planned response, commitments, competence or target and frequency."
+          },
+          "reviewNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Supply on a review to record a decision alongside the new snapshot."
+          },
+          "reviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IsmsRegisterStatus"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
@@ -170736,6 +175092,7 @@
     "emailMax": 254,
     "externalCodeMax": 64,
     "idMax": 64,
+    "reviewMessageMax": 1000,
     "textMax": 2000,
     "titleMax": 160
   },

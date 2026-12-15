@@ -13,6 +13,10 @@
 //! A sync that did not read the whole listing changes no asset: it only marks its source
 //! incomplete, beside the time of the last complete sync. Running the same complete sync twice
 //! records nothing the second time, and a sync older than the last complete one is ignored.
+//!
+//! An account carries a person's directory entry, so accounts are people records: a retention
+//! rule or a data subject erasure deletes one with its history (`account_asset:<id>`), and a later
+//! sync that still lists it records it again as new.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -130,6 +134,18 @@ pub async fn reconcile(
 ) -> Result<Option<Reconciled>, sqlx::Error> {
     let provider = source.provider.as_str();
     let kind = source.kind.as_str();
+    if source.kind == Kind::Account {
+        // Accounts are people records: hold the people_records rule lock before any account row,
+        // in the order `open_compliance_audit::evidence_retention::engine` documents.
+        sqlx::query(
+            "SELECT pg_advisory_xact_lock_shared(
+                 hashtextextended('evidence-retention-rule:' || $1 || ':people_records', 0)
+             )",
+        )
+        .bind(workspace)
+        .execute(&mut *connection)
+        .await?;
+    }
     sqlx::query(
         "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
          VALUES ($1, $2, $3, $4, $5, false)

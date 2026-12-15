@@ -42,6 +42,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/connectors/{provider}/settings": "the fields are the fixed set of connection settings the release defines for the connector, and the unreadable keys are a subset of them",
   "/api/me/notifications/preferences": "one choice per kind of event the release defines that the member's role is asked about",
   "/api/notifications/defaults": "one workspace default per kind of event the release defines",
+  "/api/audit-request-lists": "the fixed set of starter request lists the release ships, each with readiness counts",
   "/api/audit-engagements/{id}/requests": "an engagement holds at most 2,000 requests (MAX_REQUESTS), which the audit team works through as one list",
   "/api/starter-risks": "the risks and categories of the starter risk library the release ships",
   "/api/connectors/aws": "the tests are the shipped AWS set; the Regions are the ones the server's settings name or the account's enabled Regions, which every run reads in full, and the unread Regions are a subset of them",
@@ -107,9 +108,11 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/retention/records/{evidence_class}/{record_id}/status": "active holders blocking one evidence record's deletion are bounded by that single record's pins, open engagements, publications and holds",
 };
 
-/** Lists that page by a 1-based page number of a fixed size, with the total, instead of a cursor. */
+/** Lists that use fixed-size numbered pages and report a total or whether more rows remain. */
 const PAGED_BY_NUMBER: Record<string, string> = {
+  "/api/iso-27001/registers": "30 current records or revisions per zero-based page, with hasMore for the next page",
   "/api/program/people": "50 people a page, by name",
+  "/api/program/people/org-chart": "50 active people a page, by manager and department",
   "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",
 };
 

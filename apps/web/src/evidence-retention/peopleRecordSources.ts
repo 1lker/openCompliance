@@ -24,6 +24,13 @@ export const EXTERNAL_PEOPLE_RECORD_SOURCES: readonly ExternalSourceSpec[] = [
     firstPlaceholder: "bamboohr",
   },
   {
+    prefix: "vendor_contact",
+    label: "Vendor contact",
+    firstLabel: "Contact ID",
+    firstPlaceholder: "42",
+    firstInputMode: "numeric",
+  },
+  {
     prefix: "training_snapshot",
     label: "Training snapshot",
     firstLabel: "Provider",
@@ -40,6 +47,13 @@ export const EXTERNAL_PEOPLE_RECORD_SOURCES: readonly ExternalSourceSpec[] = [
     prefix: "people_joins_training_import",
     label: "Training completion import",
     firstLabel: "Import ID",
+    firstPlaceholder: "12",
+    firstInputMode: "numeric",
+  },
+  {
+    prefix: "account_asset",
+    label: "Asset inventory account",
+    firstLabel: "Asset ID",
     firstPlaceholder: "12",
     firstInputMode: "numeric",
   },

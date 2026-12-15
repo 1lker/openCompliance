@@ -10,11 +10,11 @@ import type { Control } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRead } from "../settings/workspaceReads";
 import { isAuthError } from "../shared/apiError";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  CursorPagination,
   InlineFacts,
   ItemLines,
   Region,
@@ -22,6 +22,7 @@ import {
   TruncatedMachineValue,
 } from "../ui/layout";
 import { Person } from "../ui/Person";
+import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -320,9 +321,11 @@ function RestoreDrillsSectionInner({
   ];
 
   const pagination = page > 1 || hasMore ? (
-    <CursorPagination
+    <Pager
       label="Restore drill pages"
       page={page}
+      pageSize={REGISTER_PAGE_SIZE}
+      itemCount={drills.length}
       hasMore={hasMore}
       isDisabled={!settled}
       onChange={handlePageChange}

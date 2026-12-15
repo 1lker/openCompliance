@@ -122,8 +122,12 @@ export default function Iso27001IsmsWorkspace({
         snapshot: section === "risks" ? merged.snapshot : null,
         risk: section === "traceability" ? merged.risk : null,
         gapKind: section === "gaps" ? merged.gapKind : null,
-        q: section === "gaps" || section === "traceability" ? merged.q : null,
-        state: section === "traceability" ? merged.state : null,
+        page: section === "clauses" ? merged.page : 0,
+        peek: section === "clauses" ? merged.peek : null,
+        historyPage: section === "clauses" && merged.peek ? merged.historyPage : 0,
+        register: section === "clauses" ? merged.register : null,
+        q: section === route.section || next.q !== undefined ? merged.q : null,
+        state: section === route.section || next.state !== undefined ? merged.state : null,
         engagementId: merged.engagementId,
       };
       const navOptions: NavigateSearchOptions = typeof options === "boolean"
@@ -404,6 +408,7 @@ export default function Iso27001IsmsWorkspace({
 
       {route.section === "clauses" && (
         <ClausesSection
+          route={route}
           access={access}
           clauses={data.clauses}
           canManageObjectives={canManageObjectives}
