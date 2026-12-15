@@ -411,12 +411,13 @@ export default function WorkspaceActivity({
       if (activity.failure !== null || activity.nextBefore === null) return;
       const nextTrail = [...effectiveTrail.slice(0, page), activity.nextBefore];
       setCursorTrail({ scope: filterScope, trail: nextTrail });
-      commitFilters({ ...parsed, before: activity.nextBefore, peekId: null }, { replace: true, settled: true });
+      // Each page is its own history entry, so Back returns to the page before.
+      commitFilters({ ...parsed, before: activity.nextBefore, peekId: null }, { replace: false, settled: true });
       return;
     }
     const targetCursor = effectiveTrail[targetPage - 1] ?? null;
     setCursorTrail({ scope: filterScope, trail: effectiveTrail.slice(0, targetPage) });
-    commitFilters({ ...parsed, before: targetCursor, peekId: null }, { replace: true, settled: true });
+    commitFilters({ ...parsed, before: targetCursor, peekId: null }, { replace: false, settled: true });
   }
 
   if (activity.unavailable) {
