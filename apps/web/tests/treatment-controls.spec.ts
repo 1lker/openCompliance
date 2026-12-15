@@ -284,7 +284,7 @@ test("clears scoped content on an invalid receipt or denied role", async ({ page
   const form = await addControl(page, section);
   await chooseControl(page, form, current);
   await form.getByRole("button", { name: "Link treatment control" }).click();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(section).toHaveCount(0);
   await expect(page.getByText("Wrong treatment control", { exact: true })).toHaveCount(0);
   const operatorReads = treatmentReads;

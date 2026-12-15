@@ -86,6 +86,7 @@ import {
   type IncidentState,
   type IncidentSummary,
 } from "./types";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type ActiveDrawer =
   | { kind: "create"; defaultExercise: boolean }
@@ -597,12 +598,7 @@ export default function IncidentsRegister({
   if (list.unavailable) {
     return (
       <Page type="register" overlays={drawer !== null ? overlays : undefined}>
-        <EmptyState
-          title="Incidents unavailable"
-          headingLevel={2}
-          description="Your workspace access changed while loading incidents."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

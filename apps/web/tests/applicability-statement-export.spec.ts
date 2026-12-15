@@ -138,7 +138,7 @@ test("refuses a wrong attachment, header, incomplete or altered entries, and hid
     await page.getByRole("button", { name: "Export statement", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Export statement" });
     await dialog.getByRole("button", { name: "Download JSON", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
     await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
     if (index < badReplies.length - 1) await page.getByRole("button", { name: "Recheck access" }).click();

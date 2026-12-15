@@ -60,6 +60,7 @@ import {
   type OnepasswordRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const ONEPASSWORD_MARK = { kind: "connector", id: "onepassword" } as const;
 
@@ -521,12 +522,7 @@ export default function OnePasswordConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={ONEPASSWORD_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          title="The 1Password connection is not available"
-          description="Only an operator of this workspace can see the 1Password connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

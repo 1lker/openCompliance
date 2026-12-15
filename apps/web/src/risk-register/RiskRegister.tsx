@@ -64,6 +64,7 @@ import {
 } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
 import { useRiskRegister } from "./useRiskRegister";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type BulkTarget = { id: string; title: string };
 
@@ -464,9 +465,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
   if (records.status === "unavailable") {
     return (
       <Page type="register">
-        <EmptyState title="Risk register unavailable" headingLevel={2}
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />
+        <PageUnavailable />
       </Page>
     );
   }

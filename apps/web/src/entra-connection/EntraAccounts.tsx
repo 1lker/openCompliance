@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, Region, RegisterTable, Rows, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { EntraAccountIdentity, HELD_LABELS, SCOPE_LABELS } from "./EntraAccountIdentity";
 import type {
@@ -70,15 +70,6 @@ function Roles({ roles, empty }: { roles: EntraRoleHolding[]; empty: string }) {
         />
       ))}
     </Rows>
-  );
-}
-
-function Fact({ caption, children }: { caption: string; children: ReactNode }) {
-  return (
-    <TightStack>
-      <Text type="supporting" color="secondary">{caption}</Text>
-      {children}
-    </TightStack>
   );
 }
 
@@ -190,13 +181,20 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
     header: "Account",
     width: proportional(1),
     renderCell: (account) => (
+      // On a phone each fact is a "label value" pair beside its label, as a peek draws them, so an account takes about
+      // half the height of labels over values and every fact keeps the time it was read.
       <ContentStack>
         {person(account)}
-        <Fact caption="Roles"><RolesCell account={account} /></Fact>
-        <Fact caption="MFA capable"><CapabilityCell account={account} /></Fact>
-        <Fact caption="MFA registered"><RegisteredCell account={account} /></Fact>
-        <Fact caption="Enforcement"><EnforcementCell account={account} /></Fact>
-        <Fact caption="Outcome"><OutcomeCell account={account} /></Fact>
+        <Facts
+          placement="peek"
+          items={[
+            { label: "Roles", value: <RolesCell account={account} /> },
+            { label: "MFA capable", value: <CapabilityCell account={account} /> },
+            { label: "MFA registered", value: <RegisteredCell account={account} /> },
+            { label: "Enforcement", value: <EnforcementCell account={account} /> },
+            { label: "Outcome", value: <OutcomeCell account={account} /> },
+          ]}
+        />
       </ContentStack>
     ),
   }];

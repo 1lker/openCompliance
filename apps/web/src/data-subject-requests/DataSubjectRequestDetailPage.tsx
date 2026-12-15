@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -58,6 +57,7 @@ import type {
   DataSubjectRequestDetailResponse,
   DsrAffectedSystem,
 } from "./types";
+import { RecordNotFound } from "../ui/states";
 
 type ActiveDialog =
   | "identity"
@@ -152,27 +152,7 @@ export function DataSubjectRequestDetailPage({
   if (isMissing) {
     return (
       <Page type="record" title="Data subject request" breadcrumbs={crumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Request not found"
-          description={
-            access.role === "reviewer"
-              ? "It may not exist in this workspace, or it may not be shared with your engagement."
-              : "It may not exist in this workspace."
-          }
-          actions={(
-            <Button
-              label="Back to data subject requests"
-              variant="secondary"
-              href={backHref}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                onBack();
-              }}
-            />
-          )}
-        />
+        <RecordNotFound title="Request not found" back={{ href: backHref, label: "Back to data subject requests" }} />
       </Page>
     );
   }

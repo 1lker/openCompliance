@@ -31,6 +31,11 @@ export type FullPageStateProps = {
   reference?: string;
   /** `no-access`: who can grant access. */
   grantedBy?: string;
+  /**
+   * `no-access`: reads the reader's access again (`Recheck access`), for a page whose scope changed while it was open.
+   * Takes the place of `Go back`, so the state still shows at most two actions.
+   */
+  onRecheck?: () => void;
   /** The title's place in the page outline; 1 when the state is the whole page, 2 under the page's own heading. */
   headingLevel?: 1 | 2;
   /** Announces the state to screen readers as it appears (`role="alert"`), for a state that replaces a page the reader asked for. */
@@ -81,6 +86,7 @@ export function FullPageState({
   isRetrying,
   reference,
   grantedBy,
+  onRecheck,
   headingLevel = 1,
   isAlert = false,
 }: FullPageStateProps) {
@@ -95,7 +101,9 @@ export function FullPageState({
     </>
   ) : (
     <>
-      {back}
+      {kind === "no-access" && onRecheck
+        ? <Button label="Recheck access" variant="secondary" onClick={onRecheck} />
+        : back}
       {homeLink}
     </>
   );
@@ -118,5 +126,31 @@ export function FullPageState({
         )}
       </VStack>
     </div>
+  );
+}
+
+const RECORD_NOT_FOUND_LINE = "It may not exist in this workspace, or it may not be shared with you.";
+
+/**
+ * A record page whose record does not exist (or is not shared with the reader): the shared not-found state inside the
+ * record's own page frame, so its title and breadcrumbs stay, with the way back to its list as the primary.
+ * A peek or drawer keeps its compact line instead (`EmptyState isCompact headingLevel={3}`).
+ */
+export function RecordNotFound({ title, description, back }: {
+  /** `Risk not found`. */
+  title: string;
+  /** Defaults to the line that says it may not exist or may not be shared with the reader. */
+  description?: string;
+  /** The record's list: `{ href, label: "Back to risks" }`. */
+  back?: { href: string; label: string };
+}) {
+  return (
+    <FullPageState
+      kind="not-found"
+      headingLevel={2}
+      title={title}
+      description={description ?? RECORD_NOT_FOUND_LINE}
+      home={back}
+    />
   );
 }

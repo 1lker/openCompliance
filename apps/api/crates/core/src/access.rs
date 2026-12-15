@@ -420,6 +420,17 @@ pub(crate) async fn admit(
     admitted(&member, admission)
 }
 
+/// The workspace and member of a current session, read as the guard reads it, for a layer that
+/// keeps answers per member (`read_only_cache`). `None` when the session cannot be read: the
+/// request then goes on to its route, which answers it as it always does.
+pub async fn session_owner(state: &AppState, headers: &HeaderMap) -> Option<(String, String)> {
+    let mut connection = state.pool.acquire().await.ok()?;
+    let member = session_member(&mut connection, &state.access, headers)
+        .await
+        .ok()??;
+    Some((member.workspace_id, member.member_id))
+}
+
 async fn transaction_member(
     tx: &mut PgConnection,
     state: &AppState,

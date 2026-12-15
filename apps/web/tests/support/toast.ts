@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 // The one toast viewport that LayerProvider mounts in App.tsx. Every action reports its outcome
 // here through useActionToast, never as text in the page body.
 export function notifications(page: Page) {
-  return page.getByRole("region", { name: "Notifications" });
+  return page.getByRole("region", { name: "Notifications", exact: true });
 }
 
 // An action confirms with exactly one toast, and the page body does not repeat what the toast says.

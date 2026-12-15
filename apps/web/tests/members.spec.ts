@@ -510,7 +510,7 @@ test("a member another operator already changed reloads the list and says so in 
 
   await expect(page.getByLabel("Notifications").getByText("This member was changed by another operator")).toBeVisible();
   await expect(confirm).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Members unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
   await expect(table).toBeVisible();
   await expect(table.getByRole("row").filter({ hasText: "Quinn Participant" }).getByText("Ended")).toBeVisible();
   await expect(table.getByText("Tess Tester")).toBeVisible();
@@ -526,7 +526,7 @@ test("a member list that cannot be found keeps the Members view unavailable", as
   await mockSession(page);
   await page.route(membersPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=members");
-  await expect(page.getByRole("heading", { name: "Members unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add member", exact: true })).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 });
@@ -841,7 +841,7 @@ for (const { kind, reply } of outOfScopeMemberReplies) {
     });
 
     await page.goto("/members");
-    const unavailable = page.getByRole("heading", { name: "Members unavailable", exact: true });
+    const unavailable = page.getByRole("heading", { name: "View unavailable", exact: true });
     const recheck = page.getByRole("button", { name: "Recheck access", exact: true });
     await expect(unavailable).toBeVisible();
     await expect(recheck).toBeVisible();

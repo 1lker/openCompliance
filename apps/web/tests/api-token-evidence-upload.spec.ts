@@ -927,7 +927,7 @@ test("a 422 unknown_evidence_target refusal reloads only capability-exposed targ
   await expect(chosen(drawer, access.title)).toBeVisible();
   await expect(chosen(drawer, keys.title)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "API tokens unavailable", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toHaveCount(0);
   expect(sessionReads).toBe(sessionReadsBeforeSubmit);
   expect(registerReads).toBe(1);
   expect(writes).toHaveLength(1);

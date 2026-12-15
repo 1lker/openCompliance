@@ -486,30 +486,15 @@ struct RawCounts {
     eligible_for_retention: i64,
 }
 
-pub async fn list(
+/// The register's queue counts (open, due soon, overdue and closed on time or late) for the
+/// reader's scope: the whole workspace for an operator, selected requests for a reviewer. The
+/// register and the GDPR overview both read them here, so both count the same requests.
+pub async fn queue_counts(
     connection: &mut PgConnection,
     member: &Member,
     reader: Reader,
     settings: &DsrSettings,
-    query: &ListDsrQuery,
-) -> Result<
-    (
-        DsrQueueCounts,
-        Vec<DataSubjectRequestSummary>,
-        i64,
-        Option<String>,
-    ),
-    AppError,
-> {
-    let before = query.before.as_deref().map(positive_id).transpose()?;
-    let search = query
-        .search
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    if search.is_some_and(|value| value.contains('\0')) {
-        return Err(invalid());
-    }
+) -> Result<DsrQueueCounts, AppError> {
     let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
     let scope_where = format!(
         "d.workspace_id = $1 AND ($2::text IS NULL OR {})",
@@ -545,7 +530,7 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let counts = DsrQueueCounts {
+    Ok(DsrQueueCounts {
         total: raw_counts.total,
         open: raw_counts.open,
         on_track: raw_counts.on_track,
@@ -554,7 +539,42 @@ pub async fn list(
         closed_on_time: raw_counts.closed_on_time,
         closed_late: raw_counts.closed_late,
         eligible_for_retention: raw_counts.eligible_for_retention,
-    };
+    })
+}
+
+pub async fn list(
+    connection: &mut PgConnection,
+    member: &Member,
+    reader: Reader,
+    settings: &DsrSettings,
+    query: &ListDsrQuery,
+) -> Result<
+    (
+        DsrQueueCounts,
+        Vec<DataSubjectRequestSummary>,
+        i64,
+        Option<String>,
+    ),
+    AppError,
+> {
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if search.is_some_and(|value| value.contains('\0')) {
+        return Err(invalid());
+    }
+    let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
+    let scope_where = format!(
+        "d.workspace_id = $1 AND ($2::text IS NULL OR {})",
+        selected_for("d", "$2")
+    );
+    let qstate = queue_state_sql("d", "$3");
+    let pause_join = pause_aggregate_join("d");
+
+    let counts = queue_counts(&mut *connection, member, reader, settings).await?;
 
     let queue_state_filter = query.queue_state.map(|state| match state {
         DsrQueueState::OnTrack => "on_track",

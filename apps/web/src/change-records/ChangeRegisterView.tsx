@@ -75,6 +75,7 @@ import type {
   CsvImportResult,
 } from "./types";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -565,12 +566,7 @@ export default function ChangeRegisterView({
         type="register"
         overlays={formDrawerOpen || activeAction !== null ? overlays : undefined}
       >
-        <PageFailure
-          kind="denied"
-          title="Changes unavailable"
-          description="Could not confirm your access to this workspace's change register."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

@@ -36,6 +36,7 @@ import type {
   EngagementState,
 } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
+import { PageUnavailable } from "./routes/ViewUnavailable";
 
 const ALL_STATES_VALUE = "all";
 const STATE_LABELS: Record<EngagementState, string> = {
@@ -233,12 +234,7 @@ export default function AuditEngagements({
   if (access.role === "tester" || unavailableForRole) {
     return (
       <Page type="register" actions={null}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Audit engagements unavailable"
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

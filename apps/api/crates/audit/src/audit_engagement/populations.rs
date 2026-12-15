@@ -448,6 +448,15 @@ async fn draws(
     member: &Member,
     population_id: &str,
 ) -> Result<Vec<PopulationDraw>, AppError> {
+    draws_as(connection, &member.workspace_id, member.role, population_id).await
+}
+
+async fn draws_as(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    viewer: access::Role,
+    population_id: &str,
+) -> Result<Vec<PopulationDraw>, AppError> {
     let drawn_by = person_sql!("d.workspace_id", "d.drawn_by_member_id");
     let mut draws = sqlx::query_as::<_, PopulationDraw>(sqlx::AssertSqlSafe(format!(
         "SELECT d.id::text AS id, d.method, d.seed, d.algorithm, d.population_digest, d.size,
@@ -460,12 +469,12 @@ async fn draws(
          WHERE d.workspace_id = $1 AND d.population_id = $2::bigint
          ORDER BY d.drawn_at, d.id"
     )))
-    .bind(&member.workspace_id)
+    .bind(workspace_id)
     .bind(population_id)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    people::as_seen_by(member.role, &mut draws);
+    people::as_seen_by(viewer, &mut draws);
     Ok(draws)
 }
 
@@ -484,6 +493,18 @@ fn digest(
     until: DateTime<Utc>,
     rows: &[NewRow],
 ) -> String {
+    sha256_prefixed(&canonical_bytes(kind, source_key, from, until, rows))
+}
+
+/// The canonical JSON of a population whose SHA-256 is its digest. The handoff package carries
+/// these exact bytes, so anyone can check the digest without the product.
+fn canonical_bytes(
+    kind: PopulationKind,
+    source_key: &str,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+    rows: &[NewRow],
+) -> Vec<u8> {
     let mut value = json!({
         "kind": kind.as_str(),
         "sourceKey": source_key,
@@ -498,7 +519,7 @@ fn digest(
         })).collect::<Vec<_>>(),
     });
     value.sort_all_objects();
-    sha256_prefixed(&serde_json::to_vec(&value).expect("population JSON serializes"))
+    serde_json::to_vec(&value).expect("population JSON serializes")
 }
 
 #[utoipa::path(
@@ -1004,6 +1025,44 @@ fn csv_field(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
 }
 
+/// Every row as CSV, with the draw that sampled it.
+fn rows_csv(rows: &[PopulationRow]) -> String {
+    let mut csv = String::from("ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n");
+    for row in rows {
+        csv.push_str(&format!(
+            "{},{},{},{},{},{}\r\n",
+            row.ordinal,
+            csv_field(&row.item_key),
+            csv_field(&row.label),
+            row.occurred_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+            row.draw_id.as_deref().unwrap_or_default(),
+            csv_field(&row.facts.to_string()),
+        ));
+    }
+    csv
+}
+
+/// Rows of a population in order, each with the draw that sampled it.
+async fn all_rows(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    population_id: &str,
+) -> Result<Vec<PopulationRow>, AppError> {
+    sqlx::query_as::<_, PopulationRow>(
+        "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id
+         FROM audit_engagement_population_rows r
+         LEFT JOIN audit_engagement_population_samples s
+           ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
+         WHERE r.workspace_id = $1 AND r.population_id = $2::bigint
+         ORDER BY r.ordinal",
+    )
+    .bind(workspace_id)
+    .bind(population_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 #[utoipa::path(
     get, path = "/api/audit-engagements/{id}/populations/{population_id}/export", operation_id = "exportAuditEngagementPopulation",
     params(("id" = String, Path, description = "Audit engagement ID"), ("population_id" = String, Path, description = "Population ID")),
@@ -1021,19 +1080,7 @@ pub async fn export(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
-    let rows = sqlx::query_as::<_, PopulationRow>(
-        "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id
-         FROM audit_engagement_population_rows r
-         LEFT JOIN audit_engagement_population_samples s
-           ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
-         WHERE r.workspace_id = $1 AND r.population_id = $2::bigint
-         ORDER BY r.ordinal",
-    )
-    .bind(&member.workspace_id)
-    .bind(&population.id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let rows = all_rows(&mut tx, &member.workspace_id, &population.id).await?;
     event(
         &mut tx,
         &member,
@@ -1042,18 +1089,7 @@ pub async fn export(
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let mut csv = String::from("ordinal,item,label,occurred_at,sampled_by_draw,facts\r\n");
-    for row in rows {
-        csv.push_str(&format!(
-            "{},{},{},{},{},{}\r\n",
-            row.ordinal,
-            csv_field(&row.item_key),
-            csv_field(&row.label),
-            row.occurred_at.to_rfc3339_opts(SecondsFormat::Secs, true),
-            row.draw_id.unwrap_or_default(),
-            csv_field(&row.facts.to_string()),
-        ));
-    }
+    let csv = rows_csv(&rows);
     let file_name = format!(
         "population-{}-v{}-{}.csv",
         population.id,
@@ -1075,4 +1111,117 @@ pub async fn export(
             .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?,
     );
     Ok(response)
+}
+
+/// A population the operator released to the audit team, as the handoff package carries it.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffPopulation {
+    #[serde(flatten)]
+    population: PopulationSummary,
+    /// Every draw on this population, oldest first.
+    draws: Vec<PopulationDraw>,
+    /// Package path of the population's canonical JSON. Its SHA-256 is `digest`.
+    json_file: String,
+    /// Package path of the same rows as CSV, each with the draw that sampled it.
+    csv_file: String,
+}
+
+/// A released population with the files the handoff package carries for it.
+pub(super) struct PackagedPopulation {
+    pub population: HandoffPopulation,
+    /// `(path, bytes)` of the canonical JSON and the CSV.
+    pub files: [(String, Vec<u8>); 2],
+}
+
+impl PopulationSummary {
+    /// Rows the audit team has sampled.
+    pub(super) fn sample_count(&self) -> i64 {
+        self.sample_count
+    }
+}
+
+/// Populations of the engagement released to the audit team, oldest first, people named as the
+/// audit team sees them. Unreleased populations never leave the workspace.
+pub(super) async fn released(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Vec<PopulationSummary>, AppError> {
+    let mut populations = sqlx::query_as::<_, PopulationSummary>(sqlx::AssertSqlSafe(format!(
+        "{} ORDER BY p.released_at, p.id",
+        summary_sql("p.engagement_id = $2 AND p.released_at IS NOT NULL")
+    )))
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    people::as_seen_by(access::Role::Reviewer, &mut populations);
+    Ok(populations)
+}
+
+/// The package files and handoff entry of each released population. `path` names the package
+/// path of a population file from its ID, version and extension.
+pub(super) async fn package(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    populations: Vec<PopulationSummary>,
+    path: impl Fn(&str, i32, &str) -> String,
+) -> Result<Vec<PackagedPopulation>, AppError> {
+    let mut packaged = Vec::with_capacity(populations.len());
+    for population in populations {
+        let source_key = sqlx::query_scalar::<_, String>(
+            "SELECT source_key FROM audit_engagement_populations
+             WHERE workspace_id = $1 AND id = $2::bigint",
+        )
+        .bind(&engagement.workspace_id)
+        .bind(&population.id)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let rows = all_rows(connection, &engagement.workspace_id, &population.id).await?;
+        let canonical_rows = rows
+            .iter()
+            .map(|row| NewRow {
+                item_key: row.item_key.clone(),
+                label: row.label.clone(),
+                occurred_at: row.occurred_at,
+                facts: row.facts.clone(),
+            })
+            .collect::<Vec<_>>();
+        let json = canonical_bytes(
+            population.kind,
+            &source_key,
+            population.period_from,
+            population.period_until,
+            &canonical_rows,
+        );
+        if sha256_prefixed(&json) != population.digest {
+            tracing::error!(
+                population = %population.id,
+                "A released population's rows no longer match its digest"
+            );
+            return Err(AppError::internal(ErrorCode::AuditHandoffUnavailable));
+        }
+        let csv = rows_csv(&rows).into_bytes();
+        let draws = draws_as(
+            connection,
+            &engagement.workspace_id,
+            access::Role::Reviewer,
+            &population.id,
+        )
+        .await?;
+        let json_file = path(&population.id, population.version, "json");
+        let csv_file = path(&population.id, population.version, "csv");
+        packaged.push(PackagedPopulation {
+            files: [(json_file.clone(), json), (csv_file.clone(), csv)],
+            population: HandoffPopulation {
+                population,
+                draws,
+                json_file,
+                csv_file,
+            },
+        });
+    }
+    Ok(packaged)
 }

@@ -91,6 +91,14 @@ export const statusLabels: Record<VendorStatus, string> = {
 
 export const tierLabels: Record<VendorTier, string> = { low: "Low", medium: "Medium", high: "High" };
 
+/** How often a tier's vendors are reviewed, as the tier drawer and its confirmation say it. */
+export const reviewIntervalLabels: Record<components["schemas"]["ReviewInterval"], string> = {
+  monthly: "Every month",
+  quarterly: "Every quarter",
+  half_yearly: "Every half year",
+  yearly: "Every year",
+};
+
 export const decisionLabels: Record<ReviewDecision, string> = {
   continue: "Continue",
   continue_with_conditions: "Continue with conditions",

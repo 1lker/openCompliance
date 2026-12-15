@@ -17,7 +17,6 @@ import {
   ContentStack,
   InlineFacts,
   ItemLines,
-  PageFailure,
   Region,
   RegisterTable,
   TruncatedMachineValue,
@@ -173,7 +172,8 @@ function RestoreDrillsSectionInner({
     [toast],
   );
 
-  const coordinated = useWorkspaceRead("restoreDrills", {
+  // A failed read is the Workspace page's one banner; the region says only that its list is not available.
+  useWorkspaceRead("restoreDrills", {
     failed: Boolean(failure) && !unavailable,
     hasResult: Boolean(pageData),
     loadedAt: loadedAt || undefined,
@@ -343,30 +343,7 @@ function RestoreDrillsSectionInner({
         )}
       >
         {loading && <RegionSkeleton label="Loading restore drills" rows={3} />}
-        {failure && !pageData && (
-          coordinated ? (
-            <Text color="secondary">Not available</Text>
-          ) : (
-            <PageFailure
-              kind="load"
-              headingLevel={3}
-              title="Restore drills could not be loaded"
-              isRetrying={isFetching}
-              onRetry={retry}
-            />
-          )
-        )}
-        {failure && pageData && !coordinated && (
-          <PageFailure
-            kind="refresh"
-            headingLevel={3}
-            title="Restore drills could not be loaded"
-            description={loadedAt ? undefined : "Showing the last loaded page."}
-            loadedAt={loadedAt || undefined}
-            isRetrying={isFetching}
-            onRetry={retry}
-          />
-        )}
+        {failure && !pageData && <Text color="secondary">Not available</Text>}
         {pageData && drills.length === 0 && page === 1 && (
           <EmptyState
             isCompact

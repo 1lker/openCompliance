@@ -437,7 +437,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 
 ### 4.4 Links and buttons
 
-- **A row title is a `Link`** in primary ink (`--color-text-primary`) with no underline and no accent link colour (R5), whose `href` is the peek or record URL so it can be opened in a new tab and copied. The whole register row is clickable with Astryx row hover background and a visible focus ring; secondary links inside other cells underline on hover only. No per-row button repeats the row click; extra row actions live in a hover/focus-revealed `⋯` `MoreMenu` at the row end (a row without a page of its own, such as Required policies, may show its one most-used action as a quiet ghost button on hover beside `⋯`). List collections (`Rows`) use `ListRow` so whole-row clicks open the row's single target, `⋯` sits on the title line rather than in a fixed `endContent` side column that starves narrow viewports, the meta line stays on one line with ellipsis and hover tooltip, and in-row links render in primary ink without underlines or mid-word breaks. A row that only goes somewhere (a peek's `Record sections`) ends with a quiet chevron after its count. A `Button` never navigates, except as `ActionLink` below.
+- **A row title is a `Link`** in primary ink (`--color-text-primary`) with no underline and no accent link colour (R5), whose `href` is the peek or record URL so it can be opened in a new tab and copied. The whole register row is clickable with Astryx row hover background and a visible focus ring; secondary links inside other cells underline on hover only. No per-row button repeats the row click; extra row actions live in a hover/focus-revealed `⋯` `MoreMenu` at the row end, in `RowHoverActions`, which `isBusy` keeps in view (its progress on the trigger, `aria-busy`) until a running action settles (a row without a page of its own, such as Required policies, may show its one most-used action as a quiet ghost button on hover beside `⋯`). List collections (`Rows`) use `ListRow` so whole-row clicks open the row's single target, `⋯` sits on the title line rather than in a fixed `endContent` side column that starves narrow viewports, the meta line stays on one line with ellipsis and hover tooltip, and in-row links render in primary ink without underlines or mid-word breaks. A row that only goes somewhere (a peek's `Record sections`) ends with a quiet chevron after its count. A `Button` never navigates, except as `ActionLink` below.
+- **Links read as a list** (`A, B, C`: requirement codes, control titles) go through `CommaList` (`layout/TextHelpers`): its links are drawn inline, so each comma is plain text after the link's last word and a line wraps between links or inside a long title, never before a comma (an Astryx `Link` alone is an inline-flex box a browser may break away from its comma). Plain text and `RequirementCode` lists need no helper.
 - No Back buttons on pages: `Breadcrumbs` in `PageHeader`, above the title, at every width. `Back` exists only between the steps of a stepped drawer or setup page.
 - One primary button per view, in `PageHeader`, a peek footer or a drawer footer. Other header actions are secondary: at most one stays visible beside the primary and the rest are items of the header's one `MoreMenu` (a header with no primary keeps its buttons); `Cancel` and in-row actions are ghost.
 - **One secondary-action style.** An action that changes something in place, in a page header or at the end of a region's title row, is `Button variant="secondary"` at its region's control size. An action that goes somewhere is an `ActionLink` (`src/ui/layout`): an anchor drawn as the reference dashboard draws `View all`, a `Button variant="ghost"` at the row's control size with an arrow after its label (before it for `Back to …`). It is used wherever a link stands on its own as a step: the end of a region's title row (`View all`), a row's one next step (the setup checklist), an empty state's way out (`Back to risks`, `Open Vendors`) and beside other buttons. The theme's link colour is the text colour, so a bare `Link` there reads as plain text. A `Link` stays for a row title and for words inside a sentence or a fact, where it always carries `hasUnderline`. Apart from `ActionLink`, whose arrow marks it, `ghost` is only for `Cancel`, icon buttons and in-row actions, never for a region action beside a secondary one. A choice between two or three views of one list is a `SegmentedControl`, not a pair of buttons.
@@ -455,6 +456,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | A lasting condition of the page | `Banner`: denied (warning, says who can grant access), refresh failed (warning, keeps the last result with its load time and `Retry`), load failed (error with `Retry`). One per page; never stacked |
 | The whole page cannot show anything (an address that matches no page, a first load that failed, a view the role does not include) | `FullPageState` (`ui/states/FullPageState.tsx`) in the middle of the content area: `not-found` (a muted `404`, `Go back`, `Go to <start page>`), `load-failed` (`Retry`, `Go back`, and the server's request ID as `Reference` with a copy button), `no-access` (titled "View unavailable", says who can change the role, `Go back`, `Go to <start page>`). A state that replaces the page the reader asked for (no-access, load-failed) sets `isAlert`. No HTTP status other than the 404 is written |
 | A capability the server is not set up for (document storage, follow-up drafting, Prowler import) | `NotSetUp`, in place of the action it makes impossible. Never a `Banner`, never a warning, never `Retry` |
+| A record page whose record does not exist or is not shared with the reader | `RecordNotFound` (`ui/states/FullPageState.tsx`): `FullPageState kind="not-found"` inside the record's own `Page`, so the record kind stays the title and the breadcrumbs stay; `<Kind> not found`, one line that it may not exist or may not be shared, `Go back` and `Back to <list>`. A peek or drawer keeps its compact line (`EmptyState isCompact headingLevel={3}`) under its own title and Close |
+| A screen whose read was refused for its workspace scope, or whose role does not include it | `PageUnavailable` (`routes/ViewUnavailable.tsx`): the same "View unavailable" `FullPageState` the router shows. A scope refusal says the access changed while the page was open and offers `Recheck access`; a record page leads `Back to <list>`. No screen draws an "… unavailable" state of its own |
 | An async result with no visible change | `useAnnounce` |
 
 - A page with several parts that load on their own still shows one banner. It names the parts that could not be read, its `Retry` reads them again, and each part's heading row carries its own load time.
@@ -465,7 +468,8 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - A banner that holds the screen's only next step (`Retry`, `Search older remediations`) cannot be dismissed. Only a purely informational banner, one with no action, is `isDismissable`. The action keeps its whole label: on a narrow row it wraps onto a second line and never ends in an ellipsis.
 - Toasts confirm actions; they never hold results. A result the person needs to read later stays on the page as status-kit text (the downloaded file and its fingerprint match, a verified connection), and the toast only says the action happened (`File downloaded`).
 - Loading a known layout is its `Skeleton`, sized in spacing tokens. `Spinner` only inside a busy button or where the size is unknown.
-- Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied part of a page is the denied `Banner`, not an "unavailable" empty state; a whole view the role does not include is `FullPageState kind="no-access"`.
+- Empty is an `EmptyState` with a title, one sentence naming the next step, and at most one action; `isCompact` inside a region or peek. A denied part of a page (a region, a drawer, a picker) is the denied `Banner` (`PageFailure kind="denied"`), not an "unavailable" empty state; a whole screen that may not show is `PageUnavailable`.
+- A polite notice (`role="status"`) mounts with its text hidden from assistive technology and shows it a moment later, so screen readers announce it.
 - One retry label: `Retry`.
 - A capability the server is not set up for is not a fault and not a warning. `NotSetUp` shows it before the person starts the work: the capability's name with the plain `Not connected` status (connection health, 2.2), one sentence on what cannot be done yet, and who can change that. On a page whose title is the capability, the name is not repeated: the block starts with the status. An operator reads that their server administrator sets it up, with an `Open Workspace settings` link; every other role is told to ask an operator. On a connector's own page (`ConnectorNotSetUp`), the operator's link is `Open setup guide`, to that connector's section of the setup guide, where its connect steps are. Below the block, a private workspace's operator also reads `How to turn it on`: numbered steps (`Rows listStyle="decimal"`) with only what a person copies in a `CodeBlock` (this server's redirect address, the Compose files to add), never a whole command that would replace the files the server already uses. The permissions it needs (scopes, roles, policies) stay on the page, folded behind one closed `Permissions it needs` trigger. It never says `deployment`, `model provider`, an environment variable name or an HTTP status. The action it replaces is not drawn (no `Upload document` that opens a form which then fails), the page's own empty state is not drawn beside it (one empty state per empty fact), and what is already stored stays readable.
 
@@ -488,7 +492,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 | Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
 | Tests | none | |
 | Members | `Add member` | |
-| Notifications | `Save`, once settings can be changed here; none while the view is read-only | `Send test` secondary: per destination once destinations exist, in the header until then |
+| Notifications | None: each choice saves on change | `Send test` secondary for administrators: per destination once destinations exist, in the header until then |
 | Setup check | `Run again` | |
 | A connection | `Connect <provider>` until connected; then none | `Run again` secondary |
 | Participant: tasks / a policy | none / `Acknowledge revision` | |
@@ -520,7 +524,7 @@ Registers, overviews, splits, and settings pages keep quiet title-only headers w
 | Email domains | Checks senders, signing and spoofing rules (SPF, DKIM, DMARC). |
 | Program scope | The systems, entities and environments the program covers. |
 | Activity | Who did what in this workspace, newest first. |
-| Notifications | Email and webhook messages about due, overdue and failed work. |
+| Notifications | Which events reach you, and how: as they happen, in your digest, or not at all. |
 | Workspace | Workspace name, sign-in method, and connection status. |
 
 ### 4.8 Breakpoints and sizes
@@ -631,11 +635,11 @@ Decided 9 Dec 2026 (`IAN-601`, closing `IAN-280`). The outer rail is short and f
 
 - **Conditional `Privacy`:** Requires access to at least one Privacy view (`data-subject-requests` or `processing-activities`, never shown in the demo workspace). `Privacy` is always shown and selected while actively viewing `/privacy/*`. Otherwise, for operators who can read framework packs (`frameworkCounts`), `Privacy` appears if and only if at least one of `eu-gdpr`, `uk-gdpr`, or `tr-kvkk` is active; for all other DSR-admitted roles that cannot read `/api/framework-packs` (including `privacy:workspace`-only operators, administrator-only operators, `control_owner`, and non-demo Reviewers), `Privacy` appears directly without reading framework packs.
 - **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
-- **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `AI assistants`, which is the one section of an external member's Settings).
+- **Foot-pinned `Settings`:** Rendered inside `SideNav`'s `footer` directly above `.workspace-rail-dock` (never scrolling away) only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `Notifications` (their own choices) and `AI assistants`, the two sections of an external member's Settings).
 - **Non-operator rails (same groups and order):**
-  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`AI assistants` only).
-  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`) · **Foot:** `Settings` (`AI assistants` only).
-  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes` · **Foot:** `Settings` (`AI assistants` only).
+  - **Reviewer (non-demo):** `My work` · **Evidence:** `Evidence`, `Tests`, `Vulnerabilities` · **Program:** `Vendors`, `Incidents`, `Changes` · **Privacy:** `Privacy` (`/privacy` → DSR tab only) · **Audits:** `Audits` (`/audits` → `Audit engagements` & `Internal audits`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
+  - **Tester (non-demo):** `My work` · **Audits:** `Audits` (`/audits` → redirects to `/audits/findings`) · **Foot:** `Settings` (`Notifications`, `AI assistants`).
+  - **Participant (non-demo):** `My work` · **Program:** `Assigned policies`, `Changes` · **Foot:** `Settings` (`Notifications`, `AI assistants`).
   - **Public / unauthenticated shell:** `Overview`, `Evidence` (no `Settings`).
 
 ### Settings sections (`/settings`)
@@ -654,7 +658,7 @@ Opening `/settings` redirects (`replace: true`) to the first section the signed-
 | 8 | `import` | `Import` | `/settings/import` | page, from the list foot (`Settings / Import`) |
 | 9 | `activity` | `Activity log` | `/settings/activity` | page, from the list foot (`Settings / Activity log`) |
 
-Groups: 1–2, 3–4 and 5–7, split by short dividers; 8–9 at the foot. `AI assistants` opens to every member, internal or external (each connects their own assistant, which reads with that member's own access; an administrator turns the MCP server on), so a pure contributor's, a reviewer's, a tester's and a participant's rail shows `Settings` with that one section. A page's `Settings` breadcrumb opens the dialog over it.
+Groups: 1–2, 3–4 and 5–7, split by short dividers; 8–9 at the foot. `AI assistants` opens to every member, internal or external (each connects their own assistant, which reads with that member's own access; an administrator turns the MCP server on), and `Notifications` opens to every member too, for their own choices of which events reach them (the channels, defaults for members and delivery log below them are the administrator's), so a pure contributor's, a reviewer's, a tester's and a participant's rail shows `Settings` with those two sections. A page's `Settings` breadcrumb opens the dialog over it.
 
 ### Areas with section tabs
 
@@ -705,7 +709,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `layout/Actions`, `FilterBar`, `SettingsGroup` | `HStack`, `Grid`, `FormLayout` | `align?`, `stretchBelow?` / `search?`, `filters?`, `actions?`, `selection?` / `title`, `description?`, `children` | Per-screen action rows, filter bars, settings layouts |
 | `layout/TileGrid`, `Tile`, `StatTile`, `SecretCard` | `Grid`, `Card`, `ClickableCard`, `ProgressBar`, `VStack`, `InlineFacts` | `maxColumns?`, `aria-label?`, `children` / `href?` + `linkLabel?` / `label`, `value` or `progress`, `facts?` (at most two); with `href` the whole tile is the link | Hand-built stat grids, a link inside a tile, secret boxes |
 | `layout/SplitView` | `Layout`, `LayoutContent`, `LayoutPanel`, `ResizeHandle`, `useResizable`, `Divider` | `list`, `detail?`, `detailLabel`, `resizeLabel?`, `notice?` | All custom split CSS |
-| `layout/TextHelpers` (`MachineText`, `RequirementCode`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
+| `layout/TextHelpers` (`MachineText`, `RequirementCode`, `CommaList`, `ContentStack`, `TightStack`, `FormRow`, `IndentedRow`, `SelectionToolbarFrame`, `TableRowButton`, `AccentSwatch`, `NavigationRoot`) | `Text`, `VStack`, `HStack`, `FormLayout`, `Button` | Semantic layout/text props only (no spacing/width props) | Raw `<div>`/`<span>`, `VStack`/`HStack` in screens |
 | `RowWithAction` | `HStack`, `VStack`, `Actions`, `useIsNarrow` | `summary`, `action?` | `.oc-row-with-action*` CSS |
 | `overlay/PeekPanel` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `IconButton`, `Actions` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `onPrevious?`, `onNext?`, `hasNavigation?`, `headerEndContent?`, `footer?`, `focusKey?`, `children` | Every register's record peek drawer, custom J/K listeners, and per-screen focus/history shims |
 | `overlay/InfoDrawer`, `overlay/PeekBlock` | `Drawer hasScrim={false}`, `Layout`, `DrawerHeader`, `Text`, `VStack` | `title`, `mark?`, `subtitle?`, `size?: "default" \| "wide"`, `isOpen`, `onClose`, `isBusy?`, `wholeTimes?`, `footer?`, `children` | Standalone non-register read-only info panels and shared peek content blocks |
@@ -822,6 +826,7 @@ Skeletons and loading placeholders pulse slowly, all together, and only once a l
 - `PageSkeleton`'s containers and the rail skeletons carry `oc-skeleton-pulse`; `apps/web/src/ui/motion.css` plays `@keyframes oc-skeleton-pulse` (opacity `1 → 0.45 → 1`) over `calc(var(--duration-slow) * 2.5)`, `ease-in-out`, after a `--duration-medium` delay. The whole placeholder dims as one; rows never shimmer or stagger. Reduced motion stops it.
 
 - `apps/web/src/appearance.tsx` sets Astryx's `components.skeleton.base.animation = "none"` in `defineTheme` for every accent. Because every entry point (`App.tsx` and `src/ui/gallery/Gallery.tsx`) renders inside `<Theme>` (which syncs `data-astryx-theme` to `<html>`), `@layer astryx-theme` overrides Astryx's `@layer astryx-base` pulse animation (a fast stepped flicker) across all `PageSkeleton` (`apps/web/src/ui/states/PageSkeleton.tsx`) and standalone `<Skeleton>` (`apps/web/src/ui/pickers/RecordPicker.tsx`) placeholders — including inside top-layer overlays — with no `.astryx-*` CSS selectors.
+- A skeleton has its page's shape and nothing the page around it already draws: the record skeleton has a title bar, the facts strip, a tab row and rows (the page draws the breadcrumbs); the overview skeleton draws figures without cards; the split skeleton (Evidence) puts list and detail side by side from 1024 px, like `SplitView`.
 - `StatusDot` never pulses, and `oc-skeleton-pulse` is the only loading `@keyframes` under `apps/web/src/`. `Spinner` is restricted to busy buttons and unknown-size regions (§4.5) and stops under `prefers-reduced-motion: reduce`.
 
 ### Saved or added rows
@@ -1177,28 +1182,30 @@ Use to show whether recurring evidence exists for each interval of an operating 
 
 ### 16. Notification settings
 
-Use for email and webhook notifications about due, overdue and failed work, per workspace and per person.
+Use for which events reach each member and how, the workspace's defaults for members, and the workspace's channels and delivery log.
 
-- Components: `Section`, `Heading`, `Table`, `Switch`, `Selector`, `FormLayout`, `Field`, `FieldStatus`, `TextInput`, `Button`, `Banner`, `Toast`.
-- Rows are events (`Evidence request overdue`, `Check failed`, `Access ends soon`); columns are channels (`Email`, `Webhook`) with a `Switch` each, labelled with event and channel. Webhook destinations are a separate section with `Send test` and their last delivery result as health text (pattern 7). Signing secrets follow pattern 12.
+- Components: `Region`, `SettingRows`, `SettingRow`, `Selector`, `Banner`, `Toast`, `RegisterTable`.
+- Each member sees one row per kind of event their role can receive (`Assigned to me`, `Approvals`, `Reminders`, `Auditor follow-ups`, `Failed checks`, `Connector health`, `Audit access`), with a one-line description and a `Selector` at the row's end: `As it happens`, `In the digest`, `Off`. The option that applies without the member's own choice carries `(default)`. A `Digest` region holds the digest's cadence (`Daily`, `Weekly`, `Off`), its schedule in the row's description. Kinds of events a role cannot receive are not listed.
+- Each change saves on its own and reports with a `Toast` (`Notification choice saved`); a failed save puts the previous value back and says so in a failure toast. There is no `Save` button.
+- Administrators also see `Defaults for members` (the same rows, choosing what members get until they choose), then the channels with their health text (pattern 7), the reminder settings and the delivery log, whose rows name the choice that caused each message to a member (`As it happens, member's choice`; a message the member turned off is listed as not sent, `Turned off by the member`).
 
 | Region | 1440 px | 360 px |
 | --- | --- | --- |
-| Header | `Notifications`, `Save` primary | Same |
-| My notifications | Events by channels table | One event per row, switches stacked under it |
-| Workspace webhooks (operators) | Destination list, `Add destination` | Same, `Add destination` on the heading row, or under the title when it does not fit |
+| Your notifications | One event per row, its `Selector` at the row's end | The `Selector` under the event's text |
+| Digest | One row, cadence `Selector` | Same, stacked |
+| Defaults for members (administrators) | As Your notifications | As Your notifications |
 
 ```text
-1440: Event                     | Email [x] | Webhook [ ]
-      Evidence request overdue  |   on      |   off
-360:  Evidence request overdue
-        Email   [on]   Webhook [off]
+1440: Assigned to me                                   [As it happens (default) v]
+      Evidence requests, tasks and policies given to you ...
+360:  Assigned to me
+      Evidence requests, tasks and policies given to you ...
+      [As it happens (default) v]
 ```
 
-- Until the settings can be written, the view is read-only: each channel with its health text (pattern 7), the reminder settings as a `MetadataList`, and the delivery log as a `Table`. It has no primary action.
-- States: skeleton rows; denied hides the workspace section for non-operators; a failed save keeps the switches as edited with an error `Banner`.
-- Focus: Space toggles; `Save` reports the result with a `Toast`; focus stays on `Save`.
-- Reference: none yet; first built by IAN-83.
+- States: skeleton line per region while loading; a region that fails to load shows its own failure with Retry and leaves the rest of the page working; denied hides the administrator's regions for everyone else.
+- Focus: each `Selector` is labelled with its event (`Failed checks: how it reaches you`); focus stays on the `Selector` after a save.
+- Reference: Linear's and GitHub's notification settings (one row per event kind, saved on change).
 
 ### 17. Activity log
 

@@ -519,7 +519,7 @@ test("treats a response for another member as unavailable and shows none of its 
   const other = queue({ ...operator, memberId: "someone-else" }, operatorQueue.groups);
   await routeSession(page, operator, async () => ({ status: 200, json: other }));
   await page.goto("/?view=my-work");
-  await expect(page.getByRole("alert")).toContainText("My work is not available in this workspace");
+  await expect(page.getByRole("alert")).toContainText("View unavailable");
   await expect(page.getByText("Production change approval", { exact: true })).toHaveCount(0);
 });
 

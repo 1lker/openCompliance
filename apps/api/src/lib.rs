@@ -53,6 +53,7 @@ mod evidence_retention;
 mod evidence_upload;
 mod external_findings;
 mod framework_packs;
+mod gdpr_readiness;
 mod github_remediation;
 mod github_repositories;
 mod github_routes;

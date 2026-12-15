@@ -5893,6 +5893,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gdpr/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readGdprReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/governance/cadence": {
         parameters: {
             query?: never;
@@ -6549,6 +6565,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyNotificationPreferences"];
+        put: operations["putMyNotificationPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members": {
         parameters: {
             query?: never;
@@ -6915,6 +6947,22 @@ export interface paths {
         };
         get: operations["listNotificationDeliveries"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceNotificationDefaults"];
+        put: operations["putWorkspaceNotificationDefaults"];
         post?: never;
         delete?: never;
         options?: never;
@@ -13925,6 +13973,16 @@ export interface components {
             label: string;
         };
         /**
+         * @description How events of one kind reach a member.
+         * @enum {string}
+         */
+        Choice: "immediate" | "digest" | "off";
+        /**
+         * @description Whose choice applied to a message.
+         * @enum {string}
+         */
+        ChoiceSource: "member" | "workspace" | "role";
+        /**
          * @description Whether every citation points to a source the model was given.
          * @enum {string}
          */
@@ -16786,6 +16844,16 @@ export interface components {
             attempts: number;
             /** @description `email`, `webhook`, `slack` or `teams`. */
             channel: string;
+            /**
+             * @description The recipient's choice that caused this message: `immediate`, `digest` or `off` (a
+             *     suppressed message the member turned off). Null for workspace alerts and tests.
+             */
+            choice?: string | null;
+            /**
+             * @description Whose choice it was: `member`, `workspace` (the workspace default) or `role` (the
+             *     product's default for the member's role).
+             */
+            choiceSource?: string | null;
             /** Format: date-time */
             createdAt: string;
             /**
@@ -16829,6 +16897,11 @@ export interface components {
          * @enum {string}
          */
         DeviceRosterPlatform: "macos" | "windows" | "linux" | "ios" | "ipados" | "android" | "chromeos" | "other";
+        /**
+         * @description How often a member's digest is sent.
+         * @enum {string}
+         */
+        DigestCadence: "daily" | "weekly" | "off";
         DigitaloceanAppDomain: {
             /** Format: date-time */
             certificateExpiresAt: string | null;
@@ -19860,6 +19933,113 @@ export interface components {
             requirements: components["schemas"]["Requirement"][];
             unmappedCitations: components["schemas"]["UnmappedCitation"][];
         };
+        /** @description Personal data breaches, from the incident register's own counts. Exercises never count. */
+        GdprBreachSummary: {
+            /**
+             * Format: int64
+             * @description Breaches whose authority or data subject notification decision is not recorded.
+             */
+            decisionPending: number;
+            /** Format: int64 */
+            dueSoon: number;
+            /** Format: int64 */
+            openBreaches: number;
+            /**
+             * Format: int64
+             * @description Breaches past the 72-hour authority notification mark without a notification.
+             */
+            pastDeadline: number;
+            /**
+             * Format: int64
+             * @description Incidents recorded, personal data breaches or not, exercises left out.
+             */
+            totalIncidents: number;
+        };
+        /** @description The pack's headline figure, as Frameworks shows it. */
+        GdprPackReadiness: {
+            /** Format: date-time */
+            asOf: string;
+            /**
+             * Format: int64
+             * @description Mapped controls with no evidence item, check or evidence defined.
+             */
+            evidenceNotDefinedCount: number;
+            figure: components["schemas"]["ReadinessFigure"];
+            /** Format: date */
+            judgedOn: string;
+        };
+        /** @description Vendors that receive personal data, and transfers recorded on processing activities. */
+        GdprProcessorSummary: {
+            /**
+             * Format: int64
+             * @description Active processing activities that record a transfer outside the EEA or UK.
+             */
+            activitiesWithTransfers: number;
+            /**
+             * Format: int64
+             * @description Vendors not ended that receive personal data or special category data.
+             */
+            personalDataVendors: number;
+            /**
+             * Format: int64
+             * @description Of those, vendors whose next review date has passed.
+             */
+            reviewOverdue: number;
+            /**
+             * Format: int64
+             * @description Vendors marked as subprocessors and in use.
+             */
+            subprocessorsInUse: number;
+            /**
+             * Format: int64
+             * @description Of those, activities with no transfer safeguard recorded.
+             */
+            transfersWithoutSafeguard: number;
+            /**
+             * Format: int64
+             * @description Of those, vendors with no data processing agreement reference or link and no recorded
+             *     reason there is none.
+             */
+            withoutAgreement: number;
+        };
+        GdprReadinessResponse: {
+            access: components["schemas"]["Member"];
+            breaches: components["schemas"]["GdprBreachSummary"];
+            edition: string;
+            /** @description The pack this overview is for, as `framework` and `edition` of a shipped pack. */
+            framework: string;
+            packActivated: boolean;
+            processing: components["schemas"]["ProcessingRegisterSummary"];
+            processors: components["schemas"]["GdprProcessorSummary"];
+            readiness: components["schemas"]["GdprPackReadiness"] | null;
+            /**
+             * @description Records of processing (Article 30) count as kept only when at least one activity is active
+             *     and every active activity was reviewed within its interval.
+             */
+            recordsOfProcessingKept: boolean;
+            /**
+             * Format: int32
+             * @description The workspace's retention period for closed requests, in days, or `null` when not set.
+             */
+            requestRetentionDays: number | null;
+            requests: components["schemas"]["GdprRequestSummary"];
+        };
+        /** @description Data subject requests by deadline, from the register's own queue counts. */
+        GdprRequestSummary: {
+            /** Format: int64 */
+            closedLate: number;
+            /** Format: int64 */
+            dueSoon: number;
+            /** Format: int64 */
+            open: number;
+            /**
+             * Format: int64
+             * @description Open requests past their statutory deadline on today's UTC date.
+             */
+            overdue: number;
+            /** Format: int64 */
+            total: number;
+        };
         GenerateCheckDraft: components["schemas"]["DraftBinding"] & {
             /** @description The check revision the operator is reading. */
             evidenceRevisionDigest: string;
@@ -20710,6 +20890,12 @@ export interface components {
             policies?: components["schemas"]["HandoffPolicy"][];
             /** @description Frozen dated policy acknowledgement rosters, each shipped as CSV and JSON inside the package. */
             policyRosters?: components["schemas"]["HandoffPolicyRoster"][];
+            /**
+             * @description Populations the operator released to the audit team, oldest first, each with its draws
+             *     and the package paths of its rows as canonical JSON (whose SHA-256 is `digest`) and CSV.
+             *     Unreleased populations are left out.
+             */
+            populations?: components["schemas"]["HandoffPopulation"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /**
              * @description Ledger of redacted derivatives included in this package, linking each redacted digest to
@@ -20798,6 +20984,15 @@ export interface components {
             /** Format: date-time */
             selectedAt: string;
         };
+        /** @description A population the operator released to the audit team, as the handoff package carries it. */
+        HandoffPopulation: components["schemas"]["PopulationSummary"] & {
+            /** @description Package path of the same rows as CSV, each with the draw that sampled it. */
+            csvFile: string;
+            /** @description Every draw on this population, oldest first. */
+            draws: components["schemas"]["PopulationDraw"][];
+            /** @description Package path of the population's canonical JSON. Its SHA-256 is `digest`. */
+            jsonFile: string;
+        };
         /** @description Read-only preview of what `POST /api/audit-engagements/{id}/export` includes, omits, or blocks on. */
         HandoffPreview: {
             access: components["schemas"]["Member"];
@@ -20870,6 +21065,16 @@ export interface components {
             policies: number;
             /** Format: int32 */
             policyRosters: number;
+            /**
+             * Format: int32
+             * @description Rows the audit team sampled from those populations.
+             */
+            populationSamples: number;
+            /**
+             * Format: int32
+             * @description Populations released to the audit team.
+             */
+            populations: number;
             /** Format: int32 */
             prowlerEvidence: number;
             /** Format: int32 */
@@ -25211,6 +25416,36 @@ export interface components {
             notAfter?: string | null;
             subject?: string | null;
         };
+        /** @description How one kind of event reaches the member. */
+        MyNotificationChoice: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+            /** @description What applies when the member has no choice of their own. */
+            defaultChoice: components["schemas"]["Choice"];
+            /** @description `member` when the member chose it; otherwise whose default applies. */
+            source: components["schemas"]["ChoiceSource"];
+        };
+        /** @description The member's notification choices: only the kinds of events that can reach their role. */
+        MyNotificationPreferences: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["MyNotificationChoice"][];
+            /** @description How often the member's digest of due work and chosen updates is sent. */
+            digest: components["schemas"]["DigestCadence"];
+            /**
+             * Format: int32
+             * @description UTC hour from which digests are sent.
+             */
+            digestHourUtc: number;
+            /** @description True when the server can send email. */
+            emailConfigured: boolean;
+            /** @description True when the member has a contact email on file. */
+            hasContactEmail: boolean;
+            /**
+             * Format: int32
+             * @description ISO weekday (`1` = Monday) of the weekly digest.
+             */
+            weeklyDigestDay: number;
+        };
         /** @description A training assigned to the signed-in member. */
         MyTraining: {
             /** Format: date */
@@ -25506,6 +25741,10 @@ export interface components {
          * @enum {string}
          */
         NotificationCategory: "auditor_follow_ups" | "assignments" | "approvals" | "due_reminders" | "failed_checks" | "connector_health" | "engagement_access" | "work_digest";
+        NotificationChoiceInput: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+        };
         /** @enum {string} */
         NotificationDecision: "pending" | "notify" | "not_required";
         NotificationDeliveryDetail: {
@@ -35379,6 +35618,11 @@ export interface components {
             title?: string | null;
             workspaceId: string;
         };
+        UpdateMyNotificationPreferencesRequest: {
+            /** @description Choices for some or all of the member's categories; a category left out keeps its choice. */
+            categories: components["schemas"]["NotificationChoiceInput"][];
+            digest: components["schemas"]["DigestCadence"];
+        };
         UpdateNotificationDestinationRequest: {
             enabled?: boolean | null;
             events?: components["schemas"]["NotificationCategory"][] | null;
@@ -35564,6 +35808,9 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        UpdateWorkspaceNotificationDefaultsRequest: {
+            categories: components["schemas"]["NotificationChoiceInput"][];
         };
         UpdateWorkspaceNotificationSettingsRequest: {
             /**
@@ -36553,6 +36800,18 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description The name saved, as stored. */
             displayName: string;
+        };
+        /** @description The workspace default for one kind of event. */
+        WorkspaceNotificationDefault: {
+            category: components["schemas"]["NotificationCategory"];
+            choice: components["schemas"]["Choice"];
+            /** @description The product's default, which applies when the workspace sets none. */
+            productDefault: components["schemas"]["Choice"];
+        };
+        /** @description What members get for each kind of event until they choose for themselves. */
+        WorkspaceNotificationDefaults: {
+            access: components["schemas"]["Member"];
+            categories: components["schemas"]["WorkspaceNotificationDefault"][];
         };
         /**
          * @description Workspace reminder defaults (digest schedule, weekly digest day, due-soon window, and server
@@ -66438,6 +66697,65 @@ export interface operations {
             };
         };
     };
+    readGdprReadiness: {
+        parameters: {
+            query?: {
+                /** @description The GDPR pack the overview is for: `eu-gdpr` (default) or `uk-gdpr` */
+                framework?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GDPR overview: the pack's readiness figure beside the records of processing, data subject requests, personal data breaches, processors and transfers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GdprReadinessResponse"];
+                };
+            };
+            /** @description Unknown framework */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The GDPR overview could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getGovernanceCadence: {
         parameters: {
             query?: never;
@@ -70506,6 +70824,131 @@ export interface operations {
             };
         };
     };
+    getMyNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in member's notification choices for the kinds of events that can reach them, and their digest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNotificationPreferences"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Notification choices could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putMyNotificationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMyNotificationPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Notification choices saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNotificationPreferences"];
+                };
+            };
+            /** @description Unknown, repeated or out-of-role category */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Notification choices could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listWorkspaceMembers: {
         parameters: {
             query?: {
@@ -72665,6 +73108,131 @@ export interface operations {
                 };
             };
             /** @description The delivery log could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getWorkspaceNotificationDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What members get for each kind of event until they choose for themselves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceNotificationDefaults"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace notification defaults could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    putWorkspaceNotificationDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkspaceNotificationDefaultsRequest"];
+            };
+        };
+        responses: {
+            /** @description Workspace notification defaults saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceNotificationDefaults"];
+                };
+            };
+            /** @description Unknown or repeated category */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration access or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace notification defaults could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

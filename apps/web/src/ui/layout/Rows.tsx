@@ -5,7 +5,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, createContext, isValidElement, useContext, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
@@ -164,9 +164,21 @@ export function FoldedRows({ label, defaultIsOpen = false, children }: { label: 
  * Trailing row controls (such as a row's "⋯" MoreMenu or one quiet row action on rows without a
  * page of their own) shown on row hover and focus-within on fine-pointer desktops, and always
  * visible on coarse pointers and narrow viewports (R5).
+ *
+ * `isBusy` is set while an action from these controls is running (a file being made, a write in
+ * flight) and shows its progress on the trigger: the controls stay revealed, whether or not the
+ * pointer or focus is still on the row, until it settles, and the menu's trigger reads as busy to
+ * assistive technology (`aria-busy`; Astryx's `MoreMenu` takes no ARIA props of its own).
  */
-export function RowHoverActions({ children }: { children?: ReactNode }) {
-  return <div className="oc-row-hover-actions">{children}</div>;
+export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean; children?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isBusy) return undefined;
+    const trigger = ref.current?.querySelector('button[aria-haspopup="menu"]');
+    trigger?.setAttribute("aria-busy", "true");
+    return () => trigger?.removeAttribute("aria-busy");
+  }, [isBusy]);
+  return <div ref={ref} className="oc-row-hover-actions" data-busy={isBusy ? "true" : undefined}>{children}</div>;
 }
 
 export type RowSummaryProps = {

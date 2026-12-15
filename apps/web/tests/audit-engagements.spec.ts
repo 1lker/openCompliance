@@ -1305,7 +1305,7 @@ test("hides New engagement on denied engagements view and recovers after Recheck
   await page.goto("/audit-engagements");
   const main = page.getByRole("main");
   const deniedAlert = main.getByRole("alert").filter({
-    has: page.getByRole("heading", { name: "Audit engagements unavailable", level: 2, exact: true }),
+    has: page.getByRole("heading", { name: "View unavailable", level: 2, exact: true }),
   });
   await expect(deniedAlert).toBeVisible();
   await expect(page.getByRole("button", { name: "New engagement", exact: true })).toHaveCount(0);
