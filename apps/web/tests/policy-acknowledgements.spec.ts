@@ -133,11 +133,12 @@ test("identifies staff before any legacy route reads and acknowledges only verif
 
 test("acknowledge all records every outstanding assignment with its listed digest and clears the list", async ({ page }) => {
   const second: Assignment = { ...assignment, id: "38", policyId: "48", title: "Clean desk policy", revisionDigest: `sha256:${"a".repeat(64)}` };
-  const done = [acknowledged, { ...second, acknowledgedAt: "2026-12-03T02:10:12Z", state: "acknowledged" }] satisfies Assignment[];
+  // Lists come newest first.
+  const done = [{ ...second, acknowledgedAt: "2026-12-03T02:10:12Z", state: "acknowledged" }, acknowledged] satisfies Assignment[];
   const writes: components["schemas"]["AcknowledgeAllPolicies"][] = [];
   await mockSession(page);
   await page.route(listPath, (route) => route.fulfill({
-    json: { access: participant, assignments: writes.length > 0 ? done : [assignment, second], nextBefore: null },
+    json: { access: participant, assignments: writes.length > 0 ? done : [second, assignment], nextBefore: null },
   }));
   await page.route("**/api/policy-acknowledgements/acknowledge-all", (route) => {
     writes.push(route.request().postDataJSON());
@@ -158,7 +159,7 @@ test("acknowledge all records every outstanding assignment with its listed diges
   await expect(page.getByRole("button", { name: second.title, exact: true })).toBeVisible();
   expect(writes).toEqual([{
     workspaceId: participant.workspaceId, memberId: participant.memberId, requestId: writes[0]?.requestId,
-    assignments: [{ id: assignment.id, revisionDigest: digest }, { id: second.id, revisionDigest: second.revisionDigest }],
+    assignments: [{ id: second.id, revisionDigest: second.revisionDigest }, { id: assignment.id, revisionDigest: digest }],
   }]);
 });
 
