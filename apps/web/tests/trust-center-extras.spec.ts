@@ -128,7 +128,7 @@ test("the ready list opens the contact form, saves contact, privacy notice and l
   await dialog.getByRole("textbox", { name: "Link 1 label" }).fill("Status page");
   await dialog.getByRole("textbox", { name: "Link 1 address" }).fill("https://status.northwind.example");
   await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(dialog.getByText("Enter an address that starts with https://.")).toBeVisible();
+  await expect(dialog.getByText("Enter an address that starts with https://.").first()).toBeVisible();
   expect(updates).toHaveLength(0);
 
   await dialog.getByRole("textbox", { name: "Privacy notice" }).fill("https://northwind.example/privacy");
@@ -175,7 +175,7 @@ test("work domains approved on arrival are sent lowercased, once each, and a wro
   const domains = dialog.getByRole("textbox", { name: "Approve on arrival" });
   await domains.fill("Buyer.Example\nnot a domain");
   await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(dialog.getByText(/Check not, a, domain\./)).toBeVisible();
+  await expect(dialog.getByText(/Check not, a, domain\./).first()).toBeVisible();
   expect(updates).toHaveLength(0);
 
   await domains.fill("Buyer.Example, @partner.example\nbuyer.example");
@@ -228,7 +228,7 @@ test("the public page shows framework status, its proof, contact and links", asy
   await expect(frameworks.getByText("Compliant", { exact: true })).toBeVisible();
   await expect(frameworks.getByText("In progress", { exact: true })).toBeVisible();
   await expect(frameworks.getByRole("link", { name: "Download ISO certificate" }))
-    .toHaveAttribute("href", payload.frameworks[0].certificate!.downloadPath!);
+    .toHaveAttribute("href", payload.frameworks[0]!.certificate!.downloadPath!);
   await expect(frameworks.getByRole("link", { name: /SOC 2 bridge letter/ })).toHaveCount(0);
 
   const contact = page.getByRole("region", { name: "Contact and links", exact: true });
