@@ -143,6 +143,7 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_request_message_posted', 'audit_request_answer_prepared', 'audit_request_answer_sent',
     'audit_request_accepted', 'audit_request_returned', 'audit_request_withdrawn',
     'audit_request_attachment_read', 'fleet_collected', 'fleet_schedule_configured',
+    'program_profile_updated',
     'ai_drafting_settings_read', 'ai_drafting_settings_saved',
     'ai_drafting_test_requested', 'ai_policy_draft_requested', 'ai_answer_requested'
 ));
