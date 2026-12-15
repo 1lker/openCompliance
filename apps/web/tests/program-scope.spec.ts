@@ -358,7 +358,7 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
     omitAccess = absent;
     await expect(page.getByRole("table", { name: "Scope entries" })).toContainText(environment.name);
     await page.getByRole("navigation", { name: "Scope entry pages" }).getByRole("button", { name: "Go to next page" }).click();
-    await expect(page.getByRole("heading", { name: "Program scope unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "Scope entries" })).toHaveCount(0);
     await expect(page.getByText(system.name, { exact: true })).toHaveCount(0);
     if (!absent) await page.getByRole("button", { name: "Recheck access" }).click();
@@ -655,7 +655,7 @@ test("keeps the filter and selected entry in the URL, opens them on load and ret
   await page.goto("/?view=program-scope&entry=99");
   const missingPeek = page.getByRole("dialog", { name: "Scope entry" });
   await expect(missingPeek.getByRole("heading", { name: "Scope entry not found", level: 3 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Program scope unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
 });
 
 test("shows a scope entry retired on its first day without an inverted date range", async ({ page }) => {

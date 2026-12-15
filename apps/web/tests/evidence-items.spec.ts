@@ -186,7 +186,7 @@ test("a document version that is no longer available is reported in the link dra
   await link.getByRole("button", { name: "Link document" }).click();
   await expect(link.getByText("That document version is no longer available.")).toBeVisible();
   await expect(section.getByRole("listitem").filter({ hasText: requiredItem.name })).toBeVisible();
-  await expect(page.getByText("Controls unavailable")).toHaveCount(0);
+  await expect(page.getByText("View unavailable")).toHaveCount(0);
 });
 
 test("a not found answer on a link while the control itself is gone still withdraws the control", async ({ page }) => {

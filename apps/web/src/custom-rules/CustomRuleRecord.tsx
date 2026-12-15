@@ -45,7 +45,8 @@ import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
 import { useCustomRule } from "./queries";
 import { cadenceLabel, COVERAGE_LABELS, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { RecordNotFound } from "../ui/states";
 
 function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
@@ -111,19 +112,13 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     if (detail.notFound) {
       return (
         <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-          <EmptyState title="Custom rule unavailable" description="This rule is not in the catalog for your workspace." headingLevel={2}
-            actions={<ActionLink href={testHref()} label="Back to tests" />} />
+          <RecordNotFound title="Custom rule not found" description="This rule is not in the catalog for your workspace." back={{ href: testHref(), label: "Back to tests" }} />
         </Page>
       );
     }
     return (
       <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-        <PageFailure
-          kind="denied"
-          title="Custom rule unavailable"
-          description="Could not confirm access to this custom rule in this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

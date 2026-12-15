@@ -80,6 +80,7 @@ import {
 } from "../controls/DocumentVersionPicker";
 import { ReviewDrawer, TierDrawer } from "./VendorDrawers";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 const QUESTIONNAIRE_DOCUMENT_FIELD_ID = "vendor-questionnaire-document";
 
@@ -369,16 +370,8 @@ export function VendorQuestionnairePage({
 
   if (state.status === "missing") {
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          {resolvedCrumbs}
-          <EmptyState
-            headingLevel={1}
-            title="Vendor not found"
-            description="It may not exist, or it may not be shared with you."
-            actions={<ActionLink href={listHref} label="Back to vendors" />}
-          />
-        </ContentStack>
+      <Page type="record" title="Vendor" breadcrumbs={resolvedCrumbs}>
+        <RecordNotFound title="Vendor not found" back={{ href: listHref, label: "Back to vendors" }} />
       </Page>
     );
   }

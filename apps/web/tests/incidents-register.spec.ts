@@ -513,7 +513,7 @@ test("pages server-side by cursor and keeps loaded rows under the error banner o
   reads = [];
   await page.goto("/incidents");
   await page.getByRole("navigation", { name: "Incident pages" }).getByRole("link", { name: /Next/i }).click();
-  await expect(page.getByRole("heading", { name: "Incidents unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await settleReads(page);
   expect(reads).toEqual([null, "cursor-page-2"]);
 });

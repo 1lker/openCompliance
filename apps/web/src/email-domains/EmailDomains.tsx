@@ -42,6 +42,7 @@ import ResultDrawer from "./ResultDrawer";
 import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
 import { dnssecText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
@@ -360,7 +361,7 @@ function DomainsTable({
   );
 }
 
-export default function EmailDomains({ access, onAccessChange }: {
+export default function EmailDomains({ access }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -459,12 +460,7 @@ export default function EmailDomains({ access, onAccessChange }: {
   if (vm.status === "unavailable") {
     return (
       <Page type="connection" mark={EMAIL_MARK} description="" actions={null}>
-        <EmptyState
-          title="Email domains unavailable"
-          headingLevel={2}
-          description="Could not confirm operator access to this workspace."
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

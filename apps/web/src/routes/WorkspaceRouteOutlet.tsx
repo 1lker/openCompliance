@@ -1,24 +1,19 @@
-import { Link } from "@astryxdesign/core/Link";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
-import type { WorkspaceAccess } from "../api";
 import AuditsShell from "../audits/AuditsShell";
-import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
-import type { ConnectorReturn } from "../connector-return/connectorReturn";
 import ConnectorsShell from "../connectors/ConnectorsShell";
 import PrivacyShell, { isPrivacyView } from "../privacy/PrivacyShell";
 import { isSettingsView, settingsSectionForView } from "../settings/sections";
 import { SettingsPageHost } from "../settings/SettingsShell";
 import { Page, PageFailure, useIsInsidePage } from "../ui/layout";
-import { FullPageState } from "../ui/states";
 import { pageTypeForView, WorkspacePending } from "../WorkspaceFeedback";
-import { viewLabel, views } from "../workspace-nav";
-import { meets } from "../workspace-session/capabilities";
-import { roleStartView } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { GuardedReloadButton } from "./GuardedReloadButton";
 import { matchInnerSidebarShell } from "./innerSidebarRoutes";
 import { viewForPath } from "./paths";
+import { ViewUnavailable } from "./ViewUnavailable";
 import { useWorkspaceRoute } from "./workspaceRouteContext";
+
+export { ViewUnavailable };
 
 /** Thrown by a route's `beforeLoad` when the signed-in role may not open the view. */
 export class ViewRestrictedError extends Error {
@@ -34,31 +29,6 @@ export class ScreenLoadError extends Error {
     super(`The ${view} view could not be loaded`, { cause });
     this.name = "ScreenLoadError";
   }
-}
-
-export function ViewUnavailable({ access, view, refused }: {
-  access: WorkspaceAccess;
-  view: WorkspaceView;
-  refused?: ConnectorReturn;
-}) {
-  const insidePage = useIsInsidePage();
-  const start = roleStartView(access);
-  const back = view === start ? null : <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
-  const content = refused ? (
-    <ConnectorRefusedBanner returned={refused} back={back} />
-  ) : (
-    <FullPageState
-      kind="no-access"
-      isAlert
-      headingLevel={2}
-      title="View unavailable"
-      description={meets(access, "workspace_administration:workspace")
-        ? "Your role in this workspace does not include this view."
-        : "Your role in this workspace does not include this view. An administrator of this workspace can change your role."}
-      home={view === start ? undefined : { href: views[start].href, label: `Go to ${viewLabel(start, access)}` }}
-    />
-  );
-  return insidePage ? content : <Page type={pageTypeForView(view)}>{content}</Page>;
 }
 
 export function WorkspaceRouteError({ error }: ErrorComponentProps) {

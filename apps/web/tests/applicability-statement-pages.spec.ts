@@ -219,7 +219,7 @@ test("pages statements and statement controls with Pagination, keeps rows on Ret
   reads = [];
   await page.goto("/applicability-statements");
   await page.getByRole("button", { name: "Go to next page" }).click();
-  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await settleReads(page);
   expect(reads).toEqual([null, "48"]);
 });
@@ -338,11 +338,11 @@ test("keeps paging and export verification working when opening a peek-cached st
   await page.getByRole("button", { name: "Go to next page" }).click();
   await expect(controlsTable).toContainText("Final pinned control 1");
   await expect(main).toContainText("Showing 31–31 of 31 controls");
-  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Export statement", exact: true }).click();
   await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(controlsTable).toHaveCount(0);
   expect(downloads).toBe(0);
 
@@ -358,7 +358,7 @@ test("keeps paging and export verification working when opening a peek-cached st
     await expect(controlsTable).toContainText("Pinned control 31");
     await page.getByRole("button", { name: "Export statement", exact: true }).click();
     await page.getByRole("dialog", { name: "Export statement" }).getByRole("button", { name: "Download JSON", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
     expect(downloads).toBe(0);
   } finally {
     releaseHold();

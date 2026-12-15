@@ -54,6 +54,7 @@ import {
   type JamfProRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const JAMF_PRO_MARK = { kind: "connector", id: "jamf_pro" } as const;
 
@@ -516,13 +517,7 @@ export default function JamfProConnection({ access }: {
   if (load.kind === "unavailable") {
     return (
       <Page type="connection" mark={JAMF_PRO_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          headingLevel={2}
-          title="The Jamf Pro connection is not available"
-          description="Only an operator of this workspace can see the Jamf Pro connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

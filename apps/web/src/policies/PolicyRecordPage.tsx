@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
@@ -30,7 +29,7 @@ import {
 import type { TemplateDraft } from "./TemplateDrawer";
 import type { PolicyDetail } from "./transport";
 import { usePolicyRecord } from "./usePolicyRecord";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 export default function PolicyRecordPage({
   access,
@@ -90,12 +89,7 @@ export default function PolicyRecordPage({
   if (state.kind === "missing") {
     return (
       <Page type="record" title="Policy" breadcrumbs={crumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Policy not found"
-          description="It may not exist in this workspace, or you may not have access to it."
-          actions={<ActionLink href={backHref} label="Back to policies" />}
-        />
+        <RecordNotFound title="Policy not found" back={{ href: backHref, label: "Back to policies" }} />
       </Page>
     );
   }

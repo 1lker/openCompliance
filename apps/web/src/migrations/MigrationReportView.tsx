@@ -32,6 +32,7 @@ import {
 import { FindingsTable, SourceLinksTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import { useMigrationReport } from "./useMigrations";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 /**
  * DESIGN.md pattern 1 (record detail):
@@ -80,13 +81,7 @@ export default function MigrationReportView({
   if (vm.status === "unavailable") {
     return (
       <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Import report unavailable"
-          description="Could not confirm program management access for this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

@@ -34,6 +34,7 @@ import {
 } from "./transport";
 import type { Loaded, NotificationsController } from "./useNotifications";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, overdue and failed work.";
 
@@ -475,11 +476,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
   if (state.kind === "unavailable") {
     return (
       <Page type="settings">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Notifications unavailable"
-        />
+        <PageUnavailable />
       </Page>
     );
   }

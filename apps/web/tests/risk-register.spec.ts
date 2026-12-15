@@ -457,7 +457,7 @@ test("loses old risks when the next page lacks authority and makes no public or 
     await page.goto("/?view=risk-register");
     await expect(table).toContainText(original.title);
     await page.getByRole("navigation", { name: "Risk pages" }).getByRole("button", { name: /next/i }).click();
-    await expect(page.getByRole("heading", { name: "Risk register unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByText(original.title, { exact: true })).toHaveCount(0);
     // Recheck access reads the register again, at the page the URL names, once the server answers that page.
     refused = false;
@@ -857,7 +857,7 @@ test("clears risk content if a history success response returns a different risk
     access: operator, revisions: [{ ...original, id: "33", title: "Wrong historical risk" }], nextBefore: null,
   } }));
   await page.goto("/risk-register?risk=29&tab=history");
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Recorded risks" })).toHaveCount(0);
   await expect(page.getByText("Wrong historical risk", { exact: true })).toHaveCount(0);
 });
@@ -1572,9 +1572,9 @@ test("sends expectedRevision on treatment item cancel, withdraws on ControlScope
   // 3. ControlScopeError on treatment item cancel withdraws the screen.
   cancelMode = "scope_error";
   await cancelDialog.getByRole("button", { name: "Retry cancellation", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 
   // 4. ControlScopeError in RiskControlPeek also withdraws the screen.
   await page.goto("/risk-register?risk=29&peek=control:101");
-  await expect(page.getByRole("heading", { name: "Risk register unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
 });

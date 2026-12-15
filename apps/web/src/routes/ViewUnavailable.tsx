@@ -1,0 +1,72 @@
+import { Link } from "@astryxdesign/core/Link";
+import type { WorkspaceAccess } from "../api";
+import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
+import type { ConnectorReturn } from "../connector-return/connectorReturn";
+import { Page, useIsInsidePage } from "../ui/layout";
+import { FullPageState } from "../ui/states";
+import { pageTypeForView } from "../WorkspaceFeedback";
+import { viewLabel, views } from "../workspace-nav";
+import { meets } from "../workspace-session/capabilities";
+import { roleStartView } from "../workspace-session/selectors";
+import type { WorkspaceView } from "../workspace-session/types";
+import { useWorkspaceRoute } from "./workspaceRouteContext";
+
+const ROLE_LINE = "Your role in this workspace does not include this view.";
+const SCOPE_LINE = "Your access to this workspace changed while this page was open.";
+const ADMIN_LINE = "An administrator of this workspace can change your role.";
+
+/**
+ * The one refusal screen (DESIGN.md 4.5, "Denied"): a view the reader's role does not include, or a page whose
+ * workspace scope no longer matches the reader's session. It keeps the page's own header (title, breadcrumbs) when a
+ * `Page` already frames it, and otherwise draws the view's frame around it.
+ */
+export function ViewUnavailable({ access, view, refused, onRecheck }: {
+  access: WorkspaceAccess;
+  view: WorkspaceView;
+  refused?: ConnectorReturn;
+  /** The page's scope changed while it was open: offer `Recheck access`, which reads the session again. */
+  onRecheck?: () => void;
+}) {
+  const insidePage = useIsInsidePage();
+  const start = roleStartView(access);
+  const back = view === start ? null : <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
+  const isAdmin = meets(access, "workspace_administration:workspace");
+  const firstLine = onRecheck ? SCOPE_LINE : ROLE_LINE;
+  const content = refused ? (
+    <ConnectorRefusedBanner returned={refused} back={back} />
+  ) : (
+    <FullPageState
+      kind="no-access"
+      isAlert
+      headingLevel={2}
+      title="View unavailable"
+      description={isAdmin ? firstLine : `${firstLine} ${ADMIN_LINE}`}
+      onRecheck={onRecheck}
+      home={view === start ? undefined : { href: views[start].href, label: `Go to ${viewLabel(start, access)}` }}
+    />
+  );
+  return insidePage ? content : <Page type={pageTypeForView(view)}>{content}</Page>;
+}
+
+/**
+ * A screen that may not show its content draws the shared refusal screen, never a state of its own (DESIGN.md 4.5).
+ * `reason="scope"` (default): the read was refused for its workspace scope, so the session changed under the page;
+ * it offers `Recheck access`, which reads the session again. `reason="role"`: the reader's role does not include the
+ * view. Inside a `Page` it keeps that page's title and breadcrumbs.
+ */
+export function PageUnavailable({ reason = "scope", view, onRecheck }: {
+  reason?: "scope" | "role";
+  view?: WorkspaceView;
+  /** Runs before the session is read again, for a page that first resets its own URL state. */
+  onRecheck?: () => void;
+} = {}) {
+  const session = useWorkspaceRoute();
+  if (!session.access) return null;
+  const recheck = reason === "scope"
+    ? () => {
+      onRecheck?.();
+      session.onAccessChange();
+    }
+    : undefined;
+  return <ViewUnavailable access={session.access} view={view ?? session.view} onRecheck={recheck} />;
+}

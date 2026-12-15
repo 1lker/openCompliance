@@ -71,6 +71,7 @@ import {
   useActivityRecordChoices,
   useWorkspaceActivity,
 } from "./useWorkspaceActivity";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type NavigateOptions = {
   replace?: boolean;
@@ -421,23 +422,12 @@ export default function WorkspaceActivity({
   if (activity.unavailable) {
     return (
       <Page type="register">
-        <PageFailure
-          kind="denied"
-          headingLevel={2}
-          title="Activity unavailable"
-          description="Could not confirm access to activity in this workspace."
-          action={(
-            <Button
-              label="Recheck access"
-              variant="secondary"
-              onClick={() => {
-                if (parsed.before !== null || parsed.peekId !== null) {
-                  commitFilters({ ...parsed, before: null, peekId: null }, { replace: true, settled: true });
-                }
-                onAccessChange();
-              }}
-            />
-          )}
+        <PageUnavailable
+          onRecheck={() => {
+            if (parsed.before !== null || parsed.peekId !== null) {
+              commitFilters({ ...parsed, before: null, peekId: null }, { replace: true, settled: true });
+            }
+          }}
         />
       </Page>
     );

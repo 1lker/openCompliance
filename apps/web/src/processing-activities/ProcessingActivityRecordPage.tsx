@@ -95,7 +95,7 @@ import {
   type DpiaScreening,
   type ProcessingActivity,
 } from "./types";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 type RecordOverlay =
   | "edit"
@@ -968,12 +968,7 @@ export default function ProcessingActivityRecordPage({
   if (notFound) {
     return (
       <Page type="record" title="Processing activity" breadcrumbs={breadcrumbs("Not found")}>
-        <EmptyState
-          headingLevel={2}
-          title="Processing activity not found"
-          description="It may not exist in this workspace, or you may not have access to it."
-          actions={<ActionLink href={backHref} label="Back to processing activities" />}
-        />
+        <RecordNotFound title="Processing activity not found" back={{ href: backHref, label: "Back to processing activities" }} />
       </Page>
     );
   }

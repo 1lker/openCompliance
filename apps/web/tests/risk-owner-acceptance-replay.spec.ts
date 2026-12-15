@@ -115,12 +115,12 @@ test("owner acceptance retries with the same requestId after reassessment keepin
 
   // First response dropped: dialog stays open and offers Retry without wiping the risk register.
   await expect(dialog.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
 
   await dialog.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(notifications(page).getByText(/Residual risk accepted/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
 
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
@@ -184,7 +184,7 @@ test("owner acceptance retries cleanly after concurrent reassessment reassigns o
   await dialog.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(notifications(page).getByText(/Residual risk accepted/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toHaveCount(0);
 
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
@@ -223,7 +223,7 @@ test("owner acceptance transport rejects a leaked replay snapshot with a newer r
   await residual.getByRole("button", { name: "Accept residual risk", exact: true }).click();
   let dialog = page.getByRole("alertdialog", { name: "Accept residual risk?" });
   await dialog.getByRole("button", { name: "Accept residual risk", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(notifications(page).getByText(/Residual risk accepted/)).toHaveCount(0);
 
   // 2. A 200 replay whose snapshot belongs to a different owner is also refused as a scope error.
@@ -241,6 +241,6 @@ test("owner acceptance transport rejects a leaked replay snapshot with a newer r
   await residual.getByRole("button", { name: "Accept residual risk", exact: true }).click();
   dialog = page.getByRole("alertdialog", { name: "Accept residual risk?" });
   await dialog.getByRole("button", { name: "Accept residual risk", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Risk register unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await expect(notifications(page).getByText(/Residual risk accepted/)).toHaveCount(0);
 });

@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQueryClient } from "@tanstack/react-query";
@@ -49,7 +48,8 @@ import {
   type ControlDefinition,
 } from "./transport";
 import { invalidateControlData } from "./useControlRegister";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { RecordNotFound } from "../ui/states";
 
 /** The control a link opens. A link that names no revision opens the current one. */
 export type FocusedControlTarget = {
@@ -454,25 +454,14 @@ export default function FocusedControl({
   if (missing) {
     return (
       <Page type="record" title="Control" breadcrumbs={crumbs}>
-        <EmptyState
-          headingLevel={2}
-          title="Control not found"
-          description="It may not exist in this workspace."
-          actions={<ActionLink href={backHref} label="Back to controls" />}
-        />
+        <RecordNotFound title="Control not found" back={{ href: backHref, label: "Back to controls" }} />
       </Page>
     );
   }
   if (status === "unavailable" || ahead) {
     return (
       <Page type="record" title="Control" breadcrumbs={crumbs}>
-        <PageFailure
-          kind="denied"
-          announcement="alert"
-          title="Control unavailable."
-          description="This control is not available in the current workspace scope."
-          action={<Button label="Back to controls" variant="secondary" href={backHref} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }

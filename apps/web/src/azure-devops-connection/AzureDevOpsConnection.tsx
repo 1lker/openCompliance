@@ -63,6 +63,7 @@ import type {
 import { useAzureDevOpsConnection } from "./useAzureDevOpsConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type LoadState =
   | { kind: "unauthorized" }
@@ -315,13 +316,7 @@ export default function AzureDevOpsConnection({ access }: {
   if (load.kind === "unauthorized") {
     return (
       <Page type="connection" mark={AZURE_DEVOPS_MARK} actions={null}>
-        <PageFailure
-          kind="denied"
-          announcement="status"
-          headingLevel={2}
-          title="Workspace administration required"
-          description="Only an administrator can view or manage the Azure DevOps connection."
-        />
+        <PageUnavailable reason="role" />
       </Page>
     );
   }

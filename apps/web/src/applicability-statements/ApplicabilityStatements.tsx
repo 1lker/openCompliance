@@ -40,6 +40,7 @@ import StatementDetail from "./StatementDetail";
 import StatementForm from "./StatementForm";
 import StatementPeek from "./StatementPeek";
 import { createStatement, type Statement, type StatementEntry, type StatementInput } from "./transport";
+import { PageUnavailable } from "../routes/ViewUnavailable";
 
 export const WORKSPACE_APPLICABILITY_DESCRIPTION =
   "Workspace-wide applicability statements shared across your active frameworks.";
@@ -317,12 +318,7 @@ export default function ApplicabilityStatements({
         description={resolvedDescription}
         breadcrumbs={host?.breadcrumbs}
       >
-        <EmptyState
-          title="Applicability statements unavailable"
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          headingLevel={2}
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>,
     );
   }

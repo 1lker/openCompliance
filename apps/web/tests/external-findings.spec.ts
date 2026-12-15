@@ -1479,7 +1479,7 @@ test("offers Recheck access on denied findings view and reloads session and find
   await page.goto("/external-findings");
   const main = page.getByRole("main");
   const deniedAlert = main.getByRole("alert").filter({
-    has: page.getByRole("heading", { name: "External findings unavailable", level: 2, exact: true }),
+    has: page.getByRole("heading", { name: "View unavailable", level: 2, exact: true }),
   });
   await expect(deniedAlert).toBeVisible();
   await expect(page.getByRole("button", { name: "New finding", exact: true })).toHaveCount(0);

@@ -1,6 +1,4 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Pagination } from "@astryxdesign/core/Pagination";
 import { Text } from "@astryxdesign/core/Text";
@@ -23,6 +21,8 @@ import { statementListHref, withStatementPeek } from "./route";
 import StatementControlList from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement, StatementEntry } from "./transport";
+import { PageUnavailable } from "../routes/ViewUnavailable";
+import { RecordNotFound } from "../ui/states";
 
 /**
  * Dedicated applicability statement record page (IAN-290, DESIGN.md pattern 1):
@@ -83,12 +83,7 @@ export default function StatementDetail({
   if (detail.unavailable) {
     return (
       <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <EmptyState
-          title="Applicability statements unavailable"
-          description="Recheck access to reload, or ask a workspace administrator to confirm your access."
-          headingLevel={2}
-          actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
-        />
+        <PageUnavailable />
       </Page>
     );
   }
@@ -96,12 +91,7 @@ export default function StatementDetail({
   if (detail.notFound) {
     return (
       <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <EmptyState
-          title="Statement not found"
-          headingLevel={2}
-          description={`It may not exist in this workspace. Choose a statement from ${resolvedListLabel}.`}
-          actions={<Button label="Back to statements" variant="secondary" href={resolvedListHref} />}
-        />
+        <RecordNotFound title="Statement not found" back={{ href: resolvedListHref, label: "Back to statements" }} />
       </Page>
     );
   }

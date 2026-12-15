@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -37,7 +36,7 @@ import TreatmentControls from "./TreatmentControls";
 import TreatmentItemsSection from "./TreatmentItemsSection";
 import type { Risk } from "./transport";
 import type { AcceptanceHost } from "./useRiskAcceptance";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { RecordNotFound } from "../ui/states";
 
 /**
  * Full record page for a risk (DESIGN.md pattern 1; Astryx detail-page / table-page frame):
@@ -118,9 +117,7 @@ export default function RiskRecordPage({
   if (status === "missing") {
     return (
       <Page type="record" title="Risk" breadcrumbs={crumbs("Not found")} overlays={overlays}>
-        <EmptyState headingLevel={2} title="Risk not found"
-          description="It may not exist in this workspace."
-          actions={<ActionLink href={listHref} label="Back to risks" />} />
+        <RecordNotFound title="Risk not found" back={{ href: listHref, label: "Back to risks" }} />
       </Page>
     );
   }
