@@ -1841,7 +1841,8 @@ test("Vulnerabilities header recovers from list unavailable and typing in a Form
   const vulnMoreBtn = vulnHeader.getByRole("button", { name: "More vulnerability register actions", exact: true });
   await expect(addVulnBtn).toBeVisible();
   await expect(vulnMoreBtn).toBeVisible();
-  expect(vulnCalls).toBeGreaterThanOrEqual(2);
+  // The header can draw its actions before the list is read again, so wait for the second read.
+  await expect.poll(() => vulnCalls).toBeGreaterThanOrEqual(2);
 
   if (viewportWidth < 640) {
     await expectHeaderActions(
