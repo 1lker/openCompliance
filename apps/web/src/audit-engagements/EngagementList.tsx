@@ -163,7 +163,7 @@ export function EngagementList({
     {
       key: "engagement",
       header: "Engagement",
-      width: proportional(2),
+      width: proportional(1.8),
       renderCell: (engagement) => {
         const selected = engagement.id === activePeekId;
         return (
@@ -220,7 +220,7 @@ export function EngagementList({
     {
       key: "status",
       header: "Status",
-      width: proportional(1.3),
+      width: proportional(1.5),
       renderCell: (engagement) => (
         <TightStack>
           <EngagementLifecycleState engagement={engagement} />

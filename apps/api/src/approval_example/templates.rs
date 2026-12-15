@@ -15,6 +15,7 @@ use sqlx::PgPool;
 use super::{
     WORKSPACE,
     content::{Actor, request, send, string},
+    program::{publish_policy, write},
     roster,
 };
 
@@ -155,31 +156,12 @@ pub(super) async fn seed(app: &Router, operator: &Actor) -> Result<(), Box<dyn E
     let filled: HashMap<&str, &str> = FILLED.iter().copied().collect();
 
     let in_force = start(app, operator, &catalog, &library, &filled, &IN_FORCE).await?;
-    let revision = format!("/api/program/policies/{in_force}/revisions/1");
-    send(
+    publish_policy(
         app,
         operator,
-        &format!("{revision}/review"),
-        write(
-            operator,
-            &format!("{}-review", IN_FORCE.request),
-            json!({
-                "decision": "approved",
-                "reason": "Adapted from the starter template for the project's maintainers.",
-                "singleOperator": true,
-            }),
-        ),
-    )
-    .await?;
-    send(
-        app,
-        operator,
-        &format!("{revision}/publish"),
-        write(
-            operator,
-            &format!("{}-publication", IN_FORCE.request),
-            json!({}),
-        ),
+        &in_force,
+        IN_FORCE.request,
+        "Adapted from the starter template for the project's maintainers.",
     )
     .await?;
     start(app, operator, &catalog, &library, &filled, &DRAFT).await?;
@@ -232,11 +214,31 @@ async fn start(
     )
     .await?;
     let policy = string(&created["revision"], "policyId")?.to_owned();
+    link(
+        app,
+        operator,
+        library,
+        &policy,
+        started.control_entry,
+        started.request,
+    )
+    .await?;
+    Ok(policy)
+}
+
+pub(super) async fn link(
+    app: &Router,
+    operator: &Actor,
+    library: &Value,
+    policy: &str,
+    entry_id: &str,
+    request_id: &str,
+) -> Result<(), Box<dyn Error>> {
     let control = library["entries"]
         .as_array()
         .into_iter()
         .flatten()
-        .find(|entry| entry["id"] == started.control_entry)
+        .find(|entry| entry["id"] == entry_id)
         .and_then(|entry| entry["controlId"].as_str());
     if let Some(control) = control {
         let linked = request(
@@ -259,22 +261,12 @@ async fn start(
                 &format!("/api/program/policies/{policy}/controls"),
                 write(
                     operator,
-                    &format!("{}-link", started.request),
+                    &format!("{request_id}-link"),
                     json!({ "controlIds": [control] }),
                 ),
             )
             .await?;
         }
     }
-    Ok(policy)
-}
-
-fn write(actor: &Actor, request_id: &str, extra: Value) -> Value {
-    let mut body = json!({
-        "workspaceId": WORKSPACE, "memberId": actor.member_id, "requestId": request_id,
-    });
-    if let (Some(body), Value::Object(extra)) = (body.as_object_mut(), extra) {
-        body.extend(extra);
-    }
-    body
+    Ok(())
 }

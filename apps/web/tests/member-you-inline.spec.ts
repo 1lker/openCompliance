@@ -1019,7 +1019,7 @@ test(
         lineHeight: lineRect ? Math.round(lineRect.height) : 0,
         whiteSpace: lineBox ? getComputedStyle(lineBox).whiteSpace : "",
         textOverflow: lineBox ? getComputedStyle(lineBox).textOverflow : "",
-        overflowX: lineBox ? getComputedStyle(lineBox).overflowX : "",
+        lineFitsRow: lineRect ? lineRect.right <= row.getBoundingClientRect().right + 1 : false,
         title: metaContainer?.getAttribute("title") ?? "",
       };
     });
@@ -1029,7 +1029,7 @@ test(
     expect(feedbackMetaLayout.lineHeight).toBeLessThanOrEqual(28);
     expect(feedbackMetaLayout.whiteSpace).toBe("nowrap");
     expect(feedbackMetaLayout.textOverflow).toBe("ellipsis");
-    expect(feedbackMetaLayout.overflowX).toBe("clip");
+    expect(feedbackMetaLayout.lineFitsRow).toBe(true);
     expect(feedbackMetaLayout.title).toMatch(
       /Priya Shah · Reviewer · 10 Dec 2026, 22:35 UTC · Production change approval/,
     );

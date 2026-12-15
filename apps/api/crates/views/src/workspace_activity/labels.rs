@@ -285,6 +285,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("connector_turned_off", "Connector turned off"),
     ("connector_turned_on", "Connector turned on"),
     ("gdpr_profile_updated", "GDPR role updated"),
+    ("program_profile_updated", "Company profile updated"),
     ("dsr_created", "Data subject request created"),
     ("dsr_updated", "Data subject request updated"),
     (
@@ -894,7 +895,7 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0274_asset_inventory.sql");
+        include_str!("../../../../migrations/0300_asset_inventory.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {

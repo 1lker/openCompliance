@@ -1,3 +1,11 @@
+/**
+ * Every placeholder the shipped templates declare, as the server reads them when it refuses a draft that still holds
+ * one: text typed in square brackets is not a placeholder, only these exact strings are.
+ */
+export function shippedPlaceholders(templates: readonly { placeholders: readonly string[] }[] | undefined): string[] {
+  return [...new Set((templates ?? []).flatMap((template) => template.placeholders))];
+}
+
 /** One editable placeholder field shown in the Start from a template drawer. */
 export type PlaceholderField = {
   /** Stable React key derived from the normalized label. */

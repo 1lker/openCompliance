@@ -1,80 +1,39 @@
--- The asset inventory: every repository, account, device and system the program covers, one row
--- each, keyed by the provider's own immutable ID inside the source that listed it (a GitHub App
--- installation, a Google Workspace customer, a device connector). Manual assets have no provider
--- and carry a review date. A complete sync of a source reconciles its assets: new ones appear
--- unowned and out of scope, changes are recorded, and one missing from the listing becomes
--- not_seen, then removed once it has not been seen for 30 days. A partial or failed sync changes
--- no asset and only marks the source incomplete.
-CREATE TABLE assets (
-    workspace_id text NOT NULL REFERENCES workspaces (id),
-    id bigint GENERATED ALWAYS AS IDENTITY,
-    kind text NOT NULL CHECK (kind IN ('repository', 'account', 'device', 'system')),
-    provider text,
-    source text,
-    provider_id text CHECK (length(provider_id) BETWEEN 1 AND 256),
-    name text NOT NULL CHECK (length(name) BETWEEN 1 AND 300),
-    state text NOT NULL CHECK (state IN ('active', 'not_seen', 'removed', 'retired')),
-    owner_member_id text CHECK (length(owner_member_id) BETWEEN 1 AND 128),
-    scope_entry_id bigint,
-    classification text[] NOT NULL DEFAULT '{}'
-        CHECK (cardinality(classification) <= 8 AND array_position(classification, NULL) IS NULL),
-    details jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(details) = 'object'),
-    description text CHECK (length(description) BETWEEN 1 AND 1000),
-    review_due_on date,
-    first_seen_at timestamptz NOT NULL CHECK (isfinite(first_seen_at)),
-    last_seen_at timestamptz NOT NULL CHECK (isfinite(last_seen_at)),
-    changed_at timestamptz NOT NULL CHECK (isfinite(changed_at)),
-    created_by_member_id text,
-    request_id text,
-    PRIMARY KEY (workspace_id, id),
-    FOREIGN KEY (workspace_id, scope_entry_id) REFERENCES program_scope_entries (workspace_id, id),
-    -- A provider asset names its provider, source and ID; a manual one has none of them, was
-    -- recorded by a member and has a review date.
-    CHECK ((provider IS NULL) = (provider_id IS NULL) AND (provider IS NULL) = (source IS NULL)),
-    CHECK (provider IS NOT NULL OR (kind = 'system' AND created_by_member_id IS NOT NULL
-        AND request_id IS NOT NULL AND review_due_on IS NOT NULL)),
-    CHECK (provider IS NULL OR review_due_on IS NULL)
-);
-CREATE UNIQUE INDEX assets_provider_identity ON assets (workspace_id, provider, source, kind, provider_id)
-    WHERE provider IS NOT NULL;
-CREATE UNIQUE INDEX assets_manual_request ON assets (workspace_id, created_by_member_id, request_id)
-    WHERE provider IS NULL;
-CREATE INDEX assets_by_kind ON assets (workspace_id, kind, state);
-
--- Every observed change of an asset and every member decision about it, never changed.
-CREATE TABLE asset_events (
-    workspace_id text NOT NULL,
-    asset_id bigint NOT NULL,
-    id bigint GENERATED ALWAYS AS IDENTITY,
-    at timestamptz NOT NULL CHECK (isfinite(at)),
-    event text NOT NULL CHECK (event IN (
-        'appeared', 'renamed', 'changed', 'not_seen', 'removed', 'returned',
-        'recorded', 'owner_assigned', 'scope_assigned', 'classified', 'described', 'review_scheduled',
-        'retired'
-    )),
-    before jsonb,
-    after jsonb,
-    member_id text,
-    PRIMARY KEY (workspace_id, asset_id, id),
-    FOREIGN KEY (workspace_id, asset_id) REFERENCES assets (workspace_id, id)
-);
-
--- The latest sync of each source: when it was last attempted, whether that attempt read the
--- whole listing, and when the last complete one finished.
-CREATE TABLE asset_syncs (
-    workspace_id text NOT NULL REFERENCES workspaces (id),
-    provider text NOT NULL,
-    source text NOT NULL,
-    kind text NOT NULL CHECK (kind IN ('repository', 'account', 'device')),
-    attempted_at timestamptz NOT NULL CHECK (isfinite(attempted_at)),
-    complete boolean NOT NULL,
-    completed_at timestamptz CHECK (isfinite(completed_at)),
-    PRIMARY KEY (workspace_id, provider, source, kind),
-    CHECK (NOT complete OR completed_at IS NOT NULL)
+-- The program profile: what the workspace's company is and runs, collected by the first-run
+-- setup after the first administrator is created. Its answers suggest frameworks to activate and
+-- connectors to turn on; nothing here is evidence and no check reads it. One row per workspace;
+-- no row means the profile was never started. Every answer list holds only the values the API
+-- offers, and `completed_steps` lists the setup steps already saved, so a reload resumes at the
+-- first step not in it. `revision` counts saves; a save names the revision it read.
+CREATE TABLE program_profiles (
+    workspace_id text PRIMARY KEY REFERENCES workspaces (id),
+    revision integer NOT NULL CHECK (revision >= 1),
+    headcount text CHECK (headcount IN ('up_to_10', 'up_to_50', 'up_to_200', 'up_to_1000', 'over_1000')),
+    work_model text CHECK (work_model IN ('remote', 'hybrid', 'office')),
+    markets text[] NOT NULL DEFAULT '{}'
+        CHECK (markets <@ ARRAY['eu', 'uk', 'us', 'tr', 'other']::text[]),
+    data_kinds text[] NOT NULL DEFAULT '{}'
+        CHECK (data_kinds <@ ARRAY['personal', 'card_payments', 'health']::text[]),
+    identity_providers text[] NOT NULL DEFAULT '{}'
+        CHECK (identity_providers <@ ARRAY['google_workspace', 'entra', 'okta', 'jumpcloud', 'other']::text[]),
+    cloud_providers text[] NOT NULL DEFAULT '{}'
+        CHECK (cloud_providers <@ ARRAY[
+            'aws', 'azure', 'google_cloud', 'digitalocean', 'heroku', 'render', 'vercel', 'netlify',
+            'cloudflare', 'supabase', 'mongodb_atlas', 'other'
+        ]::text[]),
+    code_hosts text[] NOT NULL DEFAULT '{}'
+        CHECK (code_hosts <@ ARRAY['github', 'gitlab', 'bitbucket', 'azure_devops', 'other']::text[]),
+    hr_systems text[] NOT NULL DEFAULT '{}'
+        CHECK (hr_systems <@ ARRAY['rippling', 'bamboohr', 'deel', 'other']::text[]),
+    device_management text[] NOT NULL DEFAULT '{}'
+        CHECK (device_management <@ ARRAY['jamf_pro', 'kandji', 'intune', 'fleet', 'jumpcloud', 'other']::text[]),
+    completed_steps text[] NOT NULL DEFAULT '{}'
+        CHECK (completed_steps <@ ARRAY['company', 'frameworks', 'systems']::text[]),
+    updated_by_member_id text NOT NULL CHECK (btrim(updated_by_member_id) <> ''),
+    updated_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );
 
 -- Restate access_events_kind_check with the exact union of 0273_fleet_connector.sql
--- plus the member decisions on assets.
+-- plus the program profile change.
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
 ALTER TABLE access_events ADD CHECK (kind IN (
     'access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read',
@@ -200,5 +159,5 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'audit_request_message_posted', 'audit_request_answer_prepared', 'audit_request_answer_sent',
     'audit_request_accepted', 'audit_request_returned', 'audit_request_withdrawn',
     'audit_request_attachment_read', 'fleet_collected', 'fleet_schedule_configured',
-    'asset_recorded', 'asset_updated', 'asset_retired'
+    'program_profile_updated'
 ));

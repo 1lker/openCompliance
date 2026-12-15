@@ -6,6 +6,7 @@ import { DateText } from "../ui/DateText";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ContentStack, Facts, InlineFacts, ProseMeasure, Region, TightStack, type FactItem } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
+import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { WrittenText } from "../ui/WrittenText";
 import { PolicyDate } from "./dates";
 import type { Policy, PolicyRevision } from "./transport";
@@ -92,7 +93,7 @@ export default function PolicyRevisionView({
           {headingText ?? `Revision ${revision.revision}`}
         </Heading>
       )}
-      <WrittenText as="p" dir="auto">{revision.content}</WrittenText>
+      <MarkdownText text={revision.content} />
       {hasProcessLog && (
         <TightStack>
           {revision.change && (

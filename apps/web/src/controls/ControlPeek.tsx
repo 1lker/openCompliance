@@ -13,6 +13,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { RecordSections } from "../ui/overlay/RecordSections";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
@@ -29,6 +30,16 @@ function sectionCount(control: Control, tab: ControlTab): number | undefined {
   if (tab === "mappings") return counts.frameworkRequirements + counts.policies + counts.scopeEntries;
   if (tab === "activity") return counts.activityEvents;
   return undefined;
+}
+
+function PeekEvidenceHealth({ control }: { control: Control }) {
+  const count = sectionCount(control, "evidence");
+  const state = control.health?.state ?? control.freshness?.state;
+  if (state === "never_provided" && count !== undefined && count > 0) {
+    const label = count === 1 ? "1 item, not current" : `${count} items, none current`;
+    return <StatusMark form="plain" label={label} />;
+  }
+  return <ControlEvidenceState control={control} stacked />;
 }
 
 export default function ControlPeek({
@@ -113,7 +124,7 @@ export default function ControlPeek({
     )] : []),
     ...(control.health || control.freshness ? [(
       <MetadataListItem key="health" label="Evidence health">
-        <ControlEvidenceState control={control} stacked />
+        <PeekEvidenceHealth control={control} />
       </MetadataListItem>
     )] : []),
     ...(reviewDate && !control.retirement ? [(

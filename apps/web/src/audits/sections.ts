@@ -5,7 +5,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
-export type AuditsView = "engagements" | "internal-audits" | "access-reviews" | "findings";
+export type AuditsView = "engagements" | "internal-audits" | "access-reviews" | "questionnaires" | "findings";
 
 export type AuditsSectionId =
   | "engagements"
@@ -13,6 +13,7 @@ export type AuditsSectionId =
   | "management-reviews"
   | "corrective-actions"
   | "access-reviews"
+  | "questionnaires"
   | "findings";
 
 export type AuditsNavItem = {
@@ -26,11 +27,12 @@ export const AUDITS_VIEW_ORDER: readonly AuditsView[] = [
   "engagements",
   "internal-audits",
   "access-reviews",
+  "questionnaires",
   "findings",
 ];
 
 export function isAuditsView(view: WorkspaceView | undefined): view is AuditsView {
-  return view === "engagements" || view === "internal-audits" || view === "access-reviews" || view === "findings";
+  return view === "engagements" || view === "internal-audits" || view === "access-reviews" || view === "questionnaires" || view === "findings";
 }
 
 export function firstAllowedAuditsView(access: WorkspaceAccess | undefined): AuditsView | undefined {
@@ -86,6 +88,14 @@ export function visibleAuditsSections(access: WorkspaceAccess | undefined): read
       search: "?view=access-reviews",
     });
   }
+  if (!isRoleRestricted(access, "questionnaires")) {
+    items.push({
+      id: "questionnaires",
+      label: "Questionnaires",
+      href: workspaceHref("questionnaires"),
+      search: "?view=questionnaires",
+    });
+  }
   if (!isRoleRestricted(access, "findings")) {
     items.push({
       id: "findings",
@@ -105,6 +115,7 @@ export function resolveActiveSectionId(
   if (view === "engagements") return "engagements";
   if (view === "findings") return "findings";
   if (view === "access-reviews") return "access-reviews";
+  if (view === "questionnaires") return "questionnaires";
   const canReadProgramRecords = Boolean(
     access && (access.role === "reviewer" || reachesSection(access, "internalAuditsRegister")),
   );
@@ -127,6 +138,8 @@ export function sectionLabel(id: AuditsSectionId): string {
       return "Corrective actions";
     case "access-reviews":
       return "Access reviews";
+    case "questionnaires":
+      return "Questionnaires";
     case "findings":
       return "External findings";
   }
@@ -151,6 +164,9 @@ export function isAuditsDetailSearch(view: AuditsView, search: string): boolean 
   }
   if (view === "access-reviews") {
     return Boolean(params.get("review")?.trim());
+  }
+  if (view === "questionnaires") {
+    return Boolean(params.get("questionnaire")?.trim());
   }
   return Boolean(params.get("finding")?.trim());
 }

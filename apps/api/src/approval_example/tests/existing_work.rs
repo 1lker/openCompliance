@@ -59,6 +59,7 @@ where
                     templates: false,
                     requests: false,
                     test_owner: false,
+                    operations: false,
                     signals: false,
                     assets: false,
                 },
@@ -188,7 +189,7 @@ impl Example {
         assert!(program::document_seeded(&self.pool).await.unwrap());
         for (table, expected) in [
             ("program_risks", 5),
-            ("program_scope_entries", 4),
+            ("program_scope_entries", 5),
             ("program_applicability_statements", 1),
             // The access review register and the documents behind the starter list's readiness.
             (
@@ -453,6 +454,7 @@ async fn an_interrupted_program_start_resumes_without_repeating_its_writes() {
             templates: false,
             requests: false,
             test_owner: false,
+            operations: false,
             signals: false,
             assets: false,
         };

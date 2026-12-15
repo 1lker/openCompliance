@@ -438,7 +438,7 @@ test("the header menu links out and confirms Disconnect", async ({ page }) => {
     });
   });
   await openConnectionMenu(page);
-  await expect(menuItem(page, "Open Workspace settings")).toHaveAttribute("href", "/settings/workspace");
+  await expect(menuItem(page, "Open Workspace settings")).toHaveAttribute("href", "/settings/workspace?section=server-health");
   await menuItem(page, "Disconnect").click();
   const confirm = page.getByRole("alertdialog", { name: "Disconnect Azure?" });
   await expect(confirm).toBeVisible();

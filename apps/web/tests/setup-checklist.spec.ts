@@ -118,7 +118,7 @@ async function routeHome(page: Page, access: WorkspaceAccess, answer: Checklist 
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/overview", (route) => route.fulfill({ json: { ...overview, access } }));
-  await page.route("**/api/my-work", (route) => route.fulfill({ json: emptyWork(access) }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: emptyWork(access) }));
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access, packs: [] } }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access, entries: [], nextBefore: null } }));
   const scope = { workspaceId: access.workspaceId, memberId: access.memberId };
@@ -176,6 +176,31 @@ const freshActions: Array<[stage: string, action: string, href: string]> = [
   ["Risks", "Assess risks", "/risk-register"],
   ["Audit", "Create an engagement", "/audits/engagements"],
 ];
+
+test("Home opens the company profile until its steps are saved, then the row leaves the checklist", async ({ page }) => {
+  let profile: unknown = null;
+  await routeHome(page, operator, fresh);
+  await page.route("**/api/program/profile", (route) => route.fulfill({ json: { access: operator, profile } }));
+  await page.goto("/");
+  const row = region(page).getByRole("listitem", { name: "Company profile", exact: true });
+  await expect(row.getByRole("link", { name: "Start profile", exact: true })).toHaveAttribute("href", "/settings/company");
+
+  profile = {
+    revision: 1, completedSteps: ["company"], updatedBy: { id: operator.memberId, displayName: "Example Operator" },
+    updatedAt: "2026-12-15T18:00:00Z",
+    answers: {
+      headcount: "up_to_10", workModel: null, markets: [], dataKinds: [], identityProviders: [], cloudProviders: [],
+      codeHosts: [], hrSystems: [], deviceManagement: [],
+    },
+  };
+  await page.reload();
+  await expect(row.getByRole("link", { name: "Continue profile", exact: true })).toBeVisible();
+
+  profile = { ...(profile as object), revision: 3, completedSteps: ["company", "frameworks", "systems"] };
+  await page.reload();
+  await expect(region(page)).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
 
 test("a fresh workspace shows every stage at 0 with each stage's action on Home, after the queue and Coverage", async ({ page }) => {
   await routeHome(page, operator, fresh);
@@ -335,7 +360,7 @@ test("reviewers, testers, participants, contributors and members without program
 
 test("when the queue and setup checklist both fail to load, Home's banner names the queue first", async ({ page }) => {
   await routeHome(page, operator, fresh);
-  await page.route("**/api/my-work", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await page.route(CHECKLIST, (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await page.goto("/");
   const banner = page.getByRole("alert").filter({ hasText: /the queue and the setup checklist/ });
@@ -682,7 +707,7 @@ test("a completed workspace whose refresh fails shows no warning about a checkli
     checklistFailed();
   });
   // The queue's refresh fails after the checklist's, so Home's one banner has taken both by the time it names the queue.
-  await page.route("**/api/my-work", async (route) => {
+  await page.route("**/api/my-work*", async (route) => {
     if (!fail) return route.fulfill({ json: emptyWork(operator) });
     await checklistFailure;
     await route.fulfill({ status: 500, json: { error: "unavailable" } });

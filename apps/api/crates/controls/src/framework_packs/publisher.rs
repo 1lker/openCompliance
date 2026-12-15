@@ -1,14 +1,14 @@
-//! Packs read from a publisher's own, unmodified file when an operator imports it: the BSI C5
-//! machine-readable archive and the VDA ISA workbook. Both are licensed CC BY-ND 4.0, which lets
-//! an operator use them in their own workspace but does not let this project ship them, so the
-//! repository holds only these readers and the content stays in the workspace that imported it.
+//! Publisher files are parsed at import time. Licensed content stays in the importing workspace.
+//! Ship only readers and synthetic examples because the publishers restrict redistribution.
 
 mod archive;
 mod bsi_c5;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
+mod iso_42001;
 mod vda_isa;
-mod xlsx;
+pub(crate) mod xlsx;
+mod xml;
 mod yaml;
 
 use serde::Deserialize;
@@ -25,6 +25,9 @@ pub enum Publisher {
     BsiC5,
     /// VDA ISA, from the ENX/VDA Excel workbook.
     VdaIsa,
+    /// ISO/IEC 42001:2023, from the English EPUB.
+    #[serde(rename = "iso_iec_42001")]
+    IsoIec42001,
 }
 
 /// Reads `bytes` as `publisher`'s file. A problem names, in `field`, the part of the file that
@@ -33,6 +36,7 @@ pub(crate) fn parse(publisher: Publisher, bytes: Vec<u8>) -> Result<ValidPack, V
     let file = match publisher {
         Publisher::BsiC5 => bsi_c5::read(bytes),
         Publisher::VdaIsa => vda_isa::read(bytes),
+        Publisher::IsoIec42001 => iso_42001::read(bytes),
     }
     .map_err(|part| vec![unreadable(part)])?;
     format::validate(file, None)

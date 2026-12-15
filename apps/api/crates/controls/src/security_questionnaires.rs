@@ -1,0 +1,1011 @@
+//! Inbound security questionnaires: a file a customer sent, split into its questions, answered
+//! from the answer library and the workspace's published policies, reviewed by a person, and
+//! exported once every answer is approved.
+//!
+//! Program management uploads a questionnaire, asks for suggestions, edits and approves each
+//! answer, and completes it. A suggestion fills only a question with no answer, and only from a
+//! reviewed source: a library entry whose question matches, or a paragraph of an in-force policy
+//! that holds every term of the question. A suggestion is never exported: the export carries
+//! approved answers only, and a questionnaire is completed only when every answer is approved.
+//! From then on the API refuses every change and the database refuses every write to it.
+
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+    response::Response,
+};
+use base64::Engine;
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    control_register::{PAGE_SIZE, policies::CONTENT_MAX, policies::roster::csv_safe_cell},
+    errors,
+    limits::TITLE_MAX,
+    people::{self, NamesPeople, PersonRef, person_sql},
+    valid_id, validation,
+};
+
+pub mod library;
+pub mod parse;
+
+/// Whether a questionnaire is still being answered or was completed and sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum SecurityQuestionnaireStatus {
+    Open,
+    Completed,
+}
+
+/// Where one question's answer stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum SecurityQuestionState {
+    /// No answer yet.
+    Open,
+    /// Filled from the answer library or a policy, not reviewed by a person.
+    Suggested,
+    /// Written or edited by a person, not approved.
+    Drafted,
+    /// Reviewed and ready to send.
+    Approved,
+}
+
+/// Where an answer came from, when it did not start with a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum AnswerSourceKind {
+    Library,
+    Policy,
+}
+
+/// One questionnaire with its progress.
+#[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityQuestionnaire {
+    pub id: String,
+    pub title: String,
+    /// The customer or prospect who sent it.
+    pub requester: String,
+    #[schema(required = true)]
+    pub due_on: Option<NaiveDate>,
+    #[sqlx(json)]
+    pub created_by: PersonRef,
+    pub created_at: DateTime<Utc>,
+    pub status: SecurityQuestionnaireStatus,
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub completed_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub completed_at: Option<DateTime<Utc>>,
+    pub question_count: i64,
+    pub approved_count: i64,
+    /// Suggested answers still waiting for a person.
+    pub suggested_count: i64,
+    /// Still open after its due date (UTC).
+    pub overdue: bool,
+}
+
+impl NamesPeople for SecurityQuestionnaire {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = vec![&mut self.created_by];
+        people.extend(self.completed_by.iter_mut());
+        people
+    }
+}
+
+/// One question of a questionnaire with its answer.
+#[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityQuestion {
+    /// The question's place in the file, from 1.
+    pub position: i32,
+    #[schema(required = true)]
+    pub section: Option<String>,
+    pub question: String,
+    #[schema(required = true)]
+    pub answer: Option<String>,
+    pub state: SecurityQuestionState,
+    #[schema(required = true)]
+    pub source: Option<AnswerSourceKind>,
+    /// The library entry the answer came from.
+    #[schema(required = true)]
+    pub source_answer_id: Option<String>,
+    /// The policy the answer came from, with the in-force revision it was taken from.
+    #[schema(required = true)]
+    pub source_policy_id: Option<String>,
+    #[schema(required = true)]
+    pub source_policy_revision: Option<i32>,
+    /// The library entry's question, or the policy revision's title.
+    #[schema(required = true)]
+    pub source_title: Option<String>,
+    /// Raised by every change; an answer is saved against the revision it was read at.
+    pub revision: i32,
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub updated_by: Option<PersonRef>,
+    #[schema(required = true)]
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+impl NamesPeople for SecurityQuestion {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.updated_by.iter_mut().collect()
+    }
+}
+
+/// A page of questionnaires, newest first.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityQuestionnairePage {
+    pub access: Member,
+    pub questionnaires: Vec<SecurityQuestionnaire>,
+    #[schema(required = true)]
+    pub next_before: Option<String>,
+}
+
+/// One questionnaire with its questions in file order.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityQuestionnaireDetail {
+    pub access: Member,
+    pub questionnaire: SecurityQuestionnaire,
+    pub questions: Vec<SecurityQuestion>,
+}
+
+/// The questionnaire after suggestions, with how many questions they filled.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityQuestionnaireSuggestions {
+    pub access: Member,
+    pub questionnaire: SecurityQuestionnaire,
+    pub questions: Vec<SecurityQuestion>,
+    /// Questions this call filled.
+    pub filled: i64,
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct SecurityQuestionnaireQuery {
+    /// Use nextBefore from the preceding page.
+    before: Option<String>,
+    /// Only questionnaires in this status.
+    status: Option<SecurityQuestionnaireStatus>,
+}
+
+/// Uploads a questionnaire file and splits it into its questions.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateSecurityQuestionnaire {
+    pub workspace_id: String,
+    pub member_id: String,
+    pub request_id: String,
+    pub title: String,
+    /// The customer or prospect who sent it.
+    pub requester: String,
+    #[serde(default)]
+    #[schema(required = false)]
+    pub due_on: Option<NaiveDate>,
+    /// The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text.
+    pub file: String,
+}
+
+/// Saves one answer: new text, a library entry's text, or no answer.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AnswerSecurityQuestion {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// The question's revision the answer was written against.
+    pub revision: i32,
+    /// The answer text. Empty or absent clears the answer; ignored when libraryAnswerId is set.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub answer: Option<String>,
+    /// Use this library entry's answer.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub library_answer_id: Option<String>,
+    /// Approve the answer as ready to send.
+    pub approved: bool,
+}
+
+/// Fills every question with no answer from the library and in-force policies.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SuggestSecurityAnswers {
+    pub workspace_id: String,
+    pub member_id: String,
+}
+
+/// Completes a questionnaire whose every answer is approved.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompleteSecurityQuestionnaire {
+    pub workspace_id: String,
+    pub member_id: String,
+}
+
+const QUESTIONNAIRE_SELECT: &str = concat!(
+    "SELECT questionnaire.id::text AS id,
+            questionnaire.title,
+            questionnaire.requester,
+            questionnaire.due_on, ",
+    person_sql!(
+        "questionnaire.workspace_id",
+        "questionnaire.created_by_member_id"
+    ),
+    " AS created_by,
+            questionnaire.created_at,
+            CASE WHEN questionnaire.completed_at IS NULL THEN 'open' ELSE 'completed' END AS status, ",
+    person_sql!(
+        "questionnaire.workspace_id",
+        "questionnaire.completed_by_member_id"
+    ),
+    " AS completed_by,
+            questionnaire.completed_at,
+            counts.questions AS question_count,
+            counts.approved AS approved_count,
+            counts.suggested AS suggested_count,
+            (questionnaire.completed_at IS NULL AND questionnaire.due_on IS NOT NULL
+             AND questionnaire.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date) AS overdue
+     FROM security_questionnaires questionnaire
+     CROSS JOIN LATERAL (
+         SELECT count(*) AS questions,
+                count(*) FILTER (WHERE question.state = 'approved') AS approved,
+                count(*) FILTER (WHERE question.state = 'suggested') AS suggested
+         FROM security_questionnaire_questions question
+         WHERE (question.workspace_id, question.questionnaire_id)
+               = (questionnaire.workspace_id, questionnaire.id)
+     ) counts
+     WHERE questionnaire.workspace_id = $1"
+);
+
+const QUESTION_SELECT: &str = concat!(
+    "SELECT question.position,
+            question.section,
+            question.question,
+            question.answer,
+            question.state,
+            question.source,
+            question.source_answer_id::text AS source_answer_id,
+            question.source_policy_id::text AS source_policy_id,
+            question.source_policy_revision,
+            CASE question.source
+                WHEN 'library' THEN library.question
+                WHEN 'policy' THEN policy_revision.title
+            END AS source_title,
+            question.revision, ",
+    person_sql!("question.workspace_id", "question.updated_by_member_id"),
+    " AS updated_by,
+            question.updated_at
+     FROM security_questionnaire_questions question
+     LEFT JOIN questionnaire_answers library
+       ON (library.workspace_id, library.id) = (question.workspace_id, question.source_answer_id)
+     LEFT JOIN program_policy_revisions policy_revision
+       ON (policy_revision.workspace_id, policy_revision.policy_id, policy_revision.revision)
+          = (question.workspace_id, question.source_policy_id, question.source_policy_revision)
+     WHERE question.workspace_id = $1 AND question.questionnaire_id = $2"
+);
+
+pub(crate) fn bound_to_session(
+    workspace_id: &str,
+    member_id: &str,
+    member: &Member,
+) -> Result<(), AppError> {
+    if workspace_id != member.workspace_id {
+        return Err(errors::not_found());
+    }
+    if member_id != member.member_id {
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    Ok(())
+}
+
+async fn read_questionnaire(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<SecurityQuestionnaire, AppError> {
+    let mut questionnaire = sqlx::query_as::<_, SecurityQuestionnaire>(sqlx::AssertSqlSafe(
+        format!("{QUESTIONNAIRE_SELECT} AND questionnaire.id = $2"),
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    people::as_seen_by(member.role, [&mut questionnaire]);
+    Ok(questionnaire)
+}
+
+async fn read_questions(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<Vec<SecurityQuestion>, AppError> {
+    let mut questions = sqlx::query_as::<_, SecurityQuestion>(sqlx::AssertSqlSafe(format!(
+        "{QUESTION_SELECT} ORDER BY question.position"
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, &mut questions);
+    Ok(questions)
+}
+
+async fn read_detail(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<SecurityQuestionnaireDetail, AppError> {
+    let questionnaire = read_questionnaire(connection, member, id).await?;
+    let questions = read_questions(connection, member, id).await?;
+    Ok(SecurityQuestionnaireDetail {
+        access: member.clone(),
+        questionnaire,
+        questions,
+    })
+}
+
+/// Holds the questionnaire row until the transaction ends, so answers, suggestions and completion
+/// run one after another. Answers not found outside the workspace and refuses a completed one.
+async fn lock_open(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<(), AppError> {
+    let completed: bool = sqlx::query_scalar(
+        "SELECT completed_at IS NOT NULL FROM security_questionnaires
+         WHERE workspace_id = $1 AND id = $2
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    if completed {
+        return Err(errors::conflict(ErrorCode::QuestionnaireCompleted));
+    }
+    Ok(())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/security-questionnaires",
+    operation_id = "listSecurityQuestionnaires",
+    params(SecurityQuestionnaireQuery),
+    responses(
+        (status = 200, description = "Up to 30 security questionnaires, newest first, with their progress", body = SecurityQuestionnairePage),
+        (status = 400, description = "Invalid page cursor or status", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 500, description = "Security questionnaires could not be read", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<SecurityQuestionnaireQuery>, QueryRejection>,
+) -> Result<Json<SecurityQuestionnairePage>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let before = query
+        .before
+        .as_deref()
+        .map(validation::positive_id)
+        .transpose()?;
+    let mut questionnaires =
+        sqlx::query_as::<_, SecurityQuestionnaire>(sqlx::AssertSqlSafe(format!(
+            "{QUESTIONNAIRE_SELECT}
+               AND ($2::bigint IS NULL OR questionnaire.id < $2)
+               AND ($3::text IS NULL OR (questionnaire.completed_at IS NULL) = ($3 = 'open'))
+             ORDER BY questionnaire.id DESC
+             LIMIT $4"
+        )))
+        .bind(&member.workspace_id)
+        .bind(before)
+        .bind(query.status)
+        .bind((PAGE_SIZE + 1) as i64)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let next_before = if questionnaires.len() > PAGE_SIZE {
+        questionnaires.truncate(PAGE_SIZE);
+        questionnaires.last().map(|item| item.id.clone())
+    } else {
+        None
+    };
+    people::as_seen_by(member.role, &mut questionnaires);
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SecurityQuestionnairePage {
+        access: member,
+        questionnaires,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/security-questionnaires/{id}",
+    operation_id = "readSecurityQuestionnaire",
+    params(("id" = String, Path, description = "Security questionnaire ID")),
+    responses(
+        (status = 200, description = "The questionnaire with its questions in file order", body = SecurityQuestionnaireDetail),
+        (status = 400, description = "Invalid questionnaire ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 404, description = "Security questionnaire unavailable in this scope", body = ApiError),
+        (status = 500, description = "Security questionnaire could not be read", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<SecurityQuestionnaireDetail>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(detail))
+}
+
+struct ValidCreate {
+    request_id: String,
+    title: String,
+    requester: String,
+    due_on: Option<NaiveDate>,
+    digest: String,
+    questions: Vec<parse::ParsedQuestion>,
+}
+
+impl CreateSecurityQuestionnaire {
+    fn validate(self, member: &Member) -> Result<ValidCreate, AppError> {
+        bound_to_session(&self.workspace_id, &self.member_id, member)?;
+        if !valid_id(&self.request_id) {
+            return Err(errors::invalid());
+        }
+        let title =
+            validation::single_line_text(&self.title, TITLE_MAX).ok_or_else(errors::invalid)?;
+        let requester =
+            validation::single_line_text(&self.requester, TITLE_MAX).ok_or_else(errors::invalid)?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(self.file.trim())
+            .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
+        let digest = hex(&Sha256::digest(&bytes));
+        let questions = parse::parse(bytes).map_err(|failure| {
+            errors::invalid_code(match failure {
+                parse::ParseFailure::Unreadable => ErrorCode::QuestionnaireFileUnreadable,
+                parse::ParseFailure::NoQuestions => ErrorCode::QuestionnaireHasNoQuestions,
+                parse::ParseFailure::TextTooLong => ErrorCode::QuestionnaireTextTooLong,
+            })
+        })?;
+        Ok(ValidCreate {
+            request_id: self.request_id,
+            title,
+            requester,
+            due_on: self.due_on,
+            digest,
+            questions,
+        })
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/security-questionnaires",
+    operation_id = "createSecurityQuestionnaire",
+    request_body = CreateSecurityQuestionnaire,
+    responses(
+        (status = 200, description = "The questionnaire this requestId already created", body = SecurityQuestionnaireDetail),
+        (status = 201, description = "Questionnaire created with its questions in file order", body = SecurityQuestionnaireDetail),
+        (status = 400, description = "Invalid fields, a file that is neither an Excel workbook nor CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
+        (status = 409, description = "requestId was already used for a different questionnaire", body = ApiError),
+        (status = 413, description = "The file is larger than an import may be (import_too_large)", body = ApiError),
+        (status = 500, description = "Security questionnaire could not be stored", body = ApiError)
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateSecurityQuestionnaire>, JsonRejection>,
+) -> Result<(StatusCode, Json<SecurityQuestionnaireDetail>), AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let valid = input.validate(&member)?;
+
+    let earlier = sqlx::query_as::<_, (i64, String, String, Option<NaiveDate>, String)>(
+        "SELECT id, title, requester, due_on, file_digest
+         FROM security_questionnaires
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&valid.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some((id, title, requester, due_on, digest)) = earlier {
+        if (title, requester, due_on, digest)
+            != (valid.title, valid.requester, valid.due_on, valid.digest)
+        {
+            return Err(errors::conflict(ErrorCode::RequestIdReused));
+        }
+        let detail = read_detail(&mut tx, &member, id).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, Json(detail)));
+    }
+
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO security_questionnaires (
+             workspace_id, request_id, title, requester, due_on, file_digest, created_by_member_id
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&valid.request_id)
+    .bind(&valid.title)
+    .bind(&valid.requester)
+    .bind(valid.due_on)
+    .bind(&valid.digest)
+    .bind(&member.member_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+
+    let (sections, texts): (Vec<Option<String>>, Vec<String>) = valid
+        .questions
+        .into_iter()
+        .map(|question| (question.section, question.question))
+        .unzip();
+    sqlx::query(
+        "INSERT INTO security_questionnaire_questions
+             (workspace_id, questionnaire_id, position, section, question)
+         SELECT $1, $2, parsed.position, parsed.section, parsed.question
+         FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS parsed(section, question, position)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&sections)
+    .bind(&texts)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((StatusCode::CREATED, Json(detail)))
+}
+
+#[derive(FromRow)]
+struct LockedQuestion {
+    source: Option<AnswerSourceKind>,
+    revision: i32,
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/security-questionnaires/{id}/questions/{position}",
+    operation_id = "answerSecurityQuestion",
+    params(
+        ("id" = String, Path, description = "Security questionnaire ID"),
+        ("position" = String, Path, description = "The question's place in the file, from 1")
+    ),
+    request_body = AnswerSecurityQuestion,
+    responses(
+        (status = 200, description = "Answer saved; the questionnaire as it stands now", body = SecurityQuestionnaireDetail),
+        (status = 400, description = "Invalid answer, or approving no answer", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Questionnaire, question or library entry unavailable in this scope", body = ApiError),
+        (status = 409, description = "The questionnaire is completed (questionnaire_completed), or the question changed since it was read (stale_revision)", body = ApiError),
+        (status = 500, description = "Answer could not be stored", body = ApiError)
+    )
+)]
+pub async fn answer(
+    State(state): State<AppState>,
+    Path((id, position)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<AnswerSecurityQuestion>, JsonRejection>,
+) -> Result<Json<SecurityQuestionnaireDetail>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let id = validation::positive_id(&id)?;
+    let position = validation::positive_id(&position)
+        .ok()
+        .and_then(|value| i32::try_from(value).ok())
+        .ok_or_else(errors::invalid)?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let library_answer_id = input
+        .library_answer_id
+        .as_deref()
+        .map(validation::positive_id)
+        .transpose()?;
+    let typed = match input.answer.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(text) => Some(validation::multiline_text(
+            text,
+            CONTENT_MAX,
+            ErrorCode::InvalidRequest,
+        )?),
+    };
+
+    lock_open(&mut tx, &member, id).await?;
+    let question = sqlx::query_as::<_, LockedQuestion>(
+        "SELECT source, revision FROM security_questionnaire_questions
+         WHERE workspace_id = $1 AND questionnaire_id = $2 AND position = $3
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(position)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    if question.revision != input.revision {
+        return Err(errors::conflict(ErrorCode::StaleRevision));
+    }
+
+    // The answer to save and where it came from. Editing a suggestion keeps its source, so the
+    // reviewer can still see what the answer was based on; clearing the answer clears both.
+    let (answer, source, source_answer_id) = match library_answer_id {
+        Some(entry) => {
+            let text: String = sqlx::query_scalar(
+                "SELECT answer FROM questionnaire_answers
+                 WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL",
+            )
+            .bind(&member.workspace_id)
+            .bind(entry)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(errors::not_found)?;
+            (Some(text), Some(AnswerSourceKind::Library), Some(entry))
+        }
+        None => match typed {
+            None => (None, None, None),
+            Some(text) => (Some(text), question.source, None),
+        },
+    };
+    if answer.is_none() && input.approved {
+        return Err(errors::invalid());
+    }
+    let state = match (&answer, input.approved) {
+        (None, _) => SecurityQuestionState::Open,
+        (Some(_), true) => SecurityQuestionState::Approved,
+        (Some(_), false) => SecurityQuestionState::Drafted,
+    };
+    sqlx::query(
+        "UPDATE security_questionnaire_questions
+         SET answer = $4,
+             state = $5,
+             source = $6,
+             source_answer_id = CASE
+                 WHEN $6::text IS NULL THEN NULL
+                 WHEN $7::bigint IS NOT NULL THEN $7
+                 ELSE source_answer_id END,
+             source_policy_id = CASE WHEN $6::text IS DISTINCT FROM 'policy' THEN NULL ELSE source_policy_id END,
+             source_policy_revision = CASE WHEN $6::text IS DISTINCT FROM 'policy' THEN NULL ELSE source_policy_revision END,
+             revision = revision + 1,
+             updated_by_member_id = $8,
+             updated_at = statement_timestamp()
+         WHERE workspace_id = $1 AND questionnaire_id = $2 AND position = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(position)
+    .bind(&answer)
+    .bind(state)
+    .bind(source)
+    .bind(source_answer_id)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(detail))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/security-questionnaires/{id}/suggestions",
+    operation_id = "suggestSecurityAnswers",
+    params(("id" = String, Path, description = "Security questionnaire ID")),
+    request_body = SuggestSecurityAnswers,
+    responses(
+        (status = 200, description = "Every question with no answer that the answer library or an in-force policy matches now holds a suggestion; the questionnaire as it stands now", body = SecurityQuestionnaireSuggestions),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Security questionnaire unavailable in this scope", body = ApiError),
+        (status = 409, description = "The questionnaire is completed (questionnaire_completed)", body = ApiError),
+        (status = 500, description = "Suggestions could not be stored", body = ApiError)
+    )
+)]
+pub async fn suggest(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<SuggestSecurityAnswers>, JsonRejection>,
+) -> Result<Json<SecurityQuestionnaireSuggestions>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let id = validation::positive_id(&id)?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    lock_open(&mut tx, &member, id).await?;
+
+    // A library entry matches when every term of one question is in the other, so a short
+    // library question matches a longer wording of it and the other way round. A policy
+    // paragraph matches when it holds every term of the question. The best-ranked match wins,
+    // the library first: it holds answers a person already reviewed for questionnaires.
+    let filled = sqlx::query(
+        "WITH open_question AS (
+             SELECT question.position, plainto_tsquery('english', question.question) AS terms,
+                    to_tsvector('english', question.question) AS words
+             FROM security_questionnaire_questions question
+             WHERE question.workspace_id = $1 AND question.questionnaire_id = $2
+               AND question.state = 'open'
+         ),
+         from_library AS (
+             SELECT DISTINCT ON (open_question.position)
+                    open_question.position, entry.id, entry.answer
+             FROM open_question
+             JOIN questionnaire_answers entry
+               ON entry.workspace_id = $1 AND entry.archived_at IS NULL
+              AND (to_tsvector('english', entry.question) @@ open_question.terms
+                   OR open_question.words @@ plainto_tsquery('english', entry.question))
+             ORDER BY open_question.position,
+                      ts_rank_cd(entry.search, open_question.terms) DESC,
+                      entry.updated_at DESC, entry.id DESC
+         ),
+         in_force AS (
+             SELECT revision.policy_id, revision.revision, paragraph.text
+             FROM program_policy_revision_lifecycle lifecycle
+             JOIN program_policies policy
+               ON (policy.workspace_id, policy.id) = (lifecycle.workspace_id, lifecycle.policy_id)
+              AND policy.retired_at IS NULL
+             JOIN program_policy_revisions revision
+               ON (revision.workspace_id, revision.policy_id, revision.revision)
+                  = (lifecycle.workspace_id, lifecycle.policy_id, lifecycle.revision)
+             CROSS JOIN LATERAL (
+                 SELECT btrim(part) AS text
+                 FROM regexp_split_to_table(revision.content, '\\n[[:space:]]*\\n') AS part
+                 WHERE btrim(part) <> ''
+             ) paragraph
+             WHERE lifecycle.workspace_id = $1 AND lifecycle.state = 'in_force'
+         ),
+         from_policy AS (
+             SELECT DISTINCT ON (open_question.position)
+                    open_question.position, in_force.policy_id, in_force.revision, in_force.text
+             FROM open_question
+             JOIN in_force ON to_tsvector('english', in_force.text) @@ open_question.terms
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM from_library WHERE from_library.position = open_question.position
+             )
+             ORDER BY open_question.position,
+                      ts_rank_cd(to_tsvector('english', in_force.text), open_question.terms) DESC,
+                      in_force.policy_id, in_force.revision DESC
+         ),
+         suggestion AS (
+             SELECT position, 'library' AS source, id AS answer_id, NULL::bigint AS policy_id,
+                    NULL::integer AS policy_revision, answer
+             FROM from_library
+             UNION ALL
+             SELECT position, 'policy', NULL, policy_id, revision, text
+             FROM from_policy
+         )
+         UPDATE security_questionnaire_questions question
+         SET answer = suggestion.answer,
+             state = 'suggested',
+             source = suggestion.source,
+             source_answer_id = suggestion.answer_id,
+             source_policy_id = suggestion.policy_id,
+             source_policy_revision = suggestion.policy_revision,
+             revision = question.revision + 1
+         FROM suggestion
+         WHERE question.workspace_id = $1 AND question.questionnaire_id = $2
+           AND question.position = suggestion.position
+           AND question.state = 'open'",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?
+    .rows_affected();
+
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SecurityQuestionnaireSuggestions {
+        access: detail.access,
+        questionnaire: detail.questionnaire,
+        questions: detail.questions,
+        filled: i64::try_from(filled).unwrap_or(i64::MAX),
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/security-questionnaires/{id}/complete",
+    operation_id = "completeSecurityQuestionnaire",
+    params(("id" = String, Path, description = "Security questionnaire ID")),
+    request_body = CompleteSecurityQuestionnaire,
+    responses(
+        (status = 200, description = "Questionnaire completed and locked", body = SecurityQuestionnaireDetail),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or matching session required", body = ApiError),
+        (status = 404, description = "Security questionnaire unavailable in this scope", body = ApiError),
+        (status = 409, description = "Already completed (questionnaire_completed), or an answer is not approved (questionnaire_not_ready)", body = ApiError),
+        (status = 500, description = "Completion could not be stored", body = ApiError)
+    )
+)]
+pub async fn complete(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<CompleteSecurityQuestionnaire>, JsonRejection>,
+) -> Result<Json<SecurityQuestionnaireDetail>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let id = validation::positive_id(&id)?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    lock_open(&mut tx, &member, id).await?;
+    let outstanding: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM security_questionnaire_questions
+                        WHERE workspace_id = $1 AND questionnaire_id = $2 AND state <> 'approved')",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if outstanding {
+        return Err(errors::conflict(ErrorCode::QuestionnaireNotReady));
+    }
+    sqlx::query(
+        "UPDATE security_questionnaires
+         SET completed_by_member_id = $3, completed_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(detail))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/security-questionnaires/{id}/export",
+    operation_id = "exportSecurityQuestionnaire",
+    params(("id" = String, Path, description = "Security questionnaire ID")),
+    responses(
+        (status = 200, description = "Every question in file order with its section and its approved answer, as CSV; a question whose answer is not approved has an empty answer", body = String, content_type = "text/csv"),
+        (status = 400, description = "Invalid questionnaire ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 404, description = "Security questionnaire unavailable in this scope", body = ApiError),
+        (status = 500, description = "Security questionnaire could not be read", body = ApiError)
+    )
+)]
+pub async fn export(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    let questionnaire = read_questionnaire(&mut tx, &member, id).await?;
+    let questions = read_questions(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let bytes = render_csv(&questions)?;
+    let name = format!("questionnaire-{}.csv", questionnaire.id);
+    Ok(open_compliance_core::attachment::response(
+        "text/csv; charset=utf-8",
+        &name,
+        bytes,
+    ))
+}
+
+fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
+    let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    writer
+        .write_record(["Section", "Question", "Answer"])
+        .map_err(fail)?;
+    for question in questions {
+        let answer = match (question.state, question.answer.as_deref()) {
+            (SecurityQuestionState::Approved, Some(answer)) => csv_safe_cell(answer),
+            _ => String::new(),
+        };
+        writer
+            .write_record([
+                csv_safe_cell(question.section.as_deref().unwrap_or_default()),
+                csv_safe_cell(&question.question),
+                answer,
+            ])
+            .map_err(fail)?;
+    }
+    writer
+        .into_inner()
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn question(state: SecurityQuestionState, answer: Option<&str>) -> SecurityQuestion {
+        SecurityQuestion {
+            position: 1,
+            section: Some("Access".to_owned()),
+            question: "=Do you enforce MFA?".to_owned(),
+            answer: answer.map(str::to_owned),
+            state,
+            source: None,
+            source_answer_id: None,
+            source_policy_id: None,
+            source_policy_revision: None,
+            source_title: None,
+            revision: 1,
+            updated_by: None,
+            updated_at: None,
+        }
+    }
+
+    #[test]
+    fn the_export_carries_approved_answers_only_and_neutralises_formulas() {
+        let bytes = render_csv(&[
+            question(
+                SecurityQuestionState::Approved,
+                Some("Yes, for every account."),
+            ),
+            question(SecurityQuestionState::Suggested, Some("Not reviewed")),
+            question(SecurityQuestionState::Drafted, Some("Draft")),
+        ])
+        .ok()
+        .unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        assert_eq!(
+            text,
+            "Section,Question,Answer\n\
+             Access,'=Do you enforce MFA?,\"Yes, for every account.\"\n\
+             Access,'=Do you enforce MFA?,\n\
+             Access,'=Do you enforce MFA?,\n"
+        );
+    }
+}
