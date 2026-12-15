@@ -27,6 +27,7 @@ pub mod comparison;
 pub mod distribution;
 pub mod governance;
 pub mod links;
+pub mod pdf;
 pub mod roster;
 pub mod timeline;
 pub mod transitions;

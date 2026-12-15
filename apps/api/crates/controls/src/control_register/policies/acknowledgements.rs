@@ -5,6 +5,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::canonical_json::hex_lower;
@@ -13,7 +14,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{bind_actor, record_event, require_policy, revision_number};
+use super::{bind_actor, pdf, record_event, require_policy, revision_number};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -516,6 +517,48 @@ pub async fn detail(
         assignment,
         policy,
     }))
+}
+
+#[utoipa::path(
+    get,path="/api/policy-acknowledgements/{id}/pdf",operation_id="downloadAssignedPolicyPdf",
+    params(("id"=String,Path,description="Policy acknowledgement assignment ID")),
+    responses(
+        (status=200,description="PDF of the exact assigned published policy text",content_type="application/pdf",body=Vec<u8>),
+        (status=400,description="Invalid assignment ID",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=404,description="Live assignment unavailable in this scope",body=ApiError),
+        (status=500,description="Assigned revision could not be read, verified or written as PDF",body=ApiError)
+    )
+)]
+pub async fn assigned_pdf(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let grant = live_assignment(&mut tx, &member, id, false).await?;
+    let policy = pinned_text(&mut tx, &member, &grant).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let mut facts = vec![
+        ("Revision", policy.revision.to_string()),
+        ("Published", pdf::timestamp(policy.published_at)),
+        ("Effective from", pdf::date(policy.effective_from)),
+    ];
+    if let Some(due) = policy.due_on {
+        facts.push(("Acknowledge by", pdf::date(due)));
+    }
+    let file_name = format!(
+        "policy-{}-revision-{}.pdf",
+        policy.policy_id, policy.revision
+    );
+    let document = pdf::Document {
+        footer: format!("{}, revision {}", policy.title, policy.revision),
+        title: policy.title.clone(),
+        facts,
+        content: policy.content,
+    };
+    pdf::respond(policy.title, vec![document], &file_name).await
 }
 
 #[utoipa::path(

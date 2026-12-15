@@ -1,0 +1,30 @@
+Roboto
+Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+
+Licensed under the SIL Open Font License, Version 1.1; see OFL.txt in this
+directory for the full text.
+
+The policy PDF export embeds a subset of these faces in each file it writes, so
+a self-hosted server needs no font from the network or the operating system:
+
+  Roboto-Regular.ttf       body text
+  Roboto-Bold.ttf          headings, table headers and strong emphasis
+  Roboto-Italic.ttf        emphasis
+  Roboto-BoldItalic.ttf    strong emphasis inside emphasis
+
+Source: Roboto v3.015 (hinted/static in Roboto_v3.015.zip from the
+googlefonts/roboto-3-classic releases), cut with fontTools without hinting,
+which a PDF does not use, and with every name record kept, so the licence and
+its URL (name IDs 13 and 14) travel inside each file:
+
+  pyftsubset <source>.ttf --no-hinting --name-IDs='*' --output-file=<name>.ttf \
+    --unicodes=U+0000,U+000D,U+0020-007E,U+00A0-017F,U+018F,U+0192,U+01A0-01A1,U+01AF-01B0,\
+U+01F0,U+01FA-01FF,U+0218-021B,U+0237,U+0259,U+02BC,U+02C6-02C7,U+02C9,U+02DA,\
+U+02DC-02DD,U+02F3,U+0300-0301,U+0303,U+0309,U+0323,U+0370-03FF,U+1E00-1E01,\
+U+1E3E-1E3F,U+1E80-1E85,U+1E9E,U+1EF2-1EF9,U+2000-206F,U+2070-209F,\
+U+20A0-20CF,U+2100-214F,U+2150-218F,U+2190-21FF,U+2200-22FF,U+2300-23FF,\
+U+2500-257F,U+25A0-25FF,U+2600-26FF,U+2700-27BF,U+FEFF,U+FFFD
+
+The subset covers Turkish and every Western and Central European language,
+typographic punctuation and Greek. A character the faces do not carry is drawn
+as U+FFFD.

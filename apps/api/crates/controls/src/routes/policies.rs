@@ -85,6 +85,20 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/program/policies/{id}/revisions/{revision}/pdf",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::pdf::revision_pdf,
+            ),
+        )
+        .route(
+            "/program/policies/in-force/pdf",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::pdf::in_force_pdf,
+            ),
+        )
+        .route(
             "/program/policies/reassign-owner",
             route_guard::post(
                 Members(MANAGE_PROGRAM),
@@ -317,6 +331,13 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(
                 Members(ANY_MEMBER),
                 control_register::policies::acknowledgements::detail,
+            ),
+        )
+        .route(
+            "/policy-acknowledgements/{id}/pdf",
+            route_guard::get(
+                Members(ANY_MEMBER),
+                control_register::policies::acknowledgements::assigned_pdf,
             ),
         )
         .route(
