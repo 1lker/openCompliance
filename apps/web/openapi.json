@@ -52295,6 +52295,172 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people/org-chart": {
+      "get": {
+        "tags": [
+          "people_register"
+        ],
+        "operationId": "peopleOrgChart",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search a person, department or manager.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page of up to 50 direct reports.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active directory people and their active managers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgChart"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid search or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "People could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/people/{id}/manager": {
+      "put": {
+        "tags": [
+          "people_register"
+        ],
+        "operationId": "setDirectoryManager",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDirectoryManager"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Manager updated"
+          },
+          "400": {
+            "description": "Invalid input or reporting cycle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Active person or manager unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Manager could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/policies": {
       "get": {
         "tags": [
@@ -100916,6 +101082,28 @@
         },
         "additionalProperties": false
       },
+      "DirectoryManager": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "email"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "DispositionRevision": {
         "type": "object",
         "required": [
@@ -134988,6 +135176,84 @@
         },
         "additionalProperties": false
       },
+      "OrgChart": {
+        "type": "object",
+        "required": [
+          "access",
+          "people",
+          "hasMore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgChartPerson"
+            }
+          }
+        }
+      },
+      "OrgChartPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "department",
+          "managerId",
+          "managerName",
+          "managerEmail",
+          "page"
+        ],
+        "properties": {
+          "department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "managerEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managerId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Page containing this person's peek in the unfiltered active register."
+          }
+        }
+      },
       "Origin": {
         "type": "string",
         "enum": [
@@ -148068,6 +148334,9 @@
             ],
             "format": "date"
           },
+          "manager": {
+            "$ref": "#/components/schemas/DirectoryManager"
+          },
           "memberRole": {
             "oneOf": [
               {
@@ -158554,6 +158823,30 @@
             ],
             "format": "int32",
             "description": "Months between reviews; null removes the interval."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetDirectoryManager": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "managerId"
+        ],
+        "properties": {
+          "managerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Explicit null removes the current assignment. Omission is invalid."
           },
           "memberId": {
             "type": "string"
