@@ -221,15 +221,13 @@ dialog.oc-command-menu {
   padding-block: 0;
 }
 
-/* 20 px above each section label, as in the reference. At 1440 x 900 the last item then sits under the fold and the
-   rail list scrolls to it (product owner's pick, 2026-12-15). On laptop screens up to 800 px tall the gap stays 12 px:
-   at 20 px the Privacy label lands on the rail's bottom edge there, alone, with its item cut below it. */
+/* Keep the full section gap when Privacy ends Program so Audits starts below the fold on short laptops. */
 .workspace-sidebar-section-grouped {
   margin-block-start: var(--spacing-5);
 }
 
 @media (max-height: 800px) {
-  .workspace-sidebar-section-grouped {
+  .workspace-rail-nav-scope:not(:has(a[href="/privacy"])) .workspace-sidebar-section-grouped {
     margin-block-start: var(--spacing-3);
   }
 }
