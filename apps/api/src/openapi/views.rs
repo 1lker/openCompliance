@@ -46,6 +46,7 @@ define_openapi! {
         member_handover::handover_owners,
         member_handover::hand_over,
         connector_inventory_routes::list,
+        connector_inventory_routes::server_setup,
         connector_inventory_routes::validate,
         connector_inventory_routes::change_scope,
         connector_inventory_routes::rotate_secret_reference,

@@ -590,8 +590,14 @@ function turnOnSteps(page: Page) {
   return page.getByRole("region", { name: "How to turn it on" });
 }
 
-test("an operator sees how to turn an unconnected connector on, with this server's redirect address and the Compose files to add", async ({ page }) => {
+/** What the server says about itself to the connector steps: its own origin, and whether the one-step install set it up. */
+async function mockServerSetup(page: Page, setup: { origin: string; hostInstall: boolean }) {
+  await page.route("**/api/connectors/server-setup", (route) => route.fulfill({ json: { access: operator, ...setup } }));
+}
+
+test("an operator sees how to turn an unconnected connector on, with the server's own redirect address and the Compose files to add", async ({ page }) => {
   await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
   const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
   await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
   await page.goto(slack.path);
@@ -600,15 +606,53 @@ test("an operator sees how to turn an unconnected connector on, with this server
   const list = steps.getByRole("list", { name: "Steps to turn on Slack" });
   // Without shared sign-in on the server, setting it up is one more step: six in all.
   await expect(list.getByRole("listitem")).toHaveCount(6);
-  const origin = new URL(page.url()).origin;
-  await expect(steps).toContainText(`${origin}/api/connectors/slack/callback`);
-  await expect(steps).toContainText("-f deploy/compose/slack.yaml -f compose.encryption-secret.yaml");
+  // The address the server builds, not the one this browser happens to use.
+  await expect(steps).toContainText("https://compliance.example.com/api/connectors/slack/callback");
+  // One overlay line for each kind of Slack credentials, and the encryption secret's.
+  await expect(steps).toContainText("-f deploy/compose/slack.yaml");
+  await expect(steps).toContainText("-f deploy/compose/slack-token.yaml");
+  await expect(steps).toContainText("-f compose.encryption-secret.yaml");
   await expect(steps).not.toContainText("docker compose");
+  await expect(steps).not.toContainText("OC_CONNECTORS");
+});
+
+test("on a server that answers on HTTP, Slack's steps offer only the token and no redirect address", async ({ page }) => {
+  await mockOperatorBase(page);
+  await mockServerSetup(page, { origin: "http://compliance.internal", hostInstall: false });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = turnOnSteps(page);
+  await expect(steps.getByRole("list", { name: "Steps to turn on Slack" }).getByRole("listitem")).toHaveCount(5);
+  await expect(steps).toContainText("-f deploy/compose/slack-token.yaml");
+  await expect(steps).not.toContainText("deploy/compose/slack.yaml");
+  await expect(steps).not.toContainText("/callback");
+});
+
+test("a server the one-step install set up gets its settings file, the OC_CONNECTORS line and the update command", async ({ page }) => {
+  await mockOperatorBase(page);
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: true });
+  const slack = notSetUpConnectors.find((entry) => entry.name === "Slack")!;
+  await page.route(slack.apiPath, (route) => route.fulfill({ json: slack.payload }));
+  await page.goto(slack.path);
+
+  const steps = turnOnSteps(page);
+  await expect(steps.getByRole("list", { name: "Steps to turn on Slack" }).getByRole("listitem")).toHaveCount(7);
+  await expect(steps).toContainText("/var/lib/opencompliance/secrets/");
+  await expect(steps).toContainText("/var/lib/opencompliance/settings.env");
+  await expect(steps).toContainText("OC_CONNECTORS=slack ");
+  await expect(steps).toContainText("OC_CONNECTORS=slack-token");
+  await expect(steps).toContainText("sudo opencompliance update");
+  await expect(steps).not.toContainText("-f deploy/compose");
+  await expect(steps).not.toContainText("compose.encryption-secret.yaml");
 });
 
 test("the steps leave out single sign-on once the server uses it, and a connector without sign-in approval has no redirect address", async ({ page }) => {
   await mockOperatorBase(page);
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
   const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
   await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
   const authenticated = page.waitForResponse("**/api/authentication");
@@ -618,8 +662,24 @@ test("the steps leave out single sign-on once the server uses it, and a connecto
   const steps = turnOnSteps(page);
   const list = steps.getByRole("list", { name: "Steps to turn on AWS" });
   await expect(list.getByRole("listitem")).toHaveCount(4);
-  await expect(steps.getByText("-f deploy/compose/aws.yaml", { exact: true })).toBeVisible();
+  await expect(steps).toContainText("-f deploy/compose/aws.yaml");
+  await expect(steps).toContainText("-f deploy/compose/aws-config.yaml");
+  // AWS can take its credentials from settings alone, so the steps do not ask for a secret file.
+  await expect(steps).not.toContainText("keep each secret in a file");
   await expect(steps).not.toContainText("/callback");
+});
+
+test("the single sign-on step stays when the server cannot say how it signs people in", async ({ page }) => {
+  await mockOperatorBase(page);
+  await page.route("**/api/authentication", (route) => route.fulfill({ status: 500, json: { error: "internal" } }));
+  await mockServerSetup(page, { origin: "https://compliance.example.com", hostInstall: false });
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: aws.payload }));
+  await page.goto(aws.path);
+
+  const list = turnOnSteps(page).getByRole("list", { name: "Steps to turn on AWS" });
+  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(list.getByRole("listitem").first()).toContainText("single sign-on");
 });
 
 test("the example workspace offers no server steps", async ({ page }) => {

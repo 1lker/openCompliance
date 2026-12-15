@@ -36,6 +36,10 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(Members(ADMINISTER), connector_inventory_routes::list),
         )
         .route(
+            "/connectors/server-setup",
+            route_guard::get(Members(ADMINISTER), connector_inventory_routes::server_setup),
+        )
+        .route(
             "/connectors/inventory/{provider}/validate",
             route_guard::post_collecting(Members(ADMINISTER), connector_inventory_routes::validate),
         )
