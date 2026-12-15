@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tower::ServiceExt;
 
-use super::{WORKSPACE, connectors, program, program_content as text, roster, samples};
+use super::{WORKSPACE, connectors, privacy, program, program_content as text, roster, samples};
 use crate::{AppState, access, limits};
 
 /// The bundled approval snapshots were merged in December 2026.
@@ -40,6 +40,7 @@ pub(super) struct Pending {
     pub(super) document: bool,
     pub(super) connectors: bool,
     pub(super) samples: bool,
+    pub(super) privacy: bool,
 }
 
 impl Pending {
@@ -51,11 +52,17 @@ impl Pending {
                 && !program::document_seeded(&state.pool).await?,
             connectors: !connectors::seeded(&state.pool).await?,
             samples: !samples::seeded(&state.pool).await?,
+            privacy: !privacy::seeded(&state.pool).await?,
         })
     }
 
     fn is_empty(self) -> bool {
-        !(self.roles || self.program || self.document || self.connectors || self.samples)
+        !(self.roles
+            || self.program
+            || self.document
+            || self.connectors
+            || self.samples
+            || self.privacy)
     }
 }
 
@@ -92,6 +99,9 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the connector results, so the pull request population reads the schedule's run.
         if pending.samples {
             samples::seed(&app, &state.pool, &operator, &reviewer).await?;
+        }
+        if pending.privacy {
+            privacy::seed(&app, &operator).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }

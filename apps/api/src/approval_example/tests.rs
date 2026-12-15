@@ -744,7 +744,7 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 43] = [
+const SEEDED_TABLES: [&str; 46] = [
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",
@@ -788,6 +788,9 @@ const SEEDED_TABLES: [&str; 43] = [
     "audit_engagement_populations",
     "audit_engagement_population_rows",
     "audit_engagement_population_draws",
+    "processing_activities",
+    "processing_activity_revisions",
+    "gdpr_workspace_profiles",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
@@ -892,6 +895,14 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     .await
     .unwrap();
     assert!(linked.0 > 0 && linked.1 > 0 && linked.2 >= 5, "{linked:?}");
+
+    // The GDPR overview reads the project's own records of processing and its role.
+    let gdpr = get(&app, &operator, "/api/gdpr/readiness").await;
+    assert_eq!(gdpr["packActivated"], true);
+    assert_eq!(gdpr["processing"]["totalActive"], 3);
+    assert_eq!(gdpr["processing"]["neverReviewed"], 1);
+    assert_eq!(gdpr["profile"]["role"], "controller");
+    assert!(gdpr["requests"]["total"].as_i64().unwrap() > 0);
 
     let statements = get(&app, &operator, "/api/program/applicability-statements").await;
     let statements = items(&statements, "statements");
