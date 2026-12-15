@@ -7,6 +7,7 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 import { viewPaths } from "../src/routes/paths";
 import { arrangeActions, PageHeaderMenu, type ActionNode } from "../src/ui/pageHeaderActions";
 import { connector, routeInventory } from "./support/connectorInventory";
+import { mockNotificationChoices } from "./support/notificationChoices";
 import {
   connections, emailDomains, evidenceChecks, googleWorkspace, mockOperatorWorkspace, operator, peopleJoins, routeOpenedCheck,
 } from "./support/headerViews";
@@ -348,7 +349,10 @@ const operatorViews: ViewCase[] = [
     actions: ["Import CSV", "More change register actions", "New change"],
   },
   { name: "Data subject requests", path: viewPaths["data-subject-requests"], title: "Privacy", primary: "Log request" },
-  { name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"] },
+  {
+    name: "Notifications", path: viewPaths.notifications, actions: ["Refresh", "Send test"],
+    mock: (page) => mockNotificationChoices(page, () => operator),
+  },
   { name: "Connector coverage", path: viewPaths["connector-coverage"] },
   {
     name: "Vulnerabilities",
