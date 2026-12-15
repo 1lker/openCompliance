@@ -26,6 +26,44 @@ pub(super) async fn insert_revision(
     request_id: &str,
     digest: &[u8; 32],
 ) -> Result<(), AppError> {
+    let contact_ids = if let Some(contacts) = &draft.contacts {
+        use crate::evidence_retention::{EvidenceRetentionClass::PeopleRecords, engine};
+        engine::lock_lifecycle_shared(connection, &member.workspace_id, PeopleRecords)
+            .await
+            .map_err(errors::database_unavailable)?;
+        engine::lock_rule_shared(connection, &member.workspace_id, &[PeopleRecords])
+            .await
+            .map_err(errors::database_unavailable)?;
+        // The parent vendor is locked by begin_revision. Reuse identical records,
+        // including after reordering, without resetting their retention clock.
+        sqlx::query_scalar::<_, i64>(
+            "WITH requested AS (
+                 SELECT value AS details, ordinality FROM jsonb_array_elements($3) WITH ORDINALITY
+             ), existing AS (
+                 SELECT id, details FROM vendor_contacts
+                 WHERE workspace_id = $1 AND vendor_id = $2
+             ), added AS (
+                 INSERT INTO vendor_contacts (workspace_id,vendor_id,details,retention_due_at)
+                 SELECT $1,$2,r.details,statement_timestamp() + make_interval(days => (
+                     SELECT retention_days FROM evidence_retention_rules
+                     WHERE workspace_id = $1 AND evidence_class = 'people_records'
+                 ))
+                 FROM (SELECT details FROM requested EXCEPT SELECT details FROM existing) r
+                 RETURNING id,details
+             )
+             SELECT c.id FROM requested r
+             JOIN (SELECT * FROM existing UNION ALL SELECT * FROM added) c USING (details)
+             ORDER BY r.ordinality",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(sqlx::types::Json(contacts))
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_input)?
+    } else {
+        draft.contact_ids.clone()
+    };
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
              reopen_reason,revised_by_member_id,request_id,request_digest)
@@ -65,9 +103,9 @@ pub(super) async fn insert_revision(
     .bind(&draft.security_page_url)
     .bind(&draft.dpa_url)
     .bind(&draft.subprocessors_url)
-    .bind(sqlx::types::Json(&draft.contacts))
-    .bind(draft.inherent_risk_score)
-    .bind(draft.residual_risk_score)
+    .bind(contact_ids)
+    .bind(draft.inherent_risk)
+    .bind(draft.residual_risk)
     .bind(reopen_reason)
     .bind(&member.member_id)
     .bind(request_id)

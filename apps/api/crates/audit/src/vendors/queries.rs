@@ -15,7 +15,14 @@ use crate::{
 
 /// SQL selecting a `Vendor` from revision rows aliased `v`; `due` is the placeholder of the
 /// due-soon window in days (NULL when the deployment sets none).
-pub(super) fn vendor_fields(due: &str) -> String {
+pub(super) fn vendor_fields(due: &str, member: &Member) -> String {
+    let contacts = if member.is_operator() && !access::assistant::is_token_read() {
+        "COALESCE((SELECT jsonb_agg(c.details || jsonb_build_object('recordId', 'vendor_contact:' || c.id) ORDER BY link.pos)
+          FROM unnest(v.contact_ids) WITH ORDINALITY link(id,pos)
+          JOIN vendor_contacts c ON (c.workspace_id,c.vendor_id,c.id)=(v.workspace_id,v.vendor_id,link.id)), '[]'::jsonb)"
+    } else {
+        "'[]'::jsonb"
+    };
     format!(
         "v.vendor_id::text AS id,v.revision,v.change,v.name,v.service,v.owner_member_id,
          {owner} AS owner,v.data_shared,v.processing_role,v.country,v.contract_reference,
@@ -26,7 +33,8 @@ pub(super) fn vendor_fields(due: &str) -> String {
          v.approval_conditions,v.dpa_exemption_reason,v.ended_on,v.data_disposition,
          v.disposition_confirmation,v.reopen_reason,v.legal_entity,v.website,v.trust_page_url,
          v.security_page_url,v.dpa_url,v.subprocessors_url,created.catalog_vendor_id,
-         v.contacts,v.inherent_risk_score,v.residual_risk_score,
+         {contacts} AS contacts,
+         jsonb_build_object('inherent',v.inherent_risk,'residual',v.residual_risk) AS risk,
          certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,
          COALESCE(certificate.certificate_documented,false) AS certificate_documented,
@@ -144,7 +152,7 @@ pub(super) async fn revision_page(
         "SELECT {} FROM vendor_revisions v {joins}
          WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision<$3)
          ORDER BY v.revision DESC LIMIT $4",
-        vendor_fields("$5"),
+        vendor_fields("$5", member),
         joins = vendor_joins()
     )))
     .bind(&member.workspace_id)
@@ -184,7 +192,7 @@ pub(super) async fn at_revision(
         "SELECT {} FROM vendor_revisions v {joins}
          WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision=$3)
          ORDER BY v.revision DESC LIMIT 1",
-        vendor_fields("$4"),
+        vendor_fields("$4", member),
         joins = vendor_joins()
     )))
     .bind(&member.workspace_id)
