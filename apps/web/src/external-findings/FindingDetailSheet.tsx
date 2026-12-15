@@ -3,11 +3,10 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode, Ref } from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
@@ -23,12 +22,11 @@ import {
   DividerRows,
   Facts,
   InlineFacts,
-  InlineRow,
   Page,
   PageFailure,
   Region,
-  Rows,
   TightStack,
+  TimelineEntry,
   useTabPanelIds,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -102,7 +100,7 @@ export interface FindingDetailSheetProps {
 }
 
 /**
- * Three-layer Report history row (DESIGN-GATE check 5, IAN-301):
+ * Three-layer Report history row (DESIGN-GATE check 5), drawn by the shared `TimelineEntry`:
  * 1. Revision number + outcome with status mark
  * 2. One supporting line (recorder, assessment date, stored file link or custodian reference)
  * 3. Summary body text
@@ -116,36 +114,26 @@ function ReportHistoryRow({
   recorder: ReactNode;
 }) {
   return (
-    <ListItem
-      align="start"
-      label={(
-        <InlineRow>
-          <Text weight="semibold" hasTabularNumbers>Revision {report.revisionNumber}</Text>
-          <LifecycleText kind="finding" state={report.outcome} />
-        </InlineRow>
-      )}
-      description={(
-        <TightStack>
-          <InlineFacts
-            items={[
-              recorder,
-              <>Assessed <DateText value={report.assessedOn} /></>,
-              report.file ? (
-                <>
-                  <Link href={reportFileHref(report.findingId, report.id)} download>
-                    <bdi>{report.file.fileName}</bdi>
-                  </Link>
-                  {` (${formatBytes(report.file.sizeBytes)})`}
-                </>
-              ) : (
-                <bdi>{report.documentReference}</bdi>
-              ),
-            ]}
-          />
-          <WrittenText>{report.summary}</WrittenText>
-        </TightStack>
-      )}
-    />
+    <TimelineEntry
+      title={`Revision ${report.revisionNumber}`}
+      status={<LifecycleText kind="finding" state={report.outcome} />}
+      meta={[
+        <Fragment key="by">{recorder}</Fragment>,
+        <Fragment key="assessed">Assessed <DateText value={report.assessedOn} /></Fragment>,
+        report.file ? (
+          <Fragment key="file">
+            <Link href={reportFileHref(report.findingId, report.id)} download>
+              <bdi>{report.file.fileName}</bdi>
+            </Link>
+            {` (${formatBytes(report.file.sizeBytes)})`}
+          </Fragment>
+        ) : (
+          <bdi key="reference">{report.documentReference}</bdi>
+        ),
+      ]}
+    >
+      <WrittenText as="p">{report.summary}</WrittenText>
+    </TimelineEntry>
   );
 }
 
@@ -366,7 +354,7 @@ export function FindingDetailSheet({
                   : "Waiting for the assigned tester to record the original report."}
               />
             ) : (
-              <Rows aria-labelledby="report-history-heading">
+              <DividerRows kind="log" aria-labelledby="report-history-heading">
                 {details.reports.map((report) => (
                   <ReportHistoryRow
                     key={report.id}
@@ -374,7 +362,7 @@ export function FindingDetailSheet({
                     recorder={recorderFact(report.recordedBy ?? report.recordedByMemberId, access, roster)}
                   />
                 ))}
-              </Rows>
+              </DividerRows>
             )}
 
             {loadOlderReportsError && (
