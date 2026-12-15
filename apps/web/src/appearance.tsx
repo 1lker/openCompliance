@@ -180,12 +180,13 @@ const measuredLocalTokens = {
   /** Dialog radius: claude.ai's create dialog measures 16 px. */
   "--oc-radius-dialog": "16px",
   /**
-   * Meta text step: claude.ai's row meta line, group labels and tooltips measure 13 px on a 17 px line. Astryx's
-   * supporting text is 12 px on 20, so a meta line takes these two tokens and not `Text type="supporting"`. Both are rem,
-   * as Astryx's own type steps are, so they follow the reader's text size.
+   * Meta text step: claude.ai's row meta line measures 13 px on a 17 px line, where Astryx's supporting text is 12 px on
+   * 20. A list row's meta line (`.oc-list-row-meta-line` in `ui/layout/page.css`) sets Astryx's supporting size and
+   * leading to these two. The size is rem and the leading a ratio (17 / 13), as Astryx's own type steps are, so both
+   * follow the reader's text size.
    */
   "--oc-text-meta-size": "0.8125rem",
-  "--oc-text-meta-leading": "1.0625rem",
+  "--oc-text-meta-leading": "1.3077",
   /** Wide side panel cap, set by the product owner on 12 Dec 2026: the wide peek and the wide form drawer never grow past 760 px. */
   "--oc-panel-wide-max": "47.5rem",
   /** Dialog width: claude.ai's create dialog measures 520 px (`max-w 520`). */
