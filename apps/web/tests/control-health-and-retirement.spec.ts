@@ -395,6 +395,8 @@ test("failing control shows Check failed across register, peek, header and item 
   const failingRow = page.getByRole("row", { name: /Production change approval/ });
   await expect(failingRow).toContainText("Check failed");
   await expect(failingRow).not.toContainText("Current");
+  // A status badge carries exactly one icon, beside its words.
+  await expect(failingRow.locator(".oc-status-badge", { hasText: "Check failed" }).locator("svg")).toHaveCount(1);
   const needsWorkRow = page.getByRole("row", { name: /Quarterly access review/ });
   await expect(needsWorkRow).toContainText("Needs work");
   await expect(needsWorkRow).not.toContainText("Current");
@@ -425,6 +427,7 @@ test("failing control shows Check failed across register, peek, header and item 
   await expect(page).toHaveURL(/\/controls\/21/);
   const facts = page.getByLabel("Control facts");
   await expect(facts).toContainText("Check failed");
+  await expect(facts.locator(".oc-status-badge", { hasText: "Check failed" }).locator("svg")).toHaveCount(1);
   await expect(facts).toContainText("1 of 2 checks failed");
   await expect(facts).not.toContainText("Current");
   await expect(facts).not.toContainText("Latest check");

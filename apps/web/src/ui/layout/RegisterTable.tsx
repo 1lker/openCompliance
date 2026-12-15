@@ -548,16 +548,24 @@ export function RegisterTable<T extends Record<string, unknown>>({
     relayoutRef.current();
   });
 
-  // Follows every resize of the box the register sits in, such as a rail toggle. A callback ref, so
-  // the observer moves to the new container when adding or removing `pagination` remounts it.
+  // Follows every resize of the box the register sits in, such as a rail toggle, and focus leaving it: a
+  // stacked register whose content changed from inside it tries the wide table as soon as focus is
+  // elsewhere, not at its next render. A callback ref, so the observer and listener move to the new
+  // container when adding or removing `pagination` remounts it.
   const observeContainer = useCallback((container: HTMLDivElement | null) => {
     containerRef.current = container;
     if (!container || !canStack || typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(() => relayoutRef.current());
     if (container.parentElement) observer.observe(container.parentElement);
     observer.observe(container);
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && container.contains(event.relatedTarget)) return;
+      queueMicrotask(() => relayoutRef.current());
+    };
+    container.addEventListener("focusout", onFocusOut);
     return () => {
       observer.disconnect();
+      container.removeEventListener("focusout", onFocusOut);
       if (containerRef.current === container) containerRef.current = null;
     };
   }, [canStack]);
