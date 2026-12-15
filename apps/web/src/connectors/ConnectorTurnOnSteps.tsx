@@ -1,13 +1,14 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
+import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
-import { Actions, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, InlineRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { providerDisplay } from "./providerDisplay";
@@ -55,7 +56,7 @@ function SetupGuide({ access, provider, storageKey, steps }: {
   const label = providerDisplay[provider].label;
   const last = steps.length - 1;
   const [current, setCurrent] = useState(() => savedStep(storageKey, last));
-  const headings = useRef<(HTMLSpanElement | null)[]>([]);
+  const headings = useRef<(HTMLHeadingElement | null)[]>([]);
   const client = useQueryClient();
   const test = useMutation({
     mutationFn: () => testSetupConnection(access, provider),
@@ -78,10 +79,10 @@ function SetupGuide({ access, provider, storageKey, steps }: {
         {steps.map(({ label: instruction, code }, index) => (
           <ListItem key={instruction} align="start"
             label={(
-              <span ref={(element) => { headings.current[index] = element; }} tabIndex={-1}
+              <Heading level={3} ref={(element) => { headings.current[index] = element; }} tabIndex={-1}
                 aria-current={current === index ? "step" : undefined}>
-                <Text>{current === index && <strong>Step {index + 1} of {steps.length} · </strong>}{instruction}</Text>
-              </span>
+                {current === index && `Step ${index + 1} of ${steps.length} · `}{instruction}
+              </Heading>
             )}
             description={(
               <TightStack>
@@ -109,12 +110,12 @@ function SetupGuide({ access, provider, storageKey, steps }: {
       )}
       {test.data && (
         <TightStack>
-          <div role="status">
-            {test.data.state && <><ConnectorHealthText state={test.data.state} />{" "}</>}
+          <InlineRow role="status">
+            {test.data.state && <ConnectorHealthText state={test.data.state} />}
             <Text>{test.data.detail ?? (test.data.state === "verified" ? "Connection verified."
               : test.data.state === "not_configured" ? "Check the settings and restart the server, then try again."
                 : "Review the credentials and read permissions on the connection page.")}</Text>
-          </div>
+          </InlineRow>
           <Actions>
             <Button variant="secondary" label={`Open ${label} connection`} onClick={() => window.location.reload()} />
           </Actions>

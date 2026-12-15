@@ -923,3 +923,23 @@ test("server settings alone do not verify an account or reset its setup step", a
   await openTurnOnSteps(page);
   await expect(steps.getByRole("button", { name: "Test connection" })).toBeVisible();
 });
+
+test("setup progress stays with the member and workspace that saved it", async ({ page }) => {
+  await mockOperatorBase(page);
+  let access = operator;
+  const aws = notSetUpConnectors.find((entry) => entry.name === "AWS")!;
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/connectors/server-setup", (route) => route.fulfill({
+    json: { access, origin: "https://compliance.example.com", hostInstall: false },
+  }));
+  await page.route(aws.apiPath, (route) => route.fulfill({ json: { ...aws.payload, access } }));
+  await page.goto(aws.path);
+  const steps = await openTurnOnSteps(page);
+  await steps.getByRole("button", { name: "Continue" }).click();
+  for (const other of [{ ...operator, memberId: "other" }, { ...operator, workspaceId: "other" }, operator]) {
+    access = other;
+    await page.reload();
+    await openTurnOnSteps(page);
+    await expect(steps.locator('[aria-current="step"]')).toContainText(other === operator ? "Step 2 of 4" : "Step 1 of 4");
+  }
+});
