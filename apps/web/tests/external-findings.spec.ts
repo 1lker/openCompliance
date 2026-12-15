@@ -1328,7 +1328,7 @@ test("external finding remediation tab supports recording, replacing, sending ba
     await fileInput.setInputFiles({ name: "tls-fix.pdf", mimeType: "application/pdf", buffer });
     await fixDrawer.getByLabel("Document title").fill("TLS ingress config diff");
     await fixDrawer.getByRole("button", { name: "Record fix", exact: true }).click();
-    await expect(fixDrawer.getByText(problem)).toBeVisible();
+    await expect(fixDrawer.locator('[data-type="error"]').filter({ hasText: problem })).toBeVisible();
     expect(uploadVersion).toBe(0);
   }
   await fixDrawer.locator("input[type=file]").setInputFiles({
