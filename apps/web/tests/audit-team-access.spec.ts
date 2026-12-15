@@ -418,7 +418,7 @@ test("the create form groups the audit team's access and refuses an access end i
 
   await drawer.getByLabel("Access starts").fill("2020-01-01");
   await drawer.getByLabel("Access ends").fill("2020-01-31");
-  await expect(drawer.getByText("Access cannot end before today (UTC).")).toBeVisible();
+  await expect(drawer.getByRole("group", { name: "Content" }).getByText("Access cannot end before today (UTC).")).toBeVisible();
   await expect(drawer).toContainText("the audit team's access dates");
 });
 
