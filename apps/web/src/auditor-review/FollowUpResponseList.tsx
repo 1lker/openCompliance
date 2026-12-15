@@ -43,7 +43,7 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
                         <BreakAtSeparators value={response.sourceReference} />
                       </Link>
                     ) : (
-                      <MachineText>
+                      <MachineText type="supporting" color="secondary">
                         <BreakAtSeparators value={response.sourceReference} />
                       </MachineText>
                     )}
