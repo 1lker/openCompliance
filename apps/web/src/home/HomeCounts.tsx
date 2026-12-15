@@ -3,14 +3,15 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, type ReactNode } from "react";
 import { ApiError, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
-import { packsQuery } from "../framework-packs/queries";
-import { readinessFigureFacts, readinessWords } from "../framework-packs/Readiness";
-import { packKey, type PackSummary } from "../framework-packs/transport";
+import { packHref } from "../framework-packs/pack-display";
+import { packsQuery, readinessQuery } from "../framework-packs/queries";
+import { ReadinessFigure, readinessWords } from "../framework-packs/Readiness";
+import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { workspaceHref } from "../routes/paths";
 import { sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
-import { ContentStack, EmptyState, Region, RingStatCard, StatTile, TileGrid, WideTile } from "../ui/layout";
+import { ContentStack, EmptyState, Region, RingStatCard, StatTile, Tile, TileGrid, WideTile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckCounts } from "../WorkspaceOverview";
@@ -104,29 +105,59 @@ function FrameworkCounts({ access, active, failed, loaded, extra }: {
   }
   return (
     <TileGrid maxColumns={3} aria-label="Readiness">
-      {active.map((pack) => <FrameworkTile key={packKey(pack)} pack={pack} />)}
+      {active.map((pack) => <FrameworkTile key={packKey(pack)} access={access} pack={pack} />)}
       {extra}
     </TileGrid>
   );
 }
 
-/** One active framework as a stat tile: its mark and name, the readiness bar, the percentage with its count; the tile opens the framework. */
-function FrameworkTile({ pack }: { pack: PackSummary }) {
+/** A gap can cite several requirements, and several gaps can cite the same requirement. */
+function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
+  const unmapped = pack.requirementCount - pack.mappedRequirementCount;
+  let count = unmapped;
+  let reason = "a mapped control";
+  if (detail && detail.figure.met === pack.readiness?.met && detail.figure.applicable === pack.readiness.applicable) {
+    const unmet = new Set(detail.requirements.map((row) => row.identifier));
+    for (const [part, need] of [
+      [detail.policies, "a policy in force"],
+      [detail.evidenceDocuments, "evidence documents"],
+      [detail.controls, "current control evidence"],
+      [detail.checks, "passing checks"],
+    ] as const) {
+      const affected = new Set(part.missing.flatMap((gap) => gap.requirements).filter((id) => unmet.has(id)));
+      if (affected.size > count) {
+        count = affected.size;
+        reason = need;
+      }
+    }
+  }
+  if (count <= 0) return "View unmet requirements";
+  return count === 1 ? `1 requirement needs ${reason}` : `${count} requirements need ${reason}`;
+}
+
+function FrameworkTile({ access, pack }: { access: WorkspaceAccess; pack: PackSummary }) {
   const figure = pack.readiness;
+  const explain = figure?.percent === 0 && figure.notMet > 0;
+  const detail = useQuery({
+    ...readinessQuery(access, pack, null),
+    enabled: explain && pack.mappedRequirementCount > 0,
+  });
   const label = <Mark kind="framework" id={pack.framework}><Text>{pack.name}</Text></Mark>;
   const link = { href: workspaceHref("frameworks", { pack: packKey(pack) }) };
   if (!figure || figure.percent === null || figure.percent === undefined) {
     const words = figure ? readinessWords(figure, "short") : "No requirement applies";
     return <StatTile {...link} linkLabel={`${pack.name} readiness: ${words}`} label={label} value={<Text color="secondary">{words}</Text>} />;
   }
+  const gap = explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
   return (
-    <StatTile
-      {...link}
-      linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}`}
-      label={label}
-      progress={{ label: "Readiness", value: figure.met, max: Math.max(figure.applicable, 1) }}
-      facts={readinessFigureFacts(figure)}
-    />
+    <Tile
+      href={packHref(pack, undefined, gap ? "requirements" : undefined)}
+      linkLabel={`${pack.name} readiness: ${readinessWords(figure, "long")}${gap ? `. ${gap}` : ""}`}
+    >
+      {label}
+      <ReadinessFigure figure={figure} />
+      {gap && <Text type="supporting" color="secondary">{gap}</Text>}
+    </Tile>
   );
 }
 
