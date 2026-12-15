@@ -159,3 +159,90 @@ async fn a_bulk_owner_change_naming_an_unknown_vendor_or_owner_changes_nothing()
         assert_eq!(status, StatusCode::BAD_REQUEST, "{request}: {body}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_contacts_and_levels_survive_both_owner_writers_and_keep_history() {
+    let fx = fixture(None).await;
+    sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
+    let mut body = fx.vendor_body("contact-create", "Hosting", "none", "none");
+    body["contacts"] = json!([{"name":"Sam","phone":"123"}]);
+    body["risk"] = json!({"inherent":"high","residual":"medium"});
+    let (status, created) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let vendor = &created["vendor"];
+    let id = vendor["id"].as_str().unwrap();
+    for risk in [
+        json!({"inherent":"low"}),
+        json!({"inherent":null}),
+        json!({"inherent":"low","residual":"high"}),
+    ] {
+        let (status, result) = fx
+            .edit(
+                vendor,
+                "invalid-risk",
+                json!({"dataShared":"none","risk":risk}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{result}");
+    }
+    let (status, updated) = fx
+        .edit(vendor, "contact-edit", json!({"dataShared":"none"}))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{updated}");
+    assert_eq!(updated["vendor"]["contacts"], vendor["contacts"]);
+    assert_eq!(updated["vendor"]["risk"], vendor["risk"]);
+    let request = batch(&fx, "contact-owner", &[id], "omar");
+    let (status, result) = call(&fx.app, REASSIGN, Some(&fx.operator), Some(request)).await;
+    assert_eq!(status, StatusCode::CREATED, "{result}");
+    assert_eq!(fx.read(vendor).await["vendor"]["ownerMemberId"], "omar");
+
+    // The team queue inserts a revision without naming the new columns.
+    let (status, result) = call(
+        &fx.app,
+        "/api/my-work/bulk/assign-owner",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId":fx.workspace, "memberId":"priya", "requestId":"contact-queue",
+            "items":[{"kind":"vendor_review","id":id}], "ownerMemberId":"priya"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{result}");
+    let current = &fx.read(vendor).await["vendor"];
+    assert_eq!(current["revision"], 4);
+    assert_eq!(current["ownerMemberId"], "priya");
+    assert_eq!(current["contacts"][0]["phone"], "123");
+    assert_eq!(
+        current["risk"],
+        json!({"inherent":"high","residual":"medium"})
+    );
+
+    let clear = json!({"dataShared":"none","contacts":[],"risk":{"residual":null}});
+    let (status, edited) = fx.edit(current, "contact-clear", clear.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert_eq!(edited["vendor"]["contacts"], json!([]));
+    assert_eq!(
+        edited["vendor"]["risk"],
+        json!({"inherent":"high","residual":null})
+    );
+    let (status, replay) = fx.edit(current, "contact-clear", clear).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replay, edited);
+    let detail = fx.read(vendor).await;
+    let (status, page) = call(
+        &fx.app,
+        &format!("{VENDORS}/{id}/revisions"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["revisions"], page["revisions"]);
+    let history = detail["revisions"].as_array().unwrap();
+    assert_eq!(history.len(), 5);
+    for snapshot in &history[1..] {
+        assert_eq!(snapshot["contacts"], vendor["contacts"]);
+        assert_eq!(snapshot["risk"], vendor["risk"]);
+    }
+}

@@ -1280,7 +1280,7 @@ test("overdue management reviews and corrective actions appear in Overview and M
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
     json: { access: operator, scope: "mine", asOf: "2026-12-06", totalOverdue: 0, requests: [], nextAfter: null },
   }));
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  await page.route("**/api/my-work*", (route) => route.fulfill({
     json: {
       access: operator,
       asOf: "2026-12-06T12:00:00Z",

@@ -116,6 +116,8 @@ fn control_derived_joins() -> String {
         "current_freshness.freshness",
         "current_freshness.freshness_on",
     );
+    // OFFSET 0 keeps PostgreSQL from inlining the revision lookup and due-date
+    // function into every field and lateral join that uses them.
     let awaiting = &evidence_requests::REQUEST_AWAITING_SUBMISSION;
     format!(
         "CROSS JOIN LATERAL (
@@ -124,12 +126,14 @@ fn control_derived_joins() -> String {
                  FROM program_control_revisions head
                  WHERE (head.workspace_id, head.control_id) = (c.workspace_id, c.id)
              ) AS is_current
+             OFFSET 0
          ) rev_head
          CROSS JOIN LATERAL (
              SELECT CASE WHEN rev_head.is_current
                          THEN program_control_review_due_on(c.workspace_id, c.id, (snapshot.definition->>'nextReviewOn')::date)
                          ELSE (snapshot.definition->>'nextReviewOn')::date
                     END AS due_on
+             OFFSET 0
          ) review_schedule
          LEFT JOIN LATERAL (
              SELECT freshness.freshness, freshness.freshness_on
@@ -169,31 +173,17 @@ fn control_derived_joins() -> String {
              LIMIT 1
          ) current_latest_check ON TRUE
          CROSS JOIN LATERAL (
-             SELECT COALESCE((
-                 SELECT jsonb_agg(
-                     jsonb_build_object('id', mapped.id::text, 'name', mapped.name)
-                     ORDER BY mapped.name ASC, mapped.id ASC
-                 )
-                 FROM (
-                     SELECT DISTINCT pack.id, pack.name
-                     FROM framework_requirement_mappings mapping
-                     JOIN framework_pack_requirements requirement
-                       ON (requirement.workspace_id, requirement.id)
-                           = (mapping.workspace_id, mapping.requirement_id)
-                     JOIN framework_packs pack
-                       ON (pack.workspace_id, pack.id)
-                           = (requirement.workspace_id, requirement.pack_id)
-                     WHERE rev_head.is_current
-                       AND (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
-                       AND mapping.unmapped_at IS NULL
-                       AND {PACK_ACTIVE}
-                 ) mapped
-             ), '[]'::jsonb) AS frameworks,
-             COALESCE((
-                 SELECT jsonb_agg(
-                     requirement.identifier
-                     ORDER BY pack.name ASC, pack.id ASC, requirement.position ASC
-                 )
+             SELECT COALESCE(jsonb_agg(
+                        jsonb_build_object('id', mapped.id::text, 'name', mapped.name)
+                        ORDER BY mapped.name, mapped.id
+                    ) FILTER (WHERE mapped.pack_row = 1), '[]'::jsonb) AS frameworks,
+                    COALESCE(jsonb_agg(
+                        mapped.identifier ORDER BY mapped.name, mapped.id, mapped.position
+                    ), '[]'::jsonb) AS requirement_refs,
+                    count(*) AS requirement_count
+             FROM (
+                 SELECT pack.id, pack.name, requirement.identifier, requirement.position,
+                        row_number() OVER (PARTITION BY pack.id ORDER BY requirement.position) AS pack_row
                  FROM framework_requirement_mappings mapping
                  JOIN framework_pack_requirements requirement
                    ON (requirement.workspace_id, requirement.id)
@@ -205,7 +195,7 @@ fn control_derived_joins() -> String {
                    AND (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
                    AND mapping.unmapped_at IS NULL
                    AND {PACK_ACTIVE}
-             ), '[]'::jsonb) AS requirement_refs
+             ) mapped
          ) current_frameworks
          LEFT JOIN LATERAL (
              SELECT jsonb_build_object(
@@ -228,19 +218,7 @@ fn control_derived_joins() -> String {
                      WHERE (request.workspace_id, request.control_id) = (c.workspace_id, c.id)
                        AND {awaiting}
                  ),
-                 'frameworkRequirements', (
-                     SELECT count(*)
-                     FROM framework_requirement_mappings mapping
-                     JOIN framework_pack_requirements requirement
-                       ON (requirement.workspace_id, requirement.id)
-                           = (mapping.workspace_id, mapping.requirement_id)
-                     JOIN framework_packs pack
-                       ON (pack.workspace_id, pack.id)
-                           = (requirement.workspace_id, requirement.pack_id)
-                     WHERE (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
-                       AND mapping.unmapped_at IS NULL
-                       AND {PACK_ACTIVE}
-                 ),
+                 'frameworkRequirements', current_frameworks.requirement_count,
                  'policies', (
                      SELECT count(*)
                      FROM program_policy_control_links policy_link
@@ -879,7 +857,7 @@ pub async fn list(
     let filter_from = format!(
         "FROM program_controls c
          LEFT JOIN LATERAL (
-             SELECT r.definition, r.revision FROM program_control_revisions r
+             SELECT r.definition, r.revision, r.revised_by_member_id, r.revised_at FROM program_control_revisions r
              WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
              ORDER BY r.revision DESC LIMIT 1
          ) head ON TRUE
@@ -934,7 +912,9 @@ pub async fn list(
     let mut controls = sqlx::query_as::<_, Control>(sqlx::AssertSqlSafe(format!(
         "{control_fields}
          FROM (
-             SELECT c.* {filter_from}
+             SELECT c.*, head.definition AS head_definition, head.revision AS head_revision,
+                    head.revised_by_member_id AS head_author, head.revised_at AS head_time
+             {filter_from}
              WHERE c.workspace_id = $1 AND ($2::bigint IS NULL OR c.id < $2)
                AND ($13::boolean OR c.retired_at IS NULL)
                AND ($4::text IS NULL OR {cadence} = $4)
@@ -950,12 +930,12 @@ pub async fn list(
              ORDER BY {inner_order}
              LIMIT $3 OFFSET $10
          ) c
-         {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
-             SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition,
-                    COALESCE(latest.revision, 1) AS revision,
-                    COALESCE(latest.revised_by_member_id, c.created_by_member_id) AS revised_by_member_id,
-                    COALESCE(latest.revised_at, c.created_at) AS revised_at
+             SELECT COALESCE(c.head_definition, {ORIGINAL_DEFINITION}) AS definition,
+                    COALESCE(c.head_revision, 1) AS revision,
+                    COALESCE(c.head_author, c.created_by_member_id) AS revised_by_member_id,
+                    COALESCE(c.head_time, c.created_at) AS revised_at
+             OFFSET 0
          ) snapshot
          {derived_joins}
          ORDER BY {outer_order}"

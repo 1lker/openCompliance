@@ -13,6 +13,10 @@ pub const TEXT_MAX: usize = 2000;
 pub const EXTERNAL_CODE_MAX: usize = 64;
 /// Longest contact email address, in characters (RFC 5321 forward-path limit).
 pub const EMAIL_MAX: usize = 254;
+/// Maximum contacts in one vendor revision.
+pub const VENDOR_CONTACTS_MAX: usize = 50;
+/// Length of a formatted vendor phone number including punctuation.
+pub const VENDOR_PHONE_MAX: usize = 40;
 /// Longest text a follow-up request may carry, in characters.
 pub const FOLLOW_UP_TEXT_LIMIT: usize = TEXT_MAX;
 

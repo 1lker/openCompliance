@@ -5,10 +5,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::{ReviewState, reviews, tiering};
+use super::{ReviewState, requests::VendorContactInput, reviews, tiering};
 use crate::{
     AppError, ErrorCode,
     access::Member,
+    control_register::program_risks::RiskLevel,
     errors::{self, conflict},
     people::{NamesPeople, PersonRef},
 };
@@ -196,6 +197,11 @@ pub(super) struct Draft {
     pub(super) security_page_url: Option<String>,
     pub(super) dpa_url: Option<String>,
     pub(super) subprocessors_url: Option<String>,
+    pub(super) contact_ids: Vec<i64>,
+    #[sqlx(skip)]
+    pub(super) contacts: Option<Vec<VendorContactInput>>,
+    pub(super) inherent_risk: Option<RiskLevel>,
+    pub(super) residual_risk: Option<RiskLevel>,
 }
 
 impl Draft {
@@ -212,6 +218,14 @@ impl Draft {
         before: Option<&Draft>,
         today: NaiveDate,
     ) -> Result<Self, AppError> {
+        // Validate the resulting pair, including the level preserved by a partial edit.
+        if let Some(residual) = self.residual_risk
+            && self
+                .inherent_risk
+                .is_none_or(|inherent| (residual as u8) > (inherent as u8))
+        {
+            return Err(errors::invalid());
+        }
         let rule = tiering::rule()?;
         if let Some(answers) = &self.tier_answers {
             if let Some(tier) = rule.tier(self.data_shared, answers) {
@@ -262,7 +276,32 @@ pub(super) const DRAFT_COLUMNS: &str =
     contract_reference,contract_signed_on,dpa_reference,dpa_signed_on,status,tier,tier_answers,
     tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
     approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation,
-    legal_entity,website,trust_page_url,security_page_url,dpa_url,subprocessors_url";
+    legal_entity,website,trust_page_url,security_page_url,dpa_url,subprocessors_url,
+    contact_ids,inherent_risk,residual_risk";
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct VendorContact {
+    /// Target this people record for holds or erasure.
+    record_id: String,
+    #[schema(max_length = 160)]
+    name: String,
+    #[schema(required = true, max_length = 160)]
+    role: Option<String>,
+    #[schema(required = true, max_length = 254)]
+    email: Option<String>,
+    #[schema(required = true, max_length = 40)]
+    phone: Option<String>,
+    primary: bool,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct VendorRisk {
+    #[schema(required = true)]
+    inherent: Option<RiskLevel>,
+    #[schema(required = true)]
+    residual: Option<RiskLevel>,
+}
 
 #[derive(Deserialize, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -340,6 +379,13 @@ pub(crate) struct Vendor {
     dpa_url: Option<String>,
     #[schema(required = true)]
     subprocessors_url: Option<String>,
+    /// Internal operators only. Erased records disappear from every revision.
+    #[sqlx(json)]
+    #[schema(required = false, max_items = 50)]
+    contacts: Vec<VendorContact>,
+    #[sqlx(json)]
+    #[schema(required = false)]
+    risk: VendorRisk,
     /// The starter catalog vendor ID this record was created from, if any.
     #[schema(required = true)]
     catalog_vendor_id: Option<String>,

@@ -100,9 +100,8 @@ const CANONICAL_NAV_MAP = [
     id: "program",
     title: "Program",
     isHeaderHidden: false,
-    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes"],
+    items: ["controls", "frameworks", "policies", "assigned-policies", "risk-register", "vendors", "incidents", "changes", "privacy"],
   },
-  { id: "privacy", title: "Privacy", isHeaderHidden: false, items: ["privacy"] },
   { id: "audits", title: "Audits", isHeaderHidden: false, items: ["audits", "trust-center"] },
 ] as const;
 
@@ -232,8 +231,7 @@ test("role and capability subsets preserve exact group order, never expose dead 
   ).toEqual([
     { id: "primary", items: ["My work"] },
     { id: "evidence", items: ["Evidence", "Tests", "Vulnerabilities"] },
-    { id: "program", items: ["Vendors", "Incidents", "Changes"] },
-    { id: "privacy", items: ["Privacy"] },
+    { id: "program", items: ["Vendors", "Incidents", "Changes", "Privacy"] },
     { id: "audits", items: ["Audits"] },
   ]);
   expect(resolvePinnedSettingsItem(reviewer, "my-work")?.label).toBe("Settings");
@@ -607,6 +605,13 @@ test("live non-operator rails match exact role subsets, with Settings pinned for
     "Settings",
   ]);
 
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await nav.getByRole("link", { name: "Changes", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(nav.getByRole("link", { name: "Audits", exact: true })).toBeFocused();
+
   activeAccess = tester;
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { level: 1, name: "My work", exact: true })).toBeVisible();
@@ -861,7 +866,7 @@ function measureActiveDesktopFadeClearance(nav: ReturnType<Page["getByRole"]>) {
 }
 
 test(
-  "desktop 17-item rail at 1440x900 keeps 20 px above section labels and scrolls to Trust Center",
+  "desktop 17-item rail at 1440x900 keeps 20 px above section labels and fits both audit links without scrolling",
   { tag: "@webkit" },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -902,19 +907,11 @@ test(
         };
       });
 
-    // The reference's 20 px above each section label (product owner's pick) puts Trust Center just under the fold at
-    // 900 px: the rail reports its overflow, Audits stays in view, and one scroll brings Trust Center in whole.
     const gaps = await nav.locator(".workspace-sidebar-section-grouped")
       .evaluateAll((sections) => sections.map((section) => getComputedStyle(section).marginBlockStart));
     expect(gaps.length).toBeGreaterThan(0);
     expect(new Set(gaps)).toEqual(new Set(["20px"]));
-    await expect.poll(measureBottomVisibility).toEqual({
-      overflowBottom: "true",
-      auditsInView: true,
-      trustCenterInView: false,
-    });
     await expect(nav.getByRole("button", { name: /^Scroll down to \d+ more navigation/ })).toHaveCount(0);
-    await nav.getByRole("link", { name: "Trust Center", exact: true }).scrollIntoViewIfNeeded();
     await expect.poll(measureBottomVisibility).toEqual({
       overflowBottom: null,
       auditsInView: true,
