@@ -442,6 +442,24 @@ ol.oc-rows:has(> .oc-list-row-item) {
 
   .oc-list-row-head > .oc-list-row-menu {
     margin-inline-start: auto;
+    /*
+     * The 44 px "⋯" and title link keep their touch area but no longer set the title line's height, so a one-line
+     * title sits as close to its status as a wrapped one (the area reaches over the line under it, which holds no
+     * other control at that end).
+     */
+    margin-block: calc((var(--spacing-6) - var(--spacing-11)) / 2);
+  }
+
+  .oc-list-row-head > .oc-list-row-title a[href] {
+    position: relative;
+    min-block-size: 0;
+  }
+
+  .oc-list-row-head > .oc-list-row-title a[href]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0px, calc(50% - var(--spacing-11) / 2));
   }
 
   .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) > .oc-list-row-menu {
