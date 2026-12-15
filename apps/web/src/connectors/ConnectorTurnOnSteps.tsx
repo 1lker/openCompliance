@@ -1,15 +1,21 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { Region, Rows } from "../ui/layout";
+import { connectorCoverageKeys } from "../connector-coverage/queries";
+import { Actions, Region, Rows, TightStack } from "../ui/layout";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import type { ConnectionState } from "./connectionState";
 import { providerDisplay } from "./providerDisplay";
 import {
   HOST_SECRETS_DIRECTORY, HOST_SETTINGS_FILE, connectorComposeLines, connectorCredentialOverlays, connectorRedirectPath,
   connectorSettingLines, hasSecretFile, redirectRefused, serverSetupQueryOptions,
 } from "./serverSetup";
+import { testSetupConnection } from "./testSetupConnection";
 import type { ConnectorProvider } from "./transport";
 
 /** The heading of the steps a server administrator follows to turn a connector on. */
@@ -20,12 +26,102 @@ const CREDENTIAL_STEPS: Partial<Record<ConnectorProvider, string>> = {
   github: "Choose Create GitHub App above, save the private key GitHub shows once, and install the App on the repositories in scope.",
 };
 
-function Step({ label, detail }: { label: string; detail?: ReactNode }) {
-  return <ListItem align="start" label={<Text>{label}</Text>} description={detail} />;
+type Instruction = { label: string; code?: string };
+
+function savedStep(key: string, last: number) {
+  try {
+    const index = Number(localStorage.getItem(key));
+    return Number.isInteger(index) && index >= 0 && index <= last ? index : 0;
+  } catch {
+    return 0;
+  }
 }
 
-function Code({ code }: { code: string }) {
-  return <CodeBlock code={code} isWrapped />;
+function saveStep(key: string, index: number) {
+  try {
+    if (index === 0) localStorage.removeItem(key);
+    else localStorage.setItem(key, String(index));
+  } catch {
+    // Storage may be disabled. The current page still supports Back and Continue.
+  }
+}
+
+function SetupGuide({ access, provider, storageKey, steps }: {
+  access: WorkspaceAccess;
+  provider: ConnectorProvider;
+  storageKey: string;
+  steps: Instruction[];
+}) {
+  const label = providerDisplay[provider].label;
+  const last = steps.length - 1;
+  const [current, setCurrent] = useState(() => savedStep(storageKey, last));
+  const headings = useRef<(HTMLSpanElement | null)[]>([]);
+  const client = useQueryClient();
+  const test = useMutation({
+    mutationFn: () => testSetupConnection(access, provider),
+    onSuccess: (result: ConnectionState) => {
+      if (result.state === "verified") saveStep(storageKey, 0);
+      void client.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
+    },
+  });
+
+  function move(index: number) {
+    test.reset();
+    saveStep(storageKey, index);
+    setCurrent(index);
+    headings.current[index]?.focus();
+  }
+
+  return (
+    <Region title={TURN_ON_TITLE}>
+      <Rows listStyle="decimal" aria-label={`Steps to turn on ${label}`}>
+        {steps.map(({ label: instruction, code }, index) => (
+          <ListItem key={instruction} align="start"
+            label={(
+              <span ref={(element) => { headings.current[index] = element; }} tabIndex={-1}
+                aria-current={current === index ? "step" : undefined}>
+                <Text>{current === index && <strong>Step {index + 1} of {steps.length} · </strong>}{instruction}</Text>
+              </span>
+            )}
+            description={(
+              <TightStack>
+                {code && <CodeBlock code={code} isWrapped />}
+                {current === index && (
+                  <Actions>
+                    {current > 0 && (
+                      <Button label="Back" variant="secondary" isDisabled={test.isPending} onClick={() => move(index - 1)} />
+                    )}
+                    {current < last ? (
+                      <Button label="Continue" variant="secondary" onClick={() => move(index + 1)} />
+                    ) : (
+                      <Button label="Test connection" variant="secondary" isLoading={test.isPending} onClick={() => test.mutate()} />
+                    )}
+                  </Actions>
+                )}
+              </TightStack>
+            )}
+          />
+        ))}
+      </Rows>
+      {test.isError && (
+        <Banner status="error" title={`Could not verify ${label}`}
+          description="Check the server settings and read permissions, then test the connection again." />
+      )}
+      {test.data && (
+        <TightStack>
+          <div role="status">
+            <ConnectorHealthText state={test.data.state} />{" "}
+            <Text>{test.data.detail ?? (test.data.state === "verified" ? "Connection verified."
+              : test.data.state === "not_configured" ? "Check the settings and restart the server, then try again."
+                : "Review the credentials and read permissions on the connection page.")}</Text>
+          </div>
+          <Actions>
+            <Button variant="secondary" label={`Open ${label} connection`} onClick={() => window.location.reload()} />
+          </Actions>
+        </TightStack>
+      )}
+    </Region>
+  );
 }
 
 /**
@@ -52,58 +148,48 @@ export function ConnectorTurnOnSteps({ provider, access }: { provider: Connector
   const combine = overlays.length > 1 && pick === "any";
   const secretFile = hasSecretFile(provider);
 
-  return (
-    <Region title={TURN_ON_TITLE}>
-      <Rows listStyle="decimal" aria-label={`Steps to turn on ${label}`}>
-        <Step
-          label={refused
-            ? `${label} sends people back only to an HTTPS address, and this server answers on HTTP. Create a ${label} token instead, as the setup guide describes.`
-            : (CREDENTIAL_STEPS[provider] ?? `Create read-only ${label} credentials, as the setup guide describes.`)}
-        />
-        {redirectPath !== null && !refused && (
-          <Step label={`Add this redirect address to the ${label} app:`} detail={<Code code={`${origin}${redirectPath}`} />} />
-        )}
-        {hostInstall ? (
-          <>
-            {secretFile && (
-              <Step
-                label="Copy each secret file to the server, readable only by Open Compliance:"
-                detail={<Code code={`sudo install -o 10001 -g 10001 -m 0400 <file> ${HOST_SECRETS_DIRECTORY}`} />}
-              />
-            )}
-            <Step
-              label={secretFile
-                ? `Add the ${label} settings the setup guide lists to the server's settings file, each file setting pointing at the copied file:`
-                : `Add the ${label} settings the setup guide lists to the server's settings file:`}
-              detail={<Code code={HOST_SETTINGS_FILE} />}
-            />
-            <Step
-              label={choose
-                ? `In the same file, name ${label} with the line for the credentials you made. Add it to an existing OC_CONNECTORS line, separated by a space:`
-                : `In the same file, name ${label}. Add it to an existing OC_CONNECTORS line, separated by a space:`}
-              detail={<Code code={connectorSettingLines(provider, origin)} />}
-            />
-            <Step label="Apply the change:" detail={<Code code="sudo opencompliance update" />} />
-          </>
-        ) : (
-          <>
-            <Step
-              label={secretFile
-                ? `Add the ${label} settings the setup guide lists to the server's settings, and keep each secret in a file outside the checkout.`
-                : `Add the ${label} settings the setup guide lists to the server's settings.`}
-            />
-            <Step
-              label={choose
-                ? `Add these Compose files to the ones the server already starts with, keeping only the ${label} line for the credentials you made, then restart it:`
-                : combine
-                  ? `Add these Compose files to the ones the server already starts with, leaving out the ${label} lines you do not use, then restart it:`
-                  : "Add these Compose files to the ones the server already starts with, then restart it:"}
-              detail={<Code code={connectorComposeLines(provider, origin)} />}
-            />
-          </>
-        )}
-        <Step label="Reload this page, then finish connecting here." />
-      </Rows>
-    </Region>
-  );
+  const steps: Instruction[] = [{
+    label: refused
+      ? `${label} sends people back only to an HTTPS address, and this server answers on HTTP. Create a ${label} token instead, as the setup guide describes.`
+      : (CREDENTIAL_STEPS[provider] ?? `Create read-only ${label} credentials, as the setup guide describes.`),
+  }];
+  if (redirectPath && !refused) {
+    steps.push({ label: `Add this redirect address to the ${label} app:`, code: origin + redirectPath });
+  }
+  if (hostInstall) {
+    if (secretFile) {
+      steps.push({
+        label: "Copy each secret file to the server, readable only by Open Compliance:",
+        code: `sudo install -o 10001 -g 10001 -m 0400 <file> ${HOST_SECRETS_DIRECTORY}`,
+      });
+    }
+    steps.push({
+      label: secretFile
+        ? `Add the ${label} settings the setup guide lists to the server's settings file, each file setting pointing at the copied file:`
+        : `Add the ${label} settings the setup guide lists to the server's settings file:`,
+      code: HOST_SETTINGS_FILE,
+    }, {
+      label: choose
+        ? `In the same file, name ${label} with the line for the credentials you made. Add it to an existing OC_CONNECTORS line, separated by a space:`
+        : `In the same file, name ${label}. Add it to an existing OC_CONNECTORS line, separated by a space:`,
+      code: connectorSettingLines(provider, origin),
+    }, { label: "Apply the change:", code: "sudo opencompliance update" });
+  } else {
+    steps.push({
+      label: secretFile
+        ? `Add the ${label} settings the setup guide lists to the server's settings, and keep each secret in a file outside the checkout.`
+        : `Add the ${label} settings the setup guide lists to the server's settings.`,
+    }, {
+      label: choose
+        ? `Add these Compose files to the ones the server already starts with, keeping only the ${label} line for the credentials you made, then restart it:`
+        : combine
+          ? `Add these Compose files to the ones the server already starts with, leaving out the ${label} lines you do not use, then restart it:`
+          : "Add these Compose files to the ones the server already starts with, then restart it:",
+      code: connectorComposeLines(provider, origin),
+    });
+  }
+  steps.push({ label: `Test the ${label} connection after the server restarts.` });
+
+  const storageKey = JSON.stringify(["connector-setup", access.workspaceId, access.memberId, provider, origin, hostInstall]);
+  return <SetupGuide key={storageKey} storageKey={storageKey} steps={steps} provider={provider} access={access} />;
 }

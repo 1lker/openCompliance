@@ -130,6 +130,36 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   qualys_vmdr: ({ resources }) => (resources.length > 0 ? count(resources.length, "platform", "platforms") : providerDisplay.qualys_vmdr.resources),
 };
 
+/** The usual setup route. Public DNS and workspace imports need no provider credentials. */
+function connectionEffort(provider: ConnectorProvider): string {
+  switch (provider) {
+    case "email_domain":
+    case "people_joins":
+      return "No credentials required";
+    case "google_workspace":
+    case "slack":
+      return "Sign in";
+    case "crowdstrike_falcon":
+    case "onepassword":
+    case "sophos_central":
+    case "jamf_pro":
+    case "mongodb_atlas":
+    case "aws":
+    case "azure":
+    case "entra":
+    case "google_cloud":
+    case "github":
+    case "okta":
+    case "intune":
+    case "microsoft_defender_endpoint":
+    case "snowflake":
+    case "qualys_vmdr":
+      return "Server setting required";
+    default:
+      return "API key";
+  }
+}
+
 /** The first fact under a connector's name: what it reads. */
 function supportingText(row: ConnectorRow): string {
   if (row.kind === "inventory") return selectionText[row.provider](row.connector);
@@ -404,21 +434,23 @@ export default function ConnectorTable({
           title={<ConnectorTitle row={row} />}
           status={<RowStatus row={row} />}
           meta={(
-            <InlineFacts
-              items={[
-                supportingText(row),
-                coverage && (
-                  <TestsFact
-                    provider={row.provider}
-                    summary={coverage}
-                    hasFrameworks={hasFrameworks}
-                    selected={inspectedProvider === row.provider}
-                    onInspect={onInspectCoverage}
-                  />
-                ),
-                statusDetail(row) ?? lastRunFact(row),
-              ]}
-            />
+            <TightStack>
+              <InlineFacts items={[connectionEffort(row.provider), supportingText(row), statusDetail(row) ?? lastRunFact(row)]} />
+              <Text type="supporting" color="secondary">
+                What this unlocks · {coverage ? (
+                  <>
+                    <TestsFact
+                      provider={row.provider}
+                      summary={coverage}
+                      hasFrameworks={hasFrameworks}
+                      selected={inspectedProvider === row.provider}
+                      onInspect={onInspectCoverage}
+                    />
+                    {" · "}{count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")}
+                  </>
+                ) : NOT_AVAILABLE}
+              </Text>
+            </TightStack>
           )}
           menu={items.length > 0 ? (
             <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
