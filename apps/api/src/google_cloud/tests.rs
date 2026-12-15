@@ -5366,7 +5366,7 @@ mod fake_google {
     pub(super) const VERIFY_KEY_FILE_NAME: &str = "sentinel-gcp-verify-key-5a1d9c.json";
     pub(super) const BAD_KEY_FILE_NAME: &str = "sentinel-gcp-bad-key-2e6f1b.json";
 
-    const HOSTS: [&str; 19] = [
+    const HOSTS: [&str; 21] = [
         "oauth2.googleapis.com",
         "iamcredentials.googleapis.com",
         "cloudresourcemanager.googleapis.com",
@@ -5386,6 +5386,8 @@ mod fake_google {
         "bigquery.googleapis.com",
         "appengine.googleapis.com",
         "container.googleapis.com",
+        "essentialcontacts.googleapis.com",
+        "securitycentermanagement.googleapis.com",
     ];
 
     #[derive(Clone, Debug)]
@@ -5848,9 +5850,15 @@ async fn receipts_and_exports_contain_no_credentials_or_secret_material() {
         let (verify_projects, _) =
             verify_with(&google, &Scope::Projects(vec![PROJECT.into()])).await;
         let e8 = full_e8_settings();
+        // Resource Manager resolves the project number in a real run; Essential Contacts
+        // reads the project by it.
+        let numbered = Project {
+            number: Some(PROJECT_NUMBER.into()),
+            ..project()
+        };
         let snapshot = collect::snapshot(
             &google,
-            project(),
+            numbered,
             &mut AncestorPolicies::default(),
             e8.app_control_log_window_hours(),
             now(),

@@ -302,6 +302,19 @@ fn unread_services_standard_tier_or_unknown_vms_are_insufficient() {
             .contains(&CoverageReason::SourceUnavailable)
     );
 
+    // Nothing could be read: the service and VM gaps are both listed, under distinct keys.
+    let nothing_read = threat(
+        Listing::failed(SourceError::NotFound),
+        Listing::failed(SourceError::NotFound),
+    );
+    assert_eq!(nothing_read.outcome, Outcome::InsufficientEvidence);
+    let keys: std::collections::BTreeSet<&str> = nothing_read
+        .facts
+        .iter()
+        .map(|fact| fact.key.as_str())
+        .collect();
+    assert_eq!(keys.len(), nothing_read.facts.len(), "{keys:?}");
+
     // With VM Threat Detection on, an unread VM list does not matter.
     let on_anyway = threat(
         listing(vec![

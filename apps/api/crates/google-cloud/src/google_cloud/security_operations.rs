@@ -321,7 +321,15 @@ fn scc_threat_detection_enabled(snapshot: &Snapshot) -> Evaluation {
         _ => {
             // VM Threat Detection is not on and whether VMs run is unknown.
             facts.extend(vm_facts);
-            facts.extend(gap_facts(COMPUTE_SOURCE, &snapshot.compute_instances.gaps));
+            // Keyed apart from the service listing's own "not-read-N" rows.
+            facts.extend(
+                gap_facts(COMPUTE_SOURCE, &snapshot.compute_instances.gaps)
+                    .into_iter()
+                    .map(|fact| Fact {
+                        key: format!("compute-{}", fact.key),
+                        ..fact
+                    }),
+            );
             for gap in &snapshot.compute_instances.gaps {
                 if !gaps.contains(gap) {
                     gaps.push(*gap);
