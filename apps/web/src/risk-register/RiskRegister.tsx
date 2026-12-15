@@ -881,6 +881,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
           {records.page && (
             isFiltered ? (
               <EmptyState
+                headingLevel={2}
                 variant="no-results"
                 action={<Button label="Clear filters" variant="secondary" onClick={handleClearFilters} />}
               >
@@ -888,6 +889,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
               </EmptyState>
             ) : list === "closed" ? (
               <EmptyState
+                headingLevel={2}
                 variant="first-use"
                 hint="A risk appears here once it is closed, with who closed it and why."
               >
@@ -895,6 +897,7 @@ export default function RiskRegister({ access, search, onNavigateSearch, onAcces
               </EmptyState>
             ) : (
               <EmptyState
+                headingLevel={2}
                 variant="first-use"
                 hint={canManage
                   ? "Start from common risks for access, change, vendors, availability, data and people, or add your own with its owner, likelihood, impact and treatment."

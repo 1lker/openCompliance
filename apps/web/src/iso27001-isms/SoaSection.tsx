@@ -719,6 +719,7 @@ export default function SoaSection({
         />
       ) : versions.length === 0 && !detail && !detailQuery.isError ? (
         <EmptyState
+          headingLevel={2}
           variant="first-use"
           hint="Create a 93-control Annex A draft, or seed your first draft from adopted ISO 27001 starter controls."
           action={canManageSoa && soaSummary.canSeedFromAdopted ? (

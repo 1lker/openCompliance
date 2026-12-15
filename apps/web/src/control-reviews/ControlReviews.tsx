@@ -28,7 +28,7 @@ import {
   listControlReviews, recordControlReview, setControlReviewInterval,
   type ControlReview, type ControlReviewSchedule, type ReviewRequest,
 } from "./transport";
-import { useControlSectionLevel } from "../controls/outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 
 const FAILURES: Record<string, string> = {
   revision_changed: "The control changed since you opened it. Reload it and review the current revision.",
@@ -157,6 +157,7 @@ export default function ControlReviews({
   onRefreshEvidence?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = controlReviewKeys.control(access, control.id);
@@ -380,6 +381,7 @@ export default function ControlReviews({
           )}
           {recorded.length === 0 ? (
             <EmptyState
+              headingLevel={subsectionLevel}
               variant="first-use"
               placement="region"
               hint="Record one when the owner has checked the control."

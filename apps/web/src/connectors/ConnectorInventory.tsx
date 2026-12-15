@@ -475,6 +475,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             onConnect={access.workspaceId === "demo" ? undefined : setConnecting}
             emptyState={(
               <EmptyState
+                headingLevel={2}
                 variant="no-results"
                 placement="region"
                 action={(

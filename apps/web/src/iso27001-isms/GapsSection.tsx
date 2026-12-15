@@ -214,6 +214,7 @@ export default function GapsSection({
     return (
       <ContentStack as="section" aria-label="ISO 27001 ISMS gaps">
         <EmptyState
+          headingLevel={2}
           variant="first-use"
           placement="region"
           hint="Create a Statement of Applicability to evaluate Annex A controls and track ISMS gaps."

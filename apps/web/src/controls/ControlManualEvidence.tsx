@@ -29,7 +29,7 @@ import { changesControl } from "../workspace-session/capabilities";
 import { EvidenceAcceptanceText, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { ManualEvidence } from "./manualEvidenceTransport";
-import { useControlSectionLevel } from "./outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
 
@@ -55,6 +55,7 @@ export default function ControlManualEvidence({
   onEvidenceChange?: () => void;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlManualEvidence(access, control, needsReload, onAccessError, onStaleControl, onReloadControl, onEvidenceChange);
   const recordButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
@@ -232,6 +233,7 @@ export default function ControlManualEvidence({
         </Rows>
       ) : vm.page && (
         <EmptyState
+          headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
           hint="Reference a file kept outside Open Compliance."

@@ -729,6 +729,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
     >
       {!details && (!disconnected || !run) && (
         <EmptyState
+          headingLevel={2}
           variant="first-use"
           hint={disconnected
             ? "Reconnect JumpCloud first, then connect again to read the API key from the server file and resume tests."

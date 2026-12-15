@@ -135,6 +135,7 @@ export default function AccessReviewList({
       <ContentStack>
         {records.page && reviews.length === 0 ? (
           <EmptyState
+            headingLevel={2}
             variant="first-use"
             hint={route.status === "completed"
               ? "A review appears here once every account is decided, every removal is recorded and it is signed off."

@@ -285,6 +285,7 @@ export default function AssignedPolicies({
             </Rows>
           ) : (
             <EmptyState
+              headingLevel={2}
               variant="first-use"
               hint="Nothing to acknowledge. When your compliance team needs you to read a policy, it appears here."
             >

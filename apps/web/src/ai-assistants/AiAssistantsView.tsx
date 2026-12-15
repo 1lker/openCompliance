@@ -539,6 +539,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
         </>
       ) : (
         <EmptyState
+          headingLevel={2}
           variant="first-use"
           placement="region"
           hint={canTurn

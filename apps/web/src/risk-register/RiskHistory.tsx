@@ -373,6 +373,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
         </DividerRows>
       ) : data && revisions.length === 0 && (
         <EmptyState
+          headingLevel={2}
           variant="first-use"
           placement="region"
           hint="Reassessing this risk records each revision here."

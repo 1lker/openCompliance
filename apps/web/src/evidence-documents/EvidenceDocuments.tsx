@@ -186,6 +186,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   } else if (list.value.total === 0 && !filtered) {
     body = storageSetUp === false ? null : (
       <EmptyState
+        headingLevel={2}
         variant="first-use"
         hint="Upload a policy, report or other evidence file."
       >
@@ -198,6 +199,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       <ContentStack>
         {value.documents.length === 0 ? (
           <EmptyState
+            headingLevel={2}
             variant="no-results"
             placement="region"
             action={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}

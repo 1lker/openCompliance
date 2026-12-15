@@ -556,6 +556,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
         </>
       ) : (
         <EmptyState
+          headingLevel={2}
           variant="first-use"
           hint="Connect installs the read-only Open Compliance app in your Slack workspace. It reads the member list and nothing else."
         >

@@ -294,6 +294,7 @@ export default function ExternalFindings({
         {isEmptyRegister ? (
           vm.isOperator ? (
             <EmptyState
+              headingLevel={2}
               variant="first-use"
               hint="Assign a scoped finding to an external tester to collect dated reports and retests."
               action={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
@@ -302,6 +303,7 @@ export default function ExternalFindings({
             </EmptyState>
           ) : (
             <EmptyState
+              headingLevel={2}
               variant="first-use"
               hint="External findings assigned to you by a workspace operator will appear here."
             >

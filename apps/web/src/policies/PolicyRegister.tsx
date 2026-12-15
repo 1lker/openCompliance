@@ -204,6 +204,7 @@ export default function PolicyRegister({
   if (hasPage && policies.length === 0 && !isFiltered && query.trim().length === 0) {
     return (
       <EmptyState
+        headingLevel={2}
         variant="first-use"
         hint={
           canManage
@@ -223,6 +224,7 @@ export default function PolicyRegister({
         <RegionSkeleton label="Searching policies" rows={2} />
       ) : hasPage && policies.length === 0 ? (
         <EmptyState
+          headingLevel={2}
           variant="no-results"
           action={(
             <Button

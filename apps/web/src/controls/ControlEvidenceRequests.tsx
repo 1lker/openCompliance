@@ -678,6 +678,7 @@ export default function ControlEvidenceRequests({
             </Rows>
           ) : records.page && (
             <EmptyState
+              headingLevel={subsectionLevel}
               variant="first-use"
               placement="region"
               hint={control.retirement

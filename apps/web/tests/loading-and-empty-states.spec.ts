@@ -1349,7 +1349,7 @@ test("Policies loading blocks render visibly before settling", async ({ page }) 
   await expect(page.getByText("No required policies yet", { exact: true })).toBeVisible();
 });
 
-test("filtered empty states on Frameworks and Tests describe the next step and recover", async ({ page }) => {
+test("filtered empty states on Frameworks and Tests offer a way back and recover", async ({ page }) => {
   await mockSession(page);
   await mockReadiness(page, operator);
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>

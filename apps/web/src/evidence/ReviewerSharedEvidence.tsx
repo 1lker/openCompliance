@@ -422,6 +422,7 @@ export default function ReviewerSharedEvidence({
     return (
       <Page type="register" notice={partialFailureNotice}>
         <EmptyState
+          headingLevel={2}
           variant="first-use"
           hint="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
         >

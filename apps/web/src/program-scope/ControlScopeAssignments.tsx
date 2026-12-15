@@ -4,7 +4,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useControlSectionLevel } from "../controls/outline";
+import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
 import type { Control } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -41,6 +41,7 @@ export default function ControlScopeAssignments({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const sectionLevel = useControlSectionLevel();
+  const subsectionLevel = useControlSubsectionLevel();
   const { id, revision } = control;
   const read = useCallback((before: string | null, signal: AbortSignal) => listScopeAssignments(access, id, before, signal), [access, id]);
   const records = usePagedScopeRecords(read, onAccessError);
@@ -223,6 +224,7 @@ export default function ControlScopeAssignments({
         </Rows>
       ) : records.page && (
         <EmptyState
+          headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
           hint={canManage

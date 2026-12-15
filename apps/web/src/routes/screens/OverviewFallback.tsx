@@ -9,7 +9,8 @@ export default function OverviewFallback({ overview }: { overview: Overview | un
       {overview && overview.total > 0 ? (
         <WorkspaceOverview overview={overview} />
       ) : (
-        <EmptyState variant="first-use" hint="Recorded check results will appear here.">No checks yet</EmptyState>
+        <EmptyState
+      headingLevel={2} variant="first-use" hint="Recorded check results will appear here.">No checks yet</EmptyState>
       )}
     </Page>
   );

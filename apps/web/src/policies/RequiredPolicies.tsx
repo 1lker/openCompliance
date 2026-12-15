@@ -241,6 +241,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
   if (listed.length === 0) {
     return (
       <EmptyState
+        headingLevel={2}
         variant="first-use"
         placement="region"
         hint="Policies appear here once a framework that lists policies is active."
