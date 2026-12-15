@@ -24,7 +24,9 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
 /** `1. Purpose`, `2.3 Access reviews`: a number with a dot, then a short title that is not a sentence. */
 const NUMBERED_TITLE = /^(\d{1,2}(?:\.\d{1,2}){0,4})\.?[ \t]+\S/;
+/** A numbered line with a dot in its number (`1.`, `2.3`), as a list item or a title starts. */
 const NUMBERED_LINE = /^\s*\d{1,2}(?:\.\d{1,2}){0,4}\.?[ \t]/;
+const DOTTED_NUMBER = /^\s*\d{1,2}\./;
 const NUMBERED_TITLE_MAX = 80;
 
 function blank(line: string | undefined): boolean {
@@ -61,18 +63,19 @@ function headingLabel(raw: string): string {
   return (closing === trimmed || /[ \t]$/.test(closing) ? closing : trimmed).trim() || trimmed;
 }
 
-/** The nearest line before or after `index` with text on it. */
-function nearestText(lines: readonly string[], index: number, step: 1 | -1): string | undefined {
+/** The index of the nearest line before or after `index` with text on it, or -1. */
+function nearestText(lines: readonly string[], index: number, step: 1 | -1): number {
   for (let at = index + step; at >= 0 && at < lines.length; at += step) {
-    if (!blank(lines[at])) return lines[at];
+    if (!blank(lines[at])) return at;
   }
-  return undefined;
+  return -1;
 }
 
 /**
  * A numbered line is a section title when it stands alone between empty lines, has a dot in its number (`1.`, `2.3`,
- * not `7 years`), is short, does not end like a sentence, and is not one item of a numbered list: the text next to it
- * on either side is not another numbered line.
+ * not `7 years`), is short, does not end like a sentence, and is not one item of a loosely written numbered list: the
+ * text next to it on either side is not another numbered line that also stands alone between empty lines. A title right
+ * after a tightly written list (`4. …` then `5. …` on the next line) stays a title.
  */
 function numberedTitle(lines: readonly string[], index: number): { level: number; label: string } | undefined {
   const line = lines[index]!.trim();
@@ -80,9 +83,8 @@ function numberedTitle(lines: readonly string[], index: number): { level: number
   if (line.length > NUMBERED_TITLE_MAX || /[.;:,]$/.test(line)) return undefined;
   const match = NUMBERED_TITLE.exec(line);
   if (!match || !line.slice(0, match[1]!.length + 1).includes(".")) return undefined;
-  const before = nearestText(lines, index, -1);
-  const after = nearestText(lines, index, 1);
-  if ((before && NUMBERED_LINE.test(before)) || (after && NUMBERED_LINE.test(after))) return undefined;
+  const looseItem = (at: number) => at >= 0 && NUMBERED_LINE.test(lines[at]!) && DOTTED_NUMBER.test(lines[at]!) && blank(lines[at - 1]) && blank(lines[at + 1]);
+  if (looseItem(nearestText(lines, index, -1)) || looseItem(nearestText(lines, index, 1))) return undefined;
   return { level: match[1]!.split(".").length, label: line };
 }
 
