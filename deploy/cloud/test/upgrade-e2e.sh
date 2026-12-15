@@ -99,7 +99,8 @@ PY
 }
 
 ready() {
-    curl -fsS -k --noproxy "*" --max-time 10 --resolve "$domain:$port:127.0.0.1" "https://$domain:$port/api/health/ready" >/dev/null
+    # The proxy answers only its own host name, without a port.
+    curl -fsS -k --noproxy "*" --max-time 10 --connect-to "$domain:443:127.0.0.1:$port" "https://$domain/api/health/ready" >/dev/null
 }
 wait_ready() {
     local attempt
