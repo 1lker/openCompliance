@@ -110,6 +110,17 @@
   .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control {
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
+
+  /*
+   * WCAG 1.4.4 / 1.4.10: on a phone, and with large text, a filter's chosen value wraps onto a second line rather than
+   * being cut ("Active frameworks", "Any review date"). Its trigger already grows to the touch target's height.
+   */
+  .oc-filter-ghost-control button span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    text-align: start;
+  }
 }
 
 /*
