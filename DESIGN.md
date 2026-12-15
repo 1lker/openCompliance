@@ -65,7 +65,7 @@ Findings, Program scope, Documents and the Engagements list lose their splits an
 
 **Links between records** (a mapped control inside a requirement, a treatment control on a risk, a check on a queue row) open that record's peek over the current screen. They never navigate away. Only one peek is open at a time; a link inside a peek replaces its content.
 
-Below 1024 px the peek fills the width, because beside it only a strip of the list would remain. Below 640 px a heavy record's title links straight to its page, so the user does not pass through two full screens.
+Below 1024 px the peek fills the width, because beside it only a strip of the list would remain. From 1024 px the peek sits beside the page: while it is open, the page's centred column moves left out from under it, as far as the column fits without narrowing, so the list it was opened from stays readable (`usePeekReservesPage`; at 2560 px the whole list clears the peek, at 1728 px the titles do). Below 640 px a heavy record's title links straight to its page, so the user does not pass through two full screens.
 
 Public guidance agrees on the split of duties, with one difference we accept on purpose:
 - Primer: a right side sheet suits "quick previews in full-width pages"; it prefers a full page for create and edit forms. We keep forms in a drawer (approved pattern 2) because our forms are short and the list behind them is the context. https://primer.style/product/components/dialog/guidelines
