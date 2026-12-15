@@ -228,6 +228,10 @@ test("drawer and peek links navigate inside the app while API download links kee
       ndaText: null,
       ndaVersion: null,
       accessDays: 30,
+      contactEmail: null,
+      privacyUrl: null,
+      links: [],
+      autoApproveDomains: [],
     },
     documents: [publishedDoc],
     publishedCount: 1,
@@ -235,6 +239,7 @@ test("drawer and peek links navigate inside the app while API download links kee
     subprocessors: [],
     frameworks: [],
     pendingRequestCount: 0,
+    emailAvailable: false,
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
   await page.route(/\/api\/documents(?:\?|$)/, (route) =>

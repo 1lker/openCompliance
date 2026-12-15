@@ -61,8 +61,11 @@ function publicPage(): PublicTrustCenter {
     ],
     subprocessorsEnabled: false,
     subprocessors: [],
-    frameworks: [{ name: "SOC 2" }, { name: "ISO/IEC 27001:2022" }],
+    frameworks: [{ name: "SOC 2", status: null, certificate: null }, { name: "ISO/IEC 27001:2022", status: null, certificate: null }],
     ndaRequired: true,
+    contactEmail: null,
+    privacyUrl: null,
+    links: [],
   };
 }
 
@@ -122,6 +125,7 @@ function pendingRequest(): TrustCenterAccessRequest {
     requestedAt: "2026-12-14T09:00:00Z",
     decidedAt: null,
     decidedBy: null,
+    autoApprovedDomain: null,
     declineReason: null,
     expiresAt: null,
     linkIssuedAt: null,
@@ -154,13 +158,18 @@ function overview(): TrustCenterOverview {
       ndaText: NDA_TEXT,
       ndaVersion: 1,
       accessDays: 30,
+      contactEmail: null,
+      privacyUrl: null,
+      links: [],
+      autoApproveDomains: [],
     },
     documents: [onRequestDoc],
     publishedCount: 1,
     withdrawnCount: 0,
     subprocessors: [],
-    frameworks: [{ name: "SOC 2" }],
+    frameworks: [{ packId: "7", name: "SOC 2", status: null, certificateId: null }],
     pendingRequestCount: 1,
+    emailAvailable: false,
   };
 }
 

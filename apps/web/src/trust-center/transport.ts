@@ -12,6 +12,7 @@ import type {
   PublishTrustCenterDocumentBody,
   TrustCenterDocument,
   TrustCenterDocumentStatus,
+  TrustCenterFramework,
   TrustCenterOverview,
   TrustCenterSettings,
   UpdatePublishedDocumentInput,
@@ -90,6 +91,27 @@ function isTrustCenterSettings(value: unknown): value is TrustCenterSettings {
     && (value.updatedBy === null || isPerson(value.updatedBy));
 }
 
+/** The settings with every list and optional value present, for an answer that leaves them out. */
+function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSettings {
+  return {
+    ...settings,
+    contactEmail: settings.contactEmail ?? null,
+    privacyUrl: settings.privacyUrl ?? null,
+    links: Array.isArray(settings.links) ? settings.links : [],
+    autoApproveDomains: Array.isArray(settings.autoApproveDomains) ? settings.autoApproveDomains : [],
+  };
+}
+
+function withFrameworkDefaults(value: unknown, index: number): TrustCenterFramework {
+  const framework = isRecord(value) ? value : {};
+  return {
+    packId: typeof framework.packId === "string" ? framework.packId : `unknown-${index}`,
+    name: typeof framework.name === "string" ? framework.name : "",
+    status: framework.status === "in_progress" || framework.status === "compliant" ? framework.status : null,
+    certificateId: typeof framework.certificateId === "string" ? framework.certificateId : null,
+  };
+}
+
 function isTrustCenterDocument(value: unknown): value is TrustCenterDocument {
   return isRecord(value)
     && typeof value.id === "string" && value.id.length > 0
@@ -157,7 +179,13 @@ export async function loadTrustCenter(access: WorkspaceAccess, signal: AbortSign
   ) {
     throw new Error("Invalid Trust Center overview response");
   }
-  return payload as unknown as TrustCenterOverview;
+  const overview = payload as unknown as TrustCenterOverview;
+  return {
+    ...overview,
+    settings: withSettingsDefaults(overview.settings),
+    frameworks: Array.isArray(payload.frameworks) ? payload.frameworks.map(withFrameworkDefaults) : [],
+    emailAvailable: payload.emailAvailable === true,
+  };
 }
 
 /** Updates Trust Center settings, such as turning the public subprocessor list on or off. */
@@ -188,7 +216,7 @@ export async function updateTrustCenterSettings(
     signal,
   });
   if (!isTrustCenterSettings(payload.settings)) throw new Error("Invalid Trust Center settings response");
-  return payload.settings;
+  return withSettingsDefaults(payload.settings);
 }
 
 /** Publishes an existing workspace evidence document to the public Trust Center. */

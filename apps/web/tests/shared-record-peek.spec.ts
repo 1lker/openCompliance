@@ -508,6 +508,10 @@ async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [p
       ndaText: null,
       ndaVersion: null,
       accessDays: 30,
+      contactEmail: null,
+      privacyUrl: null,
+      links: [],
+      autoApproveDomains: [],
     },
     documents,
     publishedCount: documents.filter((doc) => doc.status === "published").length,
@@ -515,6 +519,7 @@ async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [p
     subprocessors: [],
     frameworks: [],
     pendingRequestCount: 0,
+    emailAvailable: false,
   };
   await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
 }
@@ -883,6 +888,10 @@ test.describe("IAN-450 shared record peek contract", () => {
             ndaText: null,
             ndaVersion: null,
             accessDays: 30,
+            contactEmail: null,
+            privacyUrl: null,
+            links: [],
+            autoApproveDomains: [],
           },
           documents: docs,
           publishedCount: docs.filter((doc) => doc.status === "published").length,
@@ -890,6 +899,7 @@ test.describe("IAN-450 shared record peek contract", () => {
           subprocessors: [],
           frameworks: [],
           pendingRequestCount: 0,
+          emailAvailable: false,
         } satisfies TrustCenterOverview,
       }));
     await page.route(`**/api/trust-center/documents/${publishedDoc1.id}/withdraw`, (route) => {
